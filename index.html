@@ -389,7 +389,7 @@ body.paying .prompt, body.paying #prompt { visibility:hidden; }
 #topLeft[hidden] { display:none; }
 #fastLbl { font-size:12px; color:#c9ced8; background:#2a2f3acc; border:1px solid #555c6a; border-radius:6px; padding:4px 8px; display:flex; gap:4px; align-items:center; cursor:pointer; }
 #fastLbl input { margin:0; }
-#resignBtn { padding:4px 10px; font-size:12px; min-height:0; background:#2a2f3a; color:#c9ced8; border:1px solid #555c6a; border-radius:6px; opacity:.85; }
+#resignBtn, #sndBtn { padding:4px 10px; font-size:12px; min-height:0; background:#2a2f3a; color:#c9ced8; border:1px solid #555c6a; border-radius:6px; opacity:.85; }
 #resignBtn:hover { opacity:1; border-color:#ff5a6a; color:#ffb0b8; }
 /* ソウルコアで払う（2026-12-07） */
 #payBar .pdSoul { font-size:12px; padding:3px 10px; margin:2px 0; }
@@ -444,6 +444,14 @@ body.paying .prompt, body.paying #prompt { visibility:hidden; }
 .hyCut .edge { position:absolute; left:0; right:0; height:4px; background:linear-gradient(90deg, transparent, var(--c) 20%, #fff 50%, var(--c) 80%, transparent); box-shadow:0 0 14px var(--c); }
 .hyCut .edge.a { top:-8px; } .hyCut .edge.b { bottom:-8px; }
 @keyframes hyStreak { from { transform:translateX(0); } to { transform:translateX(-340px); } }
+
+/* レベルアップ（anim.js lvUp） */
+.lvUp { position:fixed; transform:translate(-50%,-50%); text-align:center; pointer-events:none; z-index:3; font-family:system-ui, sans-serif; }
+.lvUp .lv { font-weight:900; font-style:italic; letter-spacing:.06em; color:#fff6c8; font-size:.8em;
+  text-shadow:0 0 6px #ffb300, 0 0 14px #ff8a00, 0 2px 2px #000; }
+.lvUp .lv b { display:block; font-size:2.6em; line-height:1; color:#fff; -webkit-text-stroke:1px #b36b00; }
+.lvUp .bp { margin-top:.15em; font-weight:900; color:#fff; font-size:.9em; text-shadow:0 0 5px #000, 0 0 10px #2a7fff; }
+.lvUp .bp b { margin-left:.25em; font-size:1.35em; font-variant-numeric:tabular-nums; color:#ffe37a; }
 #netBadge{position:fixed;right:8px;bottom:8px;z-index:50;font-size:12px;padding:3px 8px;border-radius:10px;background:#244;color:#cfe;pointer-events:none}
 #netBadge.ng{background:#622;color:#fdd}
 .btnlike{display:inline-block;padding:4px 10px;border:1px solid #888;border-radius:6px;cursor:pointer;background:#2a2f3a;color:#eee}
@@ -480,6 +488,33 @@ const ZONE_JA = {hand:"手札", trash:"トラッシュ", deck_top:"デッキの�
 // render() の前に盤面の位置とコアの数を控え（animPre）、描いた後に差を取って動かす（animPost）。
 // どの動きも 0.3 秒前後で、画面の上に重ねるだけ（pointer-events:none）。操作は止めない。
 // 動きを減らす設定（prefers-reduced-motion）でも動かす（2026-12-07 ユーザー判断「これじゃ味気ない」）。
+// ---- 盤面は丸ごと作り直さず、変わった所だけ書き換える（2026-12-08 ユーザー「ターンシークエンスの度に画像が点滅」）
+// 同じカード（data-uid）は同じ要素のまま使うので、画像を読み直さない
+function morphHTML(el, html) {
+  const t = document.createElement("template"); t.innerHTML = html;
+  morphKids(el, t.content);
+}
+const mKey = n => n.nodeType === 1 ? (n.getAttribute("data-uid") || n.getAttribute("data-anc") || n.getAttribute("data-cloc") || null) : null;
+function morphKids(a, b) {
+  const olds = [...a.childNodes], keyed = new Map();
+  for (const o of olds) { const k = mKey(o); if (k && !keyed.has(k)) keyed.set(k, o); }
+  const used = new Set(); let pos = 0, i = 0;
+  for (const n of [...b.childNodes]) {
+    const k = mKey(n); let o = null;
+    if (k) { o = keyed.get(k); if (o && (used.has(o) || o.nodeName !== n.nodeName)) o = null; }
+    else { while (pos < olds.length && (used.has(olds[pos]) || mKey(olds[pos]))) pos++; const c = olds[pos]; if (c && c.nodeName === n.nodeName && c.nodeType === n.nodeType) { o = c; pos++; } }
+    const at = a.childNodes[i++] || null;
+    if (o) { used.add(o); morphNode(o, n); if (o !== at) a.insertBefore(o, at); }
+    else { used.add(n); a.insertBefore(n, at); }
+  }
+  for (const o of olds) if (!used.has(o)) o.remove();
+}
+function morphNode(o, n) {
+  if (o.nodeType !== 1) { if (o.nodeValue !== n.nodeValue) o.nodeValue = n.nodeValue; return; }
+  for (const at of [...o.attributes]) if (!n.hasAttribute(at.name)) o.removeAttribute(at.name);
+  for (const at of [...n.attributes]) if (o.getAttribute(at.name) !== at.value) o.setAttribute(at.name, at.value);
+  morphKids(o, n);
+}
 const ANIM = {snap: null, prev: null, turnKey: null, resKey: null, lifeMe: null};
 const AD = 280;                                    // 1つの動きの長さ（ms）
 const animOn = () => true;
@@ -495,13 +530,13 @@ function locBox(key) {
 }
 const ancBox = key => { const el = visEl(`[data-anc="${key}"]`); return el ? boxOf(el) : null; };
 function coreCounts(v) {
-  const m = {}, soul = {};
+  const m = {}, soul = {}, lv = {};
   for (const [p, pl] of Object.entries(v.players)) {
     for (const [loc, n] of Object.entries(pl.cores)) m[p + "|" + loc] = n || 0;
-    for (const fc of pl.field) m[p + "|" + fc.uid] = fc.cores || 0;
+    for (const fc of pl.field) { m[p + "|" + fc.uid] = fc.cores || 0; lv[fc.uid] = [fc.lv, fc.bp]; }
     soul[p] = pl.soul;
   }
-  return {m, soul};
+  return {m, soul, lv};
 }
 function ownerOf(el) {
   if (el.dataset.cloc) return el.dataset.cloc.split("|")[0];
@@ -532,6 +567,7 @@ function animPost() {
   drawArrow();
   const fxs = V.fx || [], fxNew = fxs.filter(e => e.i > (ANIM.fxI ?? Infinity));
   ANIM.fxI = fxs.length ? fxs[fxs.length - 1].i : (ANIM.fxI ?? 0);
+  try { soundPost(s && s.prev, now, fxNew); } catch (e) {}
   if (!s || !s.prev) { ANIM.turnKey = V.turn + "|" + V.active; ANIM.resKey = resKey(); ANIM.lifeMe = now.m[ME + "|life"]; return; }
   if (!animOn()) return;
   const layer = flyLayer();
@@ -539,12 +575,51 @@ function animPost() {
   const base = Math.max(0, (ANIM.busyUntil || 0) - 250 - performance.now());  // 前の描き直しの演出がまだ続いていれば、その後ろに並べる
   const wait = fxWait(fxNew, base);  // 効果の発動（光ってカットイン）を見せてから、その効果で消えるカードを動かす
   animCards(s, layer, wait);
-  const busy = animFx(s, layer, fxNew, base) || 0;  // 演出が終わるまで CPU を待たせる（高速モード以外）
+  let busy = animFx(s, layer, fxNew, base) || 0;
+  busy = Math.max(busy, animLvUp(s.prev, now, base + 120));  // 演出が終わるまで CPU を待たせる（高速モード以外）
   if (busy) ANIM.busyUntil = Math.max(ANIM.busyUntil || 0, performance.now() + busy + 250);
   const life = now.m[ME + "|life"], OP = ME === "p1" ? "p2" : "p1", lifeOp = now.m[OP + "|life"];
   if (ANIM.lifeMe != null && life < ANIM.lifeMe) { hurt(); if (hype()) hyLife(ME, ANIM.lifeMe - life, base); }
   if (hype() && ANIM.lifeOp != null && lifeOp < ANIM.lifeOp) hyLife(OP, ANIM.lifeOp - lifeOp, base);
   ANIM.lifeMe = life; ANIM.lifeOp = lifeOp;
+}
+// ---- レベルアップ（2026-12-08 ユーザー指示）：カードが光り、Lv の札がふわっと出て消え、BP が元の値から速く数え上がって新しい BP で止まる
+// 場に残っているカードの Lv が上がったときだけ（召喚したばかりのカードは出さない）。返り値：演出の長さ（ms）
+const LVUP_MS = 1500;
+function animLvUp(prev, now, delay) {
+  let n = 0;
+  for (const [u, [lv, bp]] of Object.entries(now.lv)) {
+    const o = prev.lv && prev.lv[u]; if (!o || !(lv > o[0])) continue;
+    const el = document.querySelector(`#board [data-uid="${u}"]`); if (!el || !el.getBoundingClientRect().width) continue;
+    lvUp(el, lv, o[1], bp, delay + n++ * 200);
+  }
+  return n ? LVUP_MS + (n - 1) * 200 : 0;
+}
+function lvUp(el, lv, bp0, bp1, delay) {
+  el.animate([{filter: "none", boxShadow: "none"}, {filter: "brightness(1.7) saturate(1.3)", boxShadow: "0 0 18px 6px #ffe07a", offset: .25},
+    {filter: "brightness(1.25)", boxShadow: "0 0 12px 3px #ffd34d", offset: .7}, {filter: "none", boxShadow: "none"}], {duration: LVUP_MS, delay, easing: "ease-out"});
+  const b = boxOf(el), box = document.createElement("div"); box.className = "lvUp";
+  const w = Math.max(70, Math.min(150, b.w * 1.1));
+  Object.assign(box.style, {left: b.x + "px", top: b.y + "px", width: w + "px", fontSize: w / 5.2 + "px"});
+  box.innerHTML = `<div class="lv">LEVEL<b>${lv}</b></div>` + (bp1 != null ? `<div class="bp">BP<b>${bp0 ?? bp1}</b></div>` : "");
+  flyLayer().appendChild(box);
+  const lvEl = box.querySelector(".lv"), bpEl = box.querySelector(".bp");
+  lvEl.animate([{opacity: 0, transform: "scale(1.6)", filter: "blur(4px)"}, {opacity: 1, transform: "scale(1)", filter: "blur(0)", offset: .2},
+    {opacity: 1, transform: "scale(1)", offset: .55}, {opacity: 0, transform: "scale(.96)"}], {duration: LVUP_MS * .8, delay, easing: "ease-out", fill: "both"});
+  if (bpEl) {
+    const num = bpEl.querySelector("b"), t0 = delay + LVUP_MS * .25, span = LVUP_MS * .35;
+    bpEl.animate([{opacity: 0, transform: "translateY(6px)"}, {opacity: 1, transform: "none", offset: .1}, {opacity: 1, offset: .8}, {opacity: 0}],
+      {duration: LVUP_MS * .8, delay: delay + LVUP_MS * .2, easing: "ease-out", fill: "both"});
+    const start = performance.now() + t0, from = bp0 ?? bp1;
+    const tick = () => {
+      const k = Math.min(1, Math.max(0, (performance.now() - start) / span));
+      num.textContent = Math.round((from + (bp1 - from) * k) / 10) * 10;
+      if (k < 1) requestAnimationFrame(tick); else num.textContent = bp1;
+    };
+    requestAnimationFrame(tick);
+  }
+  setTimeout(() => box.remove(), delay + LVUP_MS + 50);
+  sfx("levelup", delay);
 }
 function flyLayer() {
   let l = $("#flyLayer"); if (!l) { l = document.createElement("div"); l.id = "flyLayer"; document.body.appendChild(l); }
@@ -854,9 +929,10 @@ function resignBtn() {
   if (!b) {
     if (!on) return;
     b = document.createElement("div"); b.id = "topLeft";
-    b.innerHTML = `<button id="resignBtn">投了</button><label id="fastLbl"><input type="checkbox" id="fastChk"> 高速モード</label><label id="hypeLbl" class="fastLbl"><input type="checkbox" id="hypeChk"> 高演出モード</label>`;
+    b.innerHTML = `<button id="resignBtn">投了</button><button id="sndBtn" title="効果音・BGM">音</button><label id="fastLbl"><input type="checkbox" id="fastChk"> 高速モード</label><label id="hypeLbl" class="fastLbl"><input type="checkbox" id="hypeChk"> 高演出モード</label>`;
     document.body.appendChild(b);
     $("#resignBtn").onclick = () => resignAsk();
+    $("#sndBtn").onclick = () => soundDialog();
     $("#fastChk").checked = fastMode();
     $("#fastChk").onchange = e => { try { localStorage.setItem("bsFast", e.target.checked ? "1" : "0"); } catch (x) {} };
     $("#hypeChk").checked = hype();
@@ -999,6 +1075,183 @@ function confetti(win) {
       {duration: 1800 + Math.random() * 1800, delay: Math.random() * 900, easing: "cubic-bezier(.3,.1,.6,1)", fill: "both"}).onfinish = () => c.remove();
   }
   if (win) { flashScreen("#fff6c0", 0, .6); shake(10, 0); }
+}
+
+// ---- 効果音・BGM（2026-12-08 ユーザー「特定のスピリットが召喚された・ブレイヴしたときに特定の BGM。後で足す前提で」）
+// 鳴らすものは「割り当て表」（sound.json）で決める。音のファイルと割り当て表は、あとから足すだけでよい（作り直し不要）。
+//   探す順：①この端末に取り込んだファイル（左上の「音」→「音のファイルを取り込む」。IndexedDB に覚える）
+//           ②ページと同じ場所の sound/<ファイル名>（アーティファクト・自分の PC で開くとき用）
+//   割り当て表も同じ順で探す（取り込んだ sound.json → sound/sound.json → 下の SOUND_DEFAULT）。
+// 割り当て表の形（sound.json）：
+// {
+//   "se":  {"levelup": "lvup.mp3", "summon": "summon.mp3", "attack": "attack.mp3", ...},   効果音：出来事 → ファイル（配列なら順に・でたらめに1つ）
+//   "bgm": {"battle": "battle.mp3", "win": "win.mp3", "lose": "lose.mp3"},                  ふだんの BGM と、決着の BGM
+//   "themes": [                                                                              特定のカードの BGM（上にあるものほど強い）
+//     {"on": "summon", "card": "26RBS01-001", "bgm": "theme1.mp3", "until": "leave"},
+//     {"on": "brave",  "name": "ジーク", "who": "me", "bgm": "brave.mp3", "until": "turn"}
+//   ],
+//   "volume": {"se": 0.8, "bgm": 0.5}
+// }
+//   on：summon（召喚・配置）／ brave（ブレイヴ）／ attack（アタック）／ levelup（Lv が上がった）／ effect（効果の発動）
+//   card：カード番号（前方一致）。name：カード名の一部。どちらも無ければどのカードでも。who：me / op / any（既定 any）
+//   until：leave（そのカードが場を離れるまで・既定）／ turn（そのターンの終わりまで）／ battle（そのバトルの終わりまで）／ game（決着まで）
+//   loop：false なら1回だけ流して元の BGM に戻る（既定 true）
+// 出来事（効果音の名前）：levelup summon attack block destroy life effect magic turn step draw win lose brave
+// ブレイヴはエンジンにまだ無い。入ったら fx の k:"brave"（cards[0] がスピリット・cards[1] がブレイヴ）で鳴る。
+const SOUND_DEFAULT = {se: {}, bgm: {}, themes: [], volume: {se: 0.8, bgm: 0.5}};
+const SND = {cfg: SOUND_DEFAULT, url: {}, buf: {}, ctx: null, bgmEl: null, bgmKey: null, theme: null, ready: false, unlocked: false};
+const sndOn = () => { try { return localStorage.getItem("bsSound") !== "0"; } catch (e) { return true; } };
+
+let sndDbP = null;
+function sndDb() {
+  if (!sndDbP) sndDbP = new Promise((res, rej) => { const r = indexedDB.open("batspiSound", 1); r.onupgradeneeded = () => r.result.createObjectStore("f"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+  return sndDbP;
+}
+const sndTx = (mode, fn) => sndDb().then(d => new Promise((res, rej) => { const t = d.transaction("f", mode), s = t.objectStore("f"), r = fn(s); t.oncomplete = () => res(r && r.result); t.onerror = () => rej(t.error); }));
+// 取り込んだファイル → blob の URL。割り当て表を読む
+async function soundInit() {
+  if (SND.ready) return; SND.ready = true;
+  try {
+    const keys = await sndTx("readonly", s => s.getAllKeys());
+    for (const k of keys || []) { const b = await sndTx("readonly", s => s.get(k)); if (b) SND.url[k] = URL.createObjectURL(b); }
+  } catch (e) {}
+  let cfg = null;
+  try { if (SND.url["sound.json"]) cfg = await (await fetch(SND.url["sound.json"])).json(); } catch (e) {}
+  if (!cfg) try { const r = await fetch("sound/sound.json"); if (r.ok) cfg = await r.json(); } catch (e) {}
+  SND.cfg = Object.assign({}, SOUND_DEFAULT, cfg || {});
+  SND.cfg.volume = Object.assign({}, SOUND_DEFAULT.volume, (cfg || {}).volume || {});
+}
+const sndSrc = f => !f ? null : /^(blob:|data:|https?:)/.test(f) ? f : SND.url[f] || "sound/" + f;
+// ブラウザは、最初に画面に触れるまで音を出させない。最初のタップで鳴らせるようにして、BGM を始める
+function soundUnlock() {
+  if (SND.unlocked) return; SND.unlocked = true;
+  try { SND.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {}
+  soundInit().then(() => bgmUpdate());
+}
+addEventListener("pointerdown", soundUnlock, {once: true, capture: true});
+addEventListener("keydown", soundUnlock, {once: true, capture: true});
+
+// ---- 効果音：短い音は先に読んでおき、重ねて鳴らせるように WebAudio で
+async function sndBuf(f) {
+  if (SND.buf[f] !== undefined) return SND.buf[f];
+  SND.buf[f] = null;
+  try { const r = await fetch(sndSrc(f)); if (!r.ok) return null; SND.buf[f] = await SND.ctx.decodeAudioData(await r.arrayBuffer()); } catch (e) { SND.buf[f] = null; }
+  return SND.buf[f];
+}
+function sfx(name, delay = 0) {
+  if (!sndOn() || !SND.ctx) return;
+  let f = SND.cfg.se && SND.cfg.se[name]; if (Array.isArray(f)) f = f[Math.floor(Math.random() * f.length)];
+  if (!f) return;  // 割り当てが無い出来事は鳴らさない
+  const go = () => sndBuf(f).then(b => {
+    if (!b || !sndOn()) return;
+    const src = SND.ctx.createBufferSource(), g = SND.ctx.createGain();
+    g.gain.value = SND.cfg.volume.se; src.buffer = b; src.connect(g).connect(SND.ctx.destination); src.start();
+  });
+  delay ? setTimeout(go, delay) : go();
+}
+
+// ---- BGM：今の場面で流すべき曲を決めて、違えば切り替える（0.6 秒で入れ替え）
+function bgmWant() {
+  if (!V || V.step === "lobby") return null;
+  if (V.winner) return SND.cfg.bgm[V.winner === ME ? "win" : "lose"] ? {f: SND.cfg.bgm[V.winner === ME ? "win" : "lose"], loop: false, key: "end"} : null;
+  const t = SND.theme;
+  if (t && themeAlive(t)) return {f: t.rule.bgm, loop: t.rule.loop !== false, key: "theme:" + t.id};
+  SND.theme = null;
+  return SND.cfg.bgm.battle ? {f: SND.cfg.bgm.battle, loop: true, key: "battle"} : null;
+}
+function themeAlive(t) {
+  const u = t.rule.until || "leave";
+  if (t.done) return false;
+  if (u === "game") return true;
+  if (u === "turn") return V.turn === t.turn;
+  if (u === "battle") return !!V.battle && V.battle.attacker === t.atk;
+  return !!(findCard(t.uid) && findCard(t.uid).z === "field");  // leave
+}
+function bgmUpdate() {
+  if (!SND.unlocked) return;
+  const w = sndOn() ? bgmWant() : null, key = w ? w.key + "|" + w.f : null;
+  if (key === SND.bgmKey) return;
+  SND.bgmKey = key;
+  const old = SND.bgmEl; SND.bgmEl = null;
+  if (old) fadeAudio(old, 0, 600, () => { old.pause(); old.src = ""; });
+  if (!w) return;
+  const a = new Audio(sndSrc(w.f)); a.loop = w.loop; a.volume = 0;
+  a.onended = () => { if (SND.theme && SND.theme.rule.bgm === w.f) { SND.theme.done = true; bgmUpdate(); } };
+  a.play().then(() => fadeAudio(a, SND.cfg.volume.bgm, 600)).catch(() => {});  // ファイルが無ければ鳴らないだけ
+  SND.bgmEl = a;
+}
+function fadeAudio(a, to, ms, done) {
+  const from = a.volume, t0 = performance.now();
+  const step = () => { const k = Math.min(1, (performance.now() - t0) / ms); a.volume = Math.max(0, Math.min(1, from + (to - from) * k)); if (k < 1) requestAnimationFrame(step); else if (done) done(); };
+  requestAnimationFrame(step);
+}
+// 出来事が起きたら：効果音を鳴らし、特定のカードの BGM の割り当てに当たれば切り替える
+function themeHit(on, card, p, extra = {}) {
+  const f = (() => { try { return Engine.face(card.no, card.side || "A"); } catch (e) { return {name: ""}; } })();
+  (SND.cfg.themes || []).some((r, id) => {
+    if ((r.on || "summon") !== on) return false;
+    if (r.card && !String(card.no).startsWith(r.card)) return false;
+    if (r.name && !(f.name || "").includes(r.name)) return false;
+    if (r.who && r.who !== "any" && (r.who === "me") !== (p === ME)) return false;
+    if (SND.theme && SND.theme.id < id && themeAlive(SND.theme)) return true;  // もっと強い曲が流れている
+    SND.theme = {id, rule: r, uid: card.uid, turn: V.turn, atk: V.battle && V.battle.attacker, ...extra};
+    return true;
+  });
+}
+// animPost から：前の盤面（prev）と今（now）の差・新しい fx を見る
+function soundPost(prev, now, fxNew) {
+  if (!SND.unlocked) return;
+  if (prev) {
+    for (const [p, pl] of Object.entries(V.players)) for (const fc of pl.field) {
+      if (!prev.lv || prev.lv[fc.uid]) continue;
+      sfx("summon"); themeHit("summon", fc, p);
+    }
+    for (const [u, [lv]] of Object.entries(now.lv)) { const o = prev.lv && prev.lv[u]; if (o && lv > o[0]) { const f = findCard(u); if (f) themeHit("levelup", f.c, f.p); } }
+    const life = p => now.m[p + "|life"], was = p => prev.m[p + "|life"];
+    if (["p1", "p2"].some(p => life(p) < was(p))) sfx("life");
+  }
+  const b = V.battle, atk = b && b.attacker;
+  if (atk && atk !== SND.lastAtk) { const f = findCard(atk); sfx("attack"); if (f) themeHit("attack", f.c, f.p); }
+  if (b && b.blocker && b.blocker !== SND.lastBlk) sfx("block");
+  SND.lastAtk = atk; SND.lastBlk = b && b.blocker;
+  for (const e of fxNew) {
+    const c = (e.cards || [])[0];
+    if (e.k === "destroy" || e.k === "vanish") sfx("destroy");
+    else if (e.k === "effect") { sfx("effect"); if (c) themeHit("effect", c, e.p); }
+    else if (e.k === "magic") sfx("magic");
+    else if (e.k === "draw") sfx("draw");
+    else if (e.k === "step") sfx(e.step === "start" ? "turn" : "step");
+    else if (e.k === "brave") { sfx("brave"); if (c) themeHit("brave", c, e.p); }
+  }
+  if (V.winner && !SND.ended) { SND.ended = true; sfx(V.winner === ME ? "win" : "lose"); }
+  if (!V.winner) SND.ended = false;
+  bgmUpdate();
+}
+
+// ---- 設定の窓（左上の「音」）：オン・オフ、音量、ファイルの取り込み、今の割り当て
+async function soundDialog() {
+  soundUnlock(); await soundInit();
+  const c = SND.cfg, names = Object.keys(SND.url).filter(k => k !== "sound.json");
+  const list = o => Object.entries(o || {}).map(([k, v]) => `${esc(k)} → ${esc([].concat(v).join("・"))}`).join("<br>") || "（なし）";
+  dlg(`<h3>効果音・BGM</h3>
+    <p><label><input type="checkbox" id="sndOn" ${sndOn() ? "checked" : ""}> 音を出す</label></p>
+    <p>効果音 <input type="range" id="sndSe" min="0" max="1" step=".05" value="${c.volume.se}"> BGM <input type="range" id="sndBgm" min="0" max="1" step=".05" value="${c.volume.bgm}"></p>
+    <p><label class="main" style="display:inline-block;padding:4px 10px;border:1px solid #888;border-radius:6px;cursor:pointer">音のファイルを取り込む<input type="file" id="sndFiles" multiple accept="audio/*,.json" hidden></label>
+      <button id="sndClear">取り込んだ音を消す</button></p>
+    <div class="mini">mp3・ogg・wav・m4a と、割り当て表 sound.json を一緒に選ぶ。この端末に覚える（ほかの人には送らない）。<br>取り込んだファイル：${names.length ? names.map(esc).join("・") : "なし"}${SND.url["sound.json"] ? "（sound.json あり）" : ""}</div>
+    <div class="mini" style="margin-top:6px"><b>効果音</b><br>${list(c.se)}<br><b>BGM</b><br>${list(c.bgm)}<br><b>カードの BGM</b><br>${(c.themes || []).map(r => esc(`${r.on || "summon"}：${r.card || r.name || "どれでも"}${r.who && r.who !== "any" ? "（" + r.who + "）" : ""} → ${r.bgm}（${r.until || "leave"}）`)).join("<br>") || "（なし）"}</div>
+    <p><button onclick="closeDlg()">閉じる</button></p>`);
+  $("#sndOn").onchange = e => { try { localStorage.setItem("bsSound", e.target.checked ? "1" : "0"); } catch (x) {} SND.bgmKey = null; bgmUpdate(); };
+  $("#sndSe").oninput = e => { c.volume.se = +e.target.value; sfx("levelup"); };
+  $("#sndBgm").oninput = e => { c.volume.bgm = +e.target.value; if (SND.bgmEl) SND.bgmEl.volume = c.volume.bgm; };
+  $("#sndFiles").onchange = async e => {
+    for (const f of e.target.files) await sndTx("readwrite", s => s.put(f, f.name));
+    SND.ready = false; SND.url = {}; SND.buf = {}; SND.bgmKey = null; await soundInit(); bgmUpdate(); soundDialog();
+  };
+  $("#sndClear").onclick = async () => {
+    await sndTx("readwrite", s => s.clear()); for (const u of Object.values(SND.url)) URL.revokeObjectURL(u);
+    SND.ready = false; SND.url = {}; SND.buf = {}; SND.bgmKey = null; await soundInit(); bgmUpdate(); soundDialog();
+  };
 }
 
 // ---- サーバーの代わり：同じ道（/api/...）をページ内のエンジン（engine.js）で答える
@@ -2074,7 +2327,7 @@ function render() {
   animPre();
   $("#lobby").hidden = true; $("#app").hidden = false;
   const op = ME === "p1" ? "p2" : "p1";
-  $("#board").innerHTML = handRow(op, false) + area(op, false) + `<div class="battlebar">${battleInfo()}</div>` + area(ME, true) + handRow(ME, true);
+  morphHTML($("#board"), handRow(op, false) + area(op, false) + `<div class="battlebar">${battleInfo()}</div>` + area(ME, true) + handRow(ME, true));
   fitCards();
   renderPrompt(); renderLog();
   if (window.pdInfo) pdCheck();
@@ -2195,10 +2448,10 @@ function cardHtml(c, pl) {
   if (V.prompt && V.prompt.kind === "choose" && V.prompt.player === ME && V.prompt.cands.includes(c.uid)) { cls.push("cand"); if (chosen.includes(c.uid)) cls.push("chosen"); }
   let extra = "";
   if (pl) {
-    extra = `<span class="cores">${pl.soul === c.uid && !c.cores ? "" : c.cores}${pl.soul === c.uid ? '<i class="sbadge" title="ソウルコア">' + (c.cores ? "+S" : "S") + '</i>' : ""}</span><span class="badge">Lv${c.lv} BP${c.bp}</span>`;
+    extra = `<span class="cores">${pl.soul === c.uid && !c.cores ? "" : c.cores}${pl.soul === c.uid ? '<i class="sbadge" title="ソウルコア">' + (c.cores ? "+S" : "S") + '</i>' : ""}</span><span class="badge">Lv${c.lv}${c.bp != null ? " BP" + c.bp : ""}</span>`;
   }
   const dzA = pl ? dz(pl === V.players.p1 ? "p1" : "p2", c.uid) : "";
-  return `<div class="${cls.join(" ")}" data-uid="${c.uid}" ${dzA} onclick="pick('${c.uid}')"><img draggable="false" loading="lazy" src="${img}" alt="">${extra}</div>`;
+  return `<div class="${cls.join(" ")}" data-uid="${c.uid}" ${dzA} onclick="pick('${c.uid}')"><img draggable="false" src="${img}" alt="">${extra}</div>`;
 }
 function battleInfo() {
   const b = V.battle; let s = "";
@@ -2498,7 +2751,7 @@ async function showDetail(uid, box) {
   const lv = (fa.levels || []).map(([L, co, bp]) => `Lv${L}:コア${co}${bp != null ? " BP" + bp : ""}`).join(" ／ ");
   let h = `<img src="${imgSrc(c.no)}" alt=""><b>${esc(fa.name)}</b> <span class="mini">${c.no} ${esc(fa.category)} ${esc(fa.attributes)}</span>
     <div class="mini">コスト${fa.cost} 軽減[${fa.reduction.join("")}] シンボル[${fa.symbols.join("") || "なし"}] ${lv}</div>
-    ${c.cores !== undefined ? `<div class="mini">今：Lv${c.lv} BP${c.bp} コア${c.total_cores}個 ${STATE_JA[c.state]}</div>` : ""}
+    ${c.cores !== undefined ? `<div class="mini">今：Lv${c.lv}${c.bp != null ? " BP" + c.bp : ""} コア${c.total_cores}個 ${STATE_JA[c.state]}</div>` : ""}
     <pre>${esc(fa.effect)}</pre><div class="acts">${cardActions(p, z, c, fa)}</div>`;
   box.innerHTML = h;
 }

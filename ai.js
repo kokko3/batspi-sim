@@ -13,12 +13,14 @@ function reserveTotal(pl) { return pl.cores.reserve + (pl.soul === "reserve" ? 1
 function playAction(st, p, c) {
   const pl = st.players[p], f = E.face(c.no);
   if (f.kind !== "spirit" && f.kind !== "nexus") return null;
+  if (f.kind === "spirit" && E.summonCapped && E.summonCapped(st, p)) return null;  // 初年度「スピリットを5体以上召喚できない」
   const ks = keishouPick(st, p, c.no), [cost] = E.payCost(st, p, c.no, "A", ks);
   const lv1 = f.kind === "spirit" ? Math.max(1, minLv1(f)) : 0;
   const r = pl.cores.reserve, soul = pl.soul === "reserve";
   if (cost + lv1 > r + (soul ? 1 : 0)) return null;
   const a = {type: f.kind === "spirit" ? "summon" : "place", card: c.uid, pay: {}, cores: {}};
   if (ks.length) a.keishou = ks;
+  if (E.magicOk && !E.magicOk(st, p, c, a)) return null;  // 初年度のマジック制限（ターンに1回など）
   if (cost <= r) {
     if (cost) a.pay.reserve = cost;
     const left = r - cost;
@@ -52,7 +54,7 @@ function magicPay(st, p, c, keep) {
   const ks = keishouPick(st, p, c.no); let cost; try { cost = E.payCost(st, p, c.no, "A", ks)[0]; } catch (e) { return null; }
   const a = {type: "magic", card: c.uid, pay: {}};
   if (ks.length) a.keishou = ks;
-  if (E.soulMagicOk(st, p, f)) {  // ソウルマジック：ソウルコアだけで（場のスピリットから外すときは消滅しない分だけ）
+  if (E.soulMagicOk(st, p, f) && (!E.magicOk || E.magicOk(st, p, c, {soul_magic: true}))) {  // ソウルマジック：ソウルコアだけで（場のスピリットから外すときは消滅しない分だけ）
     const holder = pl.field.find(x => x.uid === pl.soul);
     if (pl.soul === "reserve" || (holder && E.totalCores(st, p, holder) > E.lv1Cost(holder))) return Object.assign(a, {soul_magic: true, pay: {}});
   }
@@ -170,6 +172,7 @@ function attackOk(st, p, a, mine) {
 function easyAttack(st, p, plan) {
   const q = E.other(p), mine = upSpirits(st, p).filter(fc => E.canAttack(st, p, fc)).sort((a, b) => E.bp(st, p, b) - E.bp(st, p, a));
   if (!mine.length) return {type: "end_step"};
+  { const ms = E.mustAttackers ? E.mustAttackers(st, p) : []; if (ms.length) return {type: "attack", card: ms[0].uid}; }  // 「必ずアタックする」
   if (plan && plan.attack) {  // Claude の順に。ただし負けるだけのアタック・守りを捨てるアタックは止める
     while (plan.attack.length) {
       const u = plan.attack.shift(), a = mine.find(fc => fc.uid === u);
@@ -219,7 +222,7 @@ function chooseCards(st, p, pr) {
 function fallback(st) {
   const k = st.prompt && st.prompt.kind;
   return {order: {type: "order", choice: "first"}, mulligan: {type: "mulligan", redraw: false}, main: {type: "end_step"},
-    attack: {type: "end_step"}, flash: {type: "pass"}, block: E.mustBlock(st) && E.blockers(st).length ? {type: "block", card: E.blockers(st)[0].uid} : {type: "no_block"}, window: {type: "done"},
+    attack: E.mustAttackers && E.mustAttackers(st, p).length ? {type: "attack", card: E.mustAttackers(st, p)[0].uid} : {type: "end_step"}, flash: {type: "pass"}, block: E.mustBlock(st) && E.blockers(st).length ? {type: "block", card: E.blockers(st)[0].uid} : {type: "no_block"}, window: {type: "done"},
     choose: k === "choose" ? {type: "choose", cards: st.prompt.upto ? [] : st.prompt.cands.slice(0, st.prompt.n)} : null}[k] || {type: "done"};
 }
 
