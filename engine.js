@@ -281,17 +281,17 @@ function staticBonus(st, p, fc) {  // 常時効果の BP+（このスピリッ�
 // 常時効果の状態（このスピリットはアタックできない・【激突】など）も含めて調べる
 function hasState(st, p, fc, k) { return hasFx(fc, k) || (!!fc && (staticActive(st, p, fc).some(([s]) => s.op === "flag" && s.k === k && s.tgt !== "all") || groupFlags(st, p, fc, k).length > 0)); }
 // 「〜を持つ自分のスピリットすべては／に…」：場のカードの常時効果のうち、fc に当たる tgt:"all" の flag
-function groupFlags(st, p, fc, k) {
-  const out = [], me = face(fc.no, fc.side);
+function groupFlags(st, p, fc, k) {  // k はフラグの種類か、絞り込む関数
+  const out = [], me = face(fc.no, fc.side), okK = typeof k === "function" ? k : s => s.k === k;
   if (!["spirit", "token"].includes(me.kind) && !hasFx(fc, "asSpirit")) return out;
   for (const q of [p, other(p)]) for (const c of st.players[q].field) for (const [s] of staticActive(st, q, c)) {
-    if (s.op !== "flag" || s.k !== k || s.tgt !== "all") continue;
+    if (s.op !== "flag" || !okK(s) || s.tgt !== "all") continue;
     const who = s.who || "me"; if ((who === "me" && q !== p) || (who === "op" && q === p)) continue;
     if ((s.orSelf && c.uid === fc.uid) || cardOk(st, p, fc, me, s.f || {}, true)) out.push(s);
   }
   // 部品 turnRule（tgt:"all"）：「このターン中、〜を持つ自分のスピリットすべては…」。あとから出たスピリットにも効く
   for (const r of st.turnRules || []) {
-    if (r.turn !== st.turn || r.tgt !== "all" || r.k !== k || !ruleWho(r, p)) continue;
+    if (r.turn !== st.turn || r.tgt !== "all" || !okK(r) || !ruleWho(r, p)) continue;
     if (cardOk(st, p, fc, me, r.f || {}, true)) out.push(r);
   }
   return out;
@@ -315,7 +315,10 @@ function countUids(st, p, uids) { return uids.reduce((a, u) => { try { const [q,
 // 部品 each（bp の倍率をカードごとに）：カード fc について数えるもの
 function measureOf(st, q, fc, k) {
   const fa = face(fc.no, fc.side);
-  if (k === "armorColors") { const m = (fa.effect || "").match(/【装甲[:：]([^】]*)】/); return m ? new Set([...m[1]].filter(ch => COLORS.includes(ch))).size : 0; }
+  if (k === "armorColors") {  // 自分の【装甲】の色＋効果で与えられた【装甲】（“”の中の与える文は数えない）
+    const m = hasKwText(fa.effect, "装甲") && (fa.effect || "").replace(/“[^”]*”/g, "").match(/【装甲[:：]([^】]*)】/);
+    const got = staticActive(st, q, fc).filter(([s]) => s.op === "flag" && s.k === "armor" && s.tgt === "self").map(([s]) => s).concat(groupFlags(st, q, fc, "armor"), fxOf(fc, "armor")).filter(s => (s.kws || []).includes("装甲")).map(s => String(s.v || "")).join("");
+    return new Set([...((m ? m[1] : "") + got)].filter(ch => COLORS.includes(ch))).size; }
   if (k === "lv") return level(st, q, fc);
   if (k === "cost") return fa.cost || 0;
   if (k === "sym") return symsOf(fc, st).length;
@@ -376,7 +379,7 @@ function cardOk(st, q, fc, fa, f, noBp = false) {
   if (f.fam && fc && st && famDepth === 0 && noFamNow(st, q, fc)) return false;  // 1期 暗礁海域：コア2個以下のスピリットは系統なし
   if (f.fam && !f.fam.some(x => (fa.families || []).includes(x)) && !(fc && st && famDepth === 0 && famAsOf(st, q, fc).some(x => f.fam.includes(x)))) return false;  // 初年度「系統：「武装」を与える」（famAsOf にクルークの famGive も入る）  // 初年度「系統：「武装」を与える」
   if (f.famAll && !f.famAll.every(x => (fa.families || []).includes(x))) return false;
-  if (f.kw && !hasKwText(fa.effect, f.kw) && !new RegExp("【チーム：[^】]*" + f.kw).test(fa.effect || "")) return false;
+  if (f.kw && !hasKwText(fa.effect, f.kw) && !new RegExp("【チーム：[^】]*" + f.kw).test(fa.effect || "") && !kwGranted(st, q, fc, f.kw)) return false;
   if (f.color && !attrOf(st, q, fc, fa).includes(f.color)) return false;
   if (f.blockedByF) { const b = st.battle, bl = b && fc && b.attacker === fc.uid && b.blocker && st.players[other(b.player)].field.find(x => x.uid === b.blocker); if (!bl || !cardOk(st, other(b.player), bl, face(bl.no, bl.side), f.blockedByF, true)) return false; }  // 初年度
   if (f.killLv || f.killBp || f.winColor) { const K = st.lastBpKill; if (!K || !fc) return false;  // 初年度：BP比べで破壊した／されたスピリットと同じ Lv・BP・色
@@ -385,7 +388,7 @@ function cardOk(st, q, fc, fa, f, noBp = false) {
     if (f.winColor && !(K.win && [...K.win.attr].some(c => attrOf(st, q, fc, fa).includes(c)))) return false; }
   if (f.colorIn && !f.colorIn.some(c => attrOf(st, q, fc, fa).includes(c))) return false;
   if (f.colorNot && attrOf(st, q, fc, fa).includes(f.colorNot)) return false;
-  if (f.kwIn && !f.kwIn.some(k => hasKwText(fa.effect, k))) return false;
+  if (f.kwIn && !f.kwIn.some(k => hasKwText(fa.effect, k) || kwGranted(st, q, fc, k))) return false;
   if (f.costNot != null && !costs.some(c => c !== f.costNot)) return false;
   if (f.costLeAtk) { const b = st.battle, at = b && st.players[b.player].field.find(x => x.uid === b.attacker); if (!at || !costs.some(c => c <= face(at.no, at.side).cost)) return false; }  // 部品：アタックしているスピリットのコスト以下
   if (f.lvMax != null && !(fc && level(st, q, fc) <= f.lvMax)) return false;
@@ -414,10 +417,25 @@ function cardOk(st, q, fc, fa, f, noBp = false) {
   if (f.famMin != null && (fa.families || []).length < f.famMin) return false;
   return true;
 }
+// 効果で与えられたキーワード効果【kw】を持つか（コーンヒーロの“【激突】…”を与える など。effects.js が与える文の効果に kws を付けている）
+// 自分に付いた効果（fx）・自分の常時効果（“【X】…”を得る）・場のカードの「〜すべてに与える」・このターンの決まり（turnRule）を見る
+let kwDepth = 0;
+function kwGranted(st, p, fc, kw) {
+  if (!fc || !st || !p) return false;
+  const has = s => !!s && (s.kws || []).includes(kw);
+  if ((fc.fx || []).some(has)) return true;
+  if (kwDepth) return false;
+  kwDepth++; try {
+    return staticActive(st, p, fc).some(([s]) => s.op === "flag" && s.tgt !== "all" && has(s)) || groupFlags(st, p, fc, has).length > 0;
+  } finally { kwDepth--; }
+}
 // 効果文にキーワード効果【kw】を持つか（「【水流】を持つ自分のスピリット」のような言及は数えない。2026-12-08 サラッカが自分の言及で条件を満たしていた）
+// 「“【激突】…”を与える」の“”の中も、ほかのカードに与える効果なので数えない（2026-12-08 レスティエルがコーンヒーロを【激突】持ちとして手札に加えていた）
 function hasKwText(eff, kw) {
   const t = eff || ""; let i = -1;
-  while ((i = t.indexOf("【" + kw, i + 1)) >= 0) { const j = t.indexOf("】", i); if (j < 0) return true; if (!/^(を持つ|を持た|を与え|を得|を発揮|の効果|によって|で破棄|が発揮|を失)/.test(t.slice(j + 1))) return true; }
+  while ((i = t.indexOf("【" + kw, i + 1)) >= 0) { const j = t.indexOf("】", i); const pre = t.slice(0, i);
+    if (pre.split("“").length > pre.split("”").length) continue;  // “”の中
+    if (j < 0) return true; if (!/^(を持つ|を持た|を与え|を得|を発揮|の効果|によって|で破棄|が発揮|を失)/.test(t.slice(j + 1))) return true; }
   return false;
 }
 // カード1枚のシンボル（効果で足したもの・「その色のシンボル1つを失う」も入れる）
@@ -1128,7 +1146,7 @@ function actAttack(st, p, a) {
     log(st, p, `${f.name}：【激突】相手は可能ならブロックする`);
     fx(st, "effect", p, [fc], {text: ((ab && ab.text) || "相手のスピリットすべては、可能ならブロックする。").replace(/\n/g, " ").slice(0, 90), kw: "激突"});
   }
-  { const k = ruleFlags(st, p, "blitz").length; if (k && (face(fc.no, fc.side).effect || "").includes("【粉砕")) { st.players[p].cores.trash += k; log(st, p, `ブリッツ：ボイドからコア${k}個をトラッシュへ`); } }  // 1期
+  { const k = ruleFlags(st, p, "blitz").length; if (k && (hasKwText(face(fc.no, fc.side).effect, "粉砕") || kwGranted(st, p, fc, "粉砕"))) { st.players[p].cores.trash += k; log(st, p, `ブリッツ：ボイドからコア${k}個をトラッシュへ`); } }  // 1期
   fire(st, "attack", p, fc); blockAtAttack(st, p, fc); fireEvent(st, "attack", {owner: p, card: fc, by: p}); fireEvent(st, "tapped", {owner: p, card: fc, by: p, effect: false}); flushPend(st);
   openWindow(st, p, `${f.name} のアタックに対する効果`, {keys: ["アタックした"]});
   openWindow(st, other(p), "相手のアタックに対する効果", {keys: ["相手のスピリットがアタックした", "アタックされた"], burst: true});
@@ -2187,7 +2205,7 @@ function execStep(st, p, s, A) {
       if (s.k === "symLose" && !ctx.color) { ctx.did = false; break; }
       for (const [who, fc] of tg()) {
         const dur = s.dur === "static" ? (st.battle ? "battle" : "turn") : s.dur === "battle" && !st.battle ? "turn" : s.dur;  // 誘発で付く「このスピリットは〜」はそのバトル中
-        (fc.fx = fc.fx || []).push({k: s.k, v: s.k === "symLose" || s.v === "$color" ? ctx.color : s.k === "unblockBy" ? s.by : s.v, dur, by: p});
+        (fc.fx = fc.fx || []).push({k: s.k, v: s.k === "symLose" || s.v === "$color" ? ctx.color : s.k === "unblockBy" ? s.by : s.v, dur, by: p, ...(s.kws ? {kws: s.kws} : {})});
         log(st, who, `${cnameFc(fc)}：${FX_JA[s.k] || s.k}${s.k === "sym" ? s.v : s.k === "lvAs" ? s.v : ""}（${s.dur === "battle" ? "このバトル中" : "このターン中"}）`); n++;
       }
       ctx.did = n > 0; break;

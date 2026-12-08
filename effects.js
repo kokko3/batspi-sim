@@ -203,7 +203,27 @@ function perCnt(x) {
 }
 
 // 1文 → 手順の配列。読めなければ null
+// キーワード効果を与える文（“【X】…”を与える／を得る・【X】を与える）から作った効果に、与えるキーワード kws を付ける。
+// エンジンは「【X】を持つ」の判定で、効果文に【X】が無くても kws の付いた効果を受けていれば持っている扱いにする（2026-12-08 ユーザー指示：レスティエルにそろえる）
+const KW_GIVE = /“((?:【[^】]+】)+)[^”]*”(?:という効果)?を(?:与え|得)|(?:^|[^“】])((?:【[^】]+】)+)を(?:与え|得)|⟦与:([^⟧]+)⟧/g;
+function giveKws(x) {  // 先頭に並ぶ【…】の名前（【起動：フラッシュ】は使うタイミングなので除く）
+  const out = [];
+  for (const m of x.matchAll(KW_GIVE)) for (const k of m[3] ? [m[3]] : [...(m[1] || m[2]).matchAll(/【([^】：:]+)/g)].map(z => z[1])) if (k !== "起動" && !out.includes(k)) out.push(k);
+  return out;
+}
+function tagKws(steps, kws) {
+  for (const t of steps || []) {
+    if (t.op === "flag" && t.tgt !== "rule") t.kws = [...new Set((t.kws || []).concat(kws))];
+    if (t.op === "turnRule" && t.r) t.r = Object.assign({}, t.r, {kws: [...new Set((t.r.kws || []).concat(kws))]});
+  }
+  return steps;
+}
 function sentence(x) {
+  const kws = giveKws(x || ""); x = (x || "").replace(/⟦与:[^⟧]+⟧/g, "");
+  const r = sentence0(x);
+  return kws.length && r ? tagKws(r, kws) : r;
+}
+function sentence0(x) {
   let m;
   x = x.replace(/（[^）]*）/g, "").trim();
   if (!x) return [];
@@ -971,8 +991,8 @@ const OLD_SENT = [
   [/【呪撃】『アタック時』このスピリットは、ブロックした相手のスピリット1体をバトル終了時に破壊する。?/g, "【呪撃】このスピリットがブロックされた時、このスピリットをブロックしている相手のスピリット1体を指定する。このバトル終了時、それを破壊する。"],
   [/【光芒】『アタック時』バトル終了時、自分が(?:このバトルで)?使用したマジックカードすべては手札に戻る。?/g, "【光芒】『アタック時』このバトル終了時、自分がこのバトルで使用したマジックカードすべてを手札に戻す。"],
   [/【装甲[:：]([赤紫緑白黄青\/]+)】このスピリットは、指定された色の相手のスピリット\/ネクサス\/マジックの効果を受けない。?/g, "このスピリットは、$1の相手の効果を受けない。"],
-  [/自分の(.*?)スピリットすべてに“【装甲[:：]([赤紫緑白黄青\/]+)】[^”]*”を与える/g, "自分の$1スピリットすべては、$2の相手の効果を受けない"],
-  [/自分の(.*?)スピリットすべてに【装甲[:：]([赤紫緑白黄青\/]+)】を与える/g, "自分の$1スピリットすべては、$2の相手の効果を受けない"],
+  [/自分の(.*?)スピリットすべてに“【装甲[:：]([赤紫緑白黄青\/]+)】[^”]*”を与える/g, "⟦与:装甲⟧自分の$1スピリットすべては、$2の相手の効果を受けない"],
+  [/自分の(.*?)スピリットすべてに【装甲[:：]([赤紫緑白黄青\/]+)】を与える/g, "⟦与:装甲⟧自分の$1スピリットすべては、$2の相手の効果を受けない"],
   [/このスピリットは、相手のスピリット\/マジックの効果の対象にならない/g, "このスピリットは、相手のスピリット/マジックの効果では指定されない"],
   [/このスピリットはアタックできるとき、必ずアタックする/g, "このスピリットは可能ならアタックしなければならない"],
   [/そのスピリットはそのターンに必ずアタックする/g, "このターン中、それは可能ならアタックしなければならない"],
@@ -1339,13 +1359,14 @@ function fixAbs(no, abs) {
   return abs;
 }
 function parseFace(f) {
+  const unmark = abs => { for (const a of abs) for (const k of ["line", "text"]) if (typeof a[k] === "string") a[k] = a[k].replace(/⟦与:[^⟧]+⟧/g, ""); return abs; };  // 与えるキーワードの目印（normalize が入れる）は画面に出さない
   const old = f.old != null ? f.old : isOldCard(f.no);
   const eff = old ? applyFix(f.no, normalize(f.effect || "", true)) : normalize(f.effect || "", false);
-  if ((f.category || "").includes("マジック")) return old ? fixAbs(f.no, parseMagic(eff)) : parseMagic(eff);
+  if ((f.category || "").includes("マジック")) return unmark(old ? fixAbs(f.no, parseMagic(eff)) : parseMagic(eff));
   const abs = eff.split("\n").map((ln, i) => parseLine(ln, i)).filter(a => a.line.trim());
   const skip = NO_IMPL[f.no];
   if (skip) for (const a of abs) if (skip.test(a.line)) { a.steps = null; a.noImpl = true; }
-  return old ? fixAbs(f.no, abs) : abs;
+  return unmark(old ? fixAbs(f.no, abs) : abs);
 }
 
 root.EffectParser = {parseFace, sentence, parseDesc, normalize, isOldCard, eternalReady, body};
