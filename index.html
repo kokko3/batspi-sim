@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v2.8</title>
+<title>バトスピシミュ v2.9</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -2289,8 +2289,10 @@ async function endBox() {
 // エンジンがステップに入るたびに、その時の盤面（自分から見た形）を控える。描くときは
 // 「そのステップの帯を出す → 帯の途中で次の盤面（そのステップの結果）を描く」を順にくり返し、最後に今の盤面を描く
 G.stages = [];
+// 2人対戦でも同じように控える（2026-12-08 ユーザー「オンライン対戦時、相手のトラッシュのコアがスタートステップでリザーブに戻ってる」
+// ＝相手の手を受けたとき、リフレッシュまで済んだ盤面をスタートステップの帯と一緒に描いていた）
 Engine.onStep = st => {
-  if (st !== G.st || netOn() || window.skipStages) return;
+  if (st !== G.st || window.skipStages) return;
   const v = JSON.parse(JSON.stringify(Engine.view(st, ME)));
   G.stages.push({v, i: v.fx.length ? v.fx[v.fx.length - 1].i : 0});
 };
