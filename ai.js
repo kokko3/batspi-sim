@@ -220,7 +220,7 @@ function chooseCards(st, p, pr) {
   return out;
 }
 function fallback(st) {
-  const k = st.prompt && st.prompt.kind;
+  const k = st.prompt && st.prompt.kind, p = st.prompt && st.prompt.player;
   return {order: {type: "order", choice: "first"}, mulligan: {type: "mulligan", redraw: false}, main: {type: "end_step"},
     attack: E.mustAttackers && E.mustAttackers(st, p).length ? {type: "attack", card: E.mustAttackers(st, p)[0].uid} : {type: "end_step"}, flash: {type: "pass"}, block: E.mustBlock(st) && E.blockers(st).length ? {type: "block", card: E.blockers(st)[0].uid} : {type: "no_block"}, window: {type: "done"},
     choose: k === "choose" ? {type: "choose", cards: st.prompt.upto ? [] : st.prompt.cands.slice(0, st.prompt.n)} : null}[k] || {type: "done"};
@@ -298,7 +298,7 @@ function autoDeck(color, seed, format) {
   const all = Object.keys(E.cards()).filter(no => {
     const c = E.getCard(no), f = E.face(no);
     return f.attributes && f.attributes.includes(color) && (f.kind === "spirit" || f.kind === "nexus") && f.cost >= 0 && f.cost <= 8 &&
-      (st0format === "eternal" ? c.le !== 0 && (!root.EffectParser || root.EffectParser.eternalReady(no)) : c.ls !== 0) && f.levels && (f.kind === "nexus" || f.levels.length) && (f.category === "スピリット" || f.category === "ネクサス");  // ブレイヴ・アルティメット・契約はまだ扱えない
+      (/^eternal/.test(st0format) ? c.le !== 0 && (!root.EffectParser || root.EffectParser.eternalReady(no, st0format)) : c.ls !== 0) && f.levels && (f.kind === "nexus" || f.levels.length) && (f.category === "スピリット" || f.category === "ネクサス");  // ブレイヴ・アルティメット・契約はまだ扱えない
   });
   let s = seed || 1; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
   const by = {}; for (const no of all) { const f = E.face(no); const b = f.cost <= 2 ? 0 : f.cost <= 4 ? 1 : f.cost <= 6 ? 2 : 3; (by[b] = by[b] || []).push(no); }
@@ -308,7 +308,7 @@ function autoDeck(color, seed, format) {
     let n = 0;
     for (const no of pool) {
       const nm = E.getCard(no).name; if (names.has(nm) || E.face(no).kind === "nexus" && n > 0) continue;
-      names.add(nm); const lim = st0format === "eternal" ? E.getCard(no).le : E.getCard(no).ls; const k = lim == null ? 3 : Math.min(3, lim);
+      names.add(nm); const lim = /^eternal/.test(st0format) ? E.getCard(no).le : E.getCard(no).ls; const k = lim == null ? 3 : Math.min(3, lim);
       for (let i = 0; i < k && out.length < 40; i++) out.push(no);
       if (++n >= want[b]) break;
     }

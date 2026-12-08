@@ -65,6 +65,9 @@ function parseDeck(text) {
   }
   return out;
 }
+// レギュレーション：standard／eternal（エターナル1期）／eternal2（エターナル2期：BS01〜BS09【超星】。2026-12-09）。ルールはエターナル共通
+const FORMAT_NAME = {standard: "スタンダード", eternal: "エターナル1期", eternal2: "エターナル2期"};
+const isEternal = fmt => /^eternal/.test(fmt || "");
 function checkDeck(cards, fmt) {  // 6-1
   const errs = [];
   if (cards.length < 40) errs.push(`デッキは40枚以上（今 ${cards.length} 枚）[6-1-1]`);
@@ -73,7 +76,8 @@ function checkDeck(cards, fmt) {  // 6-1
   for (const [nm, n] of Object.entries(byName)) if (n > 3) errs.push(`同じ名前は3枚まで：${nm} が ${n} 枚 [6-1-1-2]`);
   for (const [no, n] of Object.entries(byNo)) {
     const c = getCard(no);
-    const lim = fmt === "standard" ? c.ls : c.le;
+    const lim = isEternal(fmt) ? c.le : c.ls;
+    if (isEternal(fmt) && root.EffectParser && root.EffectParser.eternalReady && !no.startsWith("TEST-") && !root.EffectParser.eternalReady(no, fmt)) errs.push(`${FORMAT_NAME[fmt] || fmt}では使えないカード：${no} ${c.name}`);
     if (lim !== null && lim !== undefined && n > lim) errs.push(`${lim === 0 ? "禁止" : `制限 ${lim} 枚`}：${no} ${c.name}（${n} 枚）`);
     if (face(no).kind === "token") errs.push(`トークンはデッキに入れられない：${no}`);
   }
@@ -365,6 +369,7 @@ function cardOk(st, q, fc, fa, f, noBp = false) {
   if (f.souryouTurn && !(fc && fc.via === "souryou" && fc.viaTurn === st.turn)) return false;
   if (f.exSym && !(fa.symbols || []).some(x => x.endsWith("EX"))) return false;
   if (f.state && (!fc || (f.state === "up") !== (fc.state === "up"))) return false;
+  if (f.marked && !(fc && fc.marks && fc.marks[f.marked] === st.turn)) return false;  // 部品：このターン mark の印が付いた（【暴風】で疲労した など）
   if (!noBp && f.bpMax != null && !(fc && bp(st, q, fc) <= f.bpMax)) return false;
   if (!noBp && f.bpMin != null && !(fc && bp(st, q, fc) >= f.bpMin)) return false;
   const costs = fc && st && st.turnRules && fa.kind === "spirit" ? [fa.cost].concat(st.turnRules.filter(r => r.turn === st.turn && r.k === "costAlso" && r.p === q).map(r => r.v)) : [fa.cost];  // 1期 道化師クラン「コスト2のスピリットとしても扱う」
@@ -388,6 +393,7 @@ function cardOk(st, q, fc, fa, f, noBp = false) {
     if (f.winColor && !(K.win && [...K.win.attr].some(c => attrOf(st, q, fc, fa).includes(c)))) return false; }
   if (f.colorIn && !f.colorIn.some(c => attrOf(st, q, fc, fa).includes(c))) return false;
   if (f.colorNot && attrOf(st, q, fc, fa).includes(f.colorNot)) return false;
+  if (f.kwNot && (hasKwText(fa.effect, f.kwNot) || kwGranted(st, q, fc, f.kwNot))) return false;  // 部品 kwNot：【X】を持たない
   if (f.kwIn && !f.kwIn.some(k => hasKwText(fa.effect, k) || kwGranted(st, q, fc, k))) return false;
   if (f.costNot != null && !costs.some(c => c !== f.costNot)) return false;
   if (f.costLeAtk) { const b = st.battle, at = b && st.players[b.player].field.find(x => x.uid === b.attacker); if (!at || !costs.some(c => c <= face(at.no, at.side).cost)) return false; }  // 部品：アタックしているスピリットのコスト以下
@@ -613,7 +619,7 @@ const firstTurn = st => st.turn === 1;
 function runSteps(st, step) {
   const p = st.active, pl = st.players[p];
   for (const s of STEPS.slice(STEPS.indexOf(step))) {
-    if (s === "main2" && st.format === "eternal") continue;  // エターナルには第2メインステップが無い：入りもしない（帯も出さない。2026-12-08 ユーザー「そこは絶対」）
+    if (s === "main2" && isEternal(st.format)) continue;  // エターナルには第2メインステップが無い：入りもしない（帯も出さない。2026-12-08 ユーザー「そこは絶対」）
     st.step = s; clearFx(st, "step"); fx(st, "step", p, [], {step: s, turn: st.turn});  // 画面：ステップの帯
     if (root.Engine && root.Engine.onStep) root.Engine.onStep(st);  // 画面：ステップの始まりの盤面を控える（帯と動きを合わせる）
     if (s === "start") {
@@ -1004,8 +1010,9 @@ function actPlay(st, p, a) {  // 11-1 / 11-2 / 11-3
   if (want === "magic") {
     if (!st.magicUsed || st.magicUsed.turn !== st.turn) st.magicUsed = {turn: st.turn}; (st.magicUsed[p] = st.magicUsed[p] || []).push(c.no);
     const mab = f.abilities.find(x => x.kind === "magic" && x.timing.includes(kind0 === "flash" ? "flash" : "main")) || f.abilities.find(x => x.kind === "magic");
-    const neg = magicNegator(st, p);
-    if (neg) { const used = st.used = st.used || {}; used[`neg:${neg.uid}`] = st.turn; const k = Math.min(2, neg.cores); neg.cores -= k;
+    const ng = magicNegator(st, p, f), neg = ng && ng.fc;
+    if (ng && ng.s.pay === "tapSelf") { neg.state = "tapped"; log(st, other(p), `${cnameFc(neg)}：疲労して、マジック ${f.name} の効果を無効にした（【氷壁】）`); }
+    else if (neg) { const used = st.used = st.used || {}; used[`neg:${neg.uid}`] = st.turn; const k = Math.min(2, neg.cores); neg.cores -= k;
       log(st, other(p), `${cnameFc(neg)}：マジック ${f.name} の効果を無効にした（ネクサスのコア${k}個をボイドへ）`); ruleProcess(st); }
     else if (mab && mab.steps) { queueAbility(st, p, c, mab, ""); if (kind0 === "flash") for (const w of st.pend || []) if (w.auto) w.auto.flash = true; flushPend(st); }
     else openWindow(st, p, `マジック ${f.name} の効果を処理（終わったら完了）`, {force: true});
@@ -1214,7 +1221,8 @@ function actBlock(st, p, a) {
       }
     } }
   if (!st.blk || st.blk.turn !== st.turn) st.blk = {turn: st.turn}; st.blk[p] = (st.blk[p] || 0) + 1;
-  { const at = st.players[b.player].field.find(x => x.uid === b.attacker), keep = at && staticActive(st, p, fc).some(([s]) => s.op === "flag" && s.k === "noTapBlock" && cardOk(st, b.player, at, face(at.no, at.side), s.f || {}, true));  // 初年度 巨神機トール
+  { const at = st.players[b.player].field.find(x => x.uid === b.attacker), keep = at && (staticActive(st, p, fc).some(([s]) => s.op === "flag" && s.k === "noTapBlock" && s.tgt !== "all" && cardOk(st, b.player, at, face(at.no, at.side), s.f || {}, true)) ||  // 初年度 巨神機トール
+      groupFlags(st, p, fc, "noTapBlock").some(s => (!s.af || cardOk(st, b.player, at, face(at.no, at.side), s.af, true)) && (!s.sameCost || face(at.no, at.side).cost === face(fc.no, fc.side).cost)));  // 部品：「〜を持つ自分のスピリットすべては、（同じコストの／af の）相手をブロックしても疲労しない」（2期 BS07-065）
     if (keep) log(st, p, `${cnameFc(fc)} は効果でブロックしても疲労しない`); else fc.state = "tapped"; }
   b.blocker = fc.uid;
   log(st, p, `${f.name}（BP${bp(st, p, fc)}）でブロック`);
@@ -1296,7 +1304,7 @@ function resolveBattle(st) {
   const blk = st.players[q].field.find(x => x.uid === b.blocker);
   if (b.blocker) {
     if (!att || !blk) { log(st, null, "BP比べ：どちらかがいないので何もしない"); return battleNext(st, "end"); }  // 8-1-5-2-1
-    const lvc = b.lvCompare, ba = lvc ? level(st, p, att) : bp(st, p, att), bb = lvc ? level(st, q, blk) : bp(st, q, blk);  // 1期 エンジェルボイス：Lv を比べる
+    const lvc = b.lvCompare, cc = b.coreCompare, ba = cc ? totalCores(st, p, att) : lvc ? level(st, p, att) : bp(st, p, att), bb = cc ? totalCores(st, q, blk) : lvc ? level(st, q, blk) : bp(st, q, blk);  // 部品 battleRule coreCompare：コアの数を比べる（2期 BS06-110）  // 1期 エンジェルボイス：Lv を比べる
     log(st, null, `BP比べ：${cnameFc(att)} ${ba} 対 ${cnameFc(blk)} ${bb}`);
     const losers = [];
     if (ba <= bb) losers.push([p, att]);
@@ -1325,6 +1333,7 @@ function resolveBattle(st) {
       if (g.p !== q || g.turn !== st.turn || (g.bn != null && g.bn !== battleNo(st))) continue;
       if (g.uids ? g.uids.includes(att.uid) : cardOk(st, p, att, face(att.no, att.side), g.f || {})) { const mx = g.max || 0; if (n > mx) log(st, q, `効果でライフは${mx ? mx + "しか" : ""}減らない`); n = Math.min(n, mx); }  // max 無し＝0（2026-12-08 ミストカーテンで NaN になりライフ0でも続いた）
     }
+    for (const g of ruleFlags(st, q, "lifeGuardF")) if (n && cardOk(st, p, att, face(att.no, att.side), g.f || {})) { log(st, q, "効果で、このスピリットのアタックではライフは減らない"); n = 0; }  // 部品 lifeGuardF：f に合うスピリットのアタックではライフが減らない（2期 カイオーなど）
     if (!st.battle?.blocker) for (const c of st.players[q].field) if (staticActive(st, q, c).some(([s]) => s.op === "flag" && s.k === "lifeGuardBp") && bp(st, p, att) <= bp(st, q, c)) { if (n) log(st, q, `${cnameFc(c)} の効果で、ライフは減らない`); n = 0; }  // 初年度 硝子の女神フレイア
     const pl = st.players[q], hit = hasFx(att, "noLife") ? 0 : Math.min(n, pl.cores.life);
     if (hasFx(att, "noLife")) log(st, q, "効果でライフは減らない");
@@ -1456,6 +1465,7 @@ function condOk0(st, p, c, srcUid, A = null) {
   if (c.t === "op_no_attack") return !(st.atk && st.atk.turn === st.turn && st.atk[other(p)] > 0);  // ハートレス・ティン
   if (c.t === "funsai_has") { const L = st.funsaiLast; return !!L && L.turn === st.turn && L.src === srcUid && L.nos.some(no => face(no).kind === c.kind); }  // ジュード
   if (c.t === "names_all") return c.names.every(nm => pl.field.some(fc => face(fc.no, fc.side).name === nm));  // ベル・ダンディア
+  if (c.t === "uses_lt") { const r = ((st.usesT || {})[`${srcUid}#${c.key}`]) || {}; return r.turn !== st.turn || (r.n || 0) < c.n; }  // 部品：このカードの〜を、このターンに n 回より少なく使った（【強襲：N】。数えるのは useMark）
   if (c.t === "once_turn") { const u = st.used = st.used || {}, k = `${p}:${c.key}#once`; if (u[k] === st.turn) return false; u[k] = st.turn; return true; }  // 「この効果はターンに1回しか使えない」
   if (c.t === "sel_op") return !!A && (A.ctx.sel || []).some(u => { try { return cardAt(st, u)[0] !== p; } catch (e) { return false; } });  // 「相手の〜を破壊した場合」
   if (c.t === "period") { const src = pl.field.find(x => x.uid === srcUid); return !!src && periodOk(st, p, src, c.period); }
@@ -1488,7 +1498,7 @@ function condOk0(st, p, c, srcUid, A = null) {
     if (b.blocker === srcUid) return !!(st.blk && st.blk.turn === st.turn && st.blk[p] === 1); return false; }
   if (c.t === "sym_colors") return new Set(fieldSymbols(st, p).flatMap(x => [...x[0]].filter(ch => COLORS.includes(ch)))).size >= c.n;  // 部品：自分のフィールドのシンボルが N 色以上
   if (c.t === "self_lv") { const fc = pl.field.find(x => x.uid === srcUid); return !!fc && level(st, p, fc) >= c.min && (c.max == null || level(st, p, fc) <= c.max); }  // 部品：このスピリットの Lv
-  if (c.t === "tenshou_from") { const fc = pl.field.find(x => x.uid === srcUid); return !!fc && !!fc.tenshouFrom && c.names.some(n => fc.tenshouFrom.includes(n)); }  // 部品：【転召】で指定したスピリットの名前
+  if (c.t === "tenshou_from") { const fc = pl.field.find(x => x.uid === srcUid); return !!fc && !!fc.tenshouFrom && (c.has ? fc.tenshouFrom.includes(c.has) : c.names.some(n => fc.tenshouFrom.includes(n))); }  // has：名前に含む  // 部品：【転召】で指定したスピリットの名前
   if (c.t === "sym_ge") return fieldSymbols(st, p).filter(x => x[0].includes(c.c)).length >= c.n;
   if (c.t === "step_attack") return st.step === "attack" && (c.who === "me" ? st.active === p : st.active !== p);
   if (c.t === "via") { const fc = pl.field.find(x => x.uid === srcUid); return (!!fc && fc.via === c.how) || (c.how === "keisho" && keiCards(st, srcUid).length > 0); }
@@ -1596,6 +1606,7 @@ function fireEvent(st, ev, info) {
       else if (e.subj === "mine") ok = info.owner === q && info.card && !(f.notSelf && info.card.uid === c.uid) &&
         cardOk(st, q, info.card, face(info.card.no, info.card.side), f, !st.players[q].field.includes(info.card));
       else if (e.subj === "op") ok = info.owner !== q && (!e.f || (!!info.card && cardOk(st, info.owner, info.card, face(info.card.no, info.card.side), e.f, true)));
+      else if (e.subj === "myNexus") ok = info.owner === q && !!info.card && face(info.card.no, info.card.side).kind === "nexus" && (!e.byOpFx || (info.by !== q && info.how === "effect"));  // 部品：自分のネクサスが（相手の効果で）破壊された（2期）
       else if (e.subj === "anyNexus") ok = !!info.card && face(info.card.no, info.card.side).kind === "nexus";
       else if (e.subj === "opsp") {  // 自分が相手のスピリットを破壊した（BP の条件は破壊される前の BP で見る）
         const g = Object.assign({}, f); delete g.bpMax; delete g.bpMin;
@@ -1684,6 +1695,8 @@ function destroyCard(st, by, uid, how) {
   const src = st.effBy === by && how !== "BP比べで" ? st.effSrc : null;
   (st.lastDestroy = st.lastDestroy || {})[uid] = {by, src, turn: st.turn, how: how === "BP比べで" ? "battle" : "effect"};
   fireEvent(st, "destroyed_any", {owner: q, card: Object.assign({}, fc), by, how: how === "BP比べで" ? "battle" : "effect", bp: bpWas, src});
+  if (face(fc.no, fc.side).kind === "nexus") { const tc = st.players[q].trash.find(x => x.uid === uid);  // 「自分のネクサスが破壊された時」は、破壊されたこのネクサス自身でも発揮する（公式 Q&A Q22103・Q22117）
+    if (tc) for (const ab of face(fc.no, fc.side).abilities) if (ab.kind === "event" && ab.ev && ab.ev.subj === "myNexus" && !ab.zone && lvOk(ab, lv) && (!ab.ev.byOpFx || (by !== q && how !== "BP比べで"))) queueAbility(st, q, tc, ab, "破壊された時", uid); }
   if (how === "BP比べで" && (hasFx(fc, "bpDieToHand") || (st.bpHandUids || []).includes(uid)) && by !== q) { const pl = st.players[q], c = pl.trash.find(x => x.uid === uid), pay = (st.bpHandPay || {})[uid] || 0;
     if (pay) { delete st.bpHandPay[uid]; if (c && pl.cores.reserve >= pay) { pl.cores.reserve -= pay; pl.cores.trash += pay; log(st, q, `${pay}コスト支払った`); } else if (c) { log(st, q, `${nm}：${pay}コスト払えないので手札に戻らない`); return true; } }
     if (c) { pl.trash = pl.trash.filter(x => x !== c); pl.hand.push(c); log(st, q, `${nm} は効果で手札に戻った`); fx(st, "move", q, [c], {from: "trash", to: "hand"}); } }
@@ -1976,6 +1989,9 @@ function runAuto0(st, w) {
       return "wait";
     }
     if (s.op === "selev") { ctx.sel = ctx.ev ? [ctx.ev] : []; ctx.did = ctx.sel.length > 0; A.pc++; continue; }
+    if (s.op === "selSrc") { ctx.sel = [A.src]; ctx.did = true; A.pc++; continue; }  // 部品：このカード（トラッシュ・手札にあっても）を対象にする（【不死】でトラッシュのこのカードを召喚）
+    if (s.op === "useMark") { const U = st.usesT = st.usesT || {}, k = `${A.src}#${s.key}`; if (!U[k] || U[k].turn !== st.turn) U[k] = {turn: st.turn, n: 0}; U[k].n++; A.pc++; continue; }  // 部品：uses_lt で数える回数を1足す
+    if (s.op === "mark") { for (const u of ctx.sel || []) { const c = st.players.p1.field.concat(st.players.p2.field).find(x => x.uid === u); if (c) (c.marks = c.marks || {})[s.k] = st.turn; } A.pc++; continue; }  // 部品：対象に「このターン〜された」の印（f.marked で絞る）
     if (s.op === "ifdid") { if (!ctx.did) { A.pc = steps.length; break; } A.pc++; continue; }
     if (s.op === "token" && !ctx.tokStop) {  // リザーブのコアが足りなければ、自分の場のカードのコアを持ってきて出せる（2026-12-07 ユーザー指示）
       const no = Object.keys(CARDS).find(k => { const fa = face(k); return fa.kind === "token" && fa.name === s.name; });
@@ -2095,10 +2111,15 @@ function handFace(st, p, fa) {
   return add.length && isSpK(fa.kind) ? Object.assign({}, fa, {families: (fa.families || []).concat(add)}) : fa;
 }
 // 1期 鏡の回廊 Lv2：相手がマジックの効果を使用したとき、その効果を無効にする（ターンに1回・ネクサスのコア2個をボイドへ）
-function magicNegator(st, p) {
+// 部品 magicNegate：colors（その色のマジックだけ）・pay（tapSelf＝このスピリットを疲労させて：2期【氷壁】／既定＝ネクサスのコア2個をボイドへ・ターンに1回）
+function magicNegator(st, p, mf) {
   const q = other(p);
-  for (const fc of st.players[q].field) for (const [s] of staticActive(st, q, fc))
-    if (s.op === "flag" && s.k === "magicNegate" && (st.used || {})[`neg:${fc.uid}`] !== st.turn) return fc;
+  for (const fc of st.players[q].field) for (const [s] of staticActive(st, q, fc)) {
+    if (s.op !== "flag" || s.k !== "magicNegate") continue;
+    if (s.colors && !(mf && [...(mf.attributes || "")].some(ch => s.colors.includes(ch)))) continue;
+    if (s.pay === "tapSelf") { if (fc.state === "up") return {fc, s}; continue; }
+    if ((st.used || {})[`neg:${fc.uid}`] !== st.turn) return {fc, s};
+  }
   return null;
 }
 // 1期 スクルディア：「このスピリットが疲労状態で自分のフィールドにいる間、指定されたスピリットは回復できない」
@@ -2193,7 +2214,9 @@ function execStep(st, p, s, A) {
         }
         if (s.to === "self" && !tg().length) { /* もうフィールドに無い */ }
       } else {
-        let k = s.nKill === "cores" ? ((st.lastBpKill || {}).lose || {}).cores || 0 : s.n; if (s.from === "trash") { k = Math.min(k, pl.cores.trash); pl.cores.trash -= k; }
+        let k = s.nKill === "cores" ? ((st.lastBpKill || {}).lose || {}).cores || 0 : s.n;
+        if (s.untilN != null) k = Math.max(0, s.untilN - pl.cores[s.to] - (pl.soul === s.to ? 1 : 0));  // 部品 untilN：そのゾーンのコアが N 個になるまで（2期 ジークヴルム・ノヴァ「ライフが5になるように」）
+        if (s.from === "trash") { k = Math.min(k, pl.cores.trash); pl.cores.trash -= k; }
         pl.cores[s.to] += k; if (k) { log(st, p, `${s.from === "trash" ? "トラッシュ" : "ボイド"}からコア${k}個を${{reserve: "リザーブ", trash: "トラッシュ", life: "ライフ"}[s.to]}へ`); n++; if (s.to === "life") fireEvent(st, "life_up", {owner: p, by: p}); }
       }
       ctx.did = n > 0; break;
@@ -2619,7 +2642,7 @@ const ACTIONS = {order: actOrder, mulligan: actMulligan, summon: actPlay, place:
   core: actCore, burst_set: actBurstSet, mirage_set: actMirageSet, effect: actEffect, end_step: actEndStep,
   attack: actAttack, block: actBlock, no_block: actNoBlock, pass: actPass, op: actOp, done: actDone, choose: actChoose, activate: actActivate};
 
-root.Engine = {RuleError, hasKeishou, STEPS, STEP_JA, ZONE_JA, other, loadCards, getCard, face, lookup, parseDeck, checkDeck,
+root.Engine = {RuleError, isEternal, FORMAT_NAME, hasKeishou, STEPS, STEP_JA, ZONE_JA, other, loadCards, getCard, face, lookup, parseDeck, checkDeck,
   newGame, apply, view, legal, payCost, mirageCost, soulMagicOk, lv1Cost, level, bp, totalCores, fieldSymbols,
   fieldAbilities: (st, uid) => { const [q, z, fc] = cardAt(st, uid); return z === "field" ? abilitiesOf(fc, st, q) : face(fc.no, fc.side || "A").abilities; },
   hasBurst, cardAt, maxMatch, cards: () => CARDS, cardOk, selCands, blockers, mustBlock, forcedBlockers, abKw, canAttack, flashSummonAb, mustAttackers, magicOk, summonCapped};

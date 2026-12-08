@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v4.0</title>
+<title>バトスピシミュ v4.1</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -1464,8 +1464,8 @@ function dmCat(c) { return /アルティメット/.test(c) ? "アルティメッ
 function dmIndex() {
   if (DM.idx && DM.idxFor === LOADED) return DM.idx;
   const all = Engine.cards ? Engine.cards() : {};
-  const ready = LOADED === "eternal" && window.EffectParser && EffectParser.eternalReady;  // エターナルは整備済みのカードだけ
-  DM.idx = Object.keys(all).filter(no => !no.startsWith("TEST-") && (!ready || EffectParser.eternalReady(no))).map(no => {
+  const ready = Engine.isEternal(LOADED) && window.EffectParser && EffectParser.eternalReady;  // エターナルは整備済みで、そのレギュレーションのカードだけ
+  DM.idx = Object.keys(all).filter(no => !no.startsWith("TEST-") && (!ready || EffectParser.eternalReady(no, LOADED))).map(no => {
     const c = all[no], f = c.faces.A, fb = c.faces.B;
     const eff = (f.effect || "") + (fb ? "\n" + (fb.effect || "") : "");
     const fam = [...(f.families || []), ...((fb && fb.families) || [])];
@@ -1503,7 +1503,7 @@ function dmDeckOrder(a, b) {
 }
 function dmByName(counts, name) { let n = 0; for (const no in counts) if (Engine.getCard(no).name === name) n += counts[no]; return n; }
 function dmLimit(no) {  // 制限：0=禁止・1=1枚まで（null は 3 枚まで）
-  const c = Engine.getCard(no), l = (G.st && G.st.format) === "eternal" ? c.le : c.ls;
+  const c = Engine.getCard(no), l = Engine.isEternal(G.st && G.st.format) ? c.le : c.ls;
   return l == null ? 3 : Math.min(3, +l);
 }
 function dmAdd(no, d) {
@@ -1569,7 +1569,7 @@ function dmOpen(k) { DM.open = DM.open === k ? null : k; dmRenderRes(); dmRender
 function dmRenderFilters() {
   const f = DM.f, el = $("#dmFilters"); if (!el) return;
   const chip = (k, v, label, style = "") => `<button class="dmchip${f[k].includes(v) ? " on" : ""}" style="${style}" onclick="dmToggle('${k}','${v}')">${label}</button>`;
-  const cats = (G.st && G.st.format) === "eternal" ? ["スピリット", "アルティメット", "ブレイヴ", "ネクサス", "マジック"] : ["スピリット", "ネクサス", "マジック"];
+  const cats = Engine.isEternal(G.st && G.st.format) ? ["スピリット", "アルティメット", "ブレイヴ", "ネクサス", "マジック"] : ["スピリット", "ネクサス", "マジック"];
   el.innerHTML = `
     <div class="dmq"><input id="dmQ" placeholder="キーワード（空白で複数・頭に - で除く）" value="${esc(f.q)}" oninput="dmSet('q',this.value)">
       <select onchange="dmSet('where',this.value)">${[["all", "名前・効果・系統"], ["name", "カード名・番号"], ["eff", "効果テキスト"], ["fam", "系統"]].map(([v, l]) => `<option value="${v}"${f.where === v ? " selected" : ""}>${l}</option>`).join("")}</select></div>
@@ -2304,17 +2304,17 @@ ${lv.map((l, i) => `<text x="24" y="${310 + i * 26}" font-size="22" fill="#ddd">
 <text x="276" y="404" font-size="16" text-anchor="end" fill="#888">${x(no)}</text></svg>`;
   return TEXT_CARD[key] = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
 }
-// ---- フォーマット：スタンダード（cards.json・688枚）／エターナル（cards-eternal.json・整備済みのカードだけ。make_cards.py --eternal）
+// ---- フォーマット：スタンダード（cards.json・688枚）／エターナル1期・2期（cards-eternal.json・整備済みのカードだけ。make_cards.py --eternal）
 let FORMAT = store.get("batspiFormat") || "standard", LOADED = null;
 async function loadFormat(fmt) {
   if (LOADED === fmt) return;
-  const r = await fetch(fmt === "eternal" ? "cards-eternal.json" : "cards.json");
+  const r = await fetch(Engine.isEternal(fmt) ? "cards-eternal.json" : "cards.json");  // エターナル1期・2期は同じファイル（どのカードを使えるかは checkDeck・デッキメイカーで絞る）
   Engine.loadCards(await r.json()); LOADED = fmt;
   for (const k of Object.keys(TEXT_CARD)) delete TEXT_CARD[k];
 }
 async function setFormat(fmt) {
   if (fmt === FORMAT && LOADED === fmt) return;
-  $("#deckErr") && ($("#deckErr").textContent = fmt === "eternal" ? "エターナルのカードを読み込み中…（初回は少しかかる）" : "");
+  $("#deckErr") && ($("#deckErr").textContent = Engine.isEternal(fmt) ? "エターナルのカードを読み込み中…（初回は少しかかる）" : "");
   FORMAT = fmt; store.set("batspiFormat", fmt);
   try { await loadFormat(fmt); } catch (e) { $("#deckErr").textContent = "カードのデータが読めなかった"; return; }
   G.st = Engine.newGame(fmt, undefined, [store.get("batspiName") || "あなた", "CPU"]); aiMem = {};
@@ -3272,7 +3272,7 @@ function renderLobby() {
         <button onclick="clearImages()">覚えた画像を消す</button></p>
       <p class="mini" id="imgStatus"></p>
     </details>
-    <div class="grid2" style="margin:8px 0"><span>フォーマット</span><select id="fmtSel" onchange="setFormat(this.value)"><option value="standard"${V.format === "standard" ? " selected" : ""}>スタンダード</option><option value="eternal"${V.format === "eternal" ? " selected" : ""}>エターナル（1期 BS01〜05・P001〜016）</option></select>
+    <div class="grid2" style="margin:8px 0"><span>フォーマット</span><select id="fmtSel" onchange="setFormat(this.value)"><option value="standard"${V.format === "standard" ? " selected" : ""}>スタンダード</option><option value="eternal"${V.format === "eternal" ? " selected" : ""}>エターナル1期（BS01〜05・P001〜016）</option><option value="eternal2"${V.format === "eternal2" ? " selected" : ""}>エターナル2期（BS01〜BS09【超星】・SD01〜02・P001〜027・PX01〜07）</option></select>
       <span>相手（CPU）のデッキ</span><select id="aiColor">${aiOptions()}</select>
       <span>CPU の考え方</span><select id="aiMode"><option value="easy">かんたん（速い）</option></select></div>
     <p class="mini" style="margin-bottom:2px">デッキを入れる（押すと今のデッキと入れ替わる）</p>
@@ -3331,12 +3331,12 @@ async function submitDeck() {
     let aiCards, aiName;
     try {
       aiCards = Engine.parseDeck(preset != null ? preset : STARTERS[sc].text);
-      if (FORMAT === "eternal" && Engine.checkDeck(aiCards, "eternal").length) throw new Error("eternal");
+      if (Engine.isEternal(FORMAT) && Engine.checkDeck(aiCards, FORMAT).length) throw new Error("eternal");
       aiName = "CPU（" + (preset != null ? (DECKS[color.slice(5)] != null ? "登録デッキ " : "マイデッキ ") + color.slice(5) : sc + "：" + STARTERS[sc].name) + "）";
     } catch (e) {  // エターナルは整備済みのカードしか読まないので、スタンダードのデッキは使えない：その色で自動で組む（2026-12-08）
-      if (FORMAT !== "eternal") throw e;
+      if (!Engine.isEternal(FORMAT)) throw e;
       const col = sc || Object.keys(STARTERS)[G.st.seed % 6];
-      aiCards = AI.autoDeck(col, G.st.seed, "eternal"); aiName = `CPU（エターナル1期・${col}の自動デッキ）`;
+      aiCards = AI.autoDeck(col, G.st.seed, FORMAT); aiName = `CPU（${Engine.FORMAT_NAME[FORMAT]}・${col}の自動デッキ）`;
     }
     Engine.apply(G.st, AIP, {type: "deck", cards: aiCards, name: aiName});
     V = await api("/api/state?as=" + ME); ver = V.ver; $("#lobby").innerHTML = ""; scrollTo(0, 0); await preload(); render(); aiRun();
