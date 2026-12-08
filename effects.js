@@ -1,0 +1,754 @@
+// 効果文 → 効果コード（エンジンが実行する手順の並び）に変える。window.EffectParser = {parseFace}
+// 1行＝1つの効果。頭の [Lv1-2]・『召喚時』・【起動：メイン】・〔ターン1回〕 を読み、本文を文ごとに手順へ変える。
+// 読めない文はそこだけ手動（note）。読める手順が1つも無い効果は steps=null（手動で処理する窓を開く）。読める型は下の SENT に足していく。
+//
+// 手順（step）の種類
+//   sel     対象を選ぶ  {who: op|me, type: spirit|nexus|both, n, upto, all, chooser: me|op, f: 条件}
+//   act     選んだ対象（tgt: sel）かこのカード（tgt: self）に  {what: destroy|bounce|tap|heavy|untap|deck_bottom|remove}
+//   bp      BP 増減  {tgt, d, dur: turn|battle|static}
+//   rmcore  コアを取り除く  {tgt, n, to: reserve|trash|void, keepSoul, until}
+//   addcore コアを置く  {from: void|trash, n, to: self|sel|reserve|trash|life}
+//   draw / life（相手のライフを減らす）/ mill（相手のデッキを破棄）/ ifdid（「そうしたなら」）/ pay（コスト支払い）
+//   if（読める条件）/ ask（読めない条件：本人に聞く）/ alt（「かわりに」：次の sel・act を差し替える）/ note（読めない文：そこだけ手動）
+//   bpall   条件に合う自分のスピリットすべてを BP 増減（常時効果）
+(function (root) {
+"use strict";
+
+const TRIG = {
+  "召喚時": ["summon"], "配置時": ["place"], "アタック時": ["attack"], "ブロック時": ["block"],
+  "アタック/ブロック時": ["attack", "block"], "召喚/アタック時": ["summon", "attack"], "召喚/配置時": ["summon", "place"], "破壊時": ["destroyed"], "相手による破壊時": ["destroyed_by_op"],
+  "自分のアタックステップ開始時": ["start_attack_self"], "相手のアタックステップ開始時": ["start_attack_op"],
+  "お互いのアタックステップ開始時": ["start_attack_self", "start_attack_op"], "自分のメインステップ開始時": ["start_main_self"],
+  "自分のエンドステップ": ["end_self"], "自分のドローステップ": ["draw_self"],
+};
+const PERIOD = new Set(["自分のアタックステップ", "相手のアタックステップ", "お互いのアタックステップ", "アタック中", "ブロック中",
+  "アタック/ブロック中", "自分のターン", "相手のターン", "自分のメインステップ", "相手のメインステップ"]);
+
+// 対象の条件（「疲労状態の」「BP5000以下の」「系統：「海緑」を持つ」など）を読む。読み残しがあれば null
+function parseDesc(s) {
+  const f = {};
+  s = s.trim();
+  const R = [
+    [/^(疲労|回復)状態の/, m => { f.state = m[1] === "疲労" ? "tapped" : "up"; }],
+    [/^BP(\d+)(以下|以上)(?:の|で)/, m => { f[m[2] === "以下" ? "bpMax" : "bpMin"] = +m[1]; }],
+    [/^コスト(\d+)(以下|以上)(?:の|で)/, m => { f[m[2] === "以下" ? "costMax" : "costMin"] = +m[1]; }],
+    [/^Lv(\d+)の/, m => { f.lv = +m[1]; }],
+    [/^系統：「([^」]+)」と「([^」]+)」を持つ/, m => { f.famAll = [m[1], m[2]]; }],
+    [/^系統：((?:「[^」]+」(?:か|\/)?)+)を持つ/, m => { f.fam = [...m[1].matchAll(/「([^」]+)」/g)].map(x => x[1]); }],
+    [/^コスト((?:\d+\/)+\d+)(?:の|で)/, m => { f.costIn = m[1].split("/").map(Number); }],
+    [/^コスト(\d+)(?:の|で)/, m => { f.costIn = [+m[1]]; }],
+    [/^コア(\d+)個の/, m => { f.cores = +m[1]; }],
+    [/^コア(\d+)個(以下|以上)の/, m => { f[m[2] === "以下" ? "coresMax" : "coresMin"] = +m[1]; }],
+    [/^(アタック|ブロック|アタック\/ブロック)している/, m => { f.battle = m[1]; }],
+    [/^(アタック\/ブロック|アタック|ブロック)していない/, m => { f.notBattle = m[1]; }],
+    [/^BP(\d+)の/, m => { f.bpMax = +m[1]; f.bpMin = +m[1]; }],
+    [/^シンボル(\d+)つ以上の/, m => { f.symMin = +m[1]; }],
+    [/^シンボル(\d+)つの/, m => { f.symEq = +m[1]; }],
+    [/^真界放状態の/, () => { f.soul = true; }],
+    [/^重疲労状態ではない/, () => { f.notHeavy = true; }],
+    [/^そのスピリットと同じコストで/, () => { f.costEqEv = true; }],
+    [/^【([^】]+)】と([赤紫緑白黄青])のEXシンボルを持つ/, m => { f.kw = m[1]; f.exColor = m[2]; }],
+    [/^破壊時効果を持つ/, () => { f.text = "破壊時"; }],
+    [/^このスピリットをブロックしている/, () => { f.blockingSelf = true; }],
+    [/^効果の記述を持たない/, () => { f.vanilla = true; }],
+    [/^系統(\d+)つ以上を持つ/, m => { f.famMin = +m[1]; }],
+    [/^(ソウルコアが置かれていない|真界放していない)/, () => { f.noSoul = true; }],
+    [/^ソウルコアが置かれている/, () => { f.soul = true; }],
+    [/^このスピリットと同じBPの/, () => { f.bpEqSelf = true; }],
+    [/^(回復状態|疲労状態)(?:で|の)/, m => { f.state = m[1] === "疲労状態" ? "tapped" : "up"; }],
+    [/^このスピリット以外の/, () => { f.notSelf = true; }],
+    [/^このターンに【操霊】で召喚された/, () => { f.souryouTurn = true; }],
+    [/^EXシンボルを持つ/, () => { f.exSym = true; }],
+    [/^(?:消滅|破壊)したスピリット以外の/, () => { f.notEv = true; }],
+    [/^本来はネクサスの/, () => { f.origNexus = true; }],
+    [/^この(?:スピリット|カード)と異なるカード名で/, () => { f.diffNameSelf = true; }],
+    [/^「BPを\+する」効果を受けている/, () => { f.buffed = true; }],
+    [/^そのスピリットのコスト以下の/, () => { f.costLeEv = true; }],
+    [/^ブロック時効果を持つ/, () => { f.text = "ブロック時"; }],
+    [/^【([^】]+)】を持つ/, m => { f.kw = m[1]; }],
+    [/^《?継召》?を持つ/, () => { f.keishou = true; }],
+    [/^([赤紫緑白黄青])の/, m => { f.color = m[1]; }],
+    [/^カード名に「([^」]+)」を含む/, m => { f.nameHas = m[1]; }],
+    [/^「([^」]+)」以外の/, m => { f.notName = m[1]; }],
+    [/^(?:の|で|、)/, () => {}],
+  ];
+  let guard = 0;
+  while (s && guard++ < 20) {
+    let hit = false;
+    for (const [re, fn] of R) { const m = s.match(re); if (m) { fn(m); s = s.slice(m[0].length); hit = true; break; } }
+    if (!hit) return null;
+  }
+  return s ? null : f;
+}
+const TYPE = {"スピリット": "spirit", "ネクサス": "nexus", "スピリット/ネクサス": "both"};
+const WHO = {"相手": "op", "自分": "me", "お互い": "any"};
+const ZONE = {"リザーブ": "reserve", "トラッシュ": "trash", "ボイド": "void", "ライフ": "life"};
+const ACT = {"破壊する": "destroy", "手札に戻す": "bounce", "疲労させる": "tap", "重疲労させる": "heavy", "回復させる": "untap",
+  "デッキの下に戻す": "deck_bottom", "好きな順でデッキの下に戻す": "deck_bottom", "デッキの上に戻す": "deck_top", "除外する": "remove"};
+
+// 「〜なら」の条件。{t: life_le|hand_le|soul_reserve|all|count, ...}。読めなければ null
+function parseCond(c) {
+  let m;
+  c = c.replace(/^さらに、/, "").replace(/^ドローする時、/, "");
+  if ((m = c.match(/^(.*?)相手のスピリットをブロックした$/))) { const f = parseDesc(m[1]); return f && {t: "attacker_f", f}; }
+  if ((m = c.match(/^(コスト[\d\/]+)(?:の(?:(.*?)カード)?)?$/))) { const f = parseDesc(m[1] + "の" + (m[2] || "")); return f && {t: "sel_f", f}; }
+  if (/^【魔述】でこのカードを使用していた$/.test(c)) return {t: "majutsu"};
+  if (/^自分のアタックステップに置いた$/.test(c)) return {t: "and", a: {t: "step_attack", who: "me"}, b: {t: "did"}};
+  if ((m = c.match(/^破棄したカードが(.+を持つ)$/))) { const f = parseDesc(m[1]); return f && {t: "picked_f", f}; }
+  if ((m = c.match(/^戻したカードすべてが(.+を持つ)$/))) { const f = parseDesc(m[1]); return f && {t: "sel_f", f}; }
+  if ((m = c.match(/^(.*?)(自分|相手)の(.*?)(スピリット\/ネクサス|スピリット|ネクサス)が(\d+)(?:体|つ)以下$/))) { const f = parseDesc(m[1] + m[3]); return f && {t: "count", who: WHO[m[2]], type: TYPE[m[4]], f, min: 0, max: +m[5]}; }
+  if ((m = c.match(/^(.+?)自分の「([^」]+)」がいる$/))) { const f = parseDesc(m[1]); return f && {t: "count", who: "me", type: "spirit", f: Object.assign(f, {nameHas: m[2]}), min: 1}; }
+  for (const [re, fix] of [[/^(.+?)で、(.+)$/, a => a], [/^(.+?)ていて、(.+)$/, a => a + "ていた"], [/^(.+?)を持ち、(.+)$/, a => a + "を持つ"], [/^(.+?)があり、(.+)$/, a => a + "がある"]]) {
+    if ((m = c.match(re))) { const a = parseCond(fix(m[1])), b = a && parseCond(m[2]); if (a && b) return {t: "and", a, b}; }
+  }
+  if (/^自分のトラッシュにEXシンボルがない$/.test(c)) return {t: "trash_ex_none"};
+  if (/^このターンに自分のスピリット\/マジックの効果で相手のスピリットを消滅\/破壊していた$/.test(c)) return {t: "op_killed_turn"};
+  if ((m = c.match(/^このターンに自分の効果で(.*?)自分の(.*?)スピリットを破壊していた$/))) { const f = parseDesc(m[1] + m[2]); return f && {t: "self_destroyed_turn", f}; }
+  if (/^このターンに相手のライフが減っていなかった$/.test(c)) return {t: "op_life_not_lost"};
+  if (/^(?:召喚)?コストの支払いにソウルコアを使用していた$/.test(c)) return {t: "soul_paid"};
+  if ((m = c.match(/^(自分|相手)のターン$/))) return {t: "turn_of", who: WHO[m[1]]};
+  if ((m = c.match(/^アタックしたスピリットが(.+を持つ)$/))) { const f = parseDesc(m[1]); return f && {t: "attacker_f", f}; }
+  if ((m = c.match(/^それが「([^」]+)」$/))) return {t: "sel_f", f: {names: [m[1]]}};
+  if ((m = c.match(/^それが、?(.+?を持つ|コスト[\d\/]+)$/))) { const f = parseDesc(/持つ$/.test(m[1]) ? m[1] : m[1] + "の"); return f && {t: "sel_f", f}; }
+  if ((m = c.match(/^(スピリット|ネクサス)を戻した$/))) return {t: "sel_kind", kind: m[1] === "スピリット" ? "spirit" : "nexus"};
+  if ((m = c.match(/^(\d+)枚戻した$/))) return {t: "sel_ge", n: +m[1]};
+  if ((m = c.match(/^自分の([赤紫緑白黄青])シンボルがある$/))) return {t: "sym_ge", c: m[1], n: 1};
+  if ((m = c.match(/^(.*?)自分の「([^」]+)」がいない$/))) { const f = parseDesc(m[1]); return f && {t: "count", who: "me", type: "spirit", f: Object.assign(f, {nameHas: m[2]}), min: 1, none: true}; }
+  if ((m = c.match(/^自分か相手のライフが(\d+)以下$/))) return {t: "any_life_le", n: +m[1]};
+  if (/^このターンに相手のスピリットが消滅していた$/.test(c)) return {t: "op_vanished_any"};
+  if ((m = c.match(/^ターンの(\d+)回目以降のアタック$/))) return {t: "attacks_ge", n: +m[1]};
+  if ((m = c.match(/^(.*?)自分の効果で破壊されていた$/))) { const f = parseDesc(m[1]); return f && {t: "destroyed_by_src", f}; }
+  if ((m = c.match(/^自分のライフが(\d+)以下$/))) return {t: "life_le", n: +m[1]};
+  if ((m = c.match(/^相手のトラッシュに(.*?)カードが(\d+)枚以上ある$/))) { const f = parseDesc(m[1]); return f && {t: "trash_count", who: "op", f, type: null, min: +m[2]}; }
+  if ((m = c.match(/^自分のトラッシュのカードすべてが([赤紫緑白黄青])$/))) return {t: "trash_all_color", c: m[1]};
+  if ((m = c.match(/^このスピリットが(回復|疲労)状態$/))) return {t: "self_state", up: m[1] === "回復"};
+  if ((m = c.match(/^アタックしている相手のスピリットが(回復|疲労)状態$/))) return {t: "atk_state", up: m[1] === "回復"};
+  if ((m = c.match(/^自分のフィールドに([赤紫緑白黄青])シンボルしかない$/))) return {t: "only_sym", c: m[1]};
+  if (/^このターンに自分の効果で相手のスピリットが消滅していた$/.test(c)) return {t: "op_vanished_turn"};
+  if (/^このターンに自分の効果で自分のスピリットを破壊していた$/.test(c)) return {t: "self_destroyed_turn"};
+  if (/^ソウルコアが置かれていないこのスピリット$/.test(c)) return {t: "self_nosoul"};
+  if ((m = c.match(/^(.*?)(自分|相手)の(.*?)(スピリット\/ネクサス|スピリット|ネクサス)がいない$/))) { const f = parseDesc(m[1] + m[3]); return f && {t: "count", who: WHO[m[2]], type: TYPE[m[4]], f, min: 1, none: true}; }
+  if ((m = c.match(/^自分の手札が(\d+)枚以下$/))) return {t: "hand_le", n: +m[1]};
+  if (/^自分のリザーブにソウルコアがある$/.test(c)) return {t: "soul_reserve"};
+  if ((m = c.match(/^(自分|相手)のリザーブのコアが(\d+)個以上$/))) return {t: "reserve_ge", who: WHO[m[1]], n: +m[2]};
+  if ((m = c.match(/^相手のライフが(\d+)以下$/))) return {t: "op_life_le", n: +m[1]};
+  if (/^このターンに自分のライフが減っていた$/.test(c)) return {t: "life_lost_turn"};
+  if (/^自分のトラッシュにソウルコアがある$/.test(c)) return {t: "soul_trash"};
+  if ((m = c.match(/^このターンに自分が(.*?)マジックカードを使用していた$/))) { const f = parseDesc(m[1]); return f && {t: "magic_used", f}; }
+  if ((m = c.match(/^自分のトラッシュに(.*?)(スピリット|ネクサス|マジック)?カードがある$/))) { const f = parseDesc(m[1]); return f && {t: "trash_count", f, type: {スピリット: "spirit", ネクサス: "nexus", マジック: "magic"}[m[2]] || null, min: 1}; }
+  if ((m = c.match(/^自分のトラッシュに(.*?)(スピリット|ネクサス|マジック)?カードが(\d+)枚以上ある$/))) { const f = parseDesc(m[1]); return f && {t: "trash_count", f, type: {スピリット: "spirit", ネクサス: "nexus", マジック: "magic"}[m[2]] || null, min: +m[3]}; }
+  if ((m = c.match(/^このスピリットがBP(\d+)(以上|以下)$/))) return {t: "self_bp", n: +m[1], ge: m[2] === "以上"};
+  if (/^このターンに自分のスピリットが破壊されていた$/.test(c)) return {t: "destroyed_turn"};
+  if (/^このターンの最初のアタック\/ブロック$/.test(c)) return {t: "first_ab"};
+  if ((m = c.match(/^(.*?)自分の(.*?)スピリットが(アタック|ブロック)している$/))) { const f = parseDesc(m[1] + m[2]); if (!f) return null; f.battle = m[3]; return {t: "count", type: "spirit", f, min: 1}; }
+  if ((m = c.match(/^自分の(.)シンボルが(\d+)つ以上ある$/))) return {t: "sym_ge", c: m[1], n: +m[2]};
+  if ((m = c.match(/^(自分|相手)のアタックステップ$/))) return {t: "step_attack", who: WHO[m[1]]};
+  if (/^継召して(?:召喚|使用)していた$/.test(c)) return {t: "via", how: "keisho"};
+  if ((m = c.match(/^この継召で(?:(.*?)カードを)?(\d+)枚以上除外していた$/))) { const f = m[1] ? parseDesc(m[1]) : {}; return f && {t: "kei_ge", f, n: +m[2]}; }
+  if (/^【Fチェンジ】で召喚していた$/.test(c)) return {t: "via", how: "fchange"};
+  if ((m = c.match(/^自分の「([^」]+)」がいる$/))) return {t: "count", type: "spirit", f: {nameHas: m[1]}, min: 1};
+  if (/^このスピリットがブロックされている$/.test(c)) return {t: "self_blocked"};
+  if ((m = c.match(/^このターンに自分が(\d+)回以上アタックしていた$/))) return {t: "attacks_ge", n: +m[1]};
+  if ((m = c.match(/^自分の手札が(\d+)枚以上$/))) return {t: "hand_ge", n: +m[1]};
+  if ((m = c.match(/^自分のライフが(\d+)以上$/))) return {t: "life_ge", n: +m[1]};
+  if ((m = c.match(/^自分の(スピリット\/ネクサス|スピリット|ネクサス)すべてが(.+)を持つ$/))) {
+    const f = parseDesc(m[2].replace(/^(.*)$/, "$1を持つ")); if (!f) return null;
+    return {t: "all", type: TYPE[m[1]], f};
+  }
+  if ((m = c.match(/^(.*?)(自分|相手)の(.*?)(スピリット\/ネクサス|スピリット|ネクサス)が(?:(\d+)(?:体|つ)以上)?(いる|ある)$/))) {
+    const f = parseDesc(m[1] + m[3]); if (!f) return null;
+    return {t: "count", who: WHO[m[2]], type: TYPE[m[4]], f, min: +(m[5] || 1)};
+  }
+  return null;
+}
+
+// 「〜1体につき、指定するBPを+1000する」の後ろ半分（前の手順の数を増やす）と前半分（数えるもの）
+const PERMOD = [[/^指定するBPを\+(\d+)する$/, "sel", "f.bpMax", 1], [/^指定するコストを\+(\d+)する$/, "sel", "f.costMax", 1],
+  [/^指定する(?:体数|数)を\+(\d+)(?:体|つ)する$/, "sel", "n", 1], [/^置くコアを\+(\d+)個する$/, "rmcore", "n", 1],
+  [/^ドローの枚数を\+(\d+)枚する$/, "draw", "n", 1], [/^このBP-を-(\d+)する$/, "bp", "d", -1], [/^指定するBPを合計\+(\d+)する$/, "sel", "f.bpSum", 1]];
+function perMod(y) { for (const [re, tgt, key, sg] of PERMOD) { const m = y.match(re); if (m) return {tgt, key, add: sg * m[1]}; } return null; }
+function perCnt(x) {
+  let m;
+  if ((m = x.match(/^この継召で除外した(?:(.*?)カードの)?EXシンボル1つにつき$/))) { const f = m[1] ? parseDesc(m[1]) : {}; return f && {k: "kei", f}; }
+  if ((m = x.match(/^自分のトラッシュの(.*?)(スピリット|ネクサス|マジック)?カード1枚につき$/))) { const f = parseDesc(m[1]); return f && {k: "trash", f, type: {スピリット: "spirit", ネクサス: "nexus", マジック: "magic"}[m[2]] || null}; }
+  if ((m = x.match(/^(.*?)(相手|自分)の(.*?)(スピリット\/ネクサス|スピリット|ネクサス)1(?:体|つ)につき$/))) { const f = parseDesc(m[1] + m[3]); return f && {k: "field", who: WHO[m[2]], type: TYPE[m[4]], f}; }
+  if (/^破壊したスピリット1体につき$/.test(x)) return {k: "sel"};
+  if (/^破壊したネクサスのコスト1につき$/.test(x)) return {k: "selcost"};
+  return null;
+}
+
+// 1文 → 手順の配列。読めなければ null
+function sentence(x) {
+  let m;
+  x = x.replace(/（[^）]*）/g, "").trim();
+  if (!x) return [];
+  if (/^このバトル中、自分のスピリットすべてはそのBP以下の相手のスピリットからブロックされない$/.test(x)) return [{op: "unblockEvBp"}];
+  // あとで起きる効果（「なら」より先に読む：「〜した時、自分のアタックステップなら、〜」）
+  if ((m = x.match(/^(?:(このターン中|このバトル中)、)?(それ|このスピリット)が(BP比べで相手のスピリットだけを破壊した|相手のライフを減らした)時、(.+)$/))) {
+    const r = sentence(m[4]); const DU = {"このターン中": "turn", "このバトル中": "battle"};
+    return r && [{op: "delay", ev: m[3].startsWith("BP") ? "bp_win" : "life_hit", tgt: /このスピリット/.test(m[2]) ? "self" : "sel", dur: DU[m[1]] || "turn", steps: r}];
+  }
+  if ((m = x.match(/^これらを(\d+)回行う$/))) return [{op: "repeat", n: +m[1]}];
+  if ((m = x.match(/^トークンを出す時、自分の手札(\d+)枚を好きな順でデッキの下に戻せる$/))) return [{op: "hand", n: +m[1], to: "deck_bottom", upto: true, before: "token"}];
+  if (/^【魔述】でこのカードを使用していた$/.test(x)) return null;
+  if ((m = x.match(/^このステップ中、それの([赤紫緑白黄青])シンボル1つを\1のEXシンボル1つとして扱う$/))) return [{op: "symas", from: m[1], to: m[1] + "EX"}];
+  if ((m = x.match(/^(.+?)なら、コストを支払わずに(召喚|配置)できる$/))) { const c = parseCond(m[1]); return [{op: "alt", c, q: c ? null : m[1], patch: {op: "summon", free: true}}]; }
+  if (/^このスピリットを手札に戻せる$/.test(x)) return [{op: "may", what: "このスピリットを手札に戻す"}, {op: "selfback"}];
+  if ((m = x.match(/^(.+?)(で|を持ち)、(\d+)コスト支払うなら、(.+)$/))) {
+    const c = parseCond(m[2] === "で" ? m[1] : m[1] + "を持つ"), r = c && sentence(m[4]);
+    if (r && !r.some(t => t.op === "note")) return [{op: "if", c, skip: r.length + 2}, {op: "may", what: `${m[3]}コスト支払う`}, {op: "pay", n: +m[3]}].concat(r);
+  }
+  if ((m = x.match(/^(\d+)コスト支払える$/))) return [{op: "may", what: `${m[1]}コスト支払う`}, {op: "pay", n: +m[1]}];
+  if ((m = x.match(/^それらの(ソウルコア以外の)?コア合計(\d+)個を(リザーブ|トラッシュ)に置く$/))) return [{op: "rmcore", tgt: "sel", n: +m[2], to: ZONE[m[3]], keepSoul: !!m[1], total: true}];
+  if (/^それの召喚時効果1つを発揮する$/.test(x)) return [{op: "runkw", of: "sel", trig: "召喚時"}];
+  if ((m = x.match(/^それの【(操霊|地鳴|増幅)】を発揮する$/))) return [{op: "runkw", of: "sel", kw: m[1]}];
+  if ((m = x.match(/^破壊したそれが持つ【地鳴】で指定された枚数1につき、(.+)$/))) { const r = sentence(m[1]); if (r) return [{op: "count", what: "seljinari", per: 1}].concat(r.map(t => Object.assign({mult: true}, t))); }
+  if ((m = x.match(/^ドローしたカード1枚につき、(.+)$/))) { const r = sentence(m[1]); if (r) return [{op: "count", what: "drawn", per: 1}].concat(r.map(t => Object.assign({mult: true}, t))); }
+  if ((m = x.match(/^(?:その後、)?破棄した(.*?)カード(\d+)枚を指定(する|できる)$/))) { const f = parseDesc(m[1]); return f && [{op: "tsel", f, type: null, n: +m[2], upto: m[3] === "できる", fromMilled: true}]; }
+  if (/^破壊したそれの効果を発揮させない$/.test(x)) return [{op: "cancelfx"}];
+  if ((m = x.match(/^(.*?)自分のスピリット1体の本来のLv1BP以下の相手のスピリット1体を指定する$/))) { const f = parseDesc(m[1]); return f && [{op: "sel", who: "me", type: "spirit", n: 1, upto: false, chooser: "me", f}, {op: "sel", who: "op", type: "spirit", n: 1, upto: false, chooser: "me", f: {bpLeSelLv1: true}}]; }
+  if (/^対象を指定する時、自分のネクサス1つを指定できる$/.test(x)) return [{op: "presel", steps: [{op: "sel", who: "me", type: "nexus", n: 1, upto: true, chooser: "me", f: {}}]}];
+  if ((m = x.match(/^(.*?)相手のスピリット1体か、(.*?)相手のネクサス1つを指定する$/))) { const a = parseDesc(m[1]), b = parseDesc(m[2]); return a && b && [{op: "sel", who: "op", type: "both", n: 1, upto: false, chooser: "me", f: {kindF: {spirit: a, nexus: b}}}]; }
+  if ((m = x.match(/^(.*?)相手のスピリット(\d+)体か(.*?)相手のスピリット(\d+)体を指定する$/)) && m[2] !== m[4]) {
+    const a = parseDesc(m[1]), b = parseDesc(m[3]); if (!a || !b) return null;
+    return [{op: "choice", q: "どちらで指定する？", a: `${m[1]}相手のスピリット${m[2]}体`, b: `${m[3]}相手のスピリット${m[4]}体`, skipA: 2},
+      {op: "sel", who: "op", type: "spirit", n: +m[2], upto: false, chooser: "me", f: a}, {op: "jump", n: 1}, {op: "sel", who: "op", type: "spirit", n: +m[4], upto: false, chooser: "me", f: b}];
+  }
+  if ((m = x.match(/^自分のフィールド\/リザーブのコア1個以上をそれら?に置き、(このステップ中|このバトル中)、それら?はネクサスの効果を発揮せず、“((?:[①-⑩]Lv\d+BP\d+、?)+)”のスピリットとして扱う$/))) {
+    const lv = [...m[2].matchAll(/([①-⑩])Lv(\d+)BP(\d+)/g)].map(z => [+z[2], "①②③④⑤⑥⑦⑧⑨⑩".indexOf(z[1]) + 1, +z[3]]);
+    return [{op: "num", from: "reserve", max: 99, min: 1}, {op: "movecore", n: "num", from: "reserve", to: "sel"}, {op: "flag", tgt: "sel", k: "asSpirit", v: lv, dur: m[1] === "このステップ中" ? "step" : "battle"}];
+  }
+  if ((m = x.match(/^このステップ中、このネクサスはネクサスの効果を発揮せず、“((?:[①-⑩]Lv\d+BP\d+、?)+)”のスピリットとして扱う$/))) {
+    const lv = [...m[1].matchAll(/([①-⑩])Lv(\d+)BP(\d+)/g)].map(z => [+z[2], "①②③④⑤⑥⑦⑧⑨⑩".indexOf(z[1]) + 1, +z[3]]);
+    return [{op: "flag", tgt: "self", k: "asSpirit", v: lv, dur: "step"}];
+  }
+  if ((m = x.match(/^(このターン中|このバトル中)、それに“(.+)”を与える$/))) {
+    const g = parseLine(m[2], 900);
+    if (g.steps && ["event", "trigger"].includes(g.kind) && !g.steps.some(t => t.op === "note")) { g.granted = true; return [{op: "flag", tgt: "sel", k: "grant", v: g, dur: m[1] === "このターン中" ? "turn" : "battle"}]; }
+  }
+  if ((m = x.match(/^(.+?)なら、デッキに戻す枚数を-(\d+)枚する$/))) { const c = parseCond(m[1]); return c && [{op: "modhand", c, d: +m[2]}]; }
+  if ((m = x.match(/^(.+?につき)、(.+)$/))) { const c = perCnt(m[1]), d = c && perMod(m[2]); if (d) return [Object.assign({op: "permod", cnt: c}, d)];
+    if (c && (c.k === "kei" || c.k === "trash")) { const r = sentence(m[2]); if (r && !r.some(t => t.op === "note")) return [{op: "count", what: "per", cnt: c, per: 1}].concat(r.map(t => Object.assign({mult: true}, t))); } }
+  if ((m = x.match(/^自分の(スピリット|ネクサス)を好きなだけ指定する$/))) return [{op: "sel", who: "me", type: TYPE[m[1]], n: 99, upto: true, chooser: "me", f: {}}];
+  if ((m = x.match(/^このスピリットのBP(\d+)につき、(.+)$/))) { const r = sentence(m[2]); if (r && !r.some(t => t.op === "note")) return [{op: "count", what: "selfbp", per: +m[1]}].concat(r.map(t => Object.assign({mult: true}, t))); }
+  if ((m = x.match(/^(?:破壊した|疲労した)(?:スピリット|ネクサス)1(?:体|つ)につき、(.+)$/))) { const r = sentence(m[1]); if (r && !r.some(t => t.op === "note")) return [{op: "count", what: "sel", per: 1}].concat(r.map(t => Object.assign({mult: true}, t))); }
+
+  if ((m = x.match(/^(?:そうしたなら|(?:\d+枚以上)?(?:戻した|消滅した|疲労した|破棄した|破壊した|回復した|手札に加えた|置いた|重疲労した)(?:カードが\d+枚以上ある)?なら)、(.+)$/))) { const r = sentence(m[1]); return r && [{op: "ifdid"}].concat(r); }
+  if ((m = x.match(/^その後、それら?がBP(\d+)(以下)?なら破壊する$/))) return [{op: "act", what: "destroy", tgt: "sel", ifBpMax: +m[1]}];
+  if ((m = x.match(/^その後、それら?がBP(\d+)(以下)?ならデッキの下に戻す$/))) return [{op: "act", what: "deck_bottom", tgt: "sel", ifBpMax: +m[1]}];
+  if ((m = x.match(/^その後、(.+)$/))) return sentence(m[1]);
+  if (/^自身は(同じカード名のこの効果|【[^】]+】)をターンに\d+回しか使えない$/.test(x)) return [{op: "oncename"}];
+  // 「〜なら、かわりに指定するBPを6000以下にする」：前の「指定する」を差し替える（alt。body が sel の前に入れる）
+  if ((m = x.match(/^(\d+)コスト支払うなら、(.+)$/))) { const r = sentence(m[2]); return r && [{op: "may", what: `${m[1]}コスト支払う`}, {op: "pay", n: +m[1]}].concat(r); }
+  if ((m = x.match(/^(.*?)(相手|自分)の(.*?)(スピリット\/ネクサス|スピリット|ネクサス)(\d+)(?:体|つ)につき、(.+)$/))) {
+    const f = parseDesc(m[1] + m[3]), rest = f && sentence(m[6]);
+    if (rest && !rest.some(t => t.op === "note")) return [{op: "count", what: "field", who: WHO[m[2]], type: TYPE[m[4]], f, per: +m[5]}].concat(rest.map(t => Object.assign({mult: true}, t)));
+  }
+  if ((m = x.match(/^このスピリットのコア(\d+)個につき、(.+)$/))) { const rest = sentence(m[2]); return rest && [{op: "count", what: "selfcore", per: +m[1]}].concat(rest.map(t => Object.assign({mult: true}, t))); }
+  if ((m = x.match(/^ソウルコアが置かれていないこのスピリットは(.+)$/))) { const r = sentence("このスピリットは" + m[1]); return r && [{op: "if", c: {t: "self_nosoul"}, skip: r.length}].concat(r); }
+  if ((m = x.match(/^(.+?)なら、かわりに(.+)$/))) {
+    const c = parseCond(m[1]), y = m[2]; let patch = null, mm;
+    if ((mm = y.match(/^指定するBPを(\d+)(以下|以上)にする$/))) patch = {op: "sel", f: {[mm[2] === "以下" ? "bpMax" : "bpMin"]: +mm[1]}};
+    else if ((mm = y.match(/^指定するコストを(\d+)(以下|以上)にする$/))) patch = {op: "sel", f: {[mm[2] === "以下" ? "costMax" : "costMin"]: +mm[1]}};
+    else if ((mm = y.match(/^指定する(?:体数|数)を(\d+)(?:体|つ)にする$/))) patch = {op: "sel", n: +mm[1]};
+    else if ((mm = y.match(/^それら?を(.+)$/)) && ACT[mm[1]]) patch = {op: "act", what: ACT[mm[1]]};
+    else if ((mm = y.match(/^出すトークンの体数を(\d+)体(まで)?にする$/))) patch = {op: "token", n: +mm[1]};
+    else if ((mm = y.match(/^(\d+)枚ドローする$/))) patch = {op: "_replace", steps: [{op: "draw", n: +mm[1]}]};
+    else if ((mm = y.match(/^コアをこのスピリットに置く$/))) patch = {op: "addcore", to: "self"};
+    else if ((mm = y.match(/^(?:それら?を)?BP([+-])(\d+)する$/))) patch = {op: "bp", d: (mm[1] === "-" ? -1 : 1) * mm[2]};
+    else if ((mm = y.match(/^ドローの枚数を(\d+)枚にする$/))) patch = {op: "draw", n: +mm[1]};
+    else if ((mm = y.match(/^置くコアを(\d+)個にする$/))) patch = {op: "rmcore", n: +mm[1], orOp: "addcore"};
+    else if ((mm = y.match(/^手札に加える枚数を(\d+)枚にする$/))) patch = {op: "pick", n: +mm[1]};
+    else if ((mm = y.match(/^オープンする枚数を(\d+)枚にする$/))) patch = {op: "open", n: +mm[1]};
+    else if ((mm = y.match(/^指定する(?:体数|数)を(\d+)(?:体|つ)までにする$/))) patch = {op: "sel", n: +mm[1], upto: true};
+    else if ((mm = y.match(/^指定するコアを(\d+)個以下にする$/))) patch = {op: "sel", f: {coresMax: +mm[1]}};
+    else if ((mm = y.match(/^指定するBPを合計(\d+)までにする$/))) patch = {op: "sel", f: {bpMax: +mm[1]}, sum: {k: "bp", max: +mm[1]}};
+    else if ((mm = y.match(/^指定するBPを(\d+)以下か(\d+)以上にする$/))) patch = {op: "sel", fRep: {anyOf: [{bpMax: +mm[1]}, {bpMin: +mm[2]}]}};
+    else if ((mm = y.match(/^指定する対象を(.*?)(?:相手|自分)の(?:スピリット|ネクサス)にする$/))) { const f = parseDesc(mm[1]); if (f) patch = {op: "sel", fRep: f}; }
+    else if ((mm = y.match(/^指定する対象を(.*?)((?:(?:スピリット|ネクサス|マジック)カード\/?)+)にする$/))) { const f = parseDesc(mm[1]); if (f) patch = {op: "tsel", fRep: f, type: null, types: [...mm[2].matchAll(/(スピリット|ネクサス|マジック)/g)].map(z => ({スピリット: "spirit", ネクサス: "nexus", マジック: "magic"})[z[1]])}; }
+    else if (/^それのコア1個をリザーブに置く$/.test(y)) patch = {op: "rmcore", keepSoul: false};
+    else if (/^コアを自分のリザーブに置く$/.test(y)) patch = {op: "addcore", to: "reserve"};
+    else if (/^それをデッキの下に戻せる$/.test(y)) patch = {op: "act", what: "deck_bottom"};
+    if (!patch) return null;
+    return [{op: "alt", c, q: c ? null : m[1], patch}];
+  }
+  if ((m = x.match(/^(.+?)なら、(.+)$/))) {
+    const c = parseCond(m[1]); const r = sentence(m[2]); if (!r || r.some(t => t.op === "note")) return null;
+    return c ? [{op: "if", c, skip: r.length}].concat(r) : [{op: "ask", q: m[1], skip: r.length}].concat(r);  // 読めない条件は本人に聞く
+  }
+  // 対象を選ぶ（条件は「誰の」の前にも後ろにも付く）
+  if ((m = x.match(/^(.*?)相手のスピリット(\d+)体か、(.*?)相手のスピリット\2体を指定(する|できる)$/))) {
+    const a = parseDesc(m[1]), b = parseDesc(m[3]); return a && b && [{op: "sel", who: "op", type: "spirit", n: +m[2], upto: m[4] === "できる", chooser: "me", f: {anyOf: [a, b]}}];
+  }
+  if ((m = x.match(/^(.*?)自分の(?:トークンの)?((?:「[^」]+」\/?)+)(\d+)体を(指定する|指定できる|疲労させる)$/))) {
+    const f = parseDesc(m[1] || ""); if (!f) return null; f.names = [...m[2].matchAll(/「([^」]+)」/g)].map(y => y[1]);
+    const sel = {op: "sel", who: "me", type: "spirit", n: +m[3], upto: m[4] === "指定できる", chooser: "me", f};
+    return m[4] === "疲労させる" ? [sel, {op: "act", what: "tap", tgt: "sel"}] : [sel];
+  }
+  if ((m = x.match(/^(.*?)自分と相手の(.*?)スピリット合計(\d+)体を指定する$/))) { const f = parseDesc(m[1] + m[2]); return f && [{op: "sel", who: "any", type: "spirit", n: +m[3], upto: false, chooser: "me", f}]; }
+  if ((m = x.match(/^(.+?)と(.+?)の相手のスピリット(\d+)体ずつを指定する$/))) { const a = parseDesc(m[1] + "の"), b = parseDesc(m[2] + "の"); return a && b && [{op: "sel", who: "op", type: "spirit", n: +m[3], upto: false, chooser: "me", f: a}, {op: "sel", who: "op", type: "spirit", n: +m[3], upto: false, chooser: "me", f: b, add: true}]; }
+  if ((m = x.match(/^(BP|コスト)合計(\d+)まで相手のスピリット(?:(\d+)体までを|を好きなだけ)指定する$/))) { const k = m[1] === "BP" ? "bp" : "cost"; return [{op: "sel", who: "op", type: "spirit", n: m[3] ? +m[3] : 99, upto: true, chooser: "me", f: {[k + "Max"]: +m[2]}, sum: {k, max: +m[2]}}]; }
+  const SEL = /^(.*?)(相手|自分か相手|自分)の(.*?)(スピリット\/ネクサス|スピリット|ネクサス)(\d+)(?:体|つ)(まで)?を(、相手が指定する|指定する|指定できる)$/;
+  if ((m = x.match(SEL))) {
+    const f = parseDesc(m[1] + m[3]); if (!f) return null;
+    return [{op: "sel", who: WHO[m[2]] || "any", type: TYPE[m[4]], n: +m[5], upto: !!m[6] || m[7] === "指定できる", chooser: m[7].includes("相手が") ? "op" : "me", f}];
+  }
+  if ((m = x.match(/^(?:(このターン中|このバトル中)、)?(.*?)(相手|自分|お互い)の(.*?)(スピリット\/ネクサス|スピリット|ネクサス)すべてを(.+)$/))) {
+    const f = parseDesc(m[2] + m[4]);
+    const rest = f && sentence((m[1] ? m[1] + "、" : "") + "それらを" + m[6]);
+    if (rest) return [{op: "sel", who: WHO[m[3]], type: TYPE[m[5]], all: true, f}].concat(rest);
+  }
+  // 「〜の自分のネクサス1つを疲労させる」のように、選んですぐ処理する
+  if ((m = x.match(/^(.*?)(相手|自分)の(.*?)(スピリット\/ネクサス|スピリット|ネクサス)(\d+)(?:体|つ)を(.+)$/)) && (ACT[m[6]] || ACT[m[6].replace(/できる$/, "する")])) {
+    const f = parseDesc(m[1] + m[3]); if (!f) return null; const may = !ACT[m[6]];
+    return [{op: "sel", who: WHO[m[2]], type: TYPE[m[4]], n: +m[5], upto: may, chooser: "me", f}, {op: "act", what: ACT[m[6]] || ACT[m[6].replace(/できる$/, "する")], tgt: "sel"}];
+  }
+  // デッキのオープン
+  if ((m = x.match(/^自分のデッキの上から(\d+)枚をオープン(する|できる)$/))) return [{op: "open", n: +m[1]}];
+  if ((m = x.match(/^その中の(.+?カード\d+枚)と、(.+?カード\d+枚)を手札に加える$/))) { const a = sentence(`その中の${m[1]}を手札に加える`), b = a && sentence(`その中の${m[2]}を手札に加える`); if (b) return a.concat(b); }
+  if ((m = x.match(/^その中の(.*?)、?(スピリット|ネクサス|マジック)カードと(スピリット|ネクサス|マジック)カード(\d+)枚ずつを手札に加える$/))) { const a = sentence(`その中の${m[1]}${m[2]}カード${m[4]}枚を手札に加える`), b = a && sentence(`その中の${m[1]}${m[3]}カード${m[4]}枚を手札に加える`); if (b) return a.concat(b); }
+  if ((m = x.match(/^その中の(.*?)((?:(?:スピリット|ネクサス|マジック)カード\/?)*|カード)(\d+枚(?:まで)?|すべて)を(手札に加える|破棄する|(コストを支払わずに)?(召喚|配置|召喚\/配置)(する|できる))$/)) && m[2]) {
+    const f = parseDesc(m[1]); if (!f) return null;
+    const types = [...m[2].matchAll(/(スピリット|ネクサス|マジック)/g)].map(y => ({スピリット: "spirit", ネクサス: "nexus", マジック: "magic"})[y[1]]);
+    const all = m[3] === "すべて", n = all ? 99 : parseInt(m[3]), upto = all || /まで/.test(m[3]) || m[7] === "できる";
+    const pk = {op: "pick", f, type: types.length === 1 ? types[0] : null, types: types.length > 1 ? types : undefined, n, upto, to: m[4] === "破棄する" ? "trash" : m[4] === "手札に加える" ? "hand" : "sel"};
+    return pk.to === "sel" ? [pk, {op: "summon", tgt: "sel", how: m[6] === "配置" ? "配置" : "召喚", free: !!m[5]}] : [pk];
+  }
+  if ((m = x.match(/^その中の(.*?)(スピリット|ネクサス|マジック)?カード(\d+)枚を(手札に加える|破棄する)$/))) {
+    const f = parseDesc(m[1]); if (!f) return null;
+    return [{op: "pick", f, type: {スピリット: "spirit", ネクサス: "nexus", マジック: "magic"}[m[2]] || null, n: +m[3], to: m[4] === "破棄する" ? "trash" : "hand"}];
+  }
+  if ((m = x.match(/^それが(.*?)(スピリット|ネクサス|マジック)?カードなら手札に加える$/))) {
+    const f = parseDesc(m[1]); if (!f) return null;
+    return [{op: "pick", f, type: {スピリット: "spirit", ネクサス: "nexus", マジック: "magic"}[m[2]] || null, n: 1, to: "hand", auto: true}];
+  }
+  if ((m = x.match(/^(?:残りは|オープンしたカードは)(?:好きな順で)?デッキの(下|上か下)に戻す$/))) return [{op: "rest"}];
+  if (/^残りは破棄する$/.test(x)) return [{op: "rest", to: "trash"}];
+  // 選んだ対象への処理
+  if ((m = x.match(/^それら?を(.+)$/)) && ACT[m[1]]) return [{op: "act", what: ACT[m[1]], tgt: "sel"}];
+  if ((m = x.match(/^(このターン中|このバトル中)、それら?をBP([+-])(\d+)する$/))) return [{op: "bp", tgt: "sel", d: (m[2] === "-" ? -1 : 1) * m[3], dur: m[1] === "このターン中" ? "turn" : "battle"}];
+  if ((m = x.match(/^それら?の(ソウルコア以外の)?コア(\d+)個(?:ずつ)?を(リザーブ|トラッシュ|ボイド)に置く$/))) return [{op: "rmcore", tgt: "sel", n: +m[2], to: ZONE[m[3]], keepSoul: !!m[1]}];
+  if ((m = x.match(/^それら?の(ソウルコア以外の)?コアが(\d+)個になるように(リザーブ|トラッシュ|ボイド)に置く$/))) return [{op: "rmcore", tgt: "sel", until: +m[2], to: ZONE[m[3]], keepSoul: !!m[1]}];
+  if ((m = x.match(/^それら?のコアすべてを(リザーブ|トラッシュ|ボイド)に置く$/))) return [{op: "rmcore", tgt: "sel", until: 0, to: ZONE[m[1]], keepSoul: false}];
+  if ((m = x.match(/^ボイドからコア(\d+)個(?:ずつ)?をそれら?に置く$/))) return [{op: "addcore", from: "void", n: +m[1], to: "sel"}];
+  if ((m = x.match(/^自分のトラッシュの(ソウルコア以外の)?コア(\d+)個(?:まで)?を(それ|このスピリット)に置(?:く|ける)$/))) return [{op: "addcore", from: "trash", n: +m[2], to: m[3] === "それ" ? "sel" : "self"}];
+  // 自分・このカード
+  if ((m = x.match(/^(\d+)枚ドローする$/))) return [{op: "draw", n: +m[1]}];
+  if ((m = x.match(/^ドローの枚数を\+(\d+)枚する$/))) return [{op: "draw", n: +m[1]}];
+  if ((m = x.match(/^ドロー後、(?:自分は)?手札(\d+)枚をデッキの下に戻す$/))) return [{op: "hand", n: +m[1], to: "deck_bottom"}];
+  if ((m = x.match(/^自分のデッキの上から(\d+)枚を破棄する$/))) return [{op: "selfmill", n: +m[1]}];
+  if ((m = x.match(/^ボイドからコア(\d+)個を、このスピリットか自分のリザーブに置く$/))) return [{op: "addcore", from: "void", n: +m[1], to: "self"}];
+  if ((m = x.match(/^自分のリザーブのソウルコア以外のコア(\d+)個をライフに置(く|ける)$/))) { const t = {op: "rsv2life", n: +m[1]}; return m[2] === "ける" ? [{op: "may", what: "リザーブのコアをライフに置く"}, t] : [t]; }
+  if ((m = x.match(/^相手は、相手の手札(\d+)枚をデッキの下に戻す$/))) return [{op: "hand", who: "op", n: +m[1], to: "deck_bottom"}];
+  if (/^その効果発揮後、そのカードを手札に戻せる$/.test(x)) return [{op: "may", what: "そのマジックを手札に戻す"}, {op: "magicback"}];
+  if ((m = x.match(/^この(スピリット|ネクサス)をデッキの下に戻す$/))) return [{op: "act", what: "deck_bottom", tgt: "self"}];
+  if ((m = x.match(/^自分の手札にある「([^」]+)」(\d+)枚を、?コストを支払わずに(召喚|配置)(する|できる)$/))) return [{op: "hsel", f: {nameHas: m[1]}, type: null, n: +m[2], upto: m[4] === "できる"}, {op: "summon", tgt: "sel", how: m[3], free: true}];
+  if ((m = x.match(/^(.*?)自分のスピリットをブロックしている相手のスピリットすべてのコアは、1個より少なくならない$/))) { const g = parseDesc(m[1]); return g && [{op: "flag", tgt: "all", who: "op", k: "coreFloorAll", f: {blockingAtk: g}, dur: "static"}]; }
+  if (/^このスピリットのコアは相手の効果では移動できない$/.test(x)) return [{op: "flag", tgt: "self", k: "noOpCoreMove", dur: "static"}];
+  if ((m = x.match(/^このスピリットと、自分の「([^」]+)」すべてのコアは相手の効果では1個より少なくならない$/))) return [{op: "flag", tgt: "self", k: "coreFloor", dur: "static"}, {op: "flag", tgt: "all", who: "me", k: "coreFloor", f: {nameHas: m[1]}, dur: "static"}];
+  if ((m = x.match(/^このターン中、(.*?)自分のスピリットすべては、BP比べで相手のスピリットに破壊された時、手札に戻る$/))) { const f = parseDesc(m[1]); return f && [{op: "sel", who: "me", type: "spirit", all: true, f}, {op: "flag", tgt: "sel", k: "bpDieToHand", dur: "turn"}]; }
+  if ((m = x.match(/^(\d+)枚ドローできる$/))) return [{op: "may", what: `${m[1]}枚ドローする`}, {op: "draw", n: +m[1]}];
+  if ((m = x.match(/^(\d+)枚ドローした後、(?:自分は)?手札(\d+)枚を(?:好きな順で)?デッキの下に戻す$/))) return [{op: "draw", n: +m[1]}, {op: "hand", n: +m[2], to: "deck_bottom"}];
+  if ((m = x.match(/^自分のトラッシュの(ソウルコア以外の)?コア(\d+)個を(?:自分の)?(ライフ|リザーブ)に置(く|ける)$/))) return [{op: "addcore", from: "trash", n: +m[2], to: ZONE[m[3]], keepSoul: !!m[1]}];
+  if ((m = x.match(/^ボイドからコア(\d+)個を(このスピリット|このネクサス|自分のリザーブ|自分のトラッシュ|自分のライフ)に置(?:く|ける)$/)))
+    return [{op: "addcore", from: "void", n: +m[1], to: {"このスピリット": "self", "このネクサス": "self", "自分のリザーブ": "reserve", "自分のトラッシュ": "trash", "自分のライフ": "life"}[m[2]]}];
+  if ((m = x.match(/^(?:(このターン中|このバトル中)、)?このスピリットをBP([+-])(\d+)する$/)))
+    return [{op: "bp", tgt: "self", d: (m[2] === "-" ? -1 : 1) * m[3], dur: m[1] ? (m[1] === "このターン中" ? "turn" : "battle") : "static"}];
+  if ((m = x.match(/^(.*)自分の(.*?)(スピリット|((?:「[^」]+」\/?)+))すべてをBP\+(\d+)する$/))) { const f = parseDesc(m[1] + m[2]); if (f) { if (m[4]) f.names = [...m[4].matchAll(/「([^」]+)」/g)].map(x => x[1]); return [{op: "bpall", f, d: +m[5]}]; } }
+  // 「（条件の）相手／自分／お互いのスピリットすべては〜」：常時の状態
+  if ((m = x.match(/^(.*?)(相手|自分|お互い)の(.*?)スピリットすべては、?(アタックできない|ブロックできない|BP比べで破壊されない|相手のマジックの効果では指定されない|相手の効果では指定されない)$/))) {
+    const f = parseDesc(m[1] + m[3]); if (!f) return null;
+    const k = {"アタックできない": "noAttack", "ブロックできない": "noBlock", "BP比べで破壊されない": "noBpDestroy", "相手のマジックの効果では指定されない": "noOpMagic", "相手の効果では指定されない": "noOpMagic"}[m[4]];
+    return [{op: "flag", tgt: "all", who: WHO[m[2]], k, f, dur: "static"}];
+  }
+  // 迷彩・ブロック／アタックの追加コスト・召喚の追加コスト
+  if ((m = x.match(/^対戦相手は、スピリットの効果でこのスピリットを指定する時、(\d+)コスト支払わなければ指定できない$/))) return [{op: "flag", tgt: "self", k: "meisai", v: +m[1], dur: "static"}];
+  if ((m = x.match(/^(.*?)自分の(.*?)スピリットすべてに“【迷彩：(\d+)】[^”]*”を与える$/))) { const f = parseDesc(m[1] + m[2]); return f && [{op: "flag", tgt: "all", who: "me", k: "meisai", v: +m[3], f, dur: "static"}]; }
+  if ((m = x.match(/^対戦相手は、ブロックする時、相手のリザーブのコア(\d+)個をトラッシュに置かなければブロックできない$/))) return [{op: "flag", tgt: "self", k: "blockTax", v: +m[1], dur: "static"}];
+  if ((m = x.match(/^対戦相手は、(.*?)自分のスピリットをブロックする時、(\d+)コスト支払わなければブロックできない$/))) { const f = parseDesc(m[1]); return f && [{op: "flag", tgt: "all", who: "me", k: "blockTax", v: +m[2], f, dur: "static"}]; }
+  if ((m = x.match(/^対戦相手は、ブロックする時、ブロックするスピリット以外の相手のスピリット(\d+)体を疲労させなければブロックできない$/))) return [{op: "flag", tgt: "self", k: "blockTapTax", v: +m[1], dur: "static"}];
+  if ((m = x.match(/^対戦相手は、(.*?)相手のスピリットがアタックする時、(\d+)コスト支払わなければアタックできない$/))) { const f = parseDesc(m[1]); return f && [{op: "flag", tgt: "all", who: "op", k: "atkTax", v: +m[2], f, dur: "static"}]; }
+  if ((m = x.match(/^対戦相手は、(.*?)スピリットカードを召喚する時、(\d+)コスト余分に支払わなければ召喚できない$/))) { const f = parseDesc(m[1]); return f && [{op: "flag", tgt: "rule", who: "op", k: "summonTax", v: +m[2], f, dur: "static"}]; }
+  // 「このスピリットは（条件の）相手のスピリットからブロックされない」「（条件の）自分のスピリットすべては、（条件の）相手のスピリットからブロックされない」（常時）
+  if ((m = x.match(/^このスピリットは、?(.*?)相手のスピリットからブロックされない$/))) { const by = parseDesc(m[1]); if (!by) return null; return [{op: "flag", tgt: "self", k: "unblockBy", by, dur: "static"}]; }
+  if ((m = x.match(/^(.*?)自分の(.*?)スピリットすべては、?(.*?)相手のスピリットからブロックされない$/))) { const f = parseDesc(m[1] + m[2]), by = parseDesc(m[3]); if (!f || !by) return null; return [{op: "flag", tgt: "all", k: "unblockBy", f, by, dur: "static"}]; }
+  if ((m = x.match(/^(.*?)自分の(.*?)スピリットすべてに【激突】を与える$/))) { const f = parseDesc(m[1] + m[2]); if (!f) return null; return [{op: "flag", tgt: "all", k: "forceBlock", f, dur: "static"}]; }
+  if (/^相手のスピリットすべては、可能ならブロックする$/.test(x)) return [{op: "flag", tgt: "self", k: "forceBlock", dur: "static"}];
+  if ((m = x.match(/^このスピリットを(回復させる|回復できる)$/))) return [{op: "act", what: "untap", tgt: "self"}];
+  if (/^それら?を回復できる$/.test(x)) return [{op: "may", what: "回復させる"}, {op: "act", what: "untap", tgt: "sel"}];
+  if (/^このスピリットを手札に戻す$/.test(x)) return [{op: "act", what: "bounce", tgt: "self"}];
+  if (/^手札に戻せる$/.test(x)) return [{op: "may", what: "手札に戻す"}, {op: "act", what: "bounce", tgt: "self"}];
+  if ((m = x.match(/^(.*?)自分の(.*?)スピリットのブロック時効果すべてはアタック時にも発揮する$/))) { const f = parseDesc(m[1] + m[2]); return f && [{op: "flag", tgt: "all", who: "me", k: "blockAtAttack", f, dur: "static"}]; }
+  if ((m = x.match(/^(このターン中|このバトル中)、(.*?)自分の(.*?)スピリットすべてに“『アタック時』このスピリットのブロック時効果1つを発揮する”を与える$/))) {
+    const f = parseDesc(m[2] + m[3]); return f && [{op: "sel", who: "me", type: "spirit", all: true, f}, {op: "flag", tgt: "sel", k: "blockAtAttack", v: 1, dur: m[1] === "このターン中" ? "turn" : "battle"}];
+  }
+  if (/^色1色を指定できる$/.test(x)) return [{op: "pickcolor"}];
+  if ((m = x.match(/^このステップ中、(.*?)相手のスピリットすべては、その色のシンボル1つを失う$/))) { const f = parseDesc(m[1]); return f && [{op: "sel", who: "op", type: "spirit", all: true, f}, {op: "flag", tgt: "sel", k: "symLose", dur: "step"}]; }
+  if ((m = x.match(/^このスピリットのコア(\d+)個を自分のネクサス(\d+)つに置く$/))) return [{op: "sel", who: "me", type: "nexus", n: +m[2], upto: false, chooser: "me", f: {}}, {op: "movecore", n: +m[1], from: "self", to: "sel"}];
+  if ((m = x.match(/^このステップ中、それはネクサスの効果を発揮せず、“((?:[①-⑩]Lv\d+BP\d+、?)+)”のスピリットとして扱う$/))) {
+    const lv = [...m[1].matchAll(/([①-⑩])Lv(\d+)BP(\d+)/g)].map(z => [+z[2], "①②③④⑤⑥⑦⑧⑨⑩".indexOf(z[1]) + 1, +z[3]]);
+    return [{op: "flag", tgt: "sel", k: "asSpirit", v: lv, dur: "step"}];
+  }
+  if ((m = x.match(/^自分の【地鳴】で指定された枚数を\+(\d+)枚する$/))) return [{op: "flag", tgt: "rule", k: "jinariPlus", v: +m[1], dur: "static"}];
+  if ((m = x.match(/^このスピリットの【(操霊|地鳴|増幅)】を発揮(する|できる)$/))) return (m[2] === "できる" ? [{op: "may", what: `【${m[1]}】を発揮する`}] : []).concat([{op: "runkw", kw: m[1]}]);
+  if ((m = x.match(/^その(?:破壊された|消滅した|アタックした|ブロックした)?スピリット1体を指定(?:する|できる)$/))) return [{op: "selev"}];
+  if ((m = x.match(/^(.*?)自分の(.*?)スピリットのアタックによって減る相手のライフのコアは、リザーブではなくトラッシュに置かれる$/))) { const f = parseDesc(m[1] + m[2]); return f && [{op: "flag", tgt: "all", who: "me", k: "lifeToTrash", f, dur: "static"}]; }
+  if ((m = x.match(/^BP0で破壊された(.*?)相手のスピリットすべては、トラッシュに置くかわりに(?:好きな順で)?デッキの下に戻す$/))) { const f = parseDesc(m[1]); return f && [{op: "flag", tgt: "rule", who: "op", k: "bp0ToBottom", f, dur: "static"}]; }
+  if ((m = x.match(/^(.*?)スピリットすべては、ターンに合計(\d+)回しかアタックできない$/))) { const f = parseDesc(m[1]); return f && [{op: "flag", tgt: "all", who: "any", k: "atkLimit", v: +m[2], f, dur: "static"}]; }
+  // 「このターン中、〜の自分のスピリットすべてに“『アタック中』ブロックされた時、…”を与える」：効果を与える
+  if ((m = x.match(/^(このターン中|このバトル中)、(.*?)自分の(.*?)スピリットすべてに“(.+)”を与える$/))) {
+    const f = parseDesc(m[2] + m[3]); if (!f) return null;
+    const g = parseLine(m[4], 900); if (!g.steps || !["event", "trigger"].includes(g.kind) || g.steps.some(t => t.op === "note")) return null;
+    g.granted = true;
+    return [{op: "sel", who: "me", type: "spirit", all: true, f}, {op: "flag", tgt: "sel", k: "grant", v: g, dur: m[1] === "このターン中" ? "turn" : "battle"}];
+  }
+  if ((m = x.match(/^この(スピリット|ネクサス)を破壊する$/))) return [{op: "act", what: "destroy", tgt: "self"}];
+  if ((m = x.match(/^この(スピリット|ネクサス)を疲労できる$/))) return [{op: "may", what: "このカードを疲労させる"}, {op: "act", what: "tap", tgt: "self", cost: true}];
+  if ((m = x.match(/^自分のトラッシュの「([^」]+)」(\d+)枚を指定(する|できる)$/))) return [{op: "tsel", f: {names: [m[1]]}, type: null, n: +m[2], upto: m[3] === "できる"}];
+  if ((m = x.match(/^自分のトラッシュの(.*?)(スピリット|ネクサス|マジック)?カード(\d+)枚を指定(する|できる)$/))) {
+    const f = parseDesc(m[1]); if (!f) return null;
+    return [{op: "tsel", f, type: {スピリット: "spirit", ネクサス: "nexus", マジック: "magic"}[m[2]] || null, n: +m[3], upto: m[4] === "できる"}];
+  }
+  if ((m = x.match(/^この(スピリット|ネクサス)を疲労させる$/))) return [{op: "act", what: "tap", tgt: "self", cost: true}];
+  if ((m = x.match(/^相手のライフのコア(\d+)個を(リザーブ|ボイド|トラッシュ)に置く$/))) return [{op: "life", n: +m[1], to: ZONE[m[2]]}];
+  if ((m = x.match(/^相手のデッキの上から(\d+)枚を破棄する$/))) return [{op: "mill", n: +m[1]}];
+  if ((m = x.match(/^(\d+)コスト支払う$/))) return [{op: "pay", n: +m[1]}];
+  // ---- 期間つきの状態（アタックできない・ブロックされない・Lv として扱う・シンボル追加など）
+  const DUR = {"このターン中": "turn", "このバトル中": "battle", "このステップ中": "turn"};
+  const TG = w => /このスピリット|このネクサス/.test(w) ? "self" : "sel";
+  if ((m = x.match(/^(?:(このターン中|このバトル中|このステップ中)、)?(それら?|このスピリット)を([赤紫緑白黄青])シンボル(\d+)つにする$/))) return [{op: "flag", tgt: TG(m[2]), k: "symSet", v: m[3].repeat(+m[4]), dur: DUR[m[1]] || "turn"}];
+  if (/^この効果以外でシンボルの数は増えない$/.test(x)) return [];
+  if ((m = x.match(/^(?:(このターン中|このバトル中|このステップ中)、)?それら?のシンボル1つを失わせる$/))) return [{op: "flag", tgt: "sel", k: "symLose", v: "", dur: m[1] === "このステップ中" ? "step" : DUR[m[1]] || "turn"}];
+  if ((m = x.match(/^(?:(このターン中|このバトル中)、)?それに、それが持つシンボルと同じ色のシンボル1つを追加する$/))) return [{op: "flag", tgt: "sel", k: "symDup", dur: DUR[m[1]] || "turn"}];
+  if ((m = x.match(/^(?:(このターン中|このバトル中)、)?(?:それのLvを1つ上のもの|それを最高Lv)として扱う$/))) return [{op: "flag", tgt: "sel", k: "lvAs", v: /最高/.test(x) ? "max" : "up", dur: DUR[m[1]] || "turn"}];
+  if ((m = x.match(/^(?:(このターン中|このバトル中|このステップ中)、)?(それら?|このスピリット|このネクサス)は(.+)$/))) {
+    const k = {"アタックできない": ["noAttack"], "ブロックできない": ["noBlock"], "アタック/ブロックできない": ["noAttack", "noBlock"],
+      "ブロックされない": ["unblockable"], "疲労状態でもブロックできる": ["blockTapped"], "可能なら疲労状態でもブロックしなければならない": ["blockTapped"],
+      "BP比べで破壊されない": ["noBpDestroy"], "相手のマジックの効果では指定されない": ["noOpMagic"], "相手の効果では指定されない": ["noOpMagic"],
+      "可能ならこのステップの最初にアタックしなければならない": ["mustAttack"]}[m[3]];
+    if (k) return k.map(kk => ({op: "flag", tgt: TG(m[2]), k: kk, dur: DUR[m[1]] || "turn"}));
+  }
+  if ((m = x.match(/^(このターン中|このバトル中)、(それ|このスピリット)に“【激突】(?:『アタック中』)?相手のスピリットすべては、可能ならブロックする”を与える$/))) return [{op: "flag", tgt: TG(m[2]), k: "forceBlock", dur: DUR[m[1]]}];
+  if ((m = x.match(/^(このターン中|このバトル中)、自分のライフはそれのアタックでは減らない$/))) return [{op: "flag", tgt: "sel", k: "noLife", dur: DUR[m[1]]}];
+  if ((m = x.match(/^(?:(このターン中|このバトル中)、)?(それら?|このスピリット|このネクサス)に([赤紫緑白黄青])シンボル(\d+)つを追加する$/)))
+    return [{op: "flag", tgt: TG(m[2]), k: "sym", v: m[3].repeat(+m[4]), dur: DUR[m[1]] || "turn"}];
+  if ((m = x.match(/^(?:(このターン中|このバトル中)、)?(それら?|このスピリット)をLv(\d+)として扱う$/))) return [{op: "flag", tgt: TG(m[2]), k: "lvAs", v: +m[3], dur: DUR[m[1]] || "turn"}];
+  // ---- 「それを回復させ、このターン中、それをBP+する」のような続け書き
+  if ((m = x.match(/^(それら?|このスピリット)を(回復させ|疲労させ|重疲労させ|破壊し|手札に戻し)、(.+)$/))) {
+    const what = {回復させ: "untap", 疲労させ: "tap", 重疲労させ: "heavy", 破壊し: "destroy", 手札に戻し: "bounce"}[m[2]];
+    const rest = sentence(m[3]); return rest && [{op: "act", what, tgt: TG(m[1])}].concat(rest);
+  }
+  if (/^それが、回復状態なら疲労させ、疲労状態なら重疲労させる$/.test(x)) return [{op: "act", what: "tapOrHeavy", tgt: "sel"}];
+  // ---- 「〜N体につき」
+  if ((m = x.match(/^(戻した|破棄した|手札に加えた)カード(\d+)枚につき、(.+)$/))) {
+    const rest = sentence(m[3]); return rest && [{op: "count", what: "sel", per: +m[2]}].concat(rest.map(t => Object.assign({mult: true}, t)));
+  }
+  if ((m = x.match(/^相手の手札(\d+)枚につき、(.+)$/))) {
+    const rest = sentence(m[2]); return rest && [{op: "count", what: "ophand", per: +m[1]}].concat(rest.map(t => Object.assign({mult: true}, t)));
+  }
+  // ---- 召喚・配置・トークン
+  if ((m = x.match(/^それら?を(コストを支払わずに)?(召喚|配置)(する|できる)$/))) return [{op: "summon", tgt: "sel", how: m[2], free: !!m[1]}];
+  if ((m = x.match(/^自分のトークンの「([^」]+)」(\d+)体(まで)?を出(す|せる)$/))) {
+    const t = {op: "token", name: m[1], n: +m[2], upto: !!m[3]};
+    return m[4] === "せる" && !m[3] ? [{op: "may", what: `トークン「${m[1]}」を出す`}, t] : [t];
+  }
+  // ---- 手札
+  if ((m = x.match(/^自分の手札(?:の(.*?)(スピリット|ネクサス|マジック)?カード)?(\d+)枚(まで)?を、?(?:相手に見せて)?(?:好きな順で)?(デッキの下に戻|破棄)(す|せる|する|できる)$/))) {
+    const f = parseDesc(m[1] || ""); if (!f) return null;
+    return [{op: "hsel", f, type: {スピリット: "spirit", ネクサス: "nexus", マジック: "magic"}[m[2]] || null, n: +m[3], upto: !!m[4] || /せる|できる/.test(m[6])},
+      {op: "act", what: m[5] === "破棄" ? "discard" : "deck_bottom", tgt: "sel"}];
+  }
+  if ((m = x.match(/^自分の手札の(.*?)(スピリット|ネクサス|マジック)?カード(\d+)枚(まで)?を相手に見せる$/))) {
+    const f = parseDesc(m[1]); return f && [{op: "hsel", f, type: {スピリット: "spirit", ネクサス: "nexus", マジック: "magic"}[m[2]] || null, n: +m[3], upto: !!m[4], reveal: true}];
+  }
+  if ((m = x.match(/^自分の手札(?:の(.*?)(スピリット|ネクサス)?カード)?(\d+)枚(まで)?を(コストを支払わずに)?(召喚|配置)(する|できる)$/))) {
+    const f = parseDesc(m[1] || ""); if (!f) return null;
+    return [{op: "hsel", f, type: {スピリット: "spirit", ネクサス: "nexus"}[m[2]] || null, n: +m[3], upto: !!m[4] || m[7] === "できる"}, {op: "summon", tgt: "sel", how: m[6], free: !!m[5]}];
+  }
+  if ((m = x.match(/^自分の手札の(.*?)マジックカード(\d+)枚の(フラッシュ|メイン)効果をコストを支払わずに使用(する|できる)$/))) {
+    const f = parseDesc(m[1]); if (!f) return null;
+    return [{op: "hsel", f, type: "magic", timing: m[3] === "フラッシュ" ? "flash" : "main", n: +m[2], upto: m[4] === "できる"}, {op: "usemagic", timing: m[3] === "フラッシュ" ? "flash" : "main"}];
+  }
+  if ((m = x.match(/^手札が(\d+)枚になるようにドロー(する|できる)$/))) {
+    const d = {op: "draw", until: +m[1], n: 0}; return m[2] === "できる" ? [{op: "may", what: `手札が${m[1]}枚になるようにドローする`}, d] : [d];
+  }
+  // ---- 「Fチェンジ」：疲労状態のこのスピリットを手札に戻し、手札の「X」を召喚
+  if ((m = x.match(/^疲労状態のこのスピリットを手札に戻し、自分の手札の異なるカード名でコスト((?:\d+\/)*\d+)の「([^」]+)」(\d+)枚をコストを支払わずに召喚しなければならない$/)))
+    return [{op: "act", what: "bounce", tgt: "self", needTapped: true}, {op: "hsel", f: {costIn: m[1].split("/").map(Number), nameHas: m[2], notSameName: true}, type: "spirit", n: +m[3], upto: false}, {op: "summon", tgt: "sel", how: "召喚", free: true, via: "fchange"}];
+  // ---- あとで起きる効果（このターン中、それがBP比べで…破壊した時、など）
+  if ((m = x.match(/^(?:(このターン中|このバトル中)、)?(それ|このスピリット)がBP比べで相手のスピリットだけを破壊した時、(.+)$/))) {
+    const r = sentence(m[3]); return r && [{op: "delay", ev: "bp_win", tgt: TG(m[2]), dur: DUR[m[1]] || "turn", steps: r}];
+  }
+  if ((m = x.match(/^このバトル終了時、(?:召喚した)?(それ|このスピリット)を(.+)$/))) {
+    const r = sentence("それを" + m[2]); return r && [{op: "delay", ev: "battle_end", tgt: TG(m[1]), dur: "battle", steps: r}];
+  }
+  // ---- コア
+  if ((m = x.match(/^このスピリットの(ソウルコア以外の)?コア(\d+)個をそれに置き、(.+)$/))) {
+    const r = sentence(m[3]); return r && [{op: "movecore", n: +m[2], from: "self", to: "sel"}].concat(r);
+  }
+  if ((m = x.match(/^このスピリットの(ソウルコア以外の)?コア(\d+)個をそれに置く$/))) return [{op: "movecore", n: +m[2], from: "self", to: "sel"}];
+  if ((m = x.match(/^このスピリットのコア(?:(\d+)個までを|を)それに(?:好きなだけ)?置く$/)) && (m[1] || /好きなだけ/.test(x))) return [{op: "num", from: "self", max: m[1] ? +m[1] : 99}, {op: "movecore", n: "num", from: "self", to: "sel"}];
+  if (/^それのコアをこのスピリットに好きなだけ置く$/.test(x)) return [{op: "num", from: "sel", max: 99}, {op: "movecore", n: "num", from: "sel", to: "self"}];
+  if (/^自分のトラッシュのソウルコアをそれに置く$/.test(x)) return [{op: "soulto", to: "sel"}];
+  if (/^自分のソウルコアをトラッシュに置く$/.test(x)) return [{op: "soulmove", to: "trash"}];
+  if (/^自分のフィールド\/トラッシュのソウルコアを、このスピリットに置ける$/.test(x)) return [{op: "soulmove", to: "self", may: true}];
+  if ((m = x.match(/^自分の手札すべてを(破棄|好きな順でデッキの下に戻|相手に見せ)(す|る|できる)$/))) return [{op: "handall", to: {破棄: "trash", 好きな順でデッキの下に戻: "deck_bottom", 相手に見せ: "reveal"}[m[1]], may: m[2] === "できる"}];
+  if ((m = x.match(/^(このターン中|このバトル中)、自分のライフは(.*?)相手のスピリットのアタックでは減らない$/))) { const f = parseDesc(m[2]); return f && [{op: "lifeguard", f, max: 0, dur: m[1] === "このバトル中" ? "battle" : "turn"}]; }
+  if ((m = x.match(/^(このターン中|このバトル中)、自分のライフはそれから(\d+)しか減らされない$/))) return [{op: "lifeguard", tgt: "sel", max: +m[2], dur: m[1] === "このバトル中" ? "battle" : "turn"}];
+  if ((m = x.match(/^(このターン中|このバトル中)、それら?は、?(.*?)相手のスピリットからブロックされない$/))) { const by = parseDesc(m[2]); return by && [{op: "flag", tgt: "sel", k: "unblockBy", by, dur: m[1] === "このバトル中" ? "battle" : "turn"}]; }
+  if ((m = x.match(/^(?:(このターン中|このバトル中)、)?それら?のコアは(?:相手の効果では)?1個より少なくならない$/))) return [{op: "flag", tgt: "sel", k: "coreFloor", dur: m[1] === "このバトル中" ? "battle" : "turn"}];
+  if ((m = x.match(/^それのコア合計(\d+)個を(リザーブ|トラッシュ)に置く$/))) return [{op: "rmcore", tgt: "sel", n: +m[1], to: ZONE[m[2]], keepSoul: false}];
+  if ((m = x.match(/^それの(ソウルコア以外の)?コア(\d+)個を(ライフ|リザーブ|トラッシュ)に置く$/))) return [{op: "rmcore", tgt: "sel", n: +m[2], to: ZONE[m[3]], keepSoul: !!m[1]}];
+  if ((m = x.match(/^自分のトラッシュの(ソウルコア以外の)?コア合計(\d+)個までをそれらに置く$/))) return [{op: "addcore", from: "trash", n: +m[2], to: "sel", total: true}];
+  // ---- 地鳴の枚数の減り（前の mill に付ける）
+  if ((m = x.match(/^相手のトラッシュのブロックしたスピリットカードのコスト(\d+)につき、破棄する枚数を-(\d+)枚する$/))) return [{op: "modmill", per: +m[1], d: +m[2]}];
+  if ((m = x.match(/^(.*)自分のスピリットが(\d+)体以上いるなら、デッキに戻す枚数を-(\d+)枚する$/))) {
+    const f = parseDesc(m[1]); return f && [{op: "modhand", c: {t: "count", type: "spirit", f, min: +m[2]}, d: +m[3]}];
+  }
+  return null;
+}
+
+// 本文（複数の文）→ 手順。▶ の前はコスト
+// 読めない文は note（そこで止めて、その文だけ手動で処理してもらう）にする。読めた手順が1つも無ければ null
+const REAL = new Set(["sel", "tsel", "hsel", "act", "bp", "bpall", "rmcore", "addcore", "draw", "life", "mill", "open", "pick", "pay", "hand",
+  "flag", "summon", "token", "usemagic", "delay", "movecore", "soulto", "selfmill", "rsv2life", "magicback", "selev", "runkw", "unblockEvBp", "pickcolor", "soulmove", "handall", "lifeguard", "num", "selfback", "cancelfx", "choice", "symas"]);
+function splitText(text) {  // 。と▶で切る（“”の中は切らない）
+  const out = []; let cur = "", q = 0;
+  for (const ch of text) {
+    if (ch === "“") q++; else if (ch === "”") q = Math.max(0, q - 1);
+    if (!q && (ch === "。" || ch === "▶")) { out.push(cur); cur = ""; } else cur += ch;
+  }
+  out.push(cur);
+  return out.map(s => s.trim()).filter(Boolean);
+}
+function body(text, opt = {}) {
+  const steps = [];
+  let insertAt = null;  // 「対象を指定する時、〜を指定できる」：前の指定より先に入れる
+  const put = (i, arr) => { steps.forEach((t, j) => { if ((t.op === "if" || t.op === "ask") && j < i && j + t.skip >= i) t.skip += arr.length; }); steps.splice(i, 0, ...arr); };
+  // ▶ の前はコスト（全部払えなければ使えない）。▶ が無ければ nPre=0
+  let nPre = 0; { let q = 0, i = 0; for (const ch of text) { if (ch === "“") q++; else if (ch === "”") q = Math.max(0, q - 1); if (!q && ch === "▶") { nPre = splitText(text.slice(0, i)).length; break; } i++; } }
+  let si = 0, costLen = 0;
+  for (const s of splitText(text)) {
+    if (si++ === nPre && nPre) costLen = steps.length;
+    const r = /[“”"]/.test(s) && !/(を与える|として扱う)$/.test(s) ? null : sentence(s);  // “”の中を与える文は、読める型だけ sentence が拾う
+    if (!r) {
+      if (opt.strict) return null;
+      const cm = s.match(/^(.+?)なら、/), c = cm && parseCond(cm[1]);
+      if (c) steps.push({op: "if", c, skip: 1});
+      else if (/^(そうした|戻した|消滅した|疲労した|破棄した|破壊した|回復した|手札に加えた|置いた)なら、/.test(s)) steps.push({op: "ifdid"});  // 条件が読めれば、合わないときは手動の文も出さない
+      steps.push({op: "note", text: s}); continue;
+    }
+    if (r.length === 1 && r[0].op === "repeat") { const base = JSON.stringify(steps); steps.length = 0; for (let k = 0; k < r[0].n; k++) steps.push(...JSON.parse(base)); continue; }
+    if (r.length === 1 && r[0].before) { let i = steps.length - 1; while (i >= 0 && steps[i].op !== r[0].before) i--; if (i >= 0) { put(i, r); continue; } }
+    if (r.length === 1 && r[0].op === "presel") { const i0 = steps.findIndex(t => t.op === "sel"); if (i0 < 0) { steps.push({op: "note", text: s}); continue; } put(i0, r[0].steps); insertAt = i0 + r[0].steps.length; continue; }
+    if (insertAt != null) { put(insertAt, r); insertAt = r.some(t => t.op === "permod") ? null : insertAt + r.length; continue; }
+    const last = steps[steps.length - 1];
+    if (last && last.op === "delay" && ["sel", "selev"].includes((last.steps[last.steps.length - 1] || {}).op) && r[0].tgt === "sel" && r[0].op !== "sel") { last.steps.push(...r); continue; }  // あとで起きる効果の続き
+    if (last && last.op === "handall" && last.to === "reveal" && r.length === 1 && r[0].op === "act" && r[0].what === "deck_bottom") { last.to = "deck_bottom"; last.reveal = true; continue; }
+    if (r.length === 1 && (r[0].op === "modmill" || r[0].op === "modhand")) {
+      const want = r[0].op === "modmill" ? "mill" : "hand", t = [...steps].reverse().find(t => t.op === want);
+      if (t) { t[r[0].op === "modmill" ? "reduceBlocker" : "reduceIf"] = r[0]; continue; }
+    }
+    if (r.length === 1 && r[0].op === "alt" && r[0].patch.op === "_replace") {  // 「〜なら、かわりにN枚ドローする」：前の手順全体の代わり
+      const prev = steps.splice(0); steps.push({op: r[0].c ? "if" : "ask", c: r[0].c, q: r[0].q, skip: r[0].patch.steps.length + 1}, ...r[0].patch.steps, {op: "jump", n: prev.length}, ...prev); continue;
+    }
+    if (r.length === 1 && (r[0].op === "alt" || r[0].op === "permod")) {  // 直前の同じ種類の手順の前に入れる
+      let want = r[0].op === "alt" ? r[0].patch.op : r[0].tgt;
+      let i = steps.length - 1; while (i >= 0 && steps[i].op !== want) i--;
+      if (i < 0 && r[0].op === "alt" && r[0].patch.orOp) { want = r[0].patch.op = r[0].patch.orOp; i = steps.length - 1; while (i >= 0 && steps[i].op !== want) i--; }
+      if (i < 0) { steps.push({op: "note", text: s}); continue; }
+      steps.forEach((t, j) => { if ((t.op === "if" || t.op === "ask") && j < i && j + t.skip >= i) t.skip++; });
+      steps.splice(i, 0, r[0]); continue;
+    }
+    steps.push(...r);
+  }
+  if (!steps.some(t => REAL.has(t.op))) return null;
+  if (nPre && !costLen) costLen = steps.length;
+  for (let i = 0; i < costLen; i++) {  // コストの手順に印。選ぶ手順には、次の処理（疲労など）を持たせて候補を絞る
+    const t = steps[i]; t.cost = true; t.pre = true;
+    if (t.op === "sel" || t.op === "hsel") { const nx = steps[i + 1]; if (nx && nx.op === "act" && nx.tgt === "sel") t.costAct = nx.what; }
+  }
+  if (costLen) for (let i = costLen; i < steps.length; i++) if (steps[i].op === "sel" && !steps[i].upto && !steps[i].all) steps[i].needTgt = true;  // 「する」先の対象がいなければ使えない
+  return steps;
+}
+
+// 「〜した時、」の「〜した」を読む。subj：self（このスピリット）・mine（条件に合う自分のスピリット）・op（相手のスピリット）・me（自分）
+function parseEvent(c) {
+  let m;
+  const desc = s => (s ? parseDesc(s) : {});
+  if ((m = c.match(/^この(スピリット|ネクサス)が(相手の効果で)?疲労した$/))) return {ev: "tapped", subj: "self", byOp: !!m[2]};
+  if ((m = c.match(/^自分の(スピリットの)?効果で、?自分か相手のスピリットが疲労した$/))) return {ev: "tapped", subj: "any", byMe: true, srcKind: m[1] ? "spirit" : null};
+  if ((m = c.match(/^(このスピリット|(.*?)自分の(.*?)スピリット)のBPが(\d+)以上になった$/))) { const f = m[2] != null || m[3] != null ? desc((m[2] || "") + (m[3] || "")) : {}; return f && {ev: "bp_reach", subj: m[1] === "このスピリット" ? "self" : "mine", f, n: +m[4]}; }
+  if (/^自分のライフが増えた$/.test(c)) return {ev: "life_up", subj: "me"};
+  if ((m = c.match(/^(.*?)自分の(.*?)スピリットのBPが自分の「BPを\+する」フラッシュ効果で増加した$/))) { const f = desc(m[1] + m[2]); return f && {ev: "bp_up", subj: "mine", f, flash: true}; }
+  if (/^自分の効果で相手のスピリットが重疲労した$/.test(c)) return {ev: "heavied", subj: "opsp2", byMe: true};
+  if ((m = c.match(/^(このスピリット以外の)?自分の【地鳴】で(EXシンボルを持つカードを|相手のデッキを)破棄した$/))) return {ev: "jinari", subj: "me", ex: m[2].startsWith("EX"), notSelfSrc: !!m[1]};
+  if ((m = c.match(/^(.*?)自分の(.*?)スピリットが【増幅】を発揮した$/))) { const f = desc(m[1] + m[2]); return f && {ev: "zoufuku", subj: "mine", f}; }
+  if ((m = c.match(/^(.*?)自分の(.*?)スピリットが疲労した$/))) { const f = desc(m[1] + m[2]); return f && {ev: "tapped", subj: "mine", f}; }
+  if (/^ブロックされたバトル終了$/.test(c)) return {ev: "battle_end", subj: "self", blockedOnly: true};
+  if ((m = c.match(/^(.*?)自分の(.*?)スピリットが(相手の効果で)?消滅した$/))) { const f = desc(m[1] + m[2]); return f && {ev: "vanished", subj: "mine", f, how: m[3] ? "相手の効果で" : null}; }
+  if ((m = c.match(/^継召して(.*?)自分の(.*?)スピリットが召喚された$/))) { const f = desc(m[1] + m[2]); if (!f) return null; f.via = "keisho"; return {ev: "summoned", subj: "mine", f}; }
+  if ((m = c.match(/^このスピリットか、(.*?)自分の(.*?)スピリットが(ブロックされた|アタックした)$/))) { const f = desc(m[1] + m[2]); return f && {ev: m[3] === "ブロックされた" ? "blocked" : "attack", subj: "selfOrMine", f}; }
+  if ((m = c.match(/^自分のネクサスか、(.*?)自分の(.*?)スピリットが(相手によって)?破壊された$/))) { const f = desc(m[1] + m[2]); return f && {ev: "destroyed_any", subj: "mine", f: Object.assign({}, f, {orNexus: true}), how: m[3] || null}; }
+  if ((m = c.match(/^(.*?)自分の(.*?)スピリットがアタック\/ブロックした$/))) { const f = desc(m[1] + m[2]); return f && {ev: "attack", ev2: "block_ev", subj: "mine", f}; }
+  if ((m = c.match(/^(.*?)自分の(.*?)スピリットが(.*?)相手のスピリットにブロックされた$/))) { const f = desc(m[1] + m[2]), g = desc(m[3]); return f && g && {ev: "blocked", subj: "mine", f, byF: g}; }
+  if ((m = c.match(/^(.*?)自分の(.*?)(スピリット|マジック)の効果で、?(.*?)相手のスピリットを破壊した$/))) { const sf = desc(m[1] + m[2]), f = desc(m[4]); return sf && f && {ev: "destroyed_any", subj: "opsp", f, srcF: sf, srcKind: m[3] === "スピリット" ? "spirit" : "magic"}; }
+  if (/^(このスピリットの)?バトル終了$/.test(c)) return {ev: "battle_end", subj: "self"};
+  if ((m = c.match(/^(.*?)自分の(.*?)スピリットのバトル終了$/))) { const f = desc(m[1] + m[2]); return f && {ev: "battle_end", subj: "mine", f}; }
+  if ((m = c.match(/^(?:このスピリットが)?BP比べで相手のスピリットだけを破壊した$/))) return {ev: "bp_win", subj: "self"};
+  if ((m = c.match(/^(.*?)自分の(.*?)スピリットが、?BP比べで相手のスピリットだけを破壊した$/))) { const f = desc(m[1] + m[2]); return f && {ev: "bp_win", subj: "mine", f}; }
+  if (/^このスピリット(のアタックによって|が)相手のライフを減らした$/.test(c)) return {ev: "life_hit", subj: "self"};
+  if ((m = c.match(/^(.*?)自分の(.*?)スピリット(?:のアタックによって|が)相手のライフを減らした$/))) { const f = desc(m[1] + m[2]); return f && {ev: "life_hit", subj: "mine", f}; }
+  if ((m = c.match(/^自分が(.*?)マジックカード(?:\d+枚)?を使用した$/))) { const f = desc(m[1]); return f && {ev: "magic", subj: "me", f}; }
+  if (/^(このスピリットが)?ブロックされた$/.test(c)) return {ev: "blocked", subj: "self"};
+  if ((m = c.match(/^(?:このスピリットが)?(.*?)相手のスピリットにブロックされた$/))) { const f = desc(m[1]); return f && {ev: "blocked", subj: "self", byF: f}; }  // 例：BP5000以下の相手のスピリットにブロックされた
+  if ((m = c.match(/^(.*?)自分の(.*?)スピリットがブロックされた$/))) { const f = desc(m[1] + m[2]); return f && {ev: "blocked", subj: "mine", f}; }
+  if (/^相手のスピリットがアタックした$/.test(c)) return {ev: "attack", subj: "op"};
+  if ((m = c.match(/^自分がターンの(\d+)回目以降のアタックをした$/))) return {ev: "attack", subj: "mine", f: {}, nth: +m[1]};
+  if ((m = c.match(/^自分の「([^」]+)」が(アタック|ブロック)した$/))) return {ev: m[2] === "アタック" ? "attack" : "block_ev", subj: "mine", f: {nameHas: m[1]}};
+  if (/^このスピリットが回復した$/.test(c)) return {ev: "untapped", subj: "self"};
+  if ((m = c.match(/^(.*?)自分の(.*?)スピリットがブロックした$/))) { const f = desc(m[1] + m[2]); return f && {ev: "block_ev", subj: "mine", f}; }
+  if ((m = c.match(/^(?:ターンの最初に)?(.*?)自分の(.*?)スピリットがアタックした$/))) { const f = desc(m[1] + m[2]); return f && {ev: "attack", subj: "mine", f}; }
+  if ((m = c.match(/^(相手によって)?自分のライフが減った$/))) return {ev: "life_lost", subj: "me", byOp: !!m[1]};
+  if (/^相手のライフが減った$/.test(c)) return {ev: "life_lost", subj: "opp"};
+  if ((m = c.match(/^(.*?)自分の(.*?)スピリットが(相手によって|相手の効果で|BP比べで)?破壊された$/))) { const f = desc(m[1] + m[2]); return f && {ev: "destroyed_any", subj: "mine", f, how: m[3] || null}; }
+  if ((m = c.match(/^(?:自分が)?(.*?)相手のスピリットを破壊した$/))) { const f = desc(m[1]); return f && {ev: "destroyed_any", subj: "opsp", f}; }  // 例：自分が相手のスピリットを破壊した・BP2000以下の相手のスピリットを破壊した
+  if ((m = c.match(/^(.*?)自分の(.*?)スピリットが召喚された$/))) { const f = desc(m[1] + m[2]); return f && {ev: "summoned", subj: "mine", f}; }
+  return null;
+}
+
+const KEYWORD_LINE = /^(【チーム：[^】]*】|《[^》]+》|トラッシュのEXシンボルを除外し軽減できる。|自分の.シンボルがあればソウルコアだけで使用できる。|このカードはメインステップでは使用できない。|このカードはデッキに入れられない。)$/;
+
+function parseLine(line, idx) {
+  const ab = {id: idx, line, lv: null, trig: null, period: null, act: null, once: false, kind: "other", steps: null};
+  let s = line.trim(), m, unknownCond = false;
+  {  // 「『自分のターン』トラッシュのこのカードは、〜時、（〜なら、）手札に戻せる」：トラッシュで誘発
+    const t = s.replace(/^(『[^』]+』|〔[^〕]+〕)+/, ""), mm = t.match(/^トラッシュのこのカードは、(.+?)時、(.+)$/);
+    if (mm) {
+      for (const h of s.slice(0, s.length - t.length).match(/『[^』]+』|〔[^〕]+〕/g) || []) { if (h[0] === "『" && PERIOD.has(h.slice(1, -1))) ab.period = h.slice(1, -1); if (/ターン1回/.test(h)) ab.once = true; }
+      const ev = parseEvent(mm[1]), st = ev && body(mm[2]);
+      if (ev && st && !st.some(x => x.op === "note")) { ab.kind = "event"; ab.zone = "trash"; ab.ev = ev; ab.steps = st; ab.text = t; return ab; }
+    }
+  }
+  if ((m = s.match(/^(?:\[Lv[^\]]*\])?(?:〔[^〕]+〕)?(.*?)自分の効果でコストを支払う時、このネクサスを疲労できる。そうしたなら、1コストを支払ったものとして扱う。?$/))) {
+    const f = parseDesc(m[1]); const lm = s.match(/^\[Lv(\d+)(?:-(\d+))?\]/);
+    if (f) { if (lm) { ab.lv = []; for (let i = +lm[1]; i <= +(lm[2] || lm[1]); i++) ab.lv.push(i); } ab.kind = "static"; ab.text = s; ab.steps = [{op: "flag", tgt: "rule", k: "payHelp", f, dur: "static"}]; return ab; }
+  }
+  if ((m = s.match(/^手札のこのカードは、自分が【Fチェンジ】を発揮する時、(.+?)なら、コスト(\d+)にできる。?$/))) {
+    const c = parseCond(m[1]); if (c) { ab.kind = "static"; ab.steps = [{op: "fchangeCost", c, set: +m[2]}]; return ab; }
+  }
+  // 「[フラッシュ]『相手のアタックステップ』手札のこのカードは、（〜なら、）召喚できる」：フラッシュタイミングに手札から召喚
+  if ((m = s.match(/^\[フラッシュ\]『([^』]+)』手札のこのカードは、(?:(.+?)なら、)?(召喚コストの支払いと上に置くコアをリザーブから使用して)?召喚できる。(自身は同じカード名のこの効果をターンに1回しか使えない。)?$/))) {
+    const c = m[2] ? parseCond(m[2]) : null;
+    if (PERIOD.has(m[1]) && (!m[2] || c)) { ab.kind = "static"; ab.text = s; ab.steps = [{op: "flashSummon", period: m[1], c, reserveOnly: !!m[3], once: !!m[4]}]; return ab; }
+  }
+  for (let g = 0; g < 10; g++) {
+    if ((m = s.match(/^\[Lv(\d+)(?:-(\d+))?\]/))) { const a = +m[1], b = +(m[2] || m[1]); ab.lv = []; for (let i = a; i <= b; i++) ab.lv.push(i); }
+    else if ((m = s.match(/^《([^》]+)》/))) { /* 真界放などの印 */ }
+    else if ((m = s.match(/^【起動：([^】]+)】/))) ab.act = m[1].split("/");
+    else if ((m = s.match(/^【([^】]+)】/))) { if (/^(を持つ|で|の|が|、)/.test(s.slice(m[0].length))) break; /* 【激突】【水流：…】などは効果の名前 */ if (/^(地鳴|操霊|増幅)/.test(m[1])) ab.kw = m[1].split("：")[0]; }
+    else if ((m = s.match(/^『([^』]+)』/))) { if (TRIG[m[1]]) ab.trig = TRIG[m[1]]; else if (PERIOD.has(m[1])) ab.period = m[1]; else unknownCond = true; }
+    else if ((m = s.match(/^〔([^〕]+)〕/))) { if (m[1].includes("ターン1回")) ab.once = true; else if (m[1].includes("バトル1回")) ab.once = "battle"; }
+    else break;
+    s = s.slice(m[0].length);
+  }
+  ab.text = s;
+  if (/自身は(同じカード名のこの効果|【[^】]+】)をターンに\d+回しか使えない/.test(s)) ab.once = "name";
+  const pre = t => { const m = t.match(/^(.+?)なら、/); return m ? parseCond(m[1]) : null; };
+  if (KEYWORD_LINE.test(line.trim()) || !s) { ab.kind = "keyword"; return ab; }
+  const steps = unknownCond ? null : body(s);
+  if (ab.act) { ab.kind = "activated"; ab.steps = steps; return ab; }
+  if (ab.trig) {
+    // 期間つきでなく、本文に「〜時、」が無いものだけ自動にする
+    ab.kind = "trigger"; ab.steps = steps; if (!ab.steps) ab.pre = pre(s); return ab;
+  }
+  if ((m = s.match(/^(.+?)。バトル終了時、(.+?)。?$/))) {
+    const a = body(m[1], {strict: true}), b = body(m[2]);
+    if (a && a.every(x => (x.op === "bp" && x.tgt === "self" && x.dur === "static")) && b) { ab.kind = "event"; ab.ev = {ev: "battle_end", subj: "self"}; ab.steps = b; ab.statics = a; return ab; }
+  }
+  if ((m = s.match(/^自分が(.*?)(?:スピリットカード|「([^」]+)」)を召喚する時、(?:(.+?)なら、)?(この(?:スピリット|ネクサス)|(.*?)自分の(.*?)スピリットすべて)に([赤紫緑白黄青])シンボル(\d+)つを追加する。?$/))) {
+    const f = m[2] ? {nameHas: m[2]} : parseDesc(m[1]), c = m[3] ? parseCond(m[3]) : null, tf = m[5] != null ? parseDesc(m[5] + m[6]) : null;
+    if (f && (!m[3] || c) && (m[5] == null || tf)) { ab.kind = "static"; ab.steps = (c ? [{op: "if", c, skip: 1}] : []).concat([{op: "flag", tgt: "rule", k: "summonSym", f, tf, v: m[7].repeat(+m[8]), dur: "static"}]); return ab; }
+  }
+  // 「このスピリットのアタックによって相手のライフが減る時、（〜なら、）減るコアを+N個する」：常時
+  if ((m = s.match(/^このスピリットのアタックによって相手のライフが減る時、(?:(.+?)なら、)?減るコアを\+(\d+)個する。?$/))) {
+    const c = m[1] ? parseCond(m[1]) : null;
+    if (!m[1] || c) { ab.kind = "static"; ab.steps = (c ? [{op: "if", c, skip: 1}] : []).concat([{op: "flag", tgt: "self", k: "lifePlus", v: +m[2], dur: "static"}]); return ab; }
+  }
+  const em = s.match(/^(.*?)時、([\s\S]*)$/);
+  if (em) {
+    const ev = parseEvent(em[1]);
+    if (ev) { ab.kind = "event"; ab.ev = ev; ab.steps = unknownCond ? null : body(em[2]); if (!ab.steps) ab.pre = pre(em[2]); return ab; }
+  }
+  const st2 = unknownCond ? null : body(s, {strict: true});
+  const STATIC_OK = x => (x.op === "bp" && x.tgt === "self" && x.dur === "static") || x.op === "bpall" || x.op === "if" || x.op === "count" || (x.op === "alt" && x.c) || (x.op === "flag" && ["self", "all", "rule"].includes(x.tgt));
+  // （flashSummon・costmod はそれぞれの所で読む）
+  if (st2 && st2.every(STATIC_OK) && st2.some(x => !["if", "count", "alt"].includes(x.op))) { ab.kind = "static"; ab.steps = st2; return ab; }
+  const cm = costMod(s); if (cm) { ab.kind = "static"; ab.steps = [cm]; return ab; }
+  return ab;  // other：期間中に何かが起きた時の効果など（手動）
+}
+
+// 手札のこのカードのコストを変える効果（召喚するときに payCost が読む）
+function costMod(s) {
+  let m, c = null;
+  s = s.replace(/。$/, "");
+  const once = /。自身は同じカード名のこの効果をターンに1回しか使えない$/.test(s); s = s.replace(/。自身は同じカード名のこの効果をターンに1回しか使えない$/, "");
+  if ((m = s.match(/^手札のこのカード(?:は|を召喚する時)、(.+?)なら、コスト(\d+)にする$/)) && (c = parseCond(m[1]))) return {op: "costmod", c, set: +m[2], once};
+  if ((m = s.match(/^手札のこのカードは、(.*?)自分のスピリット(\d+)体につき、コストを-(\d+)する(?:（最大-(\d+)）)?$/))) {
+    const f = parseDesc(m[1]); return f && {op: "costmod", per: {who: "me", type: "spirit", f, per: +m[2]}, d: +m[3], max: m[4] ? +m[4] : null};
+  }
+  if (/^このカードは、【操霊】で召喚する時、軽減シンボルすべてを満たす$/.test(s)) return {op: "costmod", redAll: true, onlyVia: "souryou"};
+  if ((m = s.match(/^このカードを召喚する時、(.+?)なら、軽減シンボルすべてを満たす$/)) && (c = parseCond(m[1]))) return {op: "costmod", c, redAll: true};
+  if ((m = s.match(/^このカードを召喚する時、(.+?)なら、自分のトラッシュのシンボルでも軽減できる$/)) && (c = parseCond(m[1]))) return {op: "costmod", c, trashSym: true};
+  if ((m = s.match(/^このカードを召喚する時、(.+?)なら、相手のリザーブのコア1個につき、軽減シンボル1つを満たせる$/)) && (c = parseCond(m[1]))) return {op: "costmod", c, redPerOpReserve: true};
+  return null;
+}
+
+// マジック：[メイン]・[フラッシュ] の印の後ろが本文
+function parseMagic(effect) {
+  const lines = effect.split("\n"), out = [];
+  let cur = null;
+  lines.forEach((ln, i) => {
+    const t = ln.trim(), m = t.match(/^\[(メイン|フラッシュ)\](?:\/\[(メイン|フラッシュ)\])?$/);
+    if (m) { cur = {id: i, kind: "magic", timing: [m[1], m[2]].filter(Boolean).map(x => x === "メイン" ? "main" : "flash"), lines: []}; out.push(cur); return; }
+    if (cur) cur.lines.push(t);
+  });
+  for (const ab of out) { ab.line = ab.lines.join("\n"); ab.text = ab.line; ab.steps = body(ab.lines.join("")); delete ab.lines; }
+  return out;
+}
+
+// 古いカード（エターナル）の書き方を今の書き方にそろえる：［Lv1-Lv2-Lv3］→[Lv1-3]、『このスピリットの召喚時』→『召喚時』、
+// 見出しだけの行（［Lv1-Lv2］『このスピリットのアタック時』の改行）は次の行とつなぐ
+const OLD_WORDS = [
+  [/このターンの間、/g, "このターン中、"], [/このバトルの間、/g, "このバトル中、"],
+  [/自分はデッキから(\d+)枚ドロー(する|できる|した後)/g, "$1枚ドロー$2"],
+  [/自分のデッキを上から(\d+)枚オープン(する|できる)/g, "自分のデッキの上から$1枚をオープン$2"],
+  [/残ったカードは破棄する/g, "残りは破棄する"], [/残ったカードは(?:好きな順番で)?デッキの下に戻す/g, "残りはデッキの下に戻す"],
+  [/相手のデッキを上から(\d+)枚破棄する/g, "相手のデッキの上から$1枚を破棄する"],
+  [/スピリット\/アルティメット/g, "スピリット"], [/ならば、/g, "なら、"],
+  [/このターン中、(相手|自分)のスピリット(\d+)体をBP([+-]\d+)する/g, "$1のスピリット$2体を指定する。このターン中、それをBP$3する"],
+];
+function normalize(eff) {
+  let t = eff.replace(/［/g, "[").replace(/］/g, "]").replace(/\r/g, "");
+  t = t.replace(/\[Lv(\d)((?:[-・]Lv\d)*)\]/g, (m, a, rest) => { const ns = [a, ...(rest.match(/\d/g) || [])].map(Number); return `[Lv${Math.min(...ns)}${ns.length > 1 ? "-" + Math.max(...ns) : ""}]`; });
+  t = t.replace(/『この(?:スピリット|ネクサス|ブレイヴ|アルティメット)の/g, "『");
+  // 古い言い回し → 今の言い回し（意味は同じもの）
+  for (const [a, b] of OLD_WORDS) t = t.replace(a, b);
+  const HEAD = /^(\s*(\[Lv[^\]]*\]|『[^』]*』|【[^】]*】|〔[^〕]*〕|《[^》]*》))+\s*$/;
+  const lines = t.split("\n"), out = [];
+  for (let i = 0; i < lines.length; i++) {
+    const ln = lines[i];
+    if (HEAD.test(ln) && /『|\[Lv/.test(ln) && i + 1 < lines.length && lines[i + 1].trim() && !/^\s*\[/.test(lines[i + 1])) { out.push(ln.trim() + lines[i + 1].trim()); out.push(""); i++; }  // 行番号（id）をずらさないよう空行を足す
+    else out.push(ln);
+  }
+  return out.join("\n");
+}
+
+function parseFace(f) {
+  const eff = normalize(f.effect || "");
+  if ((f.category || "").includes("マジック")) return parseMagic(eff);
+  return eff.split("\n").map((ln, i) => parseLine(ln, i)).filter(a => a.line.trim());
+}
+
+root.EffectParser = {parseFace, sentence, parseDesc};
+})(typeof window !== "undefined" ? window : globalThis);
