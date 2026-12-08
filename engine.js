@@ -35,7 +35,8 @@ function face(no, side = "A") {
   const c = getCard(no), f = c.faces[side] || c.faces.A, eff = f.effect || "";
   const out = Object.assign({}, f, {
     no, reduction: [...(f.reduction || "")], kind: kindOf(f.category || ""),
-    shinkaiho: eff.includes("《真界放》"),
+    shinkaiho: eff.includes("《真界放》") || !!(f.soulLv && f.soulLv.length),
+    soulLv: f.soulLv && f.soulLv.length ? Math.max(...f.soulLv) : 2,  // Lv 欄の《真界放》の Lv（2026-12-08：効果文に無く Lv 欄だけのカードがある）
     flash: eff.includes("[フラッシュ]") || eff.includes("【フラッシュ】"), main: eff.includes("[メイン]"),
   });
   out.families = f.families || [];
@@ -179,7 +180,7 @@ function level(st, p, fc) {
   const f = face(fc.no, fc.side), n = totalCores(st, p, fc);
   let lv = 0;
   for (const [L, cost] of levelsOf(fc)) if (n >= cost) lv = Math.max(lv, L);
-  if (f.shinkaiho && st.players[p].soul === fc.uid) lv = Math.max(lv, 2);  // 12-2-1-1-2 真界放
+  if (f.shinkaiho && st.players[p].soul === fc.uid) lv = Math.max(lv, f.soulLv);  // 12-2-1-1-2 真界放
   if (!levelDepth && f.abilities.some(a => a.kind === "static" && a.steps.some(x => x.k === "lvAs"))) {  // 常時「〜なら、このスピリットをLvNとして扱う」
     levelDepth++;
     try {
