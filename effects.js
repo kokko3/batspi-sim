@@ -1283,7 +1283,7 @@ const FIX = {
   "BS04-096": [[/お互い、それぞれのスピリット\/ネクサスのコア4個をボイドに置く/, {steps: NEED2([{op: "coreTake", who: "both", from: ["fieldAll"], n: 4, to: "void"}])}]],
   "BS04-098": [[/指定したネクサスがLv2になるように/, {steps: [SEL1("me", "nexus"), {op: "addcore", from: "void", to: "sel", toLv: 2}]}]],
   "BS04-099": [[/BP4000以上の相手のスピリットすべてを疲労させる。この効果は/, {steps: NEED2([{op: "sel", who: "op", type: "spirit", all: true, f: {bpMin: 4000}}, {op: "act", what: "tap", tgt: "sel"}])}]],
-  "BS04-101": [[/ブロックされなかったそのスピリットのアタックでは、自分のライフは減らされない/, {steps: [SEL1("op"), {op: "lifeguard", tgt: "sel"}]}]],
+  "BS04-101": [[/ブロックされなかったそのスピリットのアタックでは、自分のライフは減らされない/, {steps: [SEL1("op"), {op: "lifeguard", tgt: "sel", max: 0}]}]],
   "BS04-104": [[/自分のスピリット2体を好きな順番でデッキの下に戻すことで/, {steps: [{op: "if", c: {t: "and", a: {t: "count", who: "me", type: "spirit", f: {symMin: 2}, min: 1}, b: {t: "count", who: "me", type: "spirit", f: {}, min: 2}}, skip: 5},
     {op: "sel", who: "me", type: "spirit", n: 2, upto: false, chooser: "me", f: {}}, {op: "act", what: "deck_bottom", tgt: "sel"}, {op: "ifdid"}, {op: "sel", who: "op", type: "spirit", n: 2, upto: false, chooser: "me", f: {}}, {op: "act", what: "deck_bottom", tgt: "sel"}]}]],
   "BS04-105": [[/自分のトラッシュにあるスピリットカード5枚を選び/, {steps: [{op: "tsel", f: {}, type: "spirit", n: 5, upto: false}, {op: "act", what: "deck_bottom", tgt: "sel"}]}]],

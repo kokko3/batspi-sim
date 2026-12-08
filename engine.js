@@ -743,6 +743,7 @@ function ruleProcess(st) {  // 10：消滅（3-2-5-4）とライフ0
     }
   }
   for (const [p, pl] of Object.entries(st.players)) {
+    if (!Number.isFinite(pl.cores.life)) pl.cores.life = 0;  // 壊れた値で決着を逃さない
     if (pl.cores.life + (pl.soul === "life" ? 1 : 0) <= 0 && !["lobby", "order", "mulligan", "over"].includes(st.step))
       return finish(st, other(p), "ライフが0");
   }
@@ -865,7 +866,8 @@ const newFieldCard = (c, p) => ({uid: c.uid, no: c.no, side: c.side || "A", stat
 function abKw(ab) {
   if (!ab || !ab.line || ab.kind === "keyword") return "";
   const body = ab.text || "", i = body ? ab.line.lastIndexOf(body) : -1, head = i > 0 ? ab.line.slice(0, i) : ab.line.split("『")[0];
-  const m = head.match(/【([^】]+)】/); return m ? m[1] : "";
+  for (const m of head.matchAll(/【([^】]+)】/g)) if (!/^起動/.test(m[1])) return m[1];  // 与えた【起動：フラッシュ】【覚醒】は【覚醒】（2026-12-08 ユーザー指摘）
+  return "";
 }
 function magicText(st, f) {
   const t = st.prompt && st.prompt.kind === "flash" ? "フラッシュ" : "メイン";
@@ -1303,7 +1305,7 @@ function resolveBattle(st) {
     if (n > 0) n += stateVal(st, p, att, "lifePlus");
     for (const g of st.lifeGuard || []) {
       if (g.p !== q || g.turn !== st.turn || (g.bn != null && g.bn !== battleNo(st))) continue;
-      if (g.uids ? g.uids.includes(att.uid) : cardOk(st, p, att, face(att.no, att.side), g.f || {})) { if (n > g.max) log(st, q, `効果でライフは${g.max ? g.max + "しか" : ""}減らない`); n = Math.min(n, g.max); }
+      if (g.uids ? g.uids.includes(att.uid) : cardOk(st, p, att, face(att.no, att.side), g.f || {})) { const mx = g.max || 0; if (n > mx) log(st, q, `効果でライフは${mx ? mx + "しか" : ""}減らない`); n = Math.min(n, mx); }  // max 無し＝0（2026-12-08 ミストカーテンで NaN になりライフ0でも続いた）
     }
     if (!st.battle?.blocker) for (const c of st.players[q].field) if (staticActive(st, q, c).some(([s]) => s.op === "flag" && s.k === "lifeGuardBp") && bp(st, p, att) <= bp(st, q, c)) { if (n) log(st, q, `${cnameFc(c)} の効果で、ライフは減らない`); n = 0; }  // 初年度 硝子の女神フレイア
     const pl = st.players[q], hit = hasFx(att, "noLife") ? 0 : Math.min(n, pl.cores.life);
@@ -2272,7 +2274,7 @@ function execStep(st, p, s, A) {
       log(st, p, `手札すべて（${hand.length}枚）を${s.to === "trash" ? "破棄" : "デッキの下へ"}`); if (s.to === "trash" && hand.length) fx(st, "discard", p, hand); ctx.sel = hand.map(c => c.uid); ctx.did = hand.length > 0; break;
     }
     case "lifeguard": {  // 「自分のライフは〜のアタックでは減らない／それから1しか減らされない」
-      st.lifeGuard = (st.lifeGuard || []).filter(g => g.turn === st.turn); st.lifeGuard.push({p, f: s.f || null, uids: s.tgt === "sel" ? ctx.sel.slice() : null, max: s.max, turn: st.turn, bn: s.dur === "battle" ? battleNo(st) : null});
+      st.lifeGuard = (st.lifeGuard || []).filter(g => g.turn === st.turn); st.lifeGuard.push({p, f: s.f || null, uids: s.tgt === "sel" ? ctx.sel.slice() : null, max: s.max || 0, turn: st.turn, bn: s.dur === "battle" ? battleNo(st) : null});
       log(st, p, s.max ? `このターン中、ライフはそれから${s.max}しか減らない` : "ライフは条件に合う相手のアタックでは減らない"); ctx.did = true; break;
     }
     case "soulto": {
@@ -2291,8 +2293,19 @@ function execStep(st, p, s, A) {
       let k = s.n;
       const funsai = k === "lv";
       if (k === "lv") { const me = st.players[p].field.find(x => x.uid === A.src); k = me ? level(st, p, me) : 0;
-        const plus = (me ? staticActive(st, p, me).filter(([x]) => x.op === "flag" && x.k === "funsaiPlus" && x.tgt === "self").reduce((a, [x]) => a + x.v, 0) : 0) + ruleFlags(st, p, "funsaiPlus").reduce((a, x) => a + x.v, 0);
-        if (plus) { k += plus; log(st, p, `【粉砕】の枚数 +${plus}`); } }
+        // 枚数を足すカード（自身の［LvN］・崩壊する戦線など）を、【粉砕】のカットインより前に光らせる（2026-12-08 ユーザー指示）
+        const srcs = [];
+        for (const x of [p, other(p)]) for (const c of st.players[x].field) for (const [f] of staticActive(st, x, c)) {
+          if (f.op !== "flag" || f.k !== "funsaiPlus") continue;
+          if (f.tgt === "self" ? c !== me : (f.tgt !== "rule" || ((f.who || "me") === "me") !== (x === p))) continue;
+          const ab2 = face(c.no, c.side).abilities.find(b => (b.statics || b.steps || []).includes(f));
+          srcs.push({x, c, v: f.v, text: ab2 ? ab2.text : `【粉砕】の枚数 +${f.v}`});
+        }
+        const plus = srcs.reduce((a, o) => a + o.v, 0);
+        if (plus) {
+          for (const o of srcs) fx(st, "effect", o.x, [{uid: o.c.uid, no: o.c.no, side: o.c.side}], {text: o.text.replace(/\n/g, " ").slice(0, 90), kw: ""});
+          if (A.fxPending) effFx(st, A, A.inline || abilityOf(A.no, A.side, A.ab), p);
+          k += plus; log(st, p, `【粉砕】の枚数 +${plus}（` + srcs.map(o => cnameFc(o.c)).join("・") + "）"); } }
       const kw = !A.inline && (abilityOf(A.no, A.side, A.ab) || {}).kw === "地鳴";
       if (kw) { let plus = 0; for (const c of st.players[p].field) for (const [x] of staticActive(st, p, c)) if (x.op === "flag" && x.k === "jinariPlus") plus += x.v; if (plus) { k += plus; log(st, p, `【地鳴】の枚数 +${plus}`); } }
       if (s.reduceBlocker && st.battle && st.battle.blocker) { const c = st.players[q].trash.find(x => x.uid === st.battle.blocker); if (c) k = Math.max(0, k - Math.floor(face(c.no).cost / s.reduceBlocker.per) * s.reduceBlocker.d); }
