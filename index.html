@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v3.4</title>
+<title>バトスピシミュ v3.5</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -2979,7 +2979,7 @@ async function doPlay(uid, type, soulAt) {
   if ($("#pdST")?.checked) a.soul_to = soulAt;
   if ($("#pdSM")?.checked) { a.soul_magic = true; a.pay = {}; }
   a.keishou = [...document.querySelectorAll(".ks:checked")].map(x => x.value);
-  if (type === "magic" && V.prompt.kind === "main" && !/\[(メイン|フラッシュ)\]/.test(cardCache[findCard(uid).c.no].faces.A.effect)) {
+  if (type === "magic" && V.prompt.kind === "main" && !/[\[［](メイン|フラッシュ)[\]］]/.test(cardCache[findCard(uid).c.no].faces.A.effect)) {
     if (!(await ask("[メイン]/[フラッシュ]の無いマジック。使える条件を満たしている？"))) return; a.force = true;
   }
   if (await act(a)) pdClose();
