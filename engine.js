@@ -594,6 +594,7 @@ const firstTurn = st => st.turn === 1;
 function runSteps(st, step) {
   const p = st.active, pl = st.players[p];
   for (const s of STEPS.slice(STEPS.indexOf(step))) {
+    if (s === "main2" && st.format === "eternal") continue;  // エターナルには第2メインステップが無い：入りもしない（帯も出さない。2026-12-08 ユーザー「そこは絶対」）
     st.step = s; clearFx(st, "step"); fx(st, "step", p, [], {step: s, turn: st.turn});  // 画面：ステップの帯
     if (root.Engine && root.Engine.onStep) root.Engine.onStep(st);  // 画面：ステップの始まりの盤面を控える（帯と動きを合わせる）
     if (s === "start") {
@@ -612,7 +613,6 @@ function runSteps(st, step) {
       moveCores(st, p, "trash", "reserve", n + (soul ? 1 : 0), soul);
       log(st, p, `リフレッシュ：回復・トラッシュのコア${n + (soul ? 1 : 0)}個をリザーブへ`);
     } else if ((s === "attack" || s === "main2") && firstTurn(st)) continue;  // 7-7-2 / 7-8-2
-    else if (s === "main2" && st.format === "eternal") continue;
     else if (s === "attack" && st.attackEnd === st.turn) { log(st, p, "効果でアタックステップをなくす"); continue; }  // エターナルには第2メインステップが無い（公式ルールマニュアル eternal page05）
     if (["start", "core", "draw", "refresh", "main", "attack", "end"].includes(s) && openStepWindows(st, s)) {
       setAfter(st, {then: "step", step: s});

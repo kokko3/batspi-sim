@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v3.0</title>
+<title>バトスピシミュ v3.1</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -2408,7 +2408,7 @@ const SEQ = [["start","スタート"],["core","コア"],["draw","ドロー"],["r
 function seqBox(p) {
   const act = V.active === p && V.step !== "lobby" && V.step !== "order" && V.step !== "mulligan";
   const first = V.turn === 1;
-  return `<div class="seq"><div class="t">ターンシークエンス</div>` + SEQ.map(([k, ja], i) => {
+  return `<div class="seq"><div class="t">ターンシークエンス</div>` + SEQ.filter(([k]) => !(k === "main2" && V.format === "eternal")).map(([k, ja], i) => {  // エターナルには第2メインステップが無い（2026-12-08 ユーザー「そこは絶対」）
     const skip = first && ["core","attack","main2"].includes(k);
     return `<div class="s${act && V.step === k ? " now" : ""}${skip ? " skip" : ""}">${"❶❷❸❹❺❻❼❽"[i]} ${ja}ステップ</div>`;
   }).join("") + `</div>`;
