@@ -358,6 +358,7 @@ function cardOk(st, q, fc, fa, f, noBp = false) {
   if (f.buffed && !(fc && ((fc.bp_mod || 0) > 0 || (fc.bp_battle || 0) > 0))) return false;
   if (f.via && !(fc && fc.via === f.via)) return false;
   if (f.blockingAtk) { const b = st.battle, at = b && fc && b.blocker === fc.uid && st.players[b.player].field.find(x => x.uid === b.attacker); if (!at || !cardOk(st, b.player, at, face(at.no, at.side), f.blockingAtk, true)) return false; }
+  if (f.dupName) { if (!fc || !st) return false; const same = st.players[q].field.filter(x => isSpK(face(x.no, x.side).kind) && face(x.no, x.side).name === fa.name); const keep = same.slice().sort((a, b) => bp(st, q, a) - bp(st, q, b))[0]; if (!keep || keep === fc) return false; }  // 部品：同じカード名のうちBPがいちばん低い1体を除く（残す1体・推定）
   if (f.souryouTurn && !(fc && fc.via === "souryou" && fc.viaTurn === st.turn)) return false;
   if (f.exSym && !(fa.symbols || []).some(x => x.endsWith("EX"))) return false;
   if (f.state && (!fc || (f.state === "up") !== (fc.state === "up"))) return false;
@@ -545,7 +546,7 @@ function view(st, viewer) {
 
 // ---------------------------------------------------------------- 手番
 function prompt(st, p, kind, kw = {}) {
-  if (kind === "attack" && st.attackEnd === st.turn && st.step === "attack" && !st.battle) { log(st, p, "効果でアタックステップを終了"); return runSteps(st, "main2"); }  // 1期 サイレントウォール・妖機妃ソール
+  if (kind === "attack" && attackEnded(st) && st.step === "attack" && !st.battle) { log(st, p, "効果でアタックステップを終了"); return runSteps(st, "main2"); }  // 1期 サイレントウォール・妖機妃ソール
   st.prompt = Object.assign({player: p, kind}, kw);
 }
 function legal(st, p) {
@@ -613,7 +614,7 @@ function runSteps(st, step) {
       moveCores(st, p, "trash", "reserve", n + (soul ? 1 : 0), soul);
       log(st, p, `リフレッシュ：回復・トラッシュのコア${n + (soul ? 1 : 0)}個をリザーブへ`);
     } else if ((s === "attack" || s === "main2") && firstTurn(st)) continue;  // 7-7-2 / 7-8-2
-    else if (s === "attack" && st.attackEnd === st.turn) { log(st, p, "効果でアタックステップをなくす"); continue; }  // エターナルには第2メインステップが無い（公式ルールマニュアル eternal page05）
+    else if (s === "attack" && attackEnded(st)) { log(st, p, "効果でアタックステップをなくす"); continue; }  // エターナルには第2メインステップが無い（公式ルールマニュアル eternal page05）
     if (["start", "core", "draw", "refresh", "main", "attack", "end"].includes(s) && openStepWindows(st, s)) {
       setAfter(st, {then: "step", step: s});
       if (!nextWindow(st)) windowsDone(st);
@@ -634,13 +635,6 @@ function continueAfterStep(st, s) {
 }
 function endTurn(st) {
   const p = st.active;
-  for (const e of (st.endVoid || []).filter(e => e.turn === st.turn)) {  // 1期 イビルオーラ「エンドステップに、自分のコア4個をボイドに置く」：リザーブ → トラッシュ → 場の順に取る（推定）
-    const pl = st.players[e.p]; let k = e.n;
-    for (const z of ["reserve", "trash"]) { const t = Math.min(k, pl.cores[z]); pl.cores[z] -= t; k -= t; }
-    for (const fc of pl.field.slice().sort((a, b) => b.cores - a.cores)) { if (k <= 0) break; const t = Math.min(k, fc.cores); fc.cores -= t; k -= t; }
-    log(st, e.p, `エンドステップ：コア${e.n - k}個をボイドに置いた`); ruleProcess(st); if (st.winner) return;
-  }
-  st.endVoid = [];
   for (const pl of Object.values(st.players)) for (const fc of pl.field) { fc.bp_mod = 0; fc.bp_battle = 0; delete fc.extra_symbols; delete fc.fx; }  // 7-9-1-1
   st.delayed = (st.delayed || []).filter(d => d.dur !== "turn" && d.dur !== "battle");
   log(st, p, "エンドステップ：ターン終了");
@@ -1012,7 +1006,7 @@ function actPlay(st, p, a) {  // 11-1 / 11-2 / 11-3
 }
 // 「[フラッシュ]『〜』手札のこのカードは、…召喚できる」：今使えるならその手順を返す
 function flashSummonAb(st, p, c) {
-  if (st.handShin && st.handShin.turn === st.turn && st.handShin.uid === c.uid && st.step === "attack") return {op: "flashSummon", reserveOnly: true};  // 1期 ビートプリースト
+  if ((st.handGrant || []).some(g => g.turn === st.turn && g.uid === c.uid && g.k === "flashSummon") && st.step === "attack") return {op: "flashSummon", reserveOnly: true};  // 部品 handGrant（1期 ビートプリースト）
   for (const c2 of st.players[p].field) for (const [s] of staticActive(st, p, c2))  // 1期 緑芽吹く原野：手札の怪虫に【神速】
     if (s.op === "flag" && s.k === "handShinsoku" && cardOk(st, p, null, face(c.no), s.f || {})) return {op: "flashSummon", reserveOnly: true};
   for (const ab of face(c.no).abilities) for (const s of ab.kind === "static" ? ab.steps : []) {
@@ -1436,6 +1430,7 @@ function condOk(st, p, c, srcUid, A = null) { const r = condOk0(st, p, c, srcUid
 function condOk0(st, p, c, srcUid, A = null) {
   const pl = st.players[p];
   if (c.t === "nx_colors") { const cols = new Set(); for (const q of c.who === "both" ? [p, other(p)] : [c.who === "op" ? other(p) : p]) for (const fc of st.players[q].field) { const fa = face(fc.no, fc.side); if (fa.kind === "nexus") for (const ch of attrOf(st, q, fc, fa)) if (COLORS.includes(ch)) cols.add(ch); } return cols.size >= c.min; }  // 1期 プレシオス
+  if (c.t === "mult") { const k = (A && A.ctx && A.ctx.mult) || 0; return (c.min == null || k >= c.min) && (c.max == null || k <= c.max); }  // 部品：直前の count・coreTake の数
   if (c.t === "died_opfx") { const d = (st.lastDestroy || {})[srcUid]; return !!d && d.by !== p && d.how === "effect"; }  // 1期 チャガマル「相手の効果で破壊された」
   if (c.t === "step_not_main") return st.step !== "main";
   if (c.t === "op_no_attack") return !(st.atk && st.atk.turn === st.turn && st.atk[other(p)] > 0);  // ハートレス・ティン
@@ -1629,7 +1624,7 @@ function fireDelayed(st, ev, uid) {
   for (const d of (st.delayed || []).slice()) {
     if (d.ev !== ev || ((ev === "bp_win" || ev === "life_hit") && d.uid !== uid)) continue;
     if (ev === "battle_end" || ev === "end_step") st.delayed = st.delayed.filter(x => x !== d);
-    if (ev === "end_step") { try { if (cardAt(st, d.uid)[1] !== "field") continue; } catch (e) { continue; } }  // 場を離れていれば何もしない
+    if (ev === "end_step" && !d.free) { try { if (cardAt(st, d.uid)[1] !== "field") continue; } catch (e) { continue; } }  // 場を離れていれば何もしない
     const nm = face(d.no, d.side).name;
     (st.pend = st.pend || []).push({player: d.p, reason: `${nm}：あとで起きる効果`,
       auto: {src: d.uid, no: d.no, side: d.side, inline: {steps: d.steps, text: "（" + nm + " の効果の続き）"}, pc: 0, ctx: {sel: [d.uid], did: true, open: []},
@@ -1805,6 +1800,7 @@ function runAuto0(st, w) {
       else if (s.what === "selfbp") { const fc = st.players[p].field.find(x => x.uid === A.src); k = fc ? bp(st, p, fc) : 0; }
       else if (s.what === "sel") k = ctx.sel.length;
       else if (s.what === "ophand") k = st.players[other(p)].hand.length;
+      else if (s.what === "allcores") { const q2 = s.who === "op" ? other(p) : p, pl = st.players[q2]; k = pl.field.reduce((a, fc) => a + totalCores(st, q2, fc), 0) + pl.cores.trash + pl.cores.reserve + (["trash", "reserve"].includes(pl.soul) ? 1 : 0); }  // フィールド・トラッシュ・リザーブのコアの合計
       else if (s.what === "per") k = perCount(st, p, s.cnt, A);
       else if (s.what === "drawn") k = ctx.drawn || 0;
       else if (s.what === "evN") k = ctx.evN || 0;
@@ -2092,97 +2088,12 @@ function untapBlocked(st, fc) {
   delete fc.noUntapBy; return false;
 }
 // 1期：相手のスピリットのコアを合計 n 個取る（取る側が選ぶ：コアの少ないものから消滅させる）
-function takeOpCores(st, p, A, q, n, to) {
-  let left = n;
-  const list = st.players[q].field.filter(fc => ["spirit", "token"].includes(face(fc.no, fc.side).kind)).sort((a, b) => totalCores(st, q, a) - totalCores(st, q, b));
-  for (const fc of list) { if (left <= 0) break; const t = Math.min(left, totalCores(st, q, fc)); if (!t) continue; const ctx0 = A.ctx.sel; A.ctx.sel = [fc.uid]; const before = totalCores(st, q, fc); execStep(st, p, {op: "rmcore", tgt: "sel", n: t, to, keepSoul: false}, A); A.ctx.sel = ctx0; left -= before - (st.players[q].field.includes(fc) ? totalCores(st, q, fc) : 0); }
-  return n - left;
-}
-// 1期の一品ものの手順（effects.js の FIX から {op: "fn", f: 名前} で呼ぶ）。2026-12-08
-const CUSTOM = {
-  stash(st, p, s, A) { A.ctx.sel0 = (A.ctx.sel || []).slice(); },  // いまの対象を控える（あとで「別の〜」に使う）
-  endVoid(st, p, s, A) { (st.endVoid = st.endVoid || []).push({p, n: s.n, turn: st.turn}); log(st, p, `エンドステップに、自分のコア${s.n}個をボイドに置く`); A.ctx.did = true; },  // イビルオーラ
-  attackEnd(st, p, s, A) { st.attackEnd = st.turn; log(st, p, st.battle ? "このバトルが終わったら、アタックステップを終了する" : "このターンのアタックステップを終了する"); A.ctx.did = true; },  // サイレントウォール・妖機妃ソール
-  drawToOpHand(st, p, s, A) { const k = st.players[other(p)].hand.length - st.players[p].hand.length; A.ctx.did = k > 0 && draw(st, p, k) > 0; },  // ハンドリバース
-  noUntapWhile(st, p, s, A) { for (const u of A.ctx.sel || []) { try { const [, z, fc] = cardAt(st, u); if (z === "field") { fc.noUntapBy = A.src; log(st, p, `${cnameFc(fc)} は回復できない（${face(A.no, A.side).name} が疲労状態でいる間）`); } } catch (e) {} } },  // スクルディア
-  coresAs(st, p, s, A) { for (const u of A.ctx.sel || []) { try { const [, z, fc] = cardAt(st, u); if (z === "field") { fc.coresAs = A.src; log(st, p, `${cnameFc(fc)} のコアの数を ${face(A.no, A.side).name} と同じとして扱う`); } } catch (e) {} } },  // クロスシザース
-  lvBattle(st, p, s, A) { if (st.battle) { st.battle.lvCompare = true; log(st, p, "このバトルは BP のかわりに Lv を比べる"); A.ctx.did = true; } },  // エンジェルボイス
-  opReserveTo(st, p, s, A) { const pl = st.players[other(p)], k = Math.min(s.n, pl.cores.reserve); pl.cores.reserve -= k; if (s.to !== "void") pl.cores[s.to] += k; if (k) log(st, other(p), `リザーブのコア${k}個を${s.to === "trash" ? "トラッシュ" : "ボイド"}へ`); A.ctx.did = k > 0; },  // エナジードレイン
-  takeOp(st, p, s, A) { A.ctx.did = takeOpCores(st, p, A, other(p), s.n, s.to) > 0; },  // セブンスクリムゾン
-  coreTaxBoth(st, p, s, A) {  // マインドコントロール：お互い、自分のスピリットのコア合計 n 個をトラッシュへ（持ち主が選ぶ：コアの多いものから取る・推定）
-    for (const q of [p, other(p)]) { let left = s.n;
-      while (left > 0) { const fc = st.players[q].field.filter(x => (s.nexus ? ["spirit", "token", "nexus"] : ["spirit", "token"]).includes(face(x.no, x.side).kind) && totalCores(st, q, x) > 0).sort((a, b) => (totalCores(st, q, b) - lv1Cost(b)) - (totalCores(st, q, a) - lv1Cost(a)))[0]; if (!fc) break;
-        const ctx0 = A.ctx.sel; A.ctx.sel = [fc.uid]; execStep(st, p, {op: "rmcore", tgt: "sel", n: 1, to: s.to || "trash", keepSoul: q === p ? true : false}, A); A.ctx.sel = ctx0; left--; } }
-    ruleProcess(st); A.ctx.did = true;
-  },
-  bloodyRain(st, p, s, A) {  // ブラッディレイン：相手のフィールド/トラッシュ/リザーブのコアが10〜19個なら2個、20個以上なら6個を相手が選んでボイドへ（トラッシュ → リザーブ → 場の順・推定）
-    const q = other(p), pl = st.players[q], fieldN = pl.field.reduce((a, fc) => a + totalCores(st, q, fc), 0), tot = fieldN + pl.cores.trash + pl.cores.reserve + (["trash", "reserve"].includes(pl.soul) ? 1 : 0);
-    let k = tot >= 20 ? 6 : tot >= 10 ? 2 : 0, n0 = k; if (!k) { log(st, q, `コアが合計${tot}個なので何もしない`); return; }
-    for (const z of ["trash", "reserve"]) { const t = Math.min(k, pl.cores[z]); pl.cores[z] -= t; k -= t; }
-    for (const fc of pl.field.slice().sort((a, b) => (totalCores(st, q, b) - lv1Cost(b)) - (totalCores(st, q, a) - lv1Cost(a)))) { if (k <= 0) break; const t = Math.min(k, fc.cores); fc.cores -= t; k -= t; }
-    log(st, q, `コア${n0 - k}個をボイドへ（合計${tot}個）`); ruleProcess(st); A.ctx.did = true;
-  },
-  mindFlare(st, p, s, A) {  // マインドフレア：同じカード名の相手のスピリットは1体ずつ残す（BP の低いものを残す・推定）
-    const q = other(p), by = {};
-    for (const fc of st.players[q].field) if (isSpK(face(fc.no, fc.side).kind)) (by[face(fc.no, fc.side).name] = by[face(fc.no, fc.side).name] || []).push(fc);
-    for (const g of Object.values(by)) if (g.length > 1) { g.sort((a, b) => bp(st, q, a) - bp(st, q, b)); for (const fc of g.slice(1)) if (destroyCard(st, p, fc.uid)) A.ctx.did = true; }
-  },
-  bpAddSel(st, p, s, A) {  // 巨神機トール：疲労させたスピリットの BP 分このスピリットを BP+
-    let d = 0; for (const u of A.ctx.sel || []) { try { const [q, z, fc] = cardAt(st, u); if (z === "field") d += bp(st, q, fc); } catch (e) {} }
-    const me = st.players[p].field.find(x => x.uid === A.src); if (me && d) { if (st.battle) me.bp_battle = (me.bp_battle || 0) + d; else me.bp_mod = (me.bp_mod || 0) + d; log(st, p, `${cnameFc(me)} BP+${d} → ${bp(st, p, me)}`); }
-  },
-  revive(st, p, s, A) {  // チャガマル・紫水晶の森：破壊されたスピリットを回復状態で戻す
-    const u = s.ev ? A.ctx.ev : A.src, pl = st.players[p], c = pl.trash.find(x => x.uid === u), dc = (st.deadCores || {})[u];
-    if (!c || !dc || !dc.n) { A.ctx.did = false; return; }
-    const n = dc.n, keep = s.mode === "keep1" ? 1 : n - 1;  // keep1：1個だけ残し、ほかはトラッシュ／void1：1個ボイド、ほかは残す
-    if (keep < 1 || pl.cores.reserve < n - (dc.soul && pl.soul === "reserve" ? 1 : 0)) { log(st, p, `${face(c.no).name}：戻すのに使うコアが足りない`); A.ctx.did = false; return; }
-    let k = keep; moveCard(st, u, "field", p, {reserve: k});
-    const rest = n - keep;
-    if (s.mode === "keep1") { const t = Math.min(rest, pl.cores.reserve); pl.cores.reserve -= t; pl.cores.trash += t; } else { pl.cores.reserve -= Math.min(rest, pl.cores.reserve); }
-    delete st.deadCores[u];
-    log(st, p, `${face(c.no).name} を回復状態でフィールドに戻した（コア${keep}個）`); fx(st, "move", p, [c], {from: "trash", to: "field"}); A.ctx.did = true;
-  },
-  famGive(st, p, s, A) { if (!A.ctx.fam) return; (st.turnRules = (st.turnRules || []).filter(r => r.turn === st.turn)).push({k: "famGive", who: "me", p, turn: st.turn, from: s.from, v: A.ctx.fam}); log(st, p, `このターン中、系統：「${s.from.join("/")}」を持つカードに系統：「${A.ctx.fam}」を与える`); A.ctx.did = true; },  // 音鳥クルーク
-  temoto(st, p, s, A) { const t = (st.temoto = st.temoto || {})[p] = (st.temoto[p] || []).concat(A.ctx.sel || []); if ((A.ctx.sel || []).length) log(st, p, "手元に置いた（手札と同じように使える）：" + A.ctx.sel.map(u => cname(st, u)).join("・")); },  // マジックブック（手元は手札の中で見せたままにする）
-  ecliaTemoto(st, p, s, A) {  // 透明人間エクリア：相手の手元のカードすべてを破棄し、1枚につき相手のスピリット1体を破壊
-    const q = other(p), pl = st.players[q], ids = ((st.temoto || {})[q] || []).filter(u => pl.hand.some(c => c.uid === u));
-    if (ids.length) { handMove(st, q, ids, "trash"); st.temoto[q] = []; }
-    A.ctx.mult = ids.length; A.ctx.did = ids.length > 0; if (!ids.length) log(st, p, "相手の手元にカードが無い");
-  },
-  opDrain(st, p, s, A) {  // 犬人マードック：相手のフィールド/リザーブのコアを n 個、相手のトラッシュへ
-    const n = s.n === "evN" ? (A.ctx.evN || 0) : s.n; if (!n) return;
-    const k = takeOpCores(st, p, A, other(p), n, "trash"), pl = st.players[other(p)], r = Math.min(n - k, pl.cores.reserve);
-    pl.cores.reserve -= r; pl.cores.trash += r; if (r) log(st, other(p), `リザーブのコア${r}個をトラッシュへ`); A.ctx.did = k + r > 0;
-  },
-  poisonMist(st, p, s, A) { const me = st.players[p], op = st.players[other(p)], k = Math.min(me.cores.reserve, op.cores.reserve);  // ポイズンミスト（置く数は相手のリザーブと同じだけ・推定）
-    me.cores.reserve -= k; me.cores.trash += k; op.cores.reserve -= k; op.cores.trash += k; log(st, p, `自分と相手のリザーブのコア${k}個ずつをトラッシュへ`); A.ctx.did = k > 0; },
-  teleport(st, p, s, A) { const b = st.battle, u = (A.ctx.sel || [])[0]; if (!b || !u) return;  // テレポートチェンジ
-    if (b.player === p && b.attacker) { log(st, p, `アタックしているスピリットを ${cname(st, u)} に入れ替えた`); b.attacker = u; A.ctx.did = true; }
-    else if (b.player !== p && b.blocker) { log(st, p, `ブロックしているスピリットを ${cname(st, u)} に入れ替えた`); b.blocker = u; A.ctx.did = true; } },
-  bpFromSel0(st, p, s, A) {  // ユナイテッドパワー：疲労させたスピリットの BP 分
-    let d = 0; for (const u of A.ctx.sel0 || []) { try { const [q, z, fc] = cardAt(st, u); if (z === "field") d += bp(st, q, fc); } catch (e) {} }
-    for (const u of A.ctx.sel || []) { try { const [q, z, fc] = cardAt(st, u); if (z === "field" && d) { fc.bp_mod = (fc.bp_mod || 0) + d; log(st, q, `${cnameFc(fc)} BP+${d} → ${bp(st, q, fc)}`); A.ctx.did = true; } } catch (e) {} } },
-  handShinCard(st, p, s, A) { const u = (A.ctx.sel || [])[0]; if (!u) return; st.handShin = {uid: u, turn: st.turn}; log(st, p, `このターン中、${cname(st, u)} はアタックステップのフラッシュで召喚できる`); A.ctx.did = true; },  // ビートプリースト
-  swapCores(st, p, s, A) { const [a, b] = (A.ctx.sel || []).map(u => { try { const x = cardAt(st, u); return x[1] === "field" ? x : null; } catch (e) { return null; } }); if (!a || !b || a[0] !== b[0]) return;  // 天使スローン
-    const pl = st.players[a[0]], t = a[2].cores; a[2].cores = b[2].cores; b[2].cores = t; if (pl.soul === a[2].uid) pl.soul = b[2].uid; else if (pl.soul === b[2].uid) pl.soul = a[2].uid;
-    log(st, p, `${cnameFc(a[2])} と ${cnameFc(b[2])} のコアを入れ替えた`); ruleProcess(st); A.ctx.did = true; },
-  returnField(st, p, s, A) { const u = A.ctx.ev; let at; try { at = cardAt(st, u); } catch (e) { return; } if (at[1] !== "trash" || at[0] !== p) return; moveCard(st, u, "field", p, {reserve: 0}); log(st, p, `${face(at[2].no).name} をフィールドに戻した`); A.ctx.did = true; },  // 戦闘獣ジャッカー・ブロンズ・ゴレム
-  rmSel0(st, p, s, A) { const k = A.ctx.mult || 0; if (!k) return; const ctx0 = A.ctx.sel; A.ctx.sel = A.ctx.sel0 || []; execStep(st, p, {op: "rmcore", tgt: "sel", n: k, to: s.to || "trash", keepSoul: false}, A); A.ctx.sel = ctx0; },  // ダンスマカブル
-  nexusToLv2(st, p, s, A) { for (const u of A.ctx.sel || []) { try { const [q, z, fc] = cardAt(st, u); if (z !== "field") continue; const c2 = (levelsOf(fc).find(x => x[0] === 2) || [])[1]; const need = c2 == null ? 0 : c2 - totalCores(st, q, fc); if (need > 0) { fc.cores += need; log(st, q, `${cnameFc(fc)} にボイドからコア${need}個を置いた（Lv2）`); A.ctx.did = true; } } catch (e) {} } },  // フルアッド
-  changingCore(st, p, s, A) {  // チェンジングコア：1個だけ残し、ほかを同じフィールドの別のスピリットへ
-    const a = A.ctx.sel0 && A.ctx.sel0[0], b = A.ctx.sel && A.ctx.sel[0]; let fa, fb, q;
-    try { const x = cardAt(st, a), y = cardAt(st, b); if (x[1] !== "field" || y[1] !== "field" || x[0] !== y[0]) return; q = x[0]; fa = x[2]; fb = y[2]; } catch (e) { return; }
-    if (q !== p && hasState(st, q, fa, "noOpCoreMove")) { log(st, q, `${cnameFc(fa)} のコアは相手の効果では動かない`); return; }
-    const pl = st.players[q], total = totalCores(st, q, fa); if (total <= 1) return;
-    let k = total - 1; const nrm = Math.min(k, fa.cores); fa.cores -= nrm; fb.cores += nrm; k -= nrm;
-    if (k > 0 && pl.soul === fa.uid) pl.soul = fb.uid;
-    log(st, q, `${cnameFc(fa)} のコア${total - 1}個を ${cnameFc(fb)} へ`); A.ctx.did = true;
-  },
-};
+function bpSum(st, uids) { let d = 0; for (const u of uids || []) { try { const [q, z, fc] = cardAt(st, u); if (z === "field") d += bp(st, q, fc); } catch (e) {} } return d; }
+const attackEnded = st => (st.turnRules || []).some(r => r.turn === st.turn && r.k === "attackEnd");  // 部品 turnRule attackEnd：このターンのアタックステップを（今のバトルの後で）終える
 function execStep(st, p, s, A) {
   const ctx = A.ctx, q = other(p);
   if (s.mult) { const k = ctx.mult || 0; s = Object.assign({}, s, {n: s.n != null ? s.n * k : s.n, d: s.d != null ? s.d * k : s.d}); }
-  const tg = () => (s.tgt === "self" || s.to === "self" ? [A.src] : ctx.sel).map(u => { try { const [who, z, c] = cardAt(st, u); return z === "field" ? [who, c] : null; } catch (e) { return null; } }).filter(Boolean);
+  const tg = () => (s.tgt === "self" || s.to === "self" ? [A.src] : s.tgt === "sel0" ? (ctx.sel0 || []) : ctx.sel).map(u => { try { const [who, z, c] = cardAt(st, u); return z === "field" ? [who, c] : null; } catch (e) { return null; } }).filter(Boolean);
   let n = 0;
   if (s.op === "act" && ["bounce", "deck_bottom", "deck_top", "remove", "discard"].includes(s.what)) {  // トラッシュなど場の外のカード（破壊時の「このスピリットを手札に戻す」も）
     for (const u of s.tgt === "self" ? [A.src] : ctx.sel) {
@@ -2220,8 +2131,8 @@ function execStep(st, p, s, A) {
       ctx.did = n > 0; break;
     case "bp":
       for (const [who, fc] of tg()) {
-        const d = s.each ? s.d * measureOf(st, who, fc, s.each) : s.d;  // 部品 each：カードごとに数えて掛ける
-        if (!d && s.each) continue;
+        const d = s.dBpOf ? bpSum(st, s.dBpOf === "sel0" ? ctx.sel0 : ctx.sel) : s.each ? s.d * measureOf(st, who, fc, s.each) : s.d;  // 部品 each：カードごとに数えて掛ける／dBpOf：控えた（選んだ）カードの BP の合計
+        if (!d && (s.each || s.dBpOf)) continue;
         if (s.dur === "battle" && st.battle) fc.bp_battle = (fc.bp_battle || 0) + d; else fc.bp_mod = (fc.bp_mod || 0) + d;
         log(st, who, `${cnameFc(fc)} BP${d >= 0 ? "+" : ""}${d} → ${bp(st, who, fc)}`); n++;
         { const mk = face(A.no, A.side).kind === "magic";  // 初年度「このスピリットを対象としたBPを+するマジックの効果が使用されたとき」
@@ -2255,6 +2166,7 @@ function execStep(st, p, s, A) {
       if (s.to === "self" || s.to === "sel") {
         for (const [who, fc] of (s.total ? tg().slice(0, 1) : tg())) {
           let k = s.n;
+          if (s.toLv != null) { const c2 = (levelsOf(fc).find(x => x[0] === s.toLv) || [])[1]; k = c2 == null ? 0 : Math.max(0, c2 - totalCores(st, who, fc)); }  // 部品 toLv：そのLvになる数だけ置く
           if (s.from === "trash") { k = Math.min(k, pl.cores.trash); pl.cores.trash -= k; }
           if (k) k += corePlus(st, who, fc);
           fc.cores += k; if (k) { log(st, who, `${cnameFc(fc)} にコア${k}個を置いた`); n++; }
@@ -2331,7 +2243,7 @@ function execStep(st, p, s, A) {
     case "delay": {
       const uids = s.tgt === "self" ? [A.src] : ctx.sel.slice();
       st.delayed = st.delayed || [];
-      for (const u of uids) st.delayed.push({ev: s.ev, p, uid: u, dur: s.dur, steps: s.steps, no: A.no, side: A.side, text: s.text || "", srcUid: A.src, srcText: (abilityOf(A.no, A.side, A.ab) || A.inline || {}).text || "", srcKw: abKw(abilityOf(A.no, A.side, A.ab))});
+      for (const u of uids) st.delayed.push({ev: s.ev, p, uid: u, free: !!s.free, dur: s.dur, steps: s.steps, no: A.no, side: A.side, text: s.text || "", srcUid: A.src, srcText: (abilityOf(A.no, A.side, A.ab) || A.inline || {}).text || "", srcKw: abKw(abilityOf(A.no, A.side, A.ab))});
       ctx.did = uids.length > 0; break;
     }
     case "movecore": {
@@ -2424,7 +2336,9 @@ function execStep(st, p, s, A) {
       if (n) ruleProcess(st); ctx.did = n > 0; break;
     }
     case "turnTrig": (st.turnRules = (st.turnRules || []).filter(r => r.turn === st.turn)).push({k: "trig", ev: s.ev, steps: s.steps, text: s.text, p, turn: st.turn, src: A.src, no: A.no, side: A.side}); log(st, p, `このターン中：${s.text || "誘発を足した"}`); ctx.did = true; break;
-    case "turnRule": (st.turnRules = (st.turnRules || []).filter(r => r.turn === st.turn)).push(Object.assign({}, s.r, {p, turn: st.turn})); log(st, p, `このターン中：${s.text || s.r.k}`); ctx.did = true; break;
+    case "turnRule": if (Object.values(s.r).includes("$fam") && !ctx.fam) { ctx.did = false; break; }
+      if (Object.values(s.r).includes("$fam")) s = Object.assign({}, s, {r: Object.fromEntries(Object.entries(s.r).map(([k, v]) => [k, v === "$fam" ? ctx.fam : v]))});
+      (st.turnRules = (st.turnRules || []).filter(r => r.turn === st.turn)).push(Object.assign({}, s.r, {p, turn: st.turn})); log(st, p, `このターン中：${s.text || s.r.k}`); ctx.did = true; break;
     case "deadCoreMove": {  // 初年度「このスピリットのコアは、リザーブではなく、指定したスピリット1体の上に置かれる」（破壊時）
       const d = (st.deadCores || {})[A.src], pl = st.players[p], to = tg().find(([w]) => w === p);
       if (d && to && (d.n > 0)) {
@@ -2490,7 +2404,82 @@ function execStep(st, p, s, A) {
       if (st.battle) { const q = other(p), b = st.battle; b.noFlash = b.noFlash || {}; (b.noFlash[q] = b.noFlash[q] || []).push(s.what); log(st, p, `このバトル中、相手はフラッシュタイミングで${{all: "効果", hand: "手札のカード", magic: "マジック"}[s.what]}を使えない`); }
       break;
     }
-    case "fn": CUSTOM[s.f](st, p, s, A); break;  // 1期の一品もの（CUSTOM）
+    case "selSave": ctx.sel0 = (ctx.sel || []).slice(); break;  // 部品：いまの対象を控える（「別の〜」・あとで使う）
+    case "link":  // 部品：対象に、この効果の元のカードとの結び付きを付ける（noUntapBy：元が疲労中は回復しない／coresAs：元のコアの数として扱う）
+      for (const [who, fc] of tg()) { fc[s.k] = A.src; log(st, who, `${cnameFc(fc)}：${s.text || s.k}`); n++; }
+      ctx.did = n > 0; break;
+    case "battleRule": if (st.battle) { st.battle[s.k] = s.v === undefined ? true : s.v; log(st, p, `このバトル：${s.text || s.k}`); ctx.did = true; } else ctx.did = false; break;  // 部品：そのバトルだけの決まり（lvCompare など）
+    case "coreTake": {  // 部品：誰の（who）・どこの（from を順に）コアを n 個、どこへ（to）。場は pick の順に1個ずつ
+      let total = 0;
+      for (const q of s.who === "both" ? [p, other(p)] : [s.who === "op" ? other(p) : p]) {
+        const pl = st.players[q]; let left = s.n === "evN" ? (ctx.evN || 0) : s.n, got = 0;
+        for (const z of s.from) {
+          if (left <= 0) break;
+          if (z === "reserve" || z === "trash") { const t = Math.min(left, pl.cores[z]); pl.cores[z] -= t; if (s.to !== "void" && s.to !== z) pl.cores[s.to] += t; left -= t; got += t;
+            if (t) log(st, q, `${{reserve: "リザーブ", trash: "トラッシュ"}[z]}のコア${t}個を${{reserve: "リザーブ", trash: "トラッシュ", void: "ボイド"}[s.to]}へ`); continue; }
+          const kinds = z === "nexus" ? ["nexus"] : z === "fieldAll" ? ["spirit", "token", "nexus"] : ["spirit", "token"];
+          while (left > 0) {
+            const keepSoul = s.keepSoul != null ? s.keepSoul : q === p;
+            const cand = pl.field.filter(x => kinds.includes(face(x.no, x.side).kind) && (keepSoul ? x.cores : totalCores(st, q, x)) > 0 && !(q !== p && hasState(st, q, x, "noOpCoreMove")));
+            const key = x => s.pick === "few" ? totalCores(st, q, x) : s.pick === "most" ? -x.cores : -(totalCores(st, q, x) - lv1Cost(x));  // few：少ないものから／most：多いものから／既定：Lv1を保つのに要らないコアが多いものから（推定）
+            const fc = cand.sort((a, b) => key(a) - key(b))[0]; if (!fc) break;
+            const before = totalCores(st, q, fc), c0 = ctx.sel; ctx.sel = [fc.uid];
+            execStep(st, p, {op: "rmcore", tgt: "sel", n: 1, to: s.to, keepSoul}, A); ctx.sel = c0;
+            const d = before - (pl.field.includes(fc) ? totalCores(st, q, fc) : 0); if (!d) break; left -= d; got += d;
+          }
+        }
+        total += got;
+      }
+      ruleProcess(st); ctx.mult = total; ctx.did = total > 0; break;
+    }
+    case "coreShift": {  // 部品：控えた対象（sel0）のコアを keep 個だけ残し、ほかを選んだ対象（sel）へ（同じフィールドどうし）
+      let x, y; try { x = cardAt(st, (ctx.sel0 || [])[0]); y = cardAt(st, (ctx.sel || [])[0]); } catch (e) { ctx.did = false; break; }
+      if (x[1] !== "field" || y[1] !== "field" || x[0] !== y[0]) { ctx.did = false; break; }
+      const q2 = x[0], fa = x[2], fb = y[2], pl = st.players[q2];
+      if (q2 !== p && hasState(st, q2, fa, "noOpCoreMove")) { log(st, q2, `${cnameFc(fa)} のコアは相手の効果では動かない`); ctx.did = false; break; }
+      const tot = totalCores(st, q2, fa); let k = Math.max(0, tot - (s.keep || 0)); const k0 = k; if (!k) { ctx.did = false; break; }
+      const nrm = Math.min(k, fa.cores); fa.cores -= nrm; fb.cores += nrm; k -= nrm; if (k > 0 && pl.soul === fa.uid) pl.soul = fb.uid;
+      log(st, q2, `${cnameFc(fa)} のコア${k0}個を ${cnameFc(fb)} へ`); ctx.did = true; break;
+    }
+    case "coreSwap": {  // 部品：選んだ2体（同じフィールド）のコアすべてを入れ替える
+      const [a, b] = (ctx.sel || []).map(u => { try { const x = cardAt(st, u); return x[1] === "field" ? x : null; } catch (e) { return null; } });
+      if (!a || !b || a[0] !== b[0]) { ctx.did = false; break; }
+      const pl = st.players[a[0]], t = a[2].cores; a[2].cores = b[2].cores; b[2].cores = t; if (pl.soul === a[2].uid) pl.soul = b[2].uid; else if (pl.soul === b[2].uid) pl.soul = a[2].uid;
+      log(st, p, `${cnameFc(a[2])} と ${cnameFc(b[2])} のコアを入れ替えた`); ruleProcess(st); ctx.did = true; break;
+    }
+    case "toField": {  // 部品：トラッシュにある自分のカード（tgt:"ev" ＝出来事のカード／既定は選んだカード）をフィールドに置く（コア0個・召喚/配置ではない）
+      for (const u of s.tgt === "ev" ? [ctx.ev] : (ctx.sel || [])) { let at; try { at = cardAt(st, u); } catch (e) { continue; } if (at[1] !== "trash" || at[0] !== p) continue;
+        moveCard(st, u, "field", p, {reserve: 0}); log(st, p, `${face(at[2].no).name} をフィールドに戻した`); fx(st, "move", p, [at[2]], {from: "trash", to: "field"}); n++; }
+      ctx.did = n > 0; break;
+    }
+    case "revive": {  // 部品：破壊されたスピリット（tgt:"ev"／既定はこのカード）を、破壊されたときのコアで回復状態で戻す（mode keep1：1個だけ残しほかはトラッシュ／void1：1個ボイド、ほかは残す）
+      const u = s.tgt === "ev" ? ctx.ev : A.src, pl = st.players[p], c = pl.trash.find(x => x.uid === u), dc = (st.deadCores || {})[u];
+      if (!c || !dc || !dc.n) { ctx.did = false; break; }
+      const nn = dc.n, keep = s.mode === "keep1" ? 1 : nn - 1;
+      if (keep < 1 || pl.cores.reserve < nn - (dc.soul && pl.soul === "reserve" ? 1 : 0)) { log(st, p, `${face(c.no).name}：戻すのに使うコアが足りない`); ctx.did = false; break; }
+      moveCard(st, u, "field", p, {reserve: keep});
+      const rest = nn - keep;
+      if (s.mode === "keep1") { const t = Math.min(rest, pl.cores.reserve); pl.cores.reserve -= t; pl.cores.trash += t; } else { pl.cores.reserve -= Math.min(rest, pl.cores.reserve); }
+      delete st.deadCores[u];
+      log(st, p, `${face(c.no).name} を回復状態でフィールドに戻した（コア${keep}個）`); fx(st, "move", p, [c], {from: "trash", to: "field"}); ctx.did = true; break;
+    }
+    case "temoto": {  // 部品：手元（act put：選んだ手札を見せたまま手元に置く／discard：who の手元のカードすべてを破棄し、枚数を mult に）
+      st.temoto = st.temoto || {};
+      if (s.act === "put") { st.temoto[p] = (st.temoto[p] || []).concat(ctx.sel || []); if ((ctx.sel || []).length) log(st, p, "手元に置いた（手札と同じように使える）：" + ctx.sel.map(u => cname(st, u)).join("・")); ctx.did = (ctx.sel || []).length > 0; break; }
+      const q2 = s.who === "op" ? other(p) : p, pl = st.players[q2], ids = (st.temoto[q2] || []).filter(u => pl.hand.some(c => c.uid === u));
+      if (ids.length) { handMove(st, q2, ids, "trash"); st.temoto[q2] = []; } else log(st, p, "手元にカードが無い");
+      ctx.mult = ids.length; ctx.did = ids.length > 0; break;
+    }
+    case "swapBattler": {  // 部品：バトルしている自分のスピリット（アタック中ならアタック、ブロック中ならブロック）を選んだスピリットに入れ替える
+      const b = st.battle, u = (ctx.sel || [])[0]; ctx.did = false; if (!b || !u) break;
+      if (b.player === p && b.attacker) { log(st, p, `アタックしているスピリットを ${cname(st, u)} に入れ替えた`); b.attacker = u; ctx.did = true; }
+      else if (b.player !== p && b.blocker) { log(st, p, `ブロックしているスピリットを ${cname(st, u)} に入れ替えた`); b.blocker = u; ctx.did = true; }
+      break;
+    }
+    case "handGrant": {  // 部品：選んだ手札のカードに、このターンだけの使い方（k：flashSummon＝アタックステップのフラッシュで召喚できる）を足す
+      for (const u of ctx.sel || []) { (st.handGrant = (st.handGrant || []).filter(g => g.turn === st.turn)).push({uid: u, k: s.k, turn: st.turn}); log(st, p, `このターン中、${cname(st, u)}：${s.text || s.k}`); n++; }
+      ctx.did = n > 0; break;
+    }
     case "endbattle": {
       if (st.battle && !st.battle.ended) { st.battle.ended = true; log(st, p, "効果でバトルを終了する"); ctx.did = true; } else ctx.did = false;
       break;
