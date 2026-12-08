@@ -363,6 +363,7 @@ function cardOk(st, q, fc, fa, f, noBp = false) {
   if (f.noSoul && fc && st.players[q].soul === fc.uid) return false;
   if (f.soul && !(fc && st.players[q].soul === fc.uid)) return false;
   if (f.text && !(fa.effect || "").includes(f.text)) return false;
+  if (f.textRe && !new RegExp(f.textRe).test(fa.effect || "")) return false;
   if (f.symEq != null && !(fc ? symsOf(fc, st).length === f.symEq : (fa.symbols || []).length === f.symEq)) return false;
   if (f.blockingSelf && !(fc && st.battle && st.battle.blocker === fc.uid)) return false;
   if (f.notHeavy && fc && fc.state === "heavy") return false;
@@ -1373,7 +1374,9 @@ const TRIG_JA = {summon: "召喚時", place: "配置時", attack: "アタック�
   end_self: "自分のエンドステップ", draw_self: "自分のドローステップ", start_self: "自分のスタートステップ", start_op: "相手のスタートステップ",
   core_self: "自分のコアステップ", draw_op: "相手のドローステップ", end_op: "相手のエンドステップ", start_main_op: "相手のメインステップ開始時"};
 function abilityOf(no, side, id) { return face(no, side || "A").abilities.find(a => a.id === id); }
-function condOk(st, p, c, srcUid, A = null) {
+// 試験用：st.trace があれば条件の判定結果を残す（test_conds.js。2026-12-08 ユーザー指示「条件付きは満たす場合と満たさない場合で1回ずつ」）
+function condOk(st, p, c, srcUid, A = null) { const r = condOk0(st, p, c, srcUid, A); if (st && st.trace) st.trace.push({c, r, p, src: srcUid}); return r; }
+function condOk0(st, p, c, srcUid, A = null) {
   const pl = st.players[p];
   if (c.t === "nx_colors") { const cols = new Set(); for (const q of c.who === "both" ? [p, other(p)] : [c.who === "op" ? other(p) : p]) for (const fc of st.players[q].field) { const fa = face(fc.no, fc.side); if (fa.kind === "nexus") for (const ch of attrOf(st, q, fc, fa)) if (COLORS.includes(ch)) cols.add(ch); } return cols.size >= c.min; }  // 1期 プレシオス
   if (c.t === "died_opfx") { const d = (st.lastDestroy || {})[srcUid]; return !!d && d.by !== p && d.how === "effect"; }  // 1期 チャガマル「相手の効果で破壊された」
@@ -1531,7 +1534,9 @@ function fireEvent(st, ev, info) {
     for (const ab of face(c.no, c.side || "A").abilities) {
       if (ab.kind !== "event" || ab.zone !== "trash" || ab.ev.ev !== ev || !periodOk(st, q, c, ab.period)) continue;
       const e = ab.ev;
-      const ok = e.subj === "opsp2" ? info.owner !== q && info.by === q && !!info.effect && !!info.card && isSpK(face(info.card.no, info.card.side).kind) : e.subj === "me" ? info.owner === q : false;
+      let ok = e.subj === "opsp2" ? info.owner !== q && info.by === q && !!info.effect && !!info.card && isSpK(face(info.card.no, info.card.side).kind) : e.subj === "me" ? info.owner === q
+        : e.subj === "mine" ? info.owner === q && !!info.card && cardOk(st, q, info.card, face(info.card.no, info.card.side), e.f || {}, !st.players[q].field.includes(info.card)) : false;  // 「〜自分のスピリットが破壊された時」（リバースサンダー）
+      if (ok && e.how) ok = e.how === "BP比べで" ? info.how === "battle" : info.by !== q && (e.how !== "相手の効果で" || info.how !== "battle");
       if (ok) queueAbility(st, q, c, ab, EV_JA[ev], info.card && info.card.uid);
     }
   }

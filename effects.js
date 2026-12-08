@@ -73,7 +73,7 @@ function parseDesc(s) {
     [/^「BPを\+する」効果を受けている/, () => { f.buffed = true; }],
     [/^そのスピリットのコスト以下の/, () => { f.costLeEv = true; }],
     [/^(?:召喚された|その破壊された)スピリットのBP以下のBPを持つ/, () => { f.bpLeEv = true; }],
-    [/^ブロック時効果を持つ/, () => { f.text = "ブロック時"; }],
+    [/^ブロック時効果を持つ/, () => { f.textRe = "『[^』]*ブロック時』"; }],  // 「ブロック時効果を持つ」という言及は数えない（2026-12-08 モルタライザー）
     [/^((?:【[^】]+】\/)+【[^】]+】)を持つ/, m => { f.kwIn = [...m[1].matchAll(/【([^】]+)】/g)].map(x => x[1]); }],
     [/^【([^】]+)】を持つ/, m => { f.kw = m[1]; }],
     [/^([赤紫緑白黄青](?:\/[赤紫緑白黄青])+)の/, m => { f.colorIn = m[1].split("/"); }],
@@ -785,6 +785,7 @@ function parseLine(line, idx) {
     const t = s.replace(/^(『[^』]+』|〔[^〕]+〕)+/, ""), mm = t.match(/^トラッシュのこのカードは、(.+?)時、(.+)$/);
     if (mm) {
       for (const h of s.slice(0, s.length - t.length).match(/『[^』]+』|〔[^〕]+〕/g) || []) { if (h[0] === "『" && PERIOD.has(h.slice(1, -1))) ab.period = h.slice(1, -1); if (/ターン1回/.test(h)) ab.once = true; }
+      if (/自身は同じカード名のこの効果をターンに\d+回しか使えない/.test(mm[2])) ab.once = "name";
       const ev = parseEvent(mm[1]), st = ev && body(mm[2]);
       if (ev && st && !st.some(x => x.op === "note")) { ab.kind = "event"; ab.zone = "trash"; ab.ev = ev; ab.steps = st; ab.text = t; return ab; }
     }
@@ -871,8 +872,9 @@ function parseMagic(effect) {
     const t = ln.trim(), m = t.match(/^\[(メイン|フラッシュ)\](?:\/\[(メイン|フラッシュ)\])?(.*)$/);  // 初年度は「[メイン]本文」と同じ行に書く
     if (m) { cur = {id: i, kind: "magic", timing: [m[1], m[2]].filter(Boolean).map(x => x === "メイン" ? "main" : "flash"), lines: m[3].trim() ? [m[3].trim()] : []}; out.push(cur); return; }
     if (cur) cur.lines.push(t);
+    else if (t) { const ab = parseLine(t, i); if (ab.kind === "event" && ab.zone === "trash") out.push(ab); }  // ［メイン］より前の「トラッシュのこのカードは、〜時」（リバースサンダー）
   });
-  for (const ab of out) { ab.line = ab.lines.join("\n"); ab.text = ab.line; ab.steps = body(ab.lines.join("")); delete ab.lines; }
+  for (const ab of out) { if (ab.kind !== "magic") continue; ab.line = ab.lines.join("\n"); ab.text = ab.line; ab.steps = body(ab.lines.join("")); delete ab.lines; }
   return out;
 }
 
