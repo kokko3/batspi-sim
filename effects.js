@@ -23,6 +23,8 @@ const TRIG = {
   "自分のスタートステップ": ["start_self"], "相手のスタートステップ": ["start_op"], "お互いのスタートステップ": ["start_self", "start_op"],
   "自分のコアステップ": ["core_self"], "相手のドローステップ": ["draw_op"], "相手のエンドステップ": ["end_op"], "お互いのエンドステップ": ["end_self", "end_op"],
   "相手のメインステップ開始時": ["start_main_op"],
+  "自分のリフレッシュステップで回復する時": ["refresh_untap_self"],  // 初年度 魔界侯爵コキュートス（読み替えでだけ出る）
+  "自分のスタートステップ開始時": ["start_self"], "相手のスタートステップ開始時": ["start_op"], "お互いのスタートステップ開始時": ["start_self", "start_op"],
 };
 const PERIOD = new Set(["自分のアタックステップ", "相手のアタックステップ", "お互いのアタックステップ", "アタック中", "ブロック中",
   "アタック/ブロック中", "自分のターン", "相手のターン", "自分のメインステップ", "相手のメインステップ"]);
@@ -43,6 +45,7 @@ function parseDesc(s) {
     [/^コスト(\d+)(?:の|で)/, m => { f.costIn = [+m[1]]; }],
     [/^コア(\d+)個の/, m => { f.cores = +m[1]; }],
     [/^コア(\d+)個(以下|以上)の/, m => { f[m[2] === "以下" ? "coresMax" : "coresMin"] = +m[1]; }],
+    [/^([赤紫緑白黄青])の相手のスピリットにブロックされている/, m => { f.blockedByF = {color: m[1]}; }],  // 初年度 ダイヤモンドの月
     [/^(アタック|ブロック|アタック\/ブロック)している/, m => { f.battle = m[1]; }],
     [/^(アタック\/ブロック|アタック|ブロック)していない/, m => { f.notBattle = m[1]; }],
     [/^BP(\d+)の/, m => { f.bpMax = +m[1]; f.bpMin = +m[1]; }],
@@ -106,9 +109,11 @@ function parseCond(c) {
   if ((m = c.match(/^(.*?)相手のスピリットをブロックした$/))) { const f = parseDesc(m[1]); return f && {t: "attacker_f", f}; }
   if ((m = c.match(/^(コスト[\d\/]+)(?:の(?:(.*?)カード)?)?$/))) { const f = parseDesc(m[1] + "の" + (m[2] || "")); return f && {t: "sel_f", f}; }
   if (/^【魔述】でこのカードを使用していた$/.test(c)) return {t: "majutsu"};
+  if (/^BP比べで破壊された$/.test(c)) return {t: "died_bp"};  // 初年度『破壊時』の条件
   if (/^自分のアタックステップに置いた$/.test(c)) return {t: "and", a: {t: "step_attack", who: "me"}, b: {t: "did"}};
   if ((m = c.match(/^破棄したカードが(.+を持つ)$/))) { const f = parseDesc(m[1]); return f && {t: "picked_f", f}; }
   if ((m = c.match(/^戻したカードすべてが(.+を持つ)$/))) { const f = parseDesc(m[1]); return f && {t: "sel_f", f}; }
+  if ((m = c.match(/^(?:お互い|自分か相手)の(.*?)スピリットがいる$/))) { const f = parseDesc(m[1]); return f && {t: "or", a: {t: "count", who: "me", type: "spirit", f, min: 1}, b: {t: "count", who: "op", type: "spirit", f, min: 1}}; }  // 初年度
   if ((m = c.match(/^(.*?)(自分|相手)の(.*?)(スピリット\/ネクサス|スピリット|ネクサス)が(\d+)(?:体|つ)以上$/))) { const f = parseDesc(m[1] + m[3]); return f && {t: "count", who: WHO[m[2]], type: TYPE[m[4]], f, min: +m[5]}; }
   if ((m = c.match(/^(.*?)(自分|相手)の(.*?)(スピリット\/ネクサス|スピリット|ネクサス)が(\d+)(?:体|つ)以下$/))) { const f = parseDesc(m[1] + m[3]); return f && {t: "count", who: WHO[m[2]], type: TYPE[m[4]], f, min: 0, max: +m[5]}; }
   if ((m = c.match(/^(.+?)自分の「([^」]+)」がいる$/))) { const f = parseDesc(m[1]); return f && {t: "count", who: "me", type: "spirit", f: Object.assign(f, {nameHas: m[2]}), min: 1}; }
@@ -259,6 +264,17 @@ function sentence(x) {
   if ((m = x.match(/^その後、(.+)$/))) return sentence(m[1]);
   if (/^自身は(同じカード名のこの効果|【[^】]+】)をターンに\d+回しか使えない$/.test(x)) return [{op: "oncename"}];
   // 「〜なら、かわりに指定するBPを6000以下にする」：前の「指定する」を差し替える（alt。body が sel の前に入れる）
+  // 初年度：手札のスピリットカードの【神速】を変更する（コストの出どころの制限を外す／このスピリットからも払える）
+  if (/^自分の手札にあるスピリットカードすべての【神速】の効果を“【神速】このスピリットは手札からフラッシュのタイミングで召喚できる”に変更する$/.test(x)) return [{op: "flag", tgt: "rule", who: "me", k: "shinsokuSrc", v: "any", dur: "static"}];
+  if (/^自分の手札にあるスピリットカードすべての【神速】の効果を“【神速】このスピリットは手札からフラッシュのタイミングで召喚できる。このときスピリットに置くコアとコストは、すべて\[[^\]]+\]上か自分のリザーブから支払われなくてはならない”に変更する$/.test(x)) return [{op: "flag", tgt: "rule", who: "me", k: "shinsokuSrc", v: "self", dur: "static"}];
+  if (/^自分のリザーブのコアを好きなだけこのスピリットに置く$/.test(x)) return [{op: "num", from: "reserve", max: 99, self: true}, {op: "movecore", n: "num", from: "reserve", tgt: "self"}];  // 初年度【覚醒】（リザーブから）
+  if (/^このスピリットのコアを好きなだけ、このスピリット以外の自分のスピリット\/ネクサス1つに置ける$/.test(x)) return [{op: "sel", who: "me", type: "both", n: 1, upto: true, chooser: "me", f: {notSelf: true}}, {op: "num", from: "self", max: 99}, {op: "movecore", n: "num", from: "self", to: "sel"}];
+  if ((m = x.match(/^自分のリザーブ(?:の|にある)コア(\d+)個をボイドに置くことで、(.+)$/))) { const r = sentence(m[2]); return r && [{op: "may", what: `リザーブのコア${m[1]}個をボイドに置く`}, {op: "pay", n: +m[1], to: "void"}].concat(r); }  // 初年度
+  // 初年度：BP比べで破壊した／されたスピリット（st.lastBpKill）を使う後半
+  if (/^破壊された相手のスピリット上に置かれていたコア1個につき、ボイドからコア1個を自分のリザーブに置く$/.test(x)) return [{op: "addcore", from: "void", to: "reserve", n: 0, nKill: "cores"}];
+  if (/^その破壊したスピリットと同じLvのスピリットすべてを疲労させる$/.test(x)) return [{op: "sel", who: "any", type: "spirit", all: true, f: {killLv: true}}, {op: "act", what: "tap", tgt: "sel"}];
+  if (/^破壊されたスピリットと同じBPを持つ相手のスピリット1体を破壊する$/.test(x)) return [{op: "sel", who: "op", type: "spirit", n: 1, upto: false, chooser: "me", f: {killBp: true}}, {op: "act", what: "destroy", tgt: "sel"}];
+  if (/^破壊したスピリットと同じ色のスピリット1体を疲労させる$/.test(x)) return [{op: "sel", who: "any", type: "spirit", n: 1, upto: false, chooser: "me", f: {winColor: true}}, {op: "act", what: "tap", tgt: "sel"}];
   if ((m = x.match(/^(\d+)コスト支払うなら、(.+)$/))) { const r = sentence(m[2]); return r && [{op: "may", what: `${m[1]}コスト支払う`}, {op: "pay", n: +m[1]}].concat(r); }
   if ((m = x.match(/^(.*?)(相手|自分|お互い)の(.*?)(スピリット\/ネクサス|スピリット|ネクサス)(\d+)(?:体|つ)につき、(.+)$/))) {
     const f = parseDesc(m[1] + m[3]), rest = f && sentence(m[6]);
@@ -349,6 +365,7 @@ function sentence(x) {
   // 選んだ対象への処理
   if ((m = x.match(/^それら?を(.+)$/)) && ACT[m[1]]) return [{op: "act", what: ACT[m[1]], tgt: "sel"}];
   if ((m = x.match(/^(このターン中|このバトル中)、それら?をBP([+-])(\d+)する$/))) return [{op: "bp", tgt: "sel", d: (m[2] === "-" ? -1 : 1) * m[3], dur: m[1] === "このターン中" ? "turn" : "battle"}];
+  if ((m = x.match(/^このスピリットのコア(\d+)個を(?:自分の)?(リザーブ|トラッシュ|ボイド)に置く$/))) return [{op: "rmcore", tgt: "self", n: +m[1], to: ZONE[m[2]], keepSoul: false}];
   if ((m = x.match(/^それら?の(ソウルコア以外の)?コア(\d+)個(?:ずつ)?を(リザーブ|トラッシュ|ボイド)に置く$/))) return [{op: "rmcore", tgt: "sel", n: +m[2], to: ZONE[m[3]], keepSoul: !!m[1]}];
   if ((m = x.match(/^それら?の(ソウルコア以外の)?コアが(\d+)個になるように(リザーブ|トラッシュ|ボイド)に置く$/))) return [{op: "rmcore", tgt: "sel", until: +m[2], to: ZONE[m[3]], keepSoul: !!m[1]}];
   if ((m = x.match(/^それら?のコアすべてを(リザーブ|トラッシュ|ボイド)に置く$/))) return [{op: "rmcore", tgt: "sel", until: 0, to: ZONE[m[1]], keepSoul: false}];
@@ -412,6 +429,34 @@ function sentence(x) {
   if ((m = x.match(/^【粉砕】の効果で相手のデッキを破棄したとき、破棄するカードを\+(\d+)枚する$/))) return [{op: "flag", tgt: "rule", who: "me", k: "funsaiPlus", v: +m[1], dur: "static"}];
   if ((m = x.match(/^【粉砕】の効果で相手のデッキを破棄したとき、ボイドからコア(\d+)個を自分のリザーブに置く$/))) return [{op: "flag", tgt: "rule", who: "me", k: "funsaiCore", v: +m[1], dur: "static"}];
   if ((m = x.match(/^自分のスピリットが持つ【(粉砕|光芒)】の効果は、『ブロック時』にも発揮される$/))) return [{op: "flag", tgt: "rule", who: "me", k: "kwOnBlock", v: m[1], dur: "static"}];
+  if ((m = x.match(/^(.*?)自分のスピリットの持つ「アタックできない」効果は発揮されない$/))) { const f = parseDesc(m[1]); return f && [{op: "flag", tgt: "all", who: "me", k: "ignoreOwnNoAtk", f, dur: "static"}]; }
+  // 初年度：Lv の扱い（level() が読む）
+  if ((m = x.match(/^(.*?)自分の(.*?)スピリットすべて(?:を、|のLvは、)そのスピリットが持つ最高Lvとして扱う$/))) { const f = parseDesc(m[1] + m[2]); return f && [{op: "flag", tgt: "all", who: "me", k: "lvAsAll", v: "max", f, dur: "static"}]; }
+  if ((m = x.match(/^(.*?)自分の(.*?)スピリットすべては、召喚されたターンの間、最高Lvとして扱う$/))) { const f = parseDesc(m[1] + m[2]); return f && [{op: "flag", tgt: "all", who: "me", k: "lvAsAll", v: "maxSummoned", f, dur: "static"}]; }
+  if ((m = x.match(/^(.*?)自分の(.*?)スピリットすべては、そのスピリット上に置かれているコアが1個のときLv1、コアが2個のときLv2、コア3個以上のとき、そのスピリットが持つ最高Lvとして扱う$/))) { const f = parseDesc(m[1] + m[2]); return f && [{op: "flag", tgt: "all", who: "me", k: "lvAsAll", v: "cores", f, dur: "static"}]; }
+  if ((m = x.match(/^(Lv\d)の自分のスピリットすべては、バトルでBPを比べるときLv2BPを使用する$/))) { const f = parseDesc(m[1] + "の"); return f && [{op: "flag", tgt: "all", who: "me", k: "lv2BpBattle", f, dur: "static"}]; }
+  if ((m = x.match(/^このターン中、(自分|相手)のネクサスすべて(?:を|は)Lv(\d)として扱う(?:ことができる)?$/))) return [{op: "turnRule", r: {k: "nexusLvAs", who: m[1] === "自分" ? "me" : "op", v: +m[2]}, text: `${m[1]}のネクサスすべてはLv${m[2]}として扱う`}];
+  if ((m = x.match(/^(自分|相手)のネクサスすべて(?:を|は)Lv(\d)として扱う(?:ことができる)?$/))) return [{op: "flag", tgt: "rule", who: m[1] === "自分" ? "me" : "op", k: "nexusLvAs", v: +m[2], dur: "static"}];
+  if (/^相手のネクサスすべてのLv2効果は発揮されない$/.test(x)) return [{op: "flag", tgt: "rule", who: "op", k: "nexusNoLv2", dur: "static"}];
+  if ((m = x.match(/^このターン中、自分の(.*?)スピリットをブロックした相手のスピリットすべてはLv(\d)として扱う$/))) { const f = parseDesc(m[1]); return f && [{op: "flag", tgt: "rule", who: "op", k: "lvAsBlocker", v: +m[2], f, dur: "static"}]; }
+  if (/^バトルをしているお互いのスピリット上に置いてあるコアは取り除くことができない$/.test(x)) return [{op: "flag", tgt: "rule", who: "both", k: "battleNoRm", dur: "static"}];  // 茨の決戦地
+  if (/^バトルをしているお互いのスピリットは、お互いのスピリット\/マジックの効果を受けない$/.test(x)) return [{op: "flag", tgt: "rule", who: "both", k: "battleImmune", dur: "static"}];
+  if ((m = x.match(/^自分のデッキは、相手のスピリット\/ネクサス\/マジックの効果では、1ターンに(\d+)枚以上破棄されない$/))) return [{op: "flag", tgt: "rule", who: "me", k: "millCap", v: +m[1] - 1, dur: "static"}];  // 侵されざる聖域
+  if (/^相手のスピリット\/ネクサス\/マジックの「BPを\+する」効果は発揮されない$/.test(x)) return [{op: "flag", tgt: "rule", who: "op", k: "noBpPlus", dur: "static"}];  // 古代闘技場
+  if (/^このスピリットのBP以下のブロックされなかった相手のスピリットのアタックでは、自分のライフは減らされない$/.test(x)) return [{op: "flag", tgt: "self", k: "lifeGuardBp", dur: "static"}];  // 硝子の女神フレイア
+  if (/^このスピリットのアタックで減る相手のライフのコアは、リザーブではなくボイドに置かれる$/.test(x)) return [{op: "flag", tgt: "self", k: "lifeToVoid", dur: "static"}];  // スライミー
+  if ((m = x.match(/^このスピリットは、(.*?)相手のスピリットをブロックしたとき疲労しない$/))) { const f = parseDesc(m[1]); return f && [{op: "flag", tgt: "self", k: "noTapBlock", f, dur: "static"}]; }  // 巨神機トール
+  if ((m = x.match(/^(.*?)自分の(.*?)スピリットすべては、破壊されたとき手札に戻る$/))) { const f = parseDesc(m[1] + m[2]); return f && [{op: "flag", tgt: "all", who: "me", k: "dieToHand", f, dur: "static"}]; }  // 氷の魔女ヘル
+  if (/^自分のフィールド上、またはトラッシュにあるコア(\d+)個をボイドに置く$/.test(x)) return [{op: "coreToVoid", n: +x.match(/\d+/)[0]}];  // ハンマドレイク
+  // 初年度：破壊されたスピリットのコアの行き先
+  if (/^破壊されたスピリットのコアは、リザーブではなくトラッシュに置かれる$/.test(x)) return [{op: "flag", tgt: "rule", who: "both", k: "deadCoreTo", v: "trash", dur: "static"}];
+  if (/^このスピリットのコアは、リザーブではなく、(?:指定した|その)スピリット1体の上に置かれる$/.test(x)) return [{op: "deadCoreMove", tgt: "sel"}];
+  // 初年度：コアの数・効果以外のコアの操作
+  if ((m = x.match(/^このスピリット上に、スピリット\/ネクサス\/マジックの効果によってコアが置かれるとき、その数を\+(\d+)個する$/))) return [{op: "flag", tgt: "self", k: "corePlus", v: +m[1], dur: "static"}];
+  if ((m = x.match(/^お互いのスピリット上に置かれたコアが、スピリット\/ネクサス\/マジックの効果によってリザーブに置かれるとき、そのスピリットからリザーブに置かれるコアの数を\+(\d+)個する$/))) return [{op: "flag", tgt: "rule", who: "both", k: "rmPlus", v: +m[1], dur: "static"}];
+  if ((m = x.match(/^(.*?)スピリット(?:すべて)?は、スピリット\/ネクサス\/マジック以外の効果で、コアを置く、または取り除くと疲労する$/))) { const f = parseDesc(m[1]); return f && [{op: "flag", tgt: "all", who: "any", k: "tapOnManualCore", f, dur: "static"}]; }
+  if ((m = x.match(/^スピリット\/ネクサス\/マジックの効果以外でコアの数を増やした(.*?)スピリットすべては疲労する$/))) { const f = parseDesc(m[1]); return f && [{op: "flag", tgt: "all", who: "any", k: "tapOnManualAdd", f, dur: "static"}]; }
+  if (/^スピリット\/ネクサス\/マジックの効果以外で、このスピリットにコアを置いたターンはアタックできない$/.test(x)) return [{op: "flag", tgt: "self", k: "noAtkAfterManual", dur: "static"}];
   if (/^相手のスピリットすべての『召喚時』効果は発揮されない$/.test(x)) return [{op: "flag", tgt: "rule", who: "op", k: "noSummonTrig", dur: "static"}];
   if (/^このスピリットは相手のスピリットすべての『召喚時』効果を受けない$/.test(x)) return [{op: "flag", tgt: "self", k: "noOpSummonFx", dur: "static"}];
   // 初年度：マジックの使用の制限（actPlay が読む）
@@ -427,6 +472,7 @@ function sentence(x) {
     const f = parseDesc(m[1] + m[2]); if (!f) return null;
     const t = {op: "flag", tgt: "all", who: "me", k: m[4] === "手札に戻る" ? "bpDieToHand" : "bpDieBack", f, dur: "static"}; if (m[3]) t.byLv = +m[3]; return [t];
   }
+  if ((m = x.match(/^(.*?)自分の(.*?)スピリットすべては、BP比べで破壊された時、(\d+)コスト支払って手札に戻る$/))) { const f = parseDesc(m[1] + m[2]); return f && [{op: "flag", tgt: "all", who: "me", k: "bpDieToHand", pay: +m[3], f, dur: "static"}]; }
   // 初年度：コストの増減（軽減シンボルを与える・コストを N にする・余分に支払う・軽減できない）。payCost が読む
   { const KT = {スピリット: "spirit", ネクサス: "nexus", マジック: "magic"};
     if ((m = x.match(/^自分の(?:手札(?:にある|の))?(.*?)(スピリット|ネクサス|マジック)カードすべてに、?軽減シンボル[:：]?([赤紫緑白黄青]+)を与える$/))) { const f = parseDesc(m[1]); return f && [{op: "flag", tgt: "rule", who: "me", k: "addRed", type: KT[m[2]], f, v: m[3], dur: "static"}]; }
@@ -474,7 +520,7 @@ function sentence(x) {
   if ((m = x.match(/^(このスピリットと)?(.*?)自分の(.*?)スピリットすべてに“(.+)”(?:という効果)?を与える$/)) && !/^(このターン中|このバトル中)、/.test(x)) {
     const f = parseDesc(m[2] + m[3]); if (!f) return null;
     const g = parseLine(m[4].trim().replace(/^(『[^』]+』)\s+/, "$1"), 900), orSelf = !!m[1];
-    if (g.steps && ["event", "trigger"].includes(g.kind) && !g.steps.some(t => t.op === "note")) { g.granted = true; return [{op: "flag", tgt: "all", who: "me", k: "grant", v: g, f, orSelf, dur: "static"}]; }
+    if (g.steps && ["event", "trigger", "activated"].includes(g.kind) && !g.steps.some(t => t.op === "note")) { g.granted = true; return [{op: "flag", tgt: "all", who: "me", k: "grant", v: g, f, orSelf, dur: "static"}]; }
     if (g.kind === "static" && g.steps && g.steps.every(t => t.op === "flag" && t.tgt === "self")) return g.steps.map(t => Object.assign({}, t, {tgt: "all", who: "me", f, orSelf}));
     if (g.kind === "static" && g.steps && g.steps.length === 1 && g.steps[0].op === "bp" && g.steps[0].tgt === "self") {
       const b = {op: "bpall", f, d: g.steps[0].d, orSelf};
@@ -607,7 +653,7 @@ function sentence(x) {
 // 本文（複数の文）→ 手順。▶ の前はコスト
 // 読めない文は note（そこで止めて、その文だけ手動で処理してもらう）にする。読めた手順が1つも無ければ null
 const REAL = new Set(["noflash", "tenshouAlt", "sel", "tsel", "hsel", "act", "bp", "bpall", "rmcore", "addcore", "draw", "life", "mill", "open", "pick", "pay", "hand",
-  "flag", "summon", "token", "usemagic", "delay", "movecore", "soulto", "selfmill", "rsv2life", "magicback", "selev", "runkw", "unblockEvBp", "pickcolor", "soulmove", "handall", "lifeguard", "num", "selfback", "cancelfx", "choice", "symas", "endbattle", "kouboh", "designate", "rsvmove"]);
+  "flag", "summon", "token", "usemagic", "delay", "movecore", "soulto", "selfmill", "rsv2life", "magicback", "selev", "runkw", "unblockEvBp", "pickcolor", "soulmove", "handall", "lifeguard", "num", "selfback", "cancelfx", "choice", "symas", "endbattle", "kouboh", "designate", "rsvmove", "deadCoreMove", "turnRule", "coreToVoid"]);
 function splitText(text) {  // 。と▶で切る（“”の中は切らない）
   const out = []; let cur = "", q = 0;
   for (const ch of text) {
@@ -626,7 +672,7 @@ function body(text, opt = {}) {
   let si = 0, costLen = 0;
   for (const s of splitText(text)) {
     if (si++ === nPre && nPre) costLen = steps.length;
-    const r = /[“”"]/.test(s) && !/(を与える|として扱う)$/.test(s) ? null : sentence(s);  // “”の中を与える文は、読める型だけ sentence が拾う
+    const r = /[“”"]/.test(s) && !/(を与える|として扱う|に変更する)$/.test(s) ? null : sentence(s);  // “”の中を与える文は、読める型だけ sentence が拾う
     if (!r) {
       if (opt.strict) return null;
       const cm = s.match(/^(.+?)なら、/), c = cm && parseCond(cm[1]);
@@ -707,6 +753,7 @@ function parseEvent(c) {
   if (/^自分のネクサスが破壊された$/.test(c)) return {ev: "destroyed_any", subj: "mine", f: {orNexus: true}};
   if (/^お互いのネクサスが破壊された$/.test(c)) return {ev: "destroyed_any", subj: "anyNexus"};
   if (/^相手のスピリットが疲労した$/.test(c)) return {ev: "tapped", subj: "op"};
+  if ((m = c.match(/^(.*?)お互いの(.*?)スピリットが(疲労|アタック)した$/))) { const f = desc(m[1] + m[2]); return f && {ev: m[3] === "疲労" ? "tapped" : "attack", subj: "anyF", f}; }  // 初年度 藍紫の虚空・魔帝の墓標
   if (/^自分のネクサスが配置された$/.test(c)) return {ev: "placed", subj: "mine", f: {orNexus: true}};
   if ((m = c.match(/^自分がターンの(\d+)回目以降のアタックをした$/))) return {ev: "attack", subj: "mine", f: {}, nth: +m[1]};
   if ((m = c.match(/^自分の「([^」]+)」が(アタック|ブロック)した$/))) return {ev: m[2] === "アタック" ? "attack" : "block_ev", subj: "mine", f: {nameHas: m[1]}};
@@ -846,6 +893,11 @@ const D = "(?:このスピリット以外の|コスト[\\d\\/]+の|効果の記�
 const OLD_PRE = [
   [/^\[Lv(\d)『/gm, "[Lv$1]『"],  // 元データの閉じ忘れ（BS04-077）
   [/系統「/g, "系統：「"],  // 元データのコロン抜け（BS04-079）
+  // 「『アタック時』相手がブロックを宣言したとき、」：このスピリットがブロックされた時
+  [/『アタック時』相手がブロックを宣言したとき、ブロックするスピリット以外のスピリット1体を疲労させる/g, "このスピリットがブロックされた時、ブロックしていない自分か相手のスピリット1体を指定する。それを疲労させる"],
+  [/『アタック時』このスピリットは、相手がブロック宣言したとき、ブロックしたスピリット上のコア(\d+)個(?:まで)?を相手のリザーブに置くことができる/g, "このスピリットがブロックされた時、このスピリットをブロックしている相手のスピリット1体を指定できる。それのコア$1個をリザーブに置く"],
+  [/スピリットが破壊された(?:時|とき)、そのスピリット上に置かれているコアは、リザーブではなくトラッシュに置かれる/g, "破壊されたスピリットのコアは、リザーブではなくトラッシュに置かれる"],  // 古龍の縄張り：常時として読む
+  [/^(\[Lv[^\]]*\])(『[^』]+』.+?。)(スピリット\/ネクサス\/マジックの効果以外で、このスピリットにコアを置いたターンはアタックできない。?)$/gm, "$1$2\n$1$3"],  // メラット：常時の文を別の行に
   [/ＢＰ/g, "BP"],
   [/(自分|相手)のLv(\d)スピリット/g, "Lv$2の$1のスピリット"],
   [/(^|[』。\]、])Lv(\d)スピリット/gm, "$1Lv$2のスピリット"],
@@ -1014,7 +1066,31 @@ const OLD_SENT = [
   [/\[(?!Lv)([^\]\n]+)\]以外の/g, "「$1」以外の"],
   [/相手はデッキを上から(\d+)枚破棄する/g, "相手のデッキを上から$1枚破棄する"],
   [/自分のトラッシュにある(.*?)(スピリット|ネクサス|マジック)カード1枚を手札に戻す/g, "自分のトラッシュの$1$2カード1枚を指定する。それを手札に戻す"],
+  // 【覚醒】を与える・書き換える（初年度）。与える先では【起動：フラッシュ】として読む
+  [/“【覚醒】自分のスピリット上から、フラッシュのタイミングで、コアを好きなだけこのスピリットに置くことができる”(?:という効果)?/g, "“【起動：フラッシュ】【覚醒】このスピリット以外の自分のスピリット1体を指定できる。それのコアをこのスピリットに好きなだけ置く”"],
+  [/^(\[Lv[^\]]*\])自分のスピリットすべての【覚醒】の効果を“【覚醒】自分のスピリット上か自分のリザーブから、フラッシュのタイミングで、コアを好きなだけこのスピリットに置くことができる”に変更する。?$/gm, "$1【覚醒】を持つ自分のスピリットすべてに“【起動：フラッシュ】【覚醒】自分のリザーブのコアを好きなだけこのスピリットに置く”を与える"],
+  [/相手のスピリット\/ネクサス\/マジックの効果によって破壊されない/g, "相手の効果では破壊されない"],  // サファイアの城壁
+  [/BP比べで破壊された時、(\d+)コスト支払う▶手札に戻る/g, "BP比べで破壊された時、$1コスト支払って手札に戻る"],  // 果て無き地平線
+  [/自分か相手のフィールドに(.*?)スピリットがいる間、/g, "お互いの$1スピリットがいるなら、"],  // 斬竜刀のガイ
+  [/このスピリットのコアを他のスピリットかネクサスに自由に置くことができる/g, "このスピリットのコアを好きなだけ、このスピリット以外の自分のスピリット/ネクサス1つに置ける"],  // 要塞龍ギガ（置き先は1つにまとめる）
+  [/『自分のアタックステップ』カード名に「([^」]+)」と入っているスピリットがBP比べで/g, "『自分のアタックステップ』カード名に「$1」と入っている自分のスピリットがBP比べで"],  // 獣使いドヴェルグ
   [/(疲労している|疲労状態の)?相手のスピリット(?:1体の)?上(?:にある|の|に置いてある|に置かれている)コア(\d+)個を(?:相手の)?(リザーブ|トラッシュ|ボイド)に置く/g, (m0, a, n, z) => `${a ? "疲労状態の" : ""}相手のスピリット1体を指定する。それのコア${n}個を${z}に置く`],
+  // 11：1期の一品もの（2026-12-08 続き）
+  [/置くことができる/g, "置ける"],
+  [/『自分のリフレッシュステップ』このスピリットが回復するとき、相手のスピリット1体かネクサス1つの上に置いてあるコア(\d+)個を、?相手のトラッシュに置く/g, "『自分のリフレッシュステップで回復する時』相手のスピリット/ネクサス1つを指定する。それのコア$1個をトラッシュに置く"],  // 魔界侯爵コキュートス
+  [/アタックを宣言したスピリットは、そのスピリット上のコア(\d+)個をトラッシュに置かなければならない/g, "お互いのスピリットがアタックした時、そのスピリット1体を指定する。それのコア$1個をトラッシュに置く"],  // 魔帝の墓標
+  [/アタックかブロックをしている自分のスピリットすべてを、(疲労状態の自分のスピリット1体につき)、BP\+(\d+)する/g, "$1、アタック/ブロックしている自分のスピリットすべてをBP+$2する"],  // 隠されたる賢者の樹
+  [/相手の(.)のスピリットにブロックされた、または相手のスピリットをブロックした自分のスピリットすべてをBP\+(\d+)する/g, "ブロックしている自分のスピリットすべてをBP+$2する。$1の相手のスピリットにブロックされている自分のスピリットすべてをBP+$2する"],  // ダイヤモンドの月
+  [/ブロックされなかった相手のスピリットのBPがこのスピリットのBP以下のとき、そのスピリットのアタックでは自分のライフは減らされない/g, "このスピリットのBP以下のブロックされなかった相手のスピリットのアタックでは、自分のライフは減らされない"],  // 硝子の女神フレイア
+  [/『ブロック時』このスピリットは、相手の(.)のスピリットをブロックしたとき疲労しない/g, "このスピリットは、$1の相手のスピリットをブロックしたとき疲労しない"],  // 巨神機トール
+  [/このスピリットのアタックによって相手のライフを減らした時、相手のライフから取り除かれるコアは、リザーブではなくボイドに置く/g, "このスピリットのアタックで減る相手のライフのコアは、リザーブではなくボイドに置かれる"],  // スライミー（常時として読む）
+  [/スピリットが疲労した時、その疲労したスピリット1体につき、/g, "スピリットが疲労した時、"],  // 生み出される尖兵（疲労1回ごとに誘発）
+  [/『アタック時』自分がマジックの効果を使用するたび、このスピリットをBP\+(\d+)する/g, "『アタック中』自分がマジックカードを使用した時、このバトル中、このスピリットをBP+$1する"],  // キノコノコ
+  [/『アタック\/ブロック時』BP比べで破壊された時、/g, "『破壊時』BP比べで破壊されたなら、"],  // 神鳥ピーゴッド
+  [/相手のデッキを上から(\d+)枚破棄する/g, "相手のデッキの上から$1枚を破棄する"],
+  [/(?:バトルで)?BPを比べ相手の(?:アタック|ブロック)したスピリットだけを破壊した時、自分の(?:ブロック|アタック)したスピリットは回復する/g, "自分のスピリットがBP比べで相手のスピリットだけを破壊した時、そのスピリット1体を指定する。それを回復させる"],  // 無限蟲の蟻塚（期間でアタック側／ブロック側が決まる）
+  [/コスト(\d+)以下のスピリットが疲労した時、そのスピリット上のコア(\d+)個を持ち主のトラッシュに置く/g, "コスト$1以下のお互いのスピリットが疲労した時、そのスピリット1体を指定する。それのコア$2個をトラッシュに置く"],  // 藍紫の虚空
+  [/自分の手札の(.*?)カード(\d+)枚を破棄することで、/g, "自分の手札の$1カード$2枚を破棄できる。そうしたなら、"],
 ];
 // エターナル用の構文（初年度の書き方）で読むカード：2026-12-08 ユーザー指示「スタンダードとエターナルは微妙に構文が違うから、エターナル用の構文として解釈」
 // 段階的に広げる。いまは 第1弾〜第5弾【皇騎】と、その時期のプロモ P001〜P016（SD01 紅蓮の稲妻 からは2期：2026-12-08 ユーザー）

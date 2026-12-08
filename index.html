@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v2.5</title>
+<title>バトスピシミュ v2.6</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -2203,7 +2203,8 @@ function toggleChoose(u) {
   renderPrompt(); render();
 }
 function activateButtons(u, fa, k) {
-  return (fa.abilities || []).filter(ab => ab.kind === "activated" && (k === "main" || ab.act.includes("フラッシュ"))).map(ab => {
+  let abs = fa.abilities || []; try { if (G.st) abs = Engine.fieldAbilities(G.st, u); } catch (e) {}  // 与えられた起動効果も
+  return abs.filter(ab => ab.kind === "activated" && (k === "main" || ab.act.includes("フラッシュ"))).map(ab => {
     const t = (ab.text.split("▶")[1] || ab.text).replace(/\n/g, " ");
     return `<button onclick="act({type:'activate',card:'${u}',ability:${ab.id}})">起動：${esc(t.slice(0, 16))}${t.length > 16 ? "…" : ""}</button>`;
   }).join("");
@@ -2249,7 +2250,7 @@ function decorate() {
   }
   // フラッシュタイミング：場の【起動：フラッシュ】で今使えるものも光らせる（写しの盤面で試して、通るものだけ）
   if (pr && pr.player === ME && pr.kind === "flash") {
-    for (const fc of pl.field) for (const ab of Engine.face(fc.no, fc.side).abilities) {
+    for (const fc of pl.field) for (const ab of Engine.fieldAbilities(st, fc.uid)) {
       if (ab.kind !== "activated" || !(ab.act || "").includes("フラッシュ")) continue;
       try { Engine.apply(JSON.parse(JSON.stringify(st)), ME, {type: "activate", card: fc.uid, ability: ab.id}); document.querySelector(`[data-cloc="${ME}|${fc.uid}"]`)?.classList.add("flashok"); break; } catch (e) {}
     }
