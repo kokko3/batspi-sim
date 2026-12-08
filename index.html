@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v3.5</title>
+<title>バトスピシミュ v3.6</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -2592,13 +2592,18 @@ async function peekToHand(uid) {
 const hasBurst = f => /［バースト|【バースト】/.test(f.effect);
 const hasMirage = f => /［ミラージュ：/.test(f.effect);
 // 手札を Field（召喚・配置・使用）やバースト／ミラージュの枠へ落とす
+// フラッシュで手札から召喚できるか：ブラウザ版はエンジンに聞く（【神速】・緑芽吹く原野・ビートプリーストなど）。無ければ効果文で見る
+function flashSummonable(uid, fa) {
+  if (typeof Engine !== "undefined" && typeof G !== "undefined" && G.st) { try { const c = G.st.players[ME].hand.find(x => x.uid === uid); return !!(c && Engine.flashSummonAb(G.st, ME, c)); } catch (e) { return false; } }
+  return /手札のこのカードは、[^。]*召喚できる|【神速】/.test(fa.effect || "");
+}
 async function handDrop(uid, where) {
   const c = findCard(uid)?.c; if (!c) return;
   const fa = (await card(c.no)).faces.A, k = V.prompt?.kind;
   if (!V.prompt || V.prompt.player !== ME) return say("今はあなたの番ではない");
   if (where === "field") {
     if (fa.kind === "magic") { if (k !== "main" && k !== "flash") return say("マジックはメインステップかフラッシュタイミングで"); return playDialog(uid, "magic"); }
-    if (k !== "main" && !(k === "flash" && fa.kind === "spirit" && /手札のこのカードは、[^。]*召喚できる/.test(fa.effect || ""))) return say("召喚・配置はメインステップだけ");
+    if (k !== "main" && !(k === "flash" && fa.kind === "spirit" && flashSummonable(uid, fa))) return say("召喚・配置はメインステップだけ（フラッシュでは【神速】など、今召喚できる効果を持つスピリットだけ）");
     if (fa.kind === "spirit") return playDialog(uid, "summon");
     if (fa.kind === "nexus") return playDialog(uid, "place");
     return say("このカードはフィールドに出せない");
