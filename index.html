@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v2.3</title>
+<title>バトスピシミュ v2.4</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -445,17 +445,20 @@ body.paying .prompt, body.paying #prompt { visibility:hidden; }
 .hyCut .edge.a { top:-8px; } .hyCut .edge.b { bottom:-8px; }
 @keyframes hyStreak { from { transform:translateX(0); } to { transform:translateX(-340px); } }
 
-/* レベルの変化（anim.js lvUp）。カードの Lv 欄に似せる：色の帯に白い「LV」と斜体の数字、BP は黒い太字に白の縁 */
+/* レベルの変化（anim.js lvUp）。カードの Lv 欄の色で：帯は縁をぼかした光にし、文字は白地に Lv の色の縁と光（2026-12-08 ユーザー「切り抜いた感が強い。さっきのと間とって」） */
 .lvUp { position:fixed; transform:translate(-50%,-50%); text-align:center; pointer-events:none; z-index:3; font-family:"Times New Roman", "Noto Serif JP", serif; }
+.lvUp::before { content:""; position:absolute; inset:-15% -20%; z-index:-2; background:radial-gradient(closest-side, rgba(0,0,0,.6), rgba(0,0,0,.35) 60%, transparent); }
 .lvUp .lv { display:flex; justify-content:center; }
-.lvUp .tag { display:inline-flex; align-items:baseline; gap:.12em; padding:.06em .45em .02em .4em; border-radius:.12em;
-  background:linear-gradient(180deg, var(--c2) 0%, var(--c1) 38%, var(--c0) 100%); border:.07em solid #fff;
-  box-shadow:0 0 .35em var(--c1), 0 0 .8em var(--c1), 0 .08em .15em rgba(0,0,0,.6); clip-path:polygon(0 0, 100% 0, 100% 72%, 88% 100%, 0 100%); }
-.lvUp .tag small { font-size:.75em; font-weight:900; color:#fff; letter-spacing:.02em; -webkit-text-stroke:.03em var(--c0); }
-.lvUp .tag b { font-size:1.9em; line-height:1; font-weight:900; font-style:italic; color:#fff; -webkit-text-stroke:.03em var(--c0); text-shadow:.04em .04em 0 var(--c0); }
-.lvUp .bp { margin-top:.12em; }
-.lvUp .bp b { font-size:1.5em; font-weight:900; color:#111; font-variant-numeric:tabular-nums; letter-spacing:.02em;
-  text-shadow:0 0 .08em #fff, 0 0 .12em #fff, 0 0 .2em #fff, 0 0 .5em var(--c1); }
+.lvUp .tag { position:relative; display:inline-flex; align-items:baseline; gap:.12em; padding:.1em .9em .06em; }
+.lvUp .tag::before { content:""; position:absolute; inset:8% -6%; z-index:-1;
+  background:linear-gradient(180deg, transparent 0%, var(--c1) 28%, var(--c0) 72%, transparent 100%); opacity:.92;
+  -webkit-mask-image:linear-gradient(90deg, transparent, #000 25%, #000 75%, transparent); mask-image:linear-gradient(90deg, transparent, #000 25%, #000 75%, transparent); filter:blur(.06em); }
+.lvUp .tag small { font-size:.75em; font-weight:900; font-style:italic; color:#fff; letter-spacing:.04em; text-shadow:0 0 .12em var(--c0), 0 0 .3em var(--c1), 0 .05em .1em rgba(0,0,0,.6); }
+.lvUp .tag b { font-size:2.2em; line-height:1; font-weight:900; font-style:italic; color:#fff; -webkit-text-stroke:.025em var(--c0);
+  text-shadow:0 0 .08em var(--c2), 0 0 .25em var(--c1), 0 0 .6em var(--c1), .03em .05em .06em rgba(0,0,0,.7); }
+.lvUp .bp { margin-top:.1em; }
+.lvUp .bp b { font-size:1.45em; font-weight:900; font-style:italic; color:#fff; font-variant-numeric:tabular-nums; letter-spacing:.02em; -webkit-text-stroke:.02em var(--c0);
+  text-shadow:0 0 .1em var(--c0), 0 0 .3em var(--c1), .02em .05em .08em rgba(0,0,0,.8); }
 #netBadge{position:fixed;right:8px;bottom:8px;z-index:50;font-size:12px;padding:3px 8px;border-radius:10px;background:#244;color:#cfe;pointer-events:none}
 #netBadge.ng{background:#622;color:#fdd}
 .btnlike{display:inline-block;padding:4px 10px;border:1px solid #888;border-radius:6px;cursor:pointer;background:#2a2f3a;color:#eee}
