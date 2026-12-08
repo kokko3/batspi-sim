@@ -280,6 +280,7 @@ function sentence(x) {
     const f = parseDesc(m[1] + m[3]), rest = f && sentence(m[6]);
     if (rest && !rest.some(t => t.op === "note")) return [{op: "count", what: "field", who: WHO[m[2]], type: TYPE[m[4]], f, per: +m[5]}].concat(rest.map(t => Object.assign({mult: true}, t)));
   }
+  if ((m = x.match(/^ボイドから、?このスピリットのシンボルと同じ数のコアを(.+)$/))) { const rest = sentence("ボイドからコア1個を" + m[1]); return rest && [{op: "count", what: "selfsym", per: 1}].concat(rest.map(t => Object.assign({mult: true}, t))); }  // 部品 count selfsym
   if ((m = x.match(/^このスピリットのコア(\d+)個につき、(.+)$/))) { const rest = sentence(m[2]); return rest && [{op: "count", what: "selfcore", per: +m[1]}].concat(rest.map(t => Object.assign({mult: true}, t))); }
   if ((m = x.match(/^ソウルコアが置かれていないこのスピリットは(.+)$/))) { const r = sentence("このスピリットは" + m[1]); return r && [{op: "if", c: {t: "self_nosoul"}, skip: r.length}].concat(r); }
   if ((m = x.match(/^(.+?)なら、かわりに(.+)$/))) {
@@ -299,6 +300,7 @@ function sentence(x) {
     else if ((mm = y.match(/^指定する(?:体数|数)を(\d+)(?:体|つ)までにする$/))) patch = {op: "sel", n: +mm[1], upto: true};
     else if ((mm = y.match(/^指定するコアを(\d+)個以下にする$/))) patch = {op: "sel", f: {coresMax: +mm[1]}};
     else if ((mm = y.match(/^指定するBPを合計(\d+)までにする$/))) patch = {op: "sel", f: {bpMax: +mm[1]}, sum: {k: "bp", max: +mm[1]}};
+    else if ((mm = y.match(/^指定するコストを合計(\d+)までにする$/))) patch = {op: "sel", f: {costMax: +mm[1]}, sum: {k: "cost", max: +mm[1]}};
     else if ((mm = y.match(/^指定するBPを(\d+)以下か(\d+)以上にする$/))) patch = {op: "sel", fRep: {anyOf: [{bpMax: +mm[1]}, {bpMin: +mm[2]}]}};
     else if ((mm = y.match(/^指定する対象を(.*?)(?:相手|自分)の(?:スピリット|ネクサス)にする$/))) { const f = parseDesc(mm[1]); if (f) patch = {op: "sel", fRep: f}; }
     else if ((mm = y.match(/^指定する対象を(.*?)((?:(?:スピリット|ネクサス|マジック)カード\/?)+)にする$/))) { const f = parseDesc(mm[1]); if (f) patch = {op: "tsel", fRep: f, type: null, types: [...mm[2].matchAll(/(スピリット|ネクサス|マジック)/g)].map(z => ({スピリット: "spirit", ネクサス: "nexus", マジック: "magic"})[z[1]])}; }
@@ -1296,6 +1298,37 @@ const FIX = {
   "BS04-114": [[/その破壊したネクサス1つにつき、相手のスピリット1体を破壊する/, {steps: NEED2([{op: "sel", who: "me", type: "nexus", n: 99, upto: true, chooser: "me", f: {}}, {op: "act", what: "destroy", tgt: "sel"}, {op: "count", what: "selGone", per: 1},
     {op: "sel", who: "op", type: "spirit", n: 1, mult: true, upto: false, chooser: "op", f: {}}, {op: "act", what: "destroy", tgt: "sel"}])}]],
   "BS04-107": [[/このターン中、相手のスピリットすべてをLv1として扱う。この効果は/, {steps: NEED2([{op: "sel", who: "op", type: "spirit", all: true, f: {}}, {op: "flag", tgt: "sel", k: "lvAs", v: 1, dur: "turn"}])}]],
+  // BS05（2026-12-08）：どれも汎用の部品の組み合わせ。新しい部品は PARTS.md に説明あり
+  "BS05-026": [[/”という効果を与える/, "”を与える"]],
+  "BS05-038": [[/スピリット2体分として数える/, {kind: "static", steps: [{op: "flag", tgt: "self", k: "countAs", v: 2, dur: "static"}]}]],
+  "BS05-040": [[/対象をこのスピリットのみにできる/, {kind: "static", period: "相手のターン", steps: [{op: "flag", tgt: "self", k: "redirectSel", v: {f: {fam: ["氷姫"], color: "白"}, kinds: ["magic", "spirit"]}, dur: "static"}]}]],
+  "BS05-047": [[/破壊されたネクサス1つを自分のフィールドに戻す/, {steps: [{op: "may", what: "このスピリットのコア1個をトラッシュに置いて、破壊されたネクサスをフィールドに戻す"}, {op: "rmcore", tgt: "self", n: 1, to: "trash", keepSoul: false}, {op: "ifdid"}, {op: "fn", f: "returnField"}]}]],
+  "BS05-054": [[/^\[Lv1-2\]『アタック時』自分か相手のネクサス1つを破壊する/m, {steps: [SEL1("any", "nexus"), {op: "act", what: "destroy", tgt: "sel"}, {op: "ifdid"}, {op: "if", c: {t: "self_lv", min: 2}, skip: 1}, {op: "hand", who: "op", n: 1, to: "trash"}]}],
+    [/このスピリットの効果で、自分か相手のネクサスを破壊した/, {kind: "static", steps: [], merged: true}]],  // Lv2 の後半はアタック時の手順に入れた
+  "BS05-064": [[/同じLvの相手のスピリットにブロックされたとき回復する/, {kind: "event", trig: null, period: "自分のアタックステップ", ev: {ev: "blocked", subj: "mine", f: {nameIn: ["ペンタン", "アンプルール"]}},
+    steps: [{op: "if", c: {t: "battle_same_lv"}, skip: 2}, {op: "selev"}, {op: "act", what: "untap", tgt: "sel"}]}]],
+  "BS05-067": [[/BP3000以下のスピリットで必ずブロックする/, {steps: [{op: "turnRule", r: {k: "forceBlock", tgt: "all", who: "me", f: {fam: ["翼竜", "空牙"]}, bf: {bpMax: 3000}}, text: "系統：「翼竜」/「空牙」を持つ自分のスピリットのアタックは、相手は可能ならBP3000以下のスピリットでブロックする"}]}]],
+  "BS05-068": [[/このターン中、【覚醒】を持つ自分のスピリットすべては、アタックするときBP4000以上の相手のスピリットを指定し、そのスピリットにアタックできる。?/, "このターン中、【覚醒】を持つ自分のスピリットすべてに“『アタック時』BP4000以上の相手のスピリット1体を指定し、そのスピリットにアタックできる”を与える。"]],
+  "BS05-069": [[/【転召】を発揮したものとして1体だけ召喚できる/, {steps: [{op: "open", n: 3}, {op: "pick", f: {kw: "転召"}, type: "spirit", n: 1, upto: true, to: "sel"}, {op: "summon", tgt: "sel", how: "召喚", free: true, skipKw: "転召"},
+    {op: "delay", ev: "end_step", tgt: "sel", dur: "turn", text: "エンドステップ：この効果で召喚したスピリットをデッキの下に戻す", steps: [{op: "act", what: "deck_bottom", tgt: "sel"}]}, {op: "rest", to: "trash"}]}]],
+  "BS05-070": [[/「魔界七将」と入っている(?:自分の)?スピリットが召喚された/, {steps: [{op: "turnTrig", ev: {ev: "summoned", subj: "mine", f: {nameHas: "魔界七将"}}, text: "カード名に「魔界七将」と入っている自分のスピリットが召喚された時、疲労状態のスピリットすべてを破壊する",
+    steps: [{op: "sel", who: "any", type: "spirit", all: true, f: {state: "tapped"}}, {op: "act", what: "destroy", tgt: "sel"}]}]}]],
+  "BS05-071": [[/【呪撃】を持つ自分のスピリットすべては、BP比べで破壊された時/, {steps: [{op: "turnRule", r: {k: "bpDieBack", tgt: "all", who: "me", f: {kw: "呪撃"}}, text: "【呪撃】を持つ自分のスピリットは、BP比べで破壊されたら疲労状態でフィールドに戻る"}]}]],
+  "BS05-072": [[/コアを置く、または取り除くと疲労する/, {steps: [{op: "turnRule", r: {k: "tapOnFxCore", tgt: "all", who: "op", f: {}}, text: "相手のスピリットは、効果でコアを置かれる／取り除かれると疲労する"}]}]],
+  "BS05-073": [[/コストを4にする/, {steps: [{op: "if", c: {t: "step_not_main"}, skip: 1}, {op: "turnRule", r: {k: "costSet", who: "me", v: 4, type: "spirit", f: {kw: "神速", costMin: 6}}, text: "手札の【神速】を持つコスト6以上のスピリットカードのコストは4"}]}]],
+  "BS05-074": [[/シンボルが2色以上あるとき/, {steps: [{op: "if", c: {t: "sym_colors", n: 2}, skip: 2}, {op: "sel", who: "op", type: "spirit", n: 2, upto: false, chooser: "me", f: {}}, {op: "act", what: "tap", tgt: "sel"}]}]],
+  "BS05-075": [[/自分のスピリット1体の、『アタック時』と指定されている効果はすべて/, {steps: [SEL1("me"), {op: "flag", tgt: "sel", k: "atkAtBlock", dur: "turn"}]}]],
+  "BS05-076": [[/6枚以上破棄されない/, {steps: [{op: "turnRule", r: {k: "millCap", who: "me", v: 5, once: true}, text: "自分のデッキは、相手の効果では一度に6枚以上破棄されない"}]}]],
+  "BS05-078": [[/それぞれが持つ【装甲】で指定された1色につき/, {steps: [{op: "sel", who: "me", type: "spirit", all: true, f: {kw: "装甲"}}, {op: "bp", tgt: "sel", d: 1000, each: "armorColors", dur: "turn"}]}]],
+  "BS05-079": [[/3体分として数える/, {steps: [{op: "if", c: {t: "step_not_main"}, skip: 2}, SEL1("any"), {op: "flag", tgt: "sel", k: "countAs", v: 3, dur: "turn"}]}]],
+  "BS05-080": [[/「歌鳥」を持つスピリットカード3枚/, {steps: [{op: "tsel", f: {fam: ["歌鳥"]}, type: "spirit", n: 3, upto: false}, {op: "act", what: "bounce", tgt: "sel"}]}]],
+  "BS05-081": [[/相手のネクサスすべての効果は発揮されない/, {steps: [{op: "if", c: {t: "count", who: "me", type: "spirit", f: {fam: ["想獣"]}, min: 3}, skip: 1}, {op: "turnRule", r: {k: "silence", who: "op", type: "nexus"}, text: "相手のネクサスの効果は発揮されない"}]}]],
+  "BS05-082": [[/”という効果を与える/, "”を与える"]],
+  "BS05-083": [[/「造兵」を持つ自分のスピリット1体のコアすべてをボイドに置く/, {steps: [SEL1("me", "spirit", {fam: ["造兵"]}), {op: "rmcore", tgt: "sel", until: 0, to: "void", keepSoul: false}, {op: "count", what: "per", cnt: {k: "selcost"}, per: 1}, {op: "mill", n: 1, mult: true}]}]],
+  "BS05-084": [[/同じコスト以下のスピリットからブロックされない/, {steps: [{op: "turnRule", r: {k: "unblockBy", tgt: "all", who: "me", f: {vanilla: true}, by: {costLeAtk: true}}, text: "効果の記述を持たない自分のスピリットは、同じコスト以下のスピリットにブロックされない"}]}]],
+  "BS05-066": [[/そのカードがカード名に「巨人」と入っているスピリットカードのとき手札に加える/, {steps: [{op: "may", what: "自分のデッキの上から1枚をオープンする"}, {op: "open", n: 1}, {op: "pick", f: {nameHas: "巨人"}, type: "spirit", n: 1, upto: false, to: "hand"}, {op: "rest", to: "trash"}]}]],
+  "BS05-X19": [[/コスト合計5まで相手のスピリットを好きなだけ破壊する/, {steps: [{op: "alt", c: {t: "tenshou_from", names: ["龍皇ジークフリード", "要塞皇オーディーン"]}, patch: {op: "sel", f: {costMax: 8}, sum: {k: "cost", max: 8}}},
+    {op: "sel", who: "op", type: "spirit", n: 99, upto: true, chooser: "me", f: {costMax: 5}, sum: {k: "cost", max: 5}}, {op: "act", what: "destroy", tgt: "sel"}]}]],
 };
 function applyFix(no, eff) {
   for (const [a, b] of FIX[no] || []) if (typeof b === "string") eff = eff.replace(a, b);

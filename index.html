@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v2.9</title>
+<title>バトスピシミュ v3.0</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -1999,13 +1999,15 @@ async function saveMyDecks() {
   store.set("batspiMyDecks", JSON.stringify(MY));
   try { const d = await getMyDecksDoc(); if (d) await d.set({json: JSON.stringify(MY)}); } catch (e) { /* 端末には残っている */ }
 }
+// いまのフォーマットで使えるデッキか（エターナルは整備済みのカードしか読まないので、スタンダードの登録デッキは出さない）
+function deckUsable(text) { try { return !Engine.checkDeck(Engine.parseDeck(text), FORMAT).length; } catch (e) { return false; } }
 function deckButtons() {
-  return Object.keys(DECKS).map(k => `<button onclick="presetDeck(Object.keys(DECKS)[${Object.keys(DECKS).indexOf(k)}])">登録デッキ ${esc(k)}</button>`).join(" ") +
+  return Object.keys(DECKS).filter(k => deckUsable(DECKS[k])).map(k => `<button onclick="presetDeck(Object.keys(DECKS)[${Object.keys(DECKS).indexOf(k)}])">登録デッキ ${esc(k)}</button>`).join(" ") +
     Object.keys(MY).map((k, i) => ` <span class="mydeck"><button onclick="presetDeck(Object.keys(MY)[${i}])">マイデッキ ${esc(k)}</button><button class="x" title="このマイデッキを消す" onclick="delMyDeck(${i})">×</button></span>`).join("");
 }
 function aiOptions() {
   return Object.keys(STARTERS).map(c => `<option value="${c}">${c}（スターター ${esc(STARTERS[c].name)}）</option>`).join("") +
-    Object.keys(DECKS).filter(k => !k.startsWith("スターター")).map(k => `<option value="deck:${esc(k)}">登録デッキ ${esc(k)}</option>`).join("") +
+    Object.keys(DECKS).filter(k => !k.startsWith("スターター") && deckUsable(DECKS[k])).map(k => `<option value="deck:${esc(k)}">登録デッキ ${esc(k)}</option>`).join("") +
     Object.keys(MY).map(k => `<option value="deck:${esc(k)}">マイデッキ ${esc(k)}</option>`).join("") + `<option value="">おまかせ</option>`;
 }
 function refreshDeckLists() {
@@ -2089,7 +2091,7 @@ ${lv.map((l, i) => `<text x="24" y="${310 + i * 26}" font-size="22" fill="#ddd">
 <text x="276" y="404" font-size="16" text-anchor="end" fill="#888">${x(no)}</text></svg>`;
   return TEXT_CARD[key] = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
 }
-// ---- フォーマット：スタンダード（cards.json・688枚）／エターナル（cards-eternal.json・全カード）
+// ---- フォーマット：スタンダード（cards.json・688枚）／エターナル（cards-eternal.json・整備済みのカードだけ。make_cards.py --eternal）
 let FORMAT = store.get("batspiFormat") || "standard", LOADED = null;
 async function loadFormat(fmt) {
   if (LOADED === fmt) return;
@@ -2103,7 +2105,7 @@ async function setFormat(fmt) {
   FORMAT = fmt; store.set("batspiFormat", fmt);
   try { await loadFormat(fmt); } catch (e) { $("#deckErr").textContent = "カードのデータが読めなかった"; return; }
   G.st = Engine.newGame(fmt, undefined, [store.get("batspiName") || "あなた", "CPU"]); aiMem = {};
-  V = await api("/api/state?as=" + ME); ver = V.ver; render();
+  V = await api("/api/state?as=" + ME); ver = V.ver; render(); refreshDeckLists();  // 登録デッキ・相手役の選択肢を、そのフォーマットで使えるものに
 }
 let reRenderT = null;
 async function loadShard(i) {
@@ -3052,7 +3054,7 @@ function renderLobby() {
         <button onclick="clearImages()">覚えた画像を消す</button></p>
       <p class="mini" id="imgStatus"></p>
     </details>
-    <div class="grid2" style="margin:8px 0"><span>フォーマット</span><select id="fmtSel" onchange="setFormat(this.value)"><option value="standard"${V.format === "standard" ? " selected" : ""}>スタンダード</option><option value="eternal"${V.format === "eternal" ? " selected" : ""}>エターナル（1期 BS01〜05・試作）</option></select>
+    <div class="grid2" style="margin:8px 0"><span>フォーマット</span><select id="fmtSel" onchange="setFormat(this.value)"><option value="standard"${V.format === "standard" ? " selected" : ""}>スタンダード</option><option value="eternal"${V.format === "eternal" ? " selected" : ""}>エターナル（1期 BS01〜05・P001〜016）</option></select>
       <span>相手（CPU）のデッキ</span><select id="aiColor">${aiOptions()}</select>
       <span>CPU の考え方</span><select id="aiMode"><option value="easy">かんたん（速い）</option></select></div>
     <p class="mini" style="margin-bottom:2px">デッキを入れる（押すと今のデッキと入れ替わる）</p>
@@ -3108,8 +3110,17 @@ async function submitDeck() {
     V = await api("/api/action", {as: ME, type: "deck", text, name});
     const preset = color.startsWith("deck:") ? allDecks()[color.slice(5)] : null;
     const sc = preset != null ? null : (STARTERS[color] ? color : Object.keys(STARTERS)[G.st.seed % 6]);  // 色を選んだら・おまかせならその色のスターター
-    const aiCards = Engine.parseDeck(preset != null ? preset : STARTERS[sc].text);
-    Engine.apply(G.st, AIP, {type: "deck", cards: aiCards, name: "CPU（" + (preset != null ? (DECKS[color.slice(5)] != null ? "登録デッキ " : "マイデッキ ") + color.slice(5) : sc + "：" + STARTERS[sc].name) + "）"});
+    let aiCards, aiName;
+    try {
+      aiCards = Engine.parseDeck(preset != null ? preset : STARTERS[sc].text);
+      if (FORMAT === "eternal" && Engine.checkDeck(aiCards, "eternal").length) throw new Error("eternal");
+      aiName = "CPU（" + (preset != null ? (DECKS[color.slice(5)] != null ? "登録デッキ " : "マイデッキ ") + color.slice(5) : sc + "：" + STARTERS[sc].name) + "）";
+    } catch (e) {  // エターナルは整備済みのカードしか読まないので、スタンダードのデッキは使えない：その色で自動で組む（2026-12-08）
+      if (FORMAT !== "eternal") throw e;
+      const col = sc || Object.keys(STARTERS)[G.st.seed % 6];
+      aiCards = AI.autoDeck(col, G.st.seed, "eternal"); aiName = `CPU（エターナル1期・${col}の自動デッキ）`;
+    }
+    Engine.apply(G.st, AIP, {type: "deck", cards: aiCards, name: aiName});
     V = await api("/api/state?as=" + ME); ver = V.ver; $("#lobby").innerHTML = ""; scrollTo(0, 0); await preload(); render(); aiRun();
   } catch (e) { $("#deckErr").textContent = e.message; }
 }
