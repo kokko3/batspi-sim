@@ -249,7 +249,7 @@ function sentence(x) {
   }
   if ((m = x.match(/^(このターン中|このバトル中)、それに“(.+)”を与える$/))) {
     const g = parseLine(m[2], 900);
-    if (g.steps && ["event", "trigger"].includes(g.kind) && !g.steps.some(t => t.op === "note")) { g.granted = true; return [{op: "flag", tgt: "sel", k: "grant", v: g, dur: m[1] === "このターン中" ? "turn" : "battle"}]; }
+    if (g.steps && ["event", "trigger", "activated"].includes(g.kind) && !g.steps.some(t => t.op === "note")) { g.granted = true; return [{op: "flag", tgt: "sel", k: "grant", v: g, dur: m[1] === "このターン中" ? "turn" : "battle"}]; }
   }
   if ((m = x.match(/^(.+?)なら、デッキに戻す枚数を-(\d+)枚する$/))) { const c = parseCond(m[1]); return c && [{op: "modhand", c, d: +m[2]}]; }
   if ((m = x.match(/^(.+?につき)、(.+)$/))) { const c = perCnt(m[1]), d = c && perMod(m[2]); if (d) return [Object.assign({op: "permod", cnt: c}, d)];
@@ -375,6 +375,7 @@ function sentence(x) {
   if ((m = x.match(/^(\d+)枚ドローする$/))) return [{op: "draw", n: +m[1]}];
   if ((m = x.match(/^ドローの枚数を\+(\d+)枚する$/))) return [{op: "draw", n: +m[1]}];
   if ((m = x.match(/^ドロー後、(?:自分は)?手札(\d+)枚をデッキの下に戻す$/))) return [{op: "hand", n: +m[1], to: "deck_bottom"}];
+  if ((m = x.match(/^ドロー後、(?:自分は)?手札(\d+)枚を破棄する$/))) return [{op: "hand", n: +m[1], to: "trash"}];
   if ((m = x.match(/^自分のデッキの上から(\d+)枚を破棄する$/))) return [{op: "selfmill", n: +m[1]}];
   if ((m = x.match(/^ボイドからコア(\d+)個を、このスピリットか自分のリザーブに置く$/))) return [{op: "addcore", from: "void", n: +m[1], to: "self"}];
   if ((m = x.match(/^自分のリザーブのソウルコア以外のコア(\d+)個をライフに置(く|ける)$/))) { const t = {op: "rsv2life", n: +m[1]}; return m[2] === "ける" ? [{op: "may", what: "リザーブのコアをライフに置く"}, t] : [t]; }
@@ -867,8 +868,8 @@ function parseMagic(effect) {
   const lines = effect.split("\n"), out = [];
   let cur = null;
   lines.forEach((ln, i) => {
-    const t = ln.trim(), m = t.match(/^\[(メイン|フラッシュ)\](?:\/\[(メイン|フラッシュ)\])?$/);
-    if (m) { cur = {id: i, kind: "magic", timing: [m[1], m[2]].filter(Boolean).map(x => x === "メイン" ? "main" : "flash"), lines: []}; out.push(cur); return; }
+    const t = ln.trim(), m = t.match(/^\[(メイン|フラッシュ)\](?:\/\[(メイン|フラッシュ)\])?(.*)$/);  // 初年度は「[メイン]本文」と同じ行に書く
+    if (m) { cur = {id: i, kind: "magic", timing: [m[1], m[2]].filter(Boolean).map(x => x === "メイン" ? "main" : "flash"), lines: m[3].trim() ? [m[3].trim()] : []}; out.push(cur); return; }
     if (cur) cur.lines.push(t);
   });
   for (const ab of out) { ab.line = ab.lines.join("\n"); ab.text = ab.line; ab.steps = body(ab.lines.join("")); delete ab.lines; }
@@ -888,7 +889,7 @@ const OLD_WORDS = [
 ];
 // 初年度（BS01〜）の書き方 → 今の書き方（2026-12-08 ユーザー指示：主語の無い対象は自分か相手のどちらも取れる、
 // 主語の無い「すべて」は自分も相手も含む、『バトル時』は『アタック/ブロック時』、「BPを比べ相手のスピリットだけを破壊したとき」は字のとおり）
-const D = "(?:このスピリット以外の|コスト[\\d\\/]+の|効果の記述を持たない|コア\\d+個(?:以下|以上)?の|BP\\d+(?:以下|以上)の|コスト\\d+(?:以下|以上)?の|疲労状態の|回復状態の|【[^】]+】を持つ|[赤紫緑白黄青]の|Lv\\d+の)*";
+const D = "(?:シンボル\\d+つ以上の|このスピリット以外の|コスト[\\d\\/]+の|効果の記述を持たない|コア\\d+個(?:以下|以上)?の|BP\\d+(?:以下|以上)の|コスト\\d+(?:以下|以上)?の|疲労状態の|回復状態の|【[^】]+】を持つ|[赤紫緑白黄青]の|Lv\\d+の)*";
 // 主語を補う前に直す言い回し（コアの数の条件など）
 const OLD_PRE = [
   [/^\[Lv(\d)『/gm, "[Lv$1]『"],  // 元データの閉じ忘れ（BS04-077）
@@ -1075,6 +1076,8 @@ const OLD_SENT = [
   [/このスピリットのコアを他のスピリットかネクサスに自由に置くことができる/g, "このスピリットのコアを好きなだけ、このスピリット以外の自分のスピリット/ネクサス1つに置ける"],  // 要塞龍ギガ（置き先は1つにまとめる）
   [/『自分のアタックステップ』カード名に「([^」]+)」と入っているスピリットがBP比べで/g, "『自分のアタックステップ』カード名に「$1」と入っている自分のスピリットがBP比べで"],  // 獣使いドヴェルグ
   [/(疲労している|疲労状態の)?相手のスピリット(?:1体の)?上(?:にある|の|に置いてある|に置かれている)コア(\d+)個を(?:相手の)?(リザーブ|トラッシュ|ボイド)に置く/g, (m0, a, n, z) => `${a ? "疲労状態の" : ""}相手のスピリット1体を指定する。それのコア${n}個を${z}に置く`],
+  // 12：1期のマジック（「[メイン]本文」の行。2026-12-08）
+  [/このターン中、(.*?)(自分か相手|相手|自分)の(.*?)スピリット(\d+)体をBP([+-]\d+)する/g, "$1$2の$3スピリット$4体を指定する。このターン中、それをBP$5する"],
   // 11：1期の一品もの（2026-12-08 続き）
   [/置くことができる/g, "置ける"],
   [/『自分のリフレッシュステップ』このスピリットが回復するとき、相手のスピリット1体かネクサス1つの上に置いてあるコア(\d+)個を、?相手のトラッシュに置く/g, "『自分のリフレッシュステップで回復する時』相手のスピリット/ネクサス1つを指定する。それのコア$1個をトラッシュに置く"],  // 魔界侯爵コキュートス
@@ -1098,6 +1101,9 @@ const OLD_ERA = /^BS0[1-5]-/;
 // プロモ：P001〜P008 は2008年、P009〜P018 は2009年の初出（販売店の商品名の年）。P017【激突】・P018【暴風】は第6弾【爆神】（2期）からのキーワードなので、1期は P016 まで
 const OLD_PROMO = new Set(Array.from({length: 16}, (_, i) => "P" + String(i + 1).padStart(3, "0")));
 const isOldCard = no => !!no && (OLD_ERA.test(no) || OLD_PROMO.has(no));
+// エターナルで使える（効果を整備済みの）カード：デッキメイカー・相手役のデッキはこれだけを出す（2026-12-08 ユーザー「実装前のカードを出さないでおいて」）。
+// 2期・3期を整備したらここを広げる
+const eternalReady = no => isOldCard(no);
 function normalize(eff, old = false) {
   let t = eff.replace(/［/g, "[").replace(/］/g, "]").replace(/\r/g, "");
   if (old) t = t.replace(/\[(Lv[^\]:：]*?)[:：]フラッシュ\](?!【神速】)/g, "[$1]【起動：フラッシュ】");  // 旧：[Lv1-Lv2:フラッシュ] → 起動効果
@@ -1119,14 +1125,193 @@ function normalize(eff, old = false) {
 // 実装しない（手動のまま）効果：カード番号 → その行に当たる正規表現。構文を足しても自動にしない
 // BS02-063 冥犬ケルル・ベロス のコントロール奪取：2026-12-08 ユーザー「実装するな。面倒だから」
 const NO_IMPL = {"BS02-063": /フィールドに移動させる/};
+// 1期の一品もの：カード番号 → [元の文（正規表現）, 読める文] の列。normalize の後に当てる（2026-12-08）。
+// 読める文に直せないものは、能力オブジェクト（steps など）で上書きする：[行に当たる正規表現, {steps, ...}]
+const SEL1 = (who, type = "spirit", f = {}) => ({op: "sel", who, type, n: 1, upto: false, chooser: "me", f});
+// 「この効果は自分のフィールドにシンボル2つ以上のスピリットがいないと使えない」
+const NEED2 = steps => [{op: "if", c: {t: "count", who: "me", type: "spirit", f: {symMin: 2}, min: 1}, skip: steps.length}].concat(steps);
+const FIX = {
+  "BS01-067": [[/自分のデッキ\S*5枚\S*オープンする。.*$/m, "自分のデッキの上から5枚をオープンする。その中のネクサスカード1枚を手札に加える。残りはデッキの下に戻す"]],
+  "BS01-087": [[/お互いのフィールドにあるスピリット1体を指定する。.*$/m, "自分か相手のスピリット1体を指定する。それのコア1個をトラッシュに置く"]],
+  "BS01-096": [[/アタックステップをなくす/, {steps: [{op: "if", c: {t: "turn_of", who: "op"}, skip: 1}, {op: "fn", f: "attackEnd"}]}]],
+  "BS01-099": [[/ドロー後、手札1枚を破棄する/, "ドロー後、手札1枚を破棄する"]],
+  "BS01-104": [[/^\[Lv2\]『自分のアタックステップ』このネクサス上に置かれているコア1個をトラッシュに置くことで、.*$/m, "[Lv2]『自分のアタックステップ』自分のスピリットがブロックされた時、このネクサスのコア1個をトラッシュに置ける。そうしたなら、ブロックした相手のスピリットをバトル終了時に破壊する"],
+    [/ブロックした相手のスピリットをバトル終了時に破壊する/, {steps: [{op: "may", what: "このネクサスのコア1個をトラッシュに置く"}, {op: "rmcore", tgt: "self", n: 1, to: "trash", keepSoul: false}, {op: "ifdid"},
+      SEL1("op", "spirit", {blockingSelf: true}), {op: "delay", ev: "battle_end", tgt: "sel", dur: "battle", steps: [{op: "act", what: "destroy", tgt: "sel"}]}]}]],
+  "BS01-111": [[/^\[Lv2\]『お互いのアタックステップ』自分のスピリットをアタックかブロックした相手の赤のスピリットは、バトル終了時に破壊される。?$/m,
+    "[Lv2]『お互いのアタックステップ』自分のスピリットが赤の相手のスピリットにブロックされた時、ブロックした赤のスピリットをバトル終了時に破壊する\n[Lv2]『お互いのアタックステップ』自分のスピリットがブロックした時、アタックした赤のスピリットをバトル終了時に破壊する"],
+    [/ブロックした赤のスピリットを/, {steps: [SEL1("op", "spirit", {blockingSelf: true}), {op: "delay", ev: "battle_end", tgt: "sel", dur: "battle", steps: [{op: "act", what: "destroy", tgt: "sel"}]}]}],
+    [/アタックした赤のスピリットを/, {steps: [SEL1("op", "spirit", {battle: "アタック", color: "赤"}), {op: "ifdid"}, {op: "delay", ev: "battle_end", tgt: "sel", dur: "battle", steps: [{op: "act", what: "destroy", tgt: "sel"}]}]}]],
+  "BS01-114": [[/ネクサス1つを破壊する。相手のネクサスを破壊した場合/, {steps: [SEL1("any", "nexus"), {op: "act", what: "destroy", tgt: "sel"}, {op: "ifdid"}, {op: "if", c: {t: "sel_op"}, skip: 1}, {op: "draw", n: 1}]}]],
+  "BS01-115": [[/自分のリザーブにあるコア3個まで/, {steps: [SEL1("me"), {op: "num", from: "reserve", max: 3}, {op: "movecore", n: "num", from: "reserve", tgt: "sel"}, {op: "draw", n: 1}]}]],
+  "BS01-118": [[/自分のトラッシュのスピリットカード1枚を選んで、手札に戻す。/, "自分のトラッシュのスピリットカード1枚を指定する。それを手札に戻す。"]],
+  "BS01-119": [[/『ブロックできない』効果1つを無効/, {steps: [SEL1("me"), {op: "flag", tgt: "sel", k: "ignoreNoBlock", dur: "turn"}]}]],
+  "BS01-123": [[/戻るスピリット1体につき/, {steps: [{op: "turnRule", r: {k: "bounceDraw", who: "me"}, text: "自分のスピリットが手札に戻るとき、1体につき1枚ドロー"}]}]],
+  "BS01-124": [[/ボイドからコア4個を置く。エンドステップに/, {steps: [SEL1("any"), {op: "addcore", from: "void", n: 4, to: "sel"}, {op: "fn", f: "endVoid", n: 4}]}]],
+  "BS01-126": [[/リザーブから自分のライフにコア1個を置く。/, "自分のリザーブのソウルコア以外のコア1個をライフに置く。"]],
+  "BS01-127": [[/このターン中、疲労状態のスピリットをアタックの対象に選ぶことができる。/, "このターン中、自分のスピリットすべてに“『アタック時』疲労状態の相手のスピリット1体を指定し、そのスピリットにアタックできる”を与える。"]],
+  "BS01-129": [[/スピリット1体の上にあるコア1個を持ち主のリザーブに置く。/, "自分か相手のスピリット1体を指定する。それのコア1個をリザーブに置く。"]],
+  "BS01-130": [[/それ以外を同じフィールドにいる別のスピリット上に置く/, {steps: [SEL1("any", "spirit", {coresMin: 2}), {op: "fn", f: "stash"}, SEL1("any", "spirit", {sameField0: true}), {op: "fn", f: "changingCore"}]}]],
+  "BS01-132": [[/3枚ドローする。その後、手札2枚を選んで破棄する。/, "3枚ドローする。その後、自分の手札2枚を破棄する。"]],
+  "BS01-137": [[/相手の疲労状態のスピリット1体につきBP\+1000/, {steps: [SEL1("any"), {op: "count", what: "field", who: "op", type: "spirit", f: {state: "tapped"}, per: 1}, {op: "bp", tgt: "sel", d: 1000, dur: "turn", mult: true}]}]],
+  "BS01-138": [[/自分の手札すべてを破棄する。その後、相手の手札と同じ枚数/, {steps: [{op: "handall", to: "trash"}, {op: "fn", f: "drawToOpHand"}]}]],
+  "BS01-139": [[/ブロックしている自分のスピリット1体は、相手のカードの効果を受けない/, {steps: [SEL1("me", "spirit", {battle: "ブロック"}), {op: "flag", tgt: "sel", k: "armor", v: "赤紫緑白黄青", dur: "turn"}]}]],
+  "BS01-140": [[/色をひとつ選び、その色を持つスピリットすべてを疲労させる/, {steps: [{op: "pickcolor"}, {op: "sel", who: "any", type: "spirit", all: true, f: {ctxColor: true}}, {op: "act", what: "tap", tgt: "sel"}]}]],
+  "BS01-141": [[/[^\]\n]*スピリット1体を選ぶ。そのスピリットはこのターン中、ブロックされない。/, "自分か相手のスピリット1体を指定する。このターン中、それはブロックされない。"]],
+  "BS01-142": [[/自分の疲労状態のすべてのスピリットを回復する。.*$/m, "自分の疲労状態のスピリットすべてを指定する。それらを回復させる。このターン中、それらはアタックできない。"]],
+  "BS01-143": [[/このバトルが終わるまで、相手はフラッシュのタイミングで手札のカードを使用できない/, "このバトル終了時まで、相手はフラッシュタイミングで手札のカードを使用できない"]],
+  "BS01-144": [[/今行っているバトルが終了したとき、アタックステップを終了する/, {steps: [{op: "fn", f: "attackEnd"}]}]],
+  "BS01-147": [[/自分か相手のスピリット1体を持ち主のデッキの一番上に戻す。/, "自分か相手のスピリット1体を指定する。それをデッキの上に戻す。"]],
+  "BS01-148": [[/今行っているバトルをただちに終了させる。/, "このバトルを終了する。"]],
+  "BS01-149": [[/『ブロック時』と指定されている効果はすべて/, {steps: [{op: "turnRule", r: {k: "blockAsAttack", who: "both"}, text: "『ブロック時』の効果は『アタック時』に発揮される"}]}]],
+  "BS01-X02": [[/^(\[Lv1-2\]『召喚時』).*$/m, "$1このスピリット以外のお互いのスピリットすべてを指定する。それらのコア1個ずつをリザーブに置く。ボイドから、この効果で消滅したスピリット1体につきコア1個をこのスピリットに置く"],
+    [/この効果で消滅したスピリット1体につき/, {steps: [{op: "sel", who: "any", type: "spirit", all: true, f: {notSelf: true}}, {op: "rmcore", tgt: "sel", n: 1, to: "reserve", keepSoul: false}, {op: "count", what: "selGone", per: 1}, {op: "addcore", from: "void", n: 1, to: "self", mult: true}]}]],
+  // BS02
+  "BS02-010": [[/ネクサスの色を1色指定する/, {steps: [{op: "if", c: {t: "nx_colors", who: "both", min: 3}, skip: 1}, {op: "keepColor", kind: "nexus"}]}],
+    [/ネクサスが2色以上配置されていて/, {steps: [{op: "if", c: {t: "nx_colors", who: "op", min: 2}, skip: 1}, {op: "delay", ev: "life_hit", tgt: "self", dur: "battle", steps: [{op: "life", n: 1, to: "reserve"}]}]}]],
+  "BS02-012": [[/スピリットの色を1色指定する/, {steps: [{op: "keepColor", kind: "spirit"}]}]],
+  "BS02-028": [[/指定されたネクサスに置かれているコアの数/, {steps: [SEL1("me", "nexus"), {op: "fn", f: "coresAs"}]}]],
+  "BS02-030": [[/「怪虫」を持つスピリットカードを好きなだけ/, {steps: [{op: "hsel", f: {fam: ["怪虫"]}, type: "spirit", n: 99, upto: true}, {op: "summon", tgt: "sel", how: "召喚", free: false, noTrig: true}]}]],
+  "BS02-042": [[/指定されたスピリットは回復できない/, {steps: [SEL1("op", "spirit", {state: "tapped"}), {op: "fn", f: "noUntapWhile"}]}]],
+  "BS02-048": [[/このスピリットと同じ系統を持つスピリットカード1枚/, {steps: [{op: "hsel", f: {fam: ["機獣"]}, type: "spirit", n: 1, upto: true}, {op: "summon", tgt: "sel", how: "召喚", free: true, noTrig: true}]}]],
+  "BS02-052": [[/^\[Lv3\]『相手のアタックステップ』このスピリットが相手のスピリット\/ネクサス\/マジックの効果で破壊された時、/m, "[Lv3]『相手による破壊時』相手のアタックステップに相手の効果で破壊されたなら、"],
+    [/相手のアタックステップに相手の効果で破壊されたなら/, {steps: [{op: "if", c: {t: "and", a: {t: "died_opfx"}, b: {t: "step_attack", who: "op"}}, skip: 2}, {op: "may", what: "コア1個だけを残しほかをトラッシュに置いて、回復状態でフィールドに戻す"}, {op: "fn", f: "revive", mode: "keep1"}]}]],
+  "BS02-054": [[/手札のスピリットカードすべてに系統：「道化」を与える/, {kind: "static", steps: [{op: "if", c: {t: "count", who: "me", type: "both", f: {color: "黄"}, min: 3}, skip: 2},
+    {op: "flag", tgt: "all", who: "me", k: "famAs", v: "道化", f: {}, dur: "static"}, {op: "flag", tgt: "rule", who: "me", k: "handFamAs", v: "道化", dur: "static"}]}]],
+  "BS02-060": [[/コスト2のスピリットとしても扱う/, {steps: [{op: "if", c: {t: "count", who: "me", type: "both", f: {color: "黄"}, min: 3}, skip: 1}, {op: "turnRule", r: {k: "costAlso", who: "me", v: 2}, text: "自分のスピリットすべてはコスト2としても扱う"}]}]],
+  "BS02-064": [[/好きな系統1つを与える/, {steps: [{op: "pickfam", from: ["歌鳥"]}, {op: "fn", f: "famGive", from: ["歌鳥"]}]}]],
+  "BS02-075": [[/破壊したスピリットのコストと同じ数のコア/, {steps: [SEL1("me", "spirit", {costMax: 4}), {op: "act", what: "destroy", tgt: "sel"}, {op: "ifdid"}, {op: "count", what: "per", cnt: {k: "selcost"}, per: 1}, {op: "addcore", from: "void", n: 1, to: "reserve", mult: true}]}]],
+  "BS02-079": [[/^\[Lv1-2\]『自分のアタックステップ』自分のスピリットが相手のスピリット\/ネクサス\/マジックの効果で破壊された時、.*$/m, "[Lv1-2]『自分のアタックステップ』自分のスピリットが相手の効果で破壊された時、そのスピリットのコア1個をボイドに置いて、回復状態でフィールドに戻せる"],
+    [/そのスピリットのコア1個をボイドに置いて、回復状態で/, {steps: [{op: "may", what: "そのスピリットのコア1個をボイドに置いて、回復状態でフィールドに戻す"}, {op: "fn", f: "revive", mode: "void1", ev: true}]}],
+    [/^\[Lv2\]『自分のアタックステップ』ステップ終了時、.*$/m, "[Lv2]『自分のエンドステップ』自分の回復状態のスピリットが3体以上なら、2枚ドローする"]],
+  "BS02-081": [[/手札にある系統：「怪虫」を持つスピリットカードすべてに/, {kind: "static", period: "お互いのアタックステップ", steps: [{op: "flag", tgt: "rule", who: "me", k: "handShinsoku", f: {fam: ["怪虫"]}, dur: "static"}]}]],
+  "BS02-083": [[/【装甲】で指定された色の相手のスピリットとBPを比べ/, {kind: "static", period: "お互いのアタックステップ", steps: [{op: "flag", tgt: "all", who: "me", k: "bpDieBack", f: {kw: "装甲"}, byArmor: true, dur: "static"}]}],
+    [/相手がマジックの効果を使用したとき、その効果を無効にする/, {kind: "static", period: "お互いのアタックステップ", steps: [{op: "flag", tgt: "rule", who: "me", k: "magicNegate", dur: "static"}]}]],
+  "BS02-086": [[/コストはすべてリザーブから支払われなくてはならない/, {kind: "static", period: "自分のアタックステップ", steps: [{op: "flag", tgt: "rule", who: "op", k: "magicRule", v: {reserveOnly: true}, dur: "static"}]}]],
+  "BS02-087": [[/お互いを対象としたマジックの効果は/, {kind: "static", period: "自分のターン", steps: [{op: "flag", tgt: "rule", who: "me", k: "magicSide", dur: "static"}]}],
+    [/その合計枚数を2倍にする/, {kind: "static", period: "自分のアタックステップ", steps: [{op: "flag", tgt: "rule", who: "me", k: "drawDouble", dur: "static"}]}]],
+  "BS02-088": [[/それぞれ自分のフィールドにあるネクサス1つを選び破壊する/, {steps: [{op: "if", c: {t: "and", a: {t: "count", who: "me", type: "nexus", f: {}, min: 1}, b: {t: "count", who: "op", type: "nexus", f: {}, min: 1}}, skip: 4},
+    SEL1("me", "nexus"), {op: "act", what: "destroy", tgt: "sel"}, Object.assign(SEL1("op", "nexus"), {chooser: "op"}), {op: "act", what: "destroy", tgt: "sel"}]}]],
+  "BS02-089": [[/このターン中、自分のスピリット1体に“(.+)”(?:という効果)?を与える/, "自分のスピリット1体を指定する。このターン中、それに“$1”を与える"]],
+  "BS02-090": [[/カード名1つにつきスピリット1体ずつを残し/, {steps: [{op: "fn", f: "mindFlare"}]}]],
+  "BS02-091": [[/BP7000以上の自分のスピリット1体の上に置かれているコアすべて/, {steps: [SEL1("me", "spirit", {bpMin: 7000}), {op: "rmcore", tgt: "sel", until: 0, to: "void", keepSoul: false}, {op: "ifdid"}, {op: "fn", f: "takeOp", n: 7, to: "reserve"}]}]],
+  "BS02-092": [[/相手のネクサスかリザーブに置かれているコア1個/, {steps: [{op: "choice", q: "どこのコアを取る？", a: "相手のリザーブのコア1個", b: "相手のネクサスのコア1個", skipA: 2},
+    {op: "fn", f: "opReserveTo", n: 1, to: "trash"}, {op: "jump", n: 2}, SEL1("op", "nexus", {coresMin: 1}), {op: "rmcore", tgt: "sel", n: 1, to: "trash", keepSoul: false}]}]],
+  "BS02-093": [[/それぞれ自分のスピリット上に置いてあるコア4個/, {steps: [{op: "fn", f: "coreTaxBoth", n: 4}]}]],
+  "BS02-094": [[/コアが合計10個～19個あるとき/, {steps: [{op: "fn", f: "bloodyRain"}]}]],
+  "BS02-095": [[/自分のネクサス1つを破壊することで/, {steps: [SEL1("me", "nexus"), {op: "act", what: "destroy", tgt: "sel"}, {op: "ifdid"}, {op: "sel", who: "op", type: "nexus", all: true, f: {}}, {op: "rmcore", tgt: "sel", until: 0, to: "trash", keepSoul: false}]}]],
+  "BS02-096": [[/自分のトラッシュに置かれたコアの数以下のコスト/, {steps: [{op: "hsel", f: {costLeTrash: true}, type: "spirit", n: 1, upto: false}, {op: "summon", tgt: "sel", how: "召喚", free: true, noTrig: true}]}]],
+  "BS02-097": [[/自分のトラッシュにあるコアすべてを、自分のスピリット1体の上に置く/, {steps: [{op: "if", c: {t: "step_not_main"}, skip: 2}, SEL1("me"), {op: "addcore", from: "trash", n: 99, to: "sel"}]}]],
+  "BS02-098": [[/「怪虫」を持つ自分のスピリット1体を破壊することで/, {steps: [SEL1("me", "spirit", {fam: ["怪虫"]}), {op: "act", what: "destroy", tgt: "sel"}, {op: "ifdid"}, {op: "hsel", f: {costIn: [5]}, type: "spirit", n: 1, upto: false}, {op: "summon", tgt: "sel", how: "召喚", free: true}]}]],
+  "BS02-099": [[/破壊したスピリットのコスト1につき/, {steps: [SEL1("me"), {op: "act", what: "destroy", tgt: "sel"}, {op: "ifdid"}, {op: "count", what: "per", cnt: {k: "selcost"}, per: 1}, {op: "addcore", from: "void", n: 1, to: "reserve", mult: true}]}]],
+  "BS02-100": [[/赤\/紫\/緑\/青の相手の効果を受けない/, {steps: [SEL1("me"), {op: "flag", tgt: "sel", k: "armor", v: "赤紫緑青", dur: "turn"}]}]],
+  "BS02-101": [[/赤\/紫\/緑\/青の相手の効果を受けない/, {steps: [{op: "sel", who: "me", type: "spirit", all: true, f: {costIn: [2]}}, {op: "flag", tgt: "sel", k: "armor", v: "赤紫緑青", dur: "turn"}]}]],
+  "BS02-104": [[/もう1色、好きな色を与える/, {steps: [SEL1("any"), {op: "pickcolor", all6: true}, {op: "flag", tgt: "sel", k: "colorAs", v: "$color", dur: "turn"}]}]],
+  "BS02-105": [[/コスト6と8のスピリットすべては/, {steps: [{op: "sel", who: "any", type: "spirit", all: true, f: {costIn: [6, 8]}}, {op: "flag", tgt: "sel", k: "noAttack", dur: "turn"}, {op: "flag", tgt: "sel", k: "noBlock", dur: "turn"}]}]],
+  "BS02-107": [[/『召喚時』効果を1つ選ぶ/, {steps: [SEL1("me", "spirit", {text: "召喚時"}), {op: "runkw", of: "sel", trig: "召喚時"}]}]],
+  "BS02-108": [[/オープンして手元に置く/, {steps: [{op: "hsel", f: {}, type: "magic", n: 99, upto: true, reveal: true}, {op: "fn", f: "temoto"}, {op: "count", what: "sel", per: 1}, {op: "draw", n: 1, mult: true}]}]],
+  "BS02-109": [[/BPのかわりにLvを比べ/, {steps: [{op: "fn", f: "lvBattle"}]}]],
+  "BS02-110": [[/コスト1以下のスピリットすべては/, {steps: [{op: "sel", who: "any", type: "spirit", all: true, f: {costMax: 1}}, {op: "flag", tgt: "sel", k: "noAttack", dur: "turn"}, {op: "flag", tgt: "sel", k: "noBlock", dur: "turn"}]}]],
+  "BS02-111": [[/指定した色のスピリットすべてを、そのスピリットの持つ最高Lv/, {steps: [{op: "pickcolor", all6: true}, {op: "sel", who: "any", type: "spirit", all: true, f: {ctxColor: true}}, {op: "flag", tgt: "sel", k: "lvAs", v: "max", dur: "turn"}]}]],
+  "BS02-X07": [[/疲労させることで、このスピリットをBP\+\(疲労させたスピリットのBP\)/, {steps: [{op: "may", what: "系統：「武装」を持つ自分のスピリット1体を疲労させる"}, SEL1("me", "spirit", {fam: ["武装"], state: "up", notSelf: true}), {op: "act", what: "tap", tgt: "sel"}, {op: "ifdid"}, {op: "fn", f: "bpAddSel"}]}],
+    [/バトル終了時、系統：「武装」を持つ自分のスピリット1体を破壊することで/, {steps: [{op: "delay", ev: "battle_end", tgt: "self", dur: "battle", steps: [{op: "may", what: "系統：「武装」を持つ自分のスピリット1体を破壊して、このスピリットを回復させる"},
+      SEL1("me", "spirit", {fam: ["武装"], notSelf: true}), {op: "act", what: "destroy", tgt: "sel"}, {op: "ifdid"}, {op: "act", what: "untap", tgt: "self"}]}]}]],
+  "BS02-X08": [[/黄のスピリットとネクサスの合計枚数と同じ枚数オープン/, {steps: [{op: "count", what: "field", who: "me", type: "both", f: {color: "黄"}, per: 1}, {op: "open", n: 1, mult: true}, {op: "pick", f: {}, type: "magic", n: 99, upto: true, to: "hand"}, {op: "rest"}]}]],
+  // BS03
+  "BS03-016": [[/相手がオープンして手元に置いてあるカードすべてを破棄し/, {steps: [{op: "fn", f: "ecliaTemoto"}, {op: "ifdid"}, {op: "sel", who: "op", type: "spirit", n: 1, mult: true, upto: false, chooser: "me", f: {}}, {op: "act", what: "destroy", tgt: "sel"}]}]],
+  "BS03-033": [[/系統：「殻虫」を持つスピリットカード1枚に/, {steps: [{op: "pay", n: 1, cost: true, pre: true}, {op: "hsel", f: {fam: ["殻虫"]}, type: "spirit", n: 1, upto: false}, {op: "fn", f: "handShinCard"}]}]],
+  "BS03-040": [[/がそろっているとき、コアステップで得られるコアを\+1個する/, {steps: [{op: "if", c: {t: "names_all", names: ["ウル・ディーネ", "ベル・ダンディア", "スクルディア"]}, skip: 1}, {op: "addcore", from: "void", n: 1, to: "reserve"}]}]],
+  "BS03-075": [[/マジック\/ネクサスの効果で相手の手札にカードが加えられたとき/, {kind: "event", period: "相手のメインステップ", trig: null, ev: {ev: "hand_added", subj: "opp", srcKinds: ["magic", "nexus"]}, steps: [{op: "fn", f: "opDrain", n: "evN"}]}]],
+  "BS03-086": [[/【粉砕】によって相手のトラッシュにカードが置かれるたび/, {kind: "static", period: "お互いのアタックステップ", steps: [{op: "if", c: {t: "count", who: "me", type: "nexus", f: {color: "緑"}, min: 1}, skip: 1}, {op: "flag", tgt: "self", k: "funsaiCoreSelf", dur: "static"}]}]],
+  "BS03-096": [[/【粉砕】によって破棄されるカード1枚につき/, {steps: [SEL1("op"), {op: "count", what: "funsaiN", per: 1}, {op: "rmcore", tgt: "sel", n: 1, to: "reserve", keepSoul: false, mult: true}]}]],
+  "BS03-100": [[/自分のトラッシュにあるネクサスカードすべてを、コストを支払わずに/, {steps: [{op: "may", what: "トラッシュのネクサスカードすべてを配置する"}, {op: "tsel", f: {}, type: "nexus", n: 99, upto: false}, {op: "summon", tgt: "sel", how: "配置", free: true}]}]],
+  "BS03-105": [[/系統をないものとして扱い/, {kind: "static", period: "自分のターン", steps: [{op: "flag", tgt: "rule", who: "both", k: "noFam", dur: "static"}]}]],
+  "BS03-109": [[/相手のスピリット\/ネクサス\/マジックの効果によってリザーブ\/トラッシュに置かれたとき/, {kind: "event", trig: null, period: null, ev: {ev: "core_removed", subj: "mine", f: {}}, steps: [{op: "addcore", from: "void", n: 1, to: "reserve"}]}],
+    [/系統：「武装」を持つスピリットがいるなら、コアステップで得られるコアを\+1個する/, {steps: [{op: "if", c: {t: "count", who: "me", type: "spirit", f: {fam: ["武装"]}, min: 1}, skip: 1}, {op: "addcore", from: "void", n: 1, to: "reserve"}]}]],
+  "BS03-116": [[/^\[Lv1-2\]『相手のメインステップ』相手の手札にカードが加えられたとき/m, {kind: "event", period: "相手のメインステップ", trig: null, ev: {ev: "hand_added", subj: "opp"}, steps: [{op: "count", what: "evN", per: 1}, {op: "mill", n: 1, mult: true}]}]],
+  "BS03-118": [[/自分の手札が4枚になるまで/, {steps: [{op: "draw", until: 4}]}]],
+  "BS03-119": [[/Lv1ネクサスすべてを破壊する/, {steps: [{op: "sel", who: "any", type: "nexus", all: true, f: {lv: 1}}, {op: "act", what: "destroy", tgt: "sel"}]}]],
+  "BS03-122": [[/ネクサスすべての上に置いてあるコアすべてを持ち主のトラッシュに置く/, {steps: [{op: "sel", who: "any", type: "nexus", all: true, f: {}}, {op: "rmcore", tgt: "sel", until: 0, to: "trash", keepSoul: false}]}]],
+  "BS03-123": [[/系統：「無魔」を持つスピリットカードすべてを手札に戻す/, {steps: [{op: "tsel", f: {fam: ["無魔"]}, type: "spirit", n: 99, upto: false}, {op: "act", what: "bounce", tgt: "sel"}]}]],
+  "BS03-124": [[/同じ数だけ相手のリザーブにあるコア/, {steps: [{op: "fn", f: "poisonMist"}]}]],
+  "BS03-125": [[/スピリット1体の上に置いてあるコア1個だけを残し、それ以外を持ち主のリザーブに置く。/, "自分か相手のスピリット1体を指定する。それのコアが1個になるようにリザーブに置く。"]],
+  "BS03-126": [[/ボイドからコア1個をスピリット1体の上に置く/, {steps: [SEL1("any"), {op: "addcore", from: "void", n: 1, to: "sel"}]}]],
+  "BS03-129": [[/指定した系統を持つ自分のスピリット3体を回復させる/, {steps: [{op: "pickfam", fieldTapped: true}, {op: "sel", who: "me", type: "spirit", n: 3, upto: false, chooser: "me", f: {ctxFam: true, state: "tapped"}}, {op: "act", what: "untap", tgt: "sel"}]}]],
+  "BS03-130": [[/相手のネクサスを手札に戻した場合/, {steps: [SEL1("any", "nexus"), {op: "act", what: "bounce", tgt: "sel"}, {op: "ifdid"}, {op: "if", c: {t: "sel_op"}, skip: 1}, {op: "addcore", from: "void", n: 1, to: "trash"}]}]],
+  "BS03-131": [[/BP\+\(疲労させたスピリットのBP\)/, {steps: [SEL1("me", "spirit", {state: "up"}), {op: "act", what: "tap", tgt: "sel"}, {op: "ifdid"}, {op: "fn", f: "stash"}, SEL1("any"), {op: "fn", f: "bpFromSel0"}]}]],
+  "BS03-132": [[/【装甲】を持つ自分のスピリットすべては、BP比べで破壊された時、疲労状態で自分のフィールドに戻る/, {steps: [{op: "sel", who: "me", type: "spirit", all: true, f: {kw: "装甲"}}, {op: "flag", tgt: "sel", k: "bpDieBack", dur: "turn"}]}]],
+  "BS03-133": [[/自分のリザーブから、自分のライフにコア2個を置く/, {steps: [{op: "if", c: {t: "once_turn", key: "ハイエリクサー"}, skip: 1}, {op: "rsv2life", n: 2}]}]],
+  "BS03-134": [[/系統：「四道」を与える。同時にカード名に「アルカナ」/, {steps: [{op: "sel", who: "me", type: "spirit", all: true, f: {color: "黄"}}, {op: "flag", tgt: "sel", k: "famAs", v: "四道", dur: "turn"}, {op: "flag", tgt: "sel", k: "nameAs", v: "アルカナ", dur: "turn"}]}]],
+  "BS03-138": [[/バトルしていないものとして扱い/, {steps: [SEL1("me", "spirit", {state: "tapped", notBattle: true}), {op: "fn", f: "teleport"}]}]],
+  "BS03-139": [[/疲労しているスピリットの数が同じになるように/, {steps: [{op: "count", what: "tiredDiff", per: 1}, {op: "sel", who: "op", type: "spirit", n: 1, mult: true, upto: false, chooser: "me", f: {state: "up"}}, {op: "act", what: "tap", tgt: "sel"}]}]],
+  "BS03-142": [[/ネクサスカードがあれば、その中から1枚を選び、手札に加える。残りはデッキの下に戻す。/, "その中のネクサスカード1枚を手札に加える。残りはデッキの下に戻す。"]],
+  "BS03-143": [[/【粉砕】を持つ自分のスピリットがアタックした時、ボイドからコア1個を自分のトラッシュに置く/, {steps: [{op: "turnRule", r: {k: "blitz", who: "me"}, text: "【粉砕】を持つ自分のスピリットがアタックした時、ボイドからコア1個をトラッシュへ"}]}]],
+  "BS03-146": [[/自分の手札にあるネクサスカードを好きなだけ破棄する/, {steps: [{op: "hsel", f: {}, type: "nexus", n: 99, upto: true}, {op: "act", what: "discard", tgt: "sel"}, {op: "count", what: "sel", per: 1}, {op: "draw", n: 1, mult: true}]}]],
+  "BS03-147": [[/ネクサスとしての効果を失い/, {steps: [{op: "sel", who: "me", type: "nexus", all: true, f: {coresMin: 1}}, {op: "flag", tgt: "sel", k: "asSpirit", v: [[1, 1, 2000]], dur: "turn"}]}]],
+  "BS03-148": [[/赤、緑、青のネクサスカードすべてを、コストを支払わずに/, {steps: [{op: "tsel", f: {colorIn: ["赤", "緑", "青"]}, type: "nexus", n: 99, upto: false}, {op: "summon", tgt: "sel", how: "配置", free: true}]}]],
+  "BS03-X11": [[/緑\/黄の中から1色指定する/, {steps: [{op: "pickcolor", cands: ["緑", "黄"]}, {op: "tsel", f: {ctxColor: true}, type: "magic", n: 99, upto: false}, {op: "act", what: "bounce", tgt: "sel"}]}]],
+  // BS04
+  "BS04-007": [[/『アタック時』と指定されている効果はすべて、『ブロック時』に発揮される/, {kind: "static", period: "相手のアタックステップ", steps: [{op: "flag", tgt: "rule", who: "both", k: "atkAtBlock", f: {fam: ["竜人"]}, dur: "static"}]}]],
+  "BS04-022": [[/自分の手札を好きな枚数破棄することで/, {steps: [{op: "hsel", f: {}, type: null, n: 99, upto: true, nOpSp: true}, {op: "act", what: "discard", tgt: "sel"}, {op: "count", what: "sel", per: 1},
+    {op: "sel", who: "op", type: "spirit", n: 1, mult: true, upto: false, chooser: "me", f: {}}, {op: "rmcore", tgt: "sel", n: 1, to: "trash", keepSoul: false}]}]],
+  "BS04-027": [[/相手のデッキを上から一度に5枚以上破棄したとき/, {kind: "event", trig: null, period: "自分のターン", ev: {ev: "milled", subj: "opp", min: 5}, steps: [SEL1("op", "spirit", {state: "up"}), {op: "act", what: "tap", tgt: "sel"}]}]],
+  "BS04-039": [[/^\[Lv2\]『自分のアタックステップ』【神速】を持つ自分のスピリットすべては、BP比べで破壊された時、.*$/m, "[Lv2]『自分のアタックステップ』【神速】を持つ自分のスピリットすべては、BP比べで破壊された時、1コスト支払って手札に戻る"]],
+  "BS04-045": [[/相手がコスト4のマジックの効果をフラッシュタイミングで使用したとき/, {kind: "event", trig: null, period: "お互いのアタックステップ", ev: {ev: "magic", subj: "opMagic", costIn: [4], flash: true}, steps: [{op: "fn", f: "opDrain", n: 4}]}],
+    [/相手がコスト3のマジックの効果をフラッシュタイミングで使用したとき/, {kind: "event", trig: null, period: "お互いのアタックステップ", ev: {ev: "magic", subj: "opMagic", costIn: [3], flash: true}, steps: [{op: "fn", f: "opDrain", n: 3}]}]],
+  "BS04-050": [[/このターン相手が1回もアタックしてこなかったとき/, {steps: [{op: "if", c: {t: "and", a: {t: "sym_ge", c: "白", n: 3}, b: {t: "op_no_attack"}}, skip: 1}, {op: "draw", n: 1}]}]],
+  "BS04-053": [[/指定したスピリット2体の上のコアすべてを入れ替える/, {steps: [{op: "sel", who: "op", type: "spirit", n: 2, upto: false, chooser: "me", f: {}}, {op: "fn", f: "swapCores"}]}]],
+  "BS04-054": [[/そのマジックの効果の対象を、このスピリットのみにできる/, {kind: "static", period: "相手のターン", steps: [{op: "flag", tgt: "self", k: "redirectSel", dur: "static"}]}]],
+  "BS04-057": [[/1コスト支払う▶コストを支払わずに好きなだけ召喚できる/, {steps: [{op: "hsel", f: {fam: ["天霊"], costMax: 6}, type: "spirit", n: 99, upto: true, nReserve: 1}, {op: "count", what: "sel", per: 1}, {op: "pay", n: 1, mult: true}, {op: "summon", tgt: "sel", how: "召喚", free: true, noTrig: true}]}]],
+  "BS04-061": [[/^\[Lv1-2\]自分のネクサス1つが破壊された時、.*$/m, "[Lv1-2]自分のネクサスが破壊された時、このスピリットのコアすべてをトラッシュに置いて、そのネクサスをフィールドに戻せる"],
+    [/このスピリットのコアすべてをトラッシュに置いて、そのネクサスをフィールドに戻せる/, {steps: [{op: "may", what: "このスピリットのコアすべてをトラッシュに置いて、破壊されたネクサスをフィールドに戻す"}, {op: "rmcore", tgt: "self", until: 0, to: "trash", keepSoul: false}, {op: "ifdid"}, {op: "fn", f: "returnField"}]}]],
+  "BS04-063": [[/【粉砕】で破棄したカードの中にスピリットカードがあったとき/, {steps: [{op: "count", what: "funsaiKind", kind: "spirit", per: 1}, {op: "bp", tgt: "self", d: 1000, dur: "battle", mult: true}]}]],
+  "BS04-075": [[/【粉砕】で破棄したカードの中にネクサスカードがあったとき/, {steps: [{op: "if", c: {t: "funsai_has", kind: "nexus"}, skip: 1}, {op: "delay", ev: "battle_end", tgt: "self", dur: "battle", steps: [{op: "act", what: "untap", tgt: "self"}]}]}]],
+  "BS04-078": [[/【呪撃】によって破壊された相手のスピリット1体を指定する/, {kind: "event", trig: null, period: "自分のアタックステップ", ev: {ev: "cursed_kill", subj: "opp"}, steps: [{op: "fn", f: "opReserveTo", n: 1, to: "void"}]}]],
+  "BS04-079": [[/系統：「妖蛇」を持つ自分のスピリット1体につき、コア1個を相手のリザーブに置く/, {steps: [SEL1("op"), {op: "count", what: "field", who: "me", type: "spirit", f: {fam: ["妖蛇"]}, per: 1}, {op: "rmcore", tgt: "sel", n: 1, to: "reserve", keepSoul: false, floor1: true, mult: true}]}]],
+  "BS04-081": [[/指定されたスピリットは、ターンに1回、相手のスピリットにブロックされない/, {steps: [SEL1("me", "spirit", {bpMin: 10000}), {op: "flag", tgt: "sel", k: "unblockOnce", dur: "turn"}]}]],
+  "BS04-088": [[/ネクサスの配置に支払うコストを、コスト1につき/, {kind: "static", period: "自分のメインステップ", steps: [{op: "flag", tgt: "rule", who: "me", k: "nexusMillPay", dur: "static"}]}]],
+  "BS04-089": [[/【覚醒】を持つ自分のスピリット1体の上に置く/, {steps: [{op: "if", c: {t: "step_not_main"}, skip: 2}, SEL1("me", "spirit", {kw: "覚醒"}), {op: "addcore", from: "trash", n: 99, to: "sel"}]}]],
+  "BS04-090": [[/破壊したスピリットと同じ系統を持つ相手のスピリットすべてを破壊する/, {steps: [{op: "sel", who: "me", type: "spirit", all: true, f: {nameHas: "ジーク"}}, {op: "flag", tgt: "sel", k: "bpWinFam", dur: "turn"}]}]],
+  "BS04-091": [[/BP7000以下の相手のスピリット１体を破壊する/, {steps: NEED2([SEL1("op", "spirit", {bpMax: 7000}), {op: "act", what: "destroy", tgt: "sel"}])}]],
+  "BS04-092": [[/BPを比べ相手のスピリットだけを破壊したとき回復する/, {steps: [{op: "sel", who: "me", type: "spirit", all: true, f: {fam: ["翼竜", "竜人", "古竜"]}}, {op: "flag", tgt: "sel", k: "bpWinUntap", dur: "turn"}]}]],
+  "BS04-093": [[/相手のスピリットすべての『破壊時』効果は発揮されない/, {steps: [{op: "turnRule", r: {k: "noDestroyTrig", who: "op"}, text: "相手のスピリットの『破壊時』効果は発揮されない"}]}]],
+  "BS04-094": [[/その破棄したカード1枚につき、コア1個を相手のトラッシュに置く/, {steps: [SEL1("op", "spirit", {coresMin: 1}), {op: "fn", f: "stash"}, {op: "hsel", f: {}, type: null, n: 99, upto: true, nSel0Cores: true}, {op: "act", what: "discard", tgt: "sel"}, {op: "count", what: "sel", per: 1}, {op: "fn", f: "rmSel0", to: "trash"}]}]],
+  "BS04-096": [[/お互い、それぞれのスピリット\/ネクサスのコア4個をボイドに置く/, {steps: NEED2([{op: "fn", f: "coreTaxBoth", n: 4, to: "void", nexus: true}])}]],
+  "BS04-098": [[/指定したネクサスがLv2になるように/, {steps: [SEL1("me", "nexus"), {op: "fn", f: "nexusToLv2"}]}]],
+  "BS04-099": [[/BP4000以上の相手のスピリットすべてを疲労させる。この効果は/, {steps: NEED2([{op: "sel", who: "op", type: "spirit", all: true, f: {bpMin: 4000}}, {op: "act", what: "tap", tgt: "sel"}])}]],
+  "BS04-101": [[/ブロックされなかったそのスピリットのアタックでは、自分のライフは減らされない/, {steps: [SEL1("op"), {op: "lifeguard", tgt: "sel"}]}]],
+  "BS04-104": [[/自分のスピリット2体を好きな順番でデッキの下に戻すことで/, {steps: [{op: "if", c: {t: "and", a: {t: "count", who: "me", type: "spirit", f: {symMin: 2}, min: 1}, b: {t: "count", who: "me", type: "spirit", f: {}, min: 2}}, skip: 5},
+    {op: "sel", who: "me", type: "spirit", n: 2, upto: false, chooser: "me", f: {}}, {op: "act", what: "deck_bottom", tgt: "sel"}, {op: "ifdid"}, {op: "sel", who: "op", type: "spirit", n: 2, upto: false, chooser: "me", f: {}}, {op: "act", what: "deck_bottom", tgt: "sel"}]}]],
+  "BS04-105": [[/自分のトラッシュにあるスピリットカード5枚を選び/, {steps: [{op: "tsel", f: {}, type: "spirit", n: 5, upto: false}, {op: "act", what: "deck_bottom", tgt: "sel"}]}]],
+  "BS04-106": [[/このターン中、自分のスピリット1体に“(.+)”という効果を与える。?/, "自分のスピリット1体を指定する。このターン中、それに“$1”を与える。"]],
+  "BS04-108": [[/系統：「四道」を持つ自分のスピリットすべてを破壊して、相手のスピリットすべてを破壊する/, {steps: [{op: "if", c: {t: "count", who: "me", type: "spirit", f: {fam: ["四道"]}, min: 5}, skip: 4},
+    {op: "sel", who: "me", type: "spirit", all: true, f: {fam: ["四道"]}}, {op: "act", what: "destroy", tgt: "sel"}, {op: "sel", who: "op", type: "spirit", all: true, f: {}}, {op: "act", what: "destroy", tgt: "sel"}]}]],
+  "BS04-109": [[/効果の記述を持たないスピリットとしても扱う/, {steps: [{op: "sel", who: "me", type: "spirit", all: true, f: {fam: ["造兵"]}}, {op: "flag", tgt: "sel", k: "vanillaAs", dur: "turn"}]}]],
+  "BS04-110": [[/「ブロックされない」効果を持つスピリットをブロックできる/, {steps: [{op: "turnRule", r: {k: "blockUnblockable", who: "me"}, text: "「ブロックされない」スピリットもブロックできる"}]}]],
+  "BS04-111": [[/相手の手札1枚につき1枚破棄する/, {steps: [{op: "count", what: "ophand", per: 1}, {op: "mill", n: 1, mult: true}]}]],
+  "BS04-112": [[/Lv3を持つ青のスピリット1体をLv3として扱う/, {steps: [SEL1("any", "spirit", {hasLv: 3, color: "青"}), {op: "flag", tgt: "sel", k: "lvAs", v: 3, dur: "turn"}]}]],
+  "BS04-113": [[/自分のトラッシュにあるネクサスカード1枚を選んで、コストを支払わずに/, {steps: [{op: "tsel", f: {}, type: "nexus", n: 1, upto: false}, {op: "summon", tgt: "sel", how: "配置", free: true}]}]],
+  "BS04-114": [[/その破壊したネクサス1つにつき、相手のスピリット1体を破壊する/, {steps: NEED2([{op: "sel", who: "me", type: "nexus", n: 99, upto: true, chooser: "me", f: {}}, {op: "act", what: "destroy", tgt: "sel"}, {op: "count", what: "selGone", per: 1},
+    {op: "sel", who: "op", type: "spirit", n: 1, mult: true, upto: false, chooser: "op", f: {}}, {op: "act", what: "destroy", tgt: "sel"}])}]],
+  "BS04-107": [[/このターン中、相手のスピリットすべてをLv1として扱う。この効果は/, {steps: NEED2([{op: "sel", who: "op", type: "spirit", all: true, f: {}}, {op: "flag", tgt: "sel", k: "lvAs", v: 1, dur: "turn"}])}]],
+};
+function applyFix(no, eff) {
+  for (const [a, b] of FIX[no] || []) if (typeof b === "string") eff = eff.replace(a, b);
+  return eff;
+}
+function fixAbs(no, abs) {
+  for (const [a, b] of FIX[no] || []) if (typeof b !== "string") for (const ab of abs) if (a.test(ab.line)) Object.assign(ab, typeof b === "function" ? b(ab) : JSON.parse(JSON.stringify(b)));
+  return abs;
+}
 function parseFace(f) {
-  const eff = normalize(f.effect || "", f.old != null ? f.old : isOldCard(f.no));
-  if ((f.category || "").includes("マジック")) return parseMagic(eff);
+  const old = f.old != null ? f.old : isOldCard(f.no);
+  const eff = old ? applyFix(f.no, normalize(f.effect || "", true)) : normalize(f.effect || "", false);
+  if ((f.category || "").includes("マジック")) return old ? fixAbs(f.no, parseMagic(eff)) : parseMagic(eff);
   const abs = eff.split("\n").map((ln, i) => parseLine(ln, i)).filter(a => a.line.trim());
   const skip = NO_IMPL[f.no];
   if (skip) for (const a of abs) if (skip.test(a.line)) { a.steps = null; a.noImpl = true; }
-  return abs;
+  return old ? fixAbs(f.no, abs) : abs;
 }
 
-root.EffectParser = {parseFace, sentence, parseDesc, normalize, isOldCard, body};
+root.EffectParser = {parseFace, sentence, parseDesc, normalize, isOldCard, eternalReady, body};
 })(typeof window !== "undefined" ? window : globalThis);

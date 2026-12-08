@@ -298,7 +298,7 @@ function autoDeck(color, seed, format) {
   const all = Object.keys(E.cards()).filter(no => {
     const c = E.getCard(no), f = E.face(no);
     return f.attributes && f.attributes.includes(color) && (f.kind === "spirit" || f.kind === "nexus") && f.cost >= 0 && f.cost <= 8 &&
-      (st0format === "eternal" ? c.le !== 0 : c.ls !== 0) && f.levels && (f.kind === "nexus" || f.levels.length) && (f.category === "スピリット" || f.category === "ネクサス");  // ブレイヴ・アルティメット・契約はまだ扱えない
+      (st0format === "eternal" ? c.le !== 0 && (!root.EffectParser || root.EffectParser.eternalReady(no)) : c.ls !== 0) && f.levels && (f.kind === "nexus" || f.levels.length) && (f.category === "スピリット" || f.category === "ネクサス");  // ブレイヴ・アルティメット・契約はまだ扱えない
   });
   let s = seed || 1; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
   const by = {}; for (const no of all) { const f = E.face(no); const b = f.cost <= 2 ? 0 : f.cost <= 4 ? 1 : f.cost <= 6 ? 2 : 3; (by[b] = by[b] || []).push(no); }

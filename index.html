@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v2.6</title>
+<title>バトスピシミュ v2.7</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -1326,7 +1326,8 @@ function dmCat(c) { return /アルティメット/.test(c) ? "アルティメッ
 function dmIndex() {
   if (DM.idx && DM.idxFor === LOADED) return DM.idx;
   const all = Engine.cards ? Engine.cards() : {};
-  DM.idx = Object.keys(all).filter(no => !no.startsWith("TEST-")).map(no => {
+  const ready = LOADED === "eternal" && window.EffectParser && EffectParser.eternalReady;  // エターナルは整備済みのカードだけ
+  DM.idx = Object.keys(all).filter(no => !no.startsWith("TEST-") && (!ready || EffectParser.eternalReady(no))).map(no => {
     const c = all[no], f = c.faces.A, fb = c.faces.B;
     const eff = (f.effect || "") + (fb ? "\n" + (fb.effect || "") : "");
     const fam = [...(f.families || []), ...((fb && fb.families) || [])];
@@ -3049,7 +3050,7 @@ function renderLobby() {
         <button onclick="clearImages()">覚えた画像を消す</button></p>
       <p class="mini" id="imgStatus"></p>
     </details>
-    <div class="grid2" style="margin:8px 0"><span>フォーマット</span><select id="fmtSel" onchange="setFormat(this.value)"><option value="standard"${V.format === "standard" ? " selected" : ""}>スタンダード</option><option value="eternal"${V.format === "eternal" ? " selected" : ""}>エターナル（全カード・試作）</option></select>
+    <div class="grid2" style="margin:8px 0"><span>フォーマット</span><select id="fmtSel" onchange="setFormat(this.value)"><option value="standard"${V.format === "standard" ? " selected" : ""}>スタンダード</option><option value="eternal"${V.format === "eternal" ? " selected" : ""}>エターナル（1期 BS01〜05・試作）</option></select>
       <span>相手（CPU）のデッキ</span><select id="aiColor">${aiOptions()}</select>
       <span>CPU の考え方</span><select id="aiMode"><option value="easy">かんたん（速い）</option></select></div>
     <p class="mini" style="margin-bottom:2px">デッキを入れる（押すと今のデッキと入れ替わる）</p>
