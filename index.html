@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v2.2</title>
+<title>バトスピシミュ v2.3</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -445,13 +445,17 @@ body.paying .prompt, body.paying #prompt { visibility:hidden; }
 .hyCut .edge.a { top:-8px; } .hyCut .edge.b { bottom:-8px; }
 @keyframes hyStreak { from { transform:translateX(0); } to { transform:translateX(-340px); } }
 
-/* レベルアップ（anim.js lvUp） */
-.lvUp { position:fixed; transform:translate(-50%,-50%); text-align:center; pointer-events:none; z-index:3; font-family:system-ui, sans-serif; }
-.lvUp .lv { font-weight:900; font-style:italic; letter-spacing:.06em; color:#fff6c8; font-size:.8em;
-  text-shadow:0 0 6px #ffb300, 0 0 14px #ff8a00, 0 2px 2px #000; }
-.lvUp .lv b { display:block; font-size:2.6em; line-height:1; color:#fff; -webkit-text-stroke:1px #b36b00; }
-.lvUp .bp { margin-top:.15em; font-weight:900; color:#fff; font-size:.9em; text-shadow:0 0 5px #000, 0 0 10px #2a7fff; }
-.lvUp .bp b { margin-left:.25em; font-size:1.35em; font-variant-numeric:tabular-nums; color:#ffe37a; }
+/* レベルの変化（anim.js lvUp）。カードの Lv 欄に似せる：色の帯に白い「LV」と斜体の数字、BP は黒い太字に白の縁 */
+.lvUp { position:fixed; transform:translate(-50%,-50%); text-align:center; pointer-events:none; z-index:3; font-family:"Times New Roman", "Noto Serif JP", serif; }
+.lvUp .lv { display:flex; justify-content:center; }
+.lvUp .tag { display:inline-flex; align-items:baseline; gap:.12em; padding:.06em .45em .02em .4em; border-radius:.12em;
+  background:linear-gradient(180deg, var(--c2) 0%, var(--c1) 38%, var(--c0) 100%); border:.07em solid #fff;
+  box-shadow:0 0 .35em var(--c1), 0 0 .8em var(--c1), 0 .08em .15em rgba(0,0,0,.6); clip-path:polygon(0 0, 100% 0, 100% 72%, 88% 100%, 0 100%); }
+.lvUp .tag small { font-size:.75em; font-weight:900; color:#fff; letter-spacing:.02em; -webkit-text-stroke:.03em var(--c0); }
+.lvUp .tag b { font-size:1.9em; line-height:1; font-weight:900; font-style:italic; color:#fff; -webkit-text-stroke:.03em var(--c0); text-shadow:.04em .04em 0 var(--c0); }
+.lvUp .bp { margin-top:.12em; }
+.lvUp .bp b { font-size:1.5em; font-weight:900; color:#111; font-variant-numeric:tabular-nums; letter-spacing:.02em;
+  text-shadow:0 0 .08em #fff, 0 0 .12em #fff, 0 0 .2em #fff, 0 0 .5em var(--c1); }
 #netBadge{position:fixed;right:8px;bottom:8px;z-index:50;font-size:12px;padding:3px 8px;border-radius:10px;background:#244;color:#cfe;pointer-events:none}
 #netBadge.ng{background:#622;color:#fdd}
 .btnlike{display:inline-block;padding:4px 10px;border:1px solid #888;border-radius:6px;cursor:pointer;background:#2a2f3a;color:#eee}
@@ -583,29 +587,37 @@ function animPost() {
   if (hype() && ANIM.lifeOp != null && lifeOp < ANIM.lifeOp) hyLife(OP, ANIM.lifeOp - lifeOp, base);
   ANIM.lifeMe = life; ANIM.lifeOp = lifeOp;
 }
-// ---- レベルアップ（2026-12-08 ユーザー指示）：カードが光り、Lv の札がふわっと出て消え、BP が元の値から速く数え上がって新しい BP で止まる
-// 場に残っているカードの Lv が上がったときだけ（召喚したばかりのカードは出さない）。返り値：演出の長さ（ms）
+// ---- レベルの変化（2026-12-08 ユーザー指示）：カードが光り、Lv の札がふわっと出て消え、BP が元の値から速く数えて新しい BP で止まる
+// 札と光の色はカードの Lv 欄と同じ（Lv1 青・Lv2 橙・Lv3 黄緑・Lv4 紫）。下がったときも、下がった先の Lv の色で同じことをする
+// 場に残っているカードの Lv が変わったときだけ（召喚したばかりのカードは出さない）。返り値：演出の長さ（ms）
 const LVUP_MS = 1500;
+const LV_COL = {1: ["#0a5fa8", "#3aaee6", "#9fe0ff"], 2: ["#d95f00", "#ffa51f", "#ffd27a"], 3: ["#6f7a14", "#b4bb34", "#eef08a"],
+  4: ["#45166f", "#8a5cc0", "#d3b8ff"], 5: ["#9a0f24", "#e0475a", "#ffb3bd"]};
+const lvCol = lv => LV_COL[lv] || (lv > 5 ? LV_COL[5] : ["#444", "#888", "#ddd"]);
 function animLvUp(prev, now, delay) {
   let n = 0;
   for (const [u, [lv, bp]] of Object.entries(now.lv)) {
-    const o = prev.lv && prev.lv[u]; if (!o || !(lv > o[0])) continue;
+    const o = prev.lv && prev.lv[u]; if (!o || lv == null || o[0] == null || lv === o[0]) continue;
     const el = document.querySelector(`#board [data-uid="${u}"]`); if (!el || !el.getBoundingClientRect().width) continue;
-    lvUp(el, lv, o[1], bp, delay + n++ * 200);
+    lvUp(el, lv, o[1], bp, delay + n++ * 200, lv < o[0]);
   }
   return n ? LVUP_MS + (n - 1) * 200 : 0;
 }
-function lvUp(el, lv, bp0, bp1, delay) {
-  el.animate([{filter: "none", boxShadow: "none"}, {filter: "brightness(1.7) saturate(1.3)", boxShadow: "0 0 18px 6px #ffe07a", offset: .25},
-    {filter: "brightness(1.25)", boxShadow: "0 0 12px 3px #ffd34d", offset: .7}, {filter: "none", boxShadow: "none"}], {duration: LVUP_MS, delay, easing: "ease-out"});
-  const b = boxOf(el), box = document.createElement("div"); box.className = "lvUp";
-  const w = Math.max(70, Math.min(150, b.w * 1.1));
-  Object.assign(box.style, {left: b.x + "px", top: b.y + "px", width: w + "px", fontSize: w / 5.2 + "px"});
-  box.innerHTML = `<div class="lv">LEVEL<b>${lv}</b></div>` + (bp1 != null ? `<div class="bp">BP<b>${bp0 ?? bp1}</b></div>` : "");
+function lvUp(el, lv, bp0, bp1, delay, down = false) {
+  const [c0, c1, c2] = lvCol(lv);
+  el.animate([{filter: "none", boxShadow: "none"}, {filter: `brightness(${down ? 1.25 : 1.6}) saturate(1.2)`, boxShadow: `0 0 18px 6px ${c1}`, offset: .25},
+    {filter: "brightness(1.15)", boxShadow: `0 0 12px 3px ${c1}`, offset: .7}, {filter: "none", boxShadow: "none"}], {duration: LVUP_MS, delay, easing: "ease-out"});
+  const b = boxOf(el), box = document.createElement("div"); box.className = "lvUp" + (down ? " down" : "");
+  const w = Math.max(80, Math.min(170, b.w * 1.15));
+  Object.assign(box.style, {left: b.x + "px", top: b.y + "px", width: w + "px", fontSize: w / 5 + "px"});
+  box.style.setProperty("--c0", c0); box.style.setProperty("--c1", c1); box.style.setProperty("--c2", c2);
+  box.innerHTML = `<div class="lv"><span class="tag"><small>LV</small><b>${lv}</b></span></div>` + (bp1 != null ? `<div class="bp"><b>${bp0 ?? bp1}</b></div>` : "");
   flyLayer().appendChild(box);
   const lvEl = box.querySelector(".lv"), bpEl = box.querySelector(".bp");
-  lvEl.animate([{opacity: 0, transform: "scale(1.6)", filter: "blur(4px)"}, {opacity: 1, transform: "scale(1)", filter: "blur(0)", offset: .2},
-    {opacity: 1, transform: "scale(1)", offset: .55}, {opacity: 0, transform: "scale(.96)"}], {duration: LVUP_MS * .8, delay, easing: "ease-out", fill: "both"});
+  lvEl.animate(down
+    ? [{opacity: 0, transform: "translateY(-30%) scale(1.1)"}, {opacity: 1, transform: "none", offset: .2}, {opacity: 1, offset: .55}, {opacity: 0, transform: "translateY(12%) scale(.95)"}]
+    : [{opacity: 0, transform: "scale(1.6)", filter: "blur(4px)"}, {opacity: 1, transform: "scale(1)", filter: "blur(0)", offset: .2}, {opacity: 1, transform: "scale(1)", offset: .55}, {opacity: 0, transform: "scale(.96)"}],
+    {duration: LVUP_MS * .8, delay, easing: "ease-out", fill: "both"});
   if (bpEl) {
     const num = bpEl.querySelector("b"), t0 = delay + LVUP_MS * .25, span = LVUP_MS * .35;
     bpEl.animate([{opacity: 0, transform: "translateY(6px)"}, {opacity: 1, transform: "none", offset: .1}, {opacity: 1, offset: .8}, {opacity: 0}],
@@ -619,7 +631,7 @@ function lvUp(el, lv, bp0, bp1, delay) {
     requestAnimationFrame(tick);
   }
   setTimeout(() => box.remove(), delay + LVUP_MS + 50);
-  sfx("levelup", delay);
+  sfx(down ? "leveldown" : "levelup", delay);
 }
 function flyLayer() {
   let l = $("#flyLayer"); if (!l) { l = document.createElement("div"); l.id = "flyLayer"; document.body.appendChild(l); }
@@ -1096,7 +1108,7 @@ function confetti(win) {
 //   card：カード番号（前方一致）。name：カード名の一部。どちらも無ければどのカードでも。who：me / op / any（既定 any）
 //   until：leave（そのカードが場を離れるまで・既定）／ turn（そのターンの終わりまで）／ battle（そのバトルの終わりまで）／ game（決着まで）
 //   loop：false なら1回だけ流して元の BGM に戻る（既定 true）
-// 出来事（効果音の名前）：levelup summon attack block destroy life effect magic turn step draw win lose brave
+// 出来事（効果音の名前）：levelup leveldown summon attack block destroy life effect magic turn step draw win lose brave
 // ブレイヴはエンジンにまだ無い。入ったら fx の k:"brave"（cards[0] がスピリット・cards[1] がブレイヴ）で鳴る。
 const SOUND_DEFAULT = {se: {}, bgm: {}, themes: [], volume: {se: 0.8, bgm: 0.5}};
 const SND = {cfg: SOUND_DEFAULT, url: {}, buf: {}, ctx: null, bgmEl: null, bgmKey: null, theme: null, ready: false, unlocked: false};
