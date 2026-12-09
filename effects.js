@@ -1163,19 +1163,23 @@ const ERA2 = /^(?:BS0[6-9]|SD0[12])-/;
 const ERA2_PROMO = new Set([...Array.from({length: 11}, (_, i) => "P" + String(i + 17).padStart(3, "0")), ...Array.from({length: 7}, (_, i) => "PX0" + (i + 1))]);
 const isEra1 = no => !!no && (OLD_ERA.test(no) || OLD_PROMO.has(no));
 const isEra2 = no => !!no && (ERA2.test(no) || ERA2_PROMO.has(no));
-const isOldCard = no => isEra1(no) || isEra2(no);
+// 3期のカード（レギュレーション未追加）：旧文の読み方だけ先に整える。対戦で使えるのは3期のレギュレーションを足してから
+// PX09 鳥獣烈神ガルード（2026-12-09 ユーザー「実装して」）
+const ERA3_CARDS = new Set(["PX09"]);
+const isEra3 = no => !!no && ERA3_CARDS.has(no);
+const isOldCard = no => isEra1(no) || isEra2(no) || isEra3(no);
 // エターナルで使える（効果を整備済みの）カード：デッキメイカー・相手役のデッキはこれだけを出す（2026-12-08 ユーザー「実装前のカードを出さないでおいて」）。
 // レギュレーション（2026-12-09 ユーザー「レギュレーションを追加。(エターナル2期)とし、bs01から超星まで」）：
 //   eternal＝エターナル1期（BS01〜05・P001〜016）／eternal2＝エターナル2期（BS01〜BS09【超星】・SD01・SD02・P001〜027）
 // 1期はすべて整備済み。2期のカードは faceReady（読めない文が残っていない）ものだけを cards-eternal.json に入れる（make_cards.py --eternal）
-const FORMAT_POOL = {eternal: isEra1, eternal2: isOldCard};
+const FORMAT_POOL = {eternal: isEra1, eternal2: no => isEra1(no) || isEra2(no)};
 const isEternalFormat = fmt => !!fmt && Object.prototype.hasOwnProperty.call(FORMAT_POOL, fmt);
-const eternalReady = (no, fmt) => (FORMAT_POOL[fmt] || isOldCard)(no);
+const eternalReady = (no, fmt) => (FORMAT_POOL[fmt] || (n => isEra1(n) || isEra2(n)))(no);
 // 整備済みの面：読めない行（手動の窓・一部の文だけ手動）が無い
 const abReady = a => a.kind === "keyword" || a.text === "-" || a.kind === "static" || (a.kind !== "other" && !!a.steps && !a.steps.some(s => s.op === "note" || s.op === "ask" || (s.op === "alt" && !s.c)));
 function normalize(eff, old = false, no = "") {
   let t = eff.replace(/［/g, "[").replace(/］/g, "]").replace(/\r/g, "");
-  if (old && isEra2(no)) t = t.replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/Ｌv/g, "Lv");  // 2期の元データの全角数字・「Ｌv」
+  if (old && (isEra2(no) || isEra3(no))) t = t.replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/Ｌv/g, "Lv");  // 2期の元データの全角数字・「Ｌv」
   if (old) t = t.replace(/\[(Lv[^\]:：]*?)[:：]フラッシュ\](?!【神速】)/g, "[$1]【起動：フラッシュ】");  // 旧：[Lv1-Lv2:フラッシュ] → 起動効果
   t = t.replace(/\[Lv(\d)((?:[-・]Lv\d)*)\]/g, (m, a, rest) => { const ns = [a, ...(rest.match(/\d/g) || [])].map(Number); return `[Lv${Math.min(...ns)}${ns.length > 1 ? "-" + Math.max(...ns) : ""}]`; });
   t = t.replace(/『この(?:スピリット|ネクサス|ブレイヴ|アルティメット)の/g, "『");
@@ -1188,10 +1192,11 @@ function normalize(eff, old = false, no = "") {
     }
     return out.join("\n"); };
   // 2期のカードは見出し（［Lv1-Lv2］【装甲：青】『…時』）と本文が改行で分かれているので、読み替えの前につなぐ（2026-12-09）
-  if (old && isEra2(no)) t = joinHeads(t);
+  if (old && (isEra2(no) || isEra3(no))) t = joinHeads(t);
+  if (old && isEra3(no)) t = t.replace(/。(\[Lv)/g, "。\n$1");  // 3期は1行に複数の能力が続く（PX09）→ 能力ごとに行を分ける
   // 古い言い回し → 今の言い回し（意味は同じもの）
   for (const [a, b] of OLD_WORDS) t = t.replace(a, b);
-  if (old && isEra2(no)) for (const [a, b] of OLD2) t = t.replace(a, b);
+  if (old && (isEra2(no) || isEra3(no))) for (const [a, b] of OLD2) t = t.replace(a, b);
   if (old) { for (const [a, b] of OLD_PRE) t = t.replace(a, b); for (const [a, b] of OLD_SENT) t = t.replace(a, b); }
   return joinHeads(t);
 }
@@ -1613,6 +1618,8 @@ const FIX2 = {
 for (const [k, v] of Object.entries(FIX2)) FIX[k] = (FIX[k] || []).concat(v);
 // 2期の残り（2026-12-09 続き）。FIX2 と同じ形。キーの重複は確かめる（同じキーは後が前を上書きする）
 const FIX3 = {
+  // PX09 鳥獣烈神ガルード Lv2：相手のスピリットが疲労するたび（暴風・ブロックで疲労した1体ごとに）3枚破棄（Q18436：ブロックで1体＋暴風で5体＝計6体×3枚＝18枚）
+  "PX09": [[/相手のスピリットが疲労した時、そのスピリット1体につき、相手のデッキの上から3枚を破棄する/, {kind: "event", period: "自分のアタックステップ", trig: null, ev: {ev: "tapped", subj: "op"}, text: "相手のスピリットが疲労した時、そのスピリット1体につき、相手のデッキの上から3枚を破棄する", steps: [{op: "mill", n: 3}]}]],
   "BS06-060": [[/このスピリットが疲労状態の間、相手のスピリットすべては、召喚されたとき疲労する/, {kind: "event", trig: null, pre: {t: "self_state", up: false}, ev: {ev: "summoned", subj: "op"}, text: "このスピリットが疲労状態の間、召喚された相手のスピリットは疲労する", steps: [{op: "selev"}, {op: "act", what: "tap", tgt: "sel"}]}]],
   "BS08-022": [[/相手がドローしたカード1枚につき、系統：「剣獣」を持つ自分のスピリット1体を回復させる/, {kind: "event", trig: null, ev: {ev: "drew", subj: "opp"}, text: "相手がドローしたカード1枚につき、系統：「剣獣」を持つ自分のスピリット1体を回復させる", steps: [{op: "count", what: "evN", per: 1}, {op: "sel", who: "me", type: "spirit", n: 1, upto: false, chooser: "me", f: {fam: ["剣獣"], state: "tapped"}, mult: true}, {op: "act", what: "untap", tgt: "sel"}]}]],
   "BS09-055": [[/【転召】を持つスピリットカード1枚を破棄することで、ドローの枚数を\+1枚する/, {kind: "trigger", trig: ["draw_self"], text: "手札の【転召】を持つスピリットカード1枚を破棄して、1枚多くドローする", steps: [{op: "may", what: "手札の【転召】を持つスピリットカード1枚を破棄して、1枚多くドローする"}, {op: "hsel", f: {kw: "転召"}, type: "spirit", n: 1, upto: false}, {op: "act", what: "discard", tgt: "sel"}, {op: "ifdid"}, {op: "draw", n: 1}]}]],
@@ -1796,5 +1803,5 @@ function parseFace(f) {
 }
 
 const faceReady = f => parseFace(f).every(abReady);
-root.EffectParser = {parseFace, sentence, parseDesc, normalize, isOldCard, isEra1, isEra2, eternalReady, isEternalFormat, faceReady, abReady, body};
+root.EffectParser = {parseFace, sentence, parseDesc, normalize, isOldCard, isEra1, isEra2, isEra3, eternalReady, isEternalFormat, faceReady, abReady, body};
 })(typeof window !== "undefined" ? window : globalThis);
