@@ -1730,6 +1730,12 @@ const FIX3 = {
   "SD01-029": [[/相手が緑のスピリット\/ネクサス\/マジックの効果で、コアを相手のフィールド\/リザーブに置いたとき/, {kind: "event", trig: null, period: "相手のターン", ev: {ev: "cores_added", subj: "opp", srcColor: "緑"}, text: "相手が緑の効果でコアを置いた時、相手は置いた数だけ相手のスピリットのコアをボイドへ", steps: [{op: "coreTake", who: "op", from: ["field"], n: "evN", to: "void", keepSoul: false}]}]],
   "SD01-031": [[/相手の紫のスピリット\/ネクサス\/マジックの効果で、相手の手札にカードが加えられたとき/, {kind: "event", trig: null, period: "相手のターン", ev: {ev: "hand_added", subj: "opp", srcColor: "紫"}, text: "相手の紫の効果で相手の手札が増えた時、1枚につき相手は手札1枚を破棄", steps: [{op: "count", what: "evN", per: 1}, {op: "hand", who: "op", n: 1, to: "trash", mult: true}]}]],
   "SD02-009": [[/このスピリットが【転召】の対象になったとき、このスピリットを手札に戻すことで/, {kind: "event", trig: null, ev: {ev: "tenshou_target", subj: "self"}, text: "【転召】の対象になった時、手札に戻して、コアを指定場所に置いたものとして扱える", steps: [{op: "may", what: "このスピリットを手札に戻して、コアを指定場所に置いたものとして扱う"}, {op: "act", what: "bounce", tgt: "self"}]}]],
+  // 画面の仕組みも足した3つ（2026-12-09 ユーザー「アーティファクト、pages共に実装を許可」）
+  "BS07-022": [[/自分の手札のこのスピリットカードは、バトルしている自分の\[カラカロッサム\]1体を手札に戻すことで/, {kind: "static", text: "フラッシュ：バトルしている自分の[カラカロッサム]1体を手札に戻して、手札のこのカードを疲労状態で召喚し、代わりにバトルする",
+    steps: [{op: "flashSummon", period: "お互いのアタックステップ", c: {t: "count", who: "me", type: "spirit", f: {battle: "バトル", names: ["カラカロッサム"]}, min: 1}, text: "バトルしている[カラカロッサム]を手札に戻し、代わりにバトルする",
+      then: [{op: "sel", who: "me", type: "spirit", n: 1, upto: false, chooser: "me", f: {battle: "バトル", names: ["カラカロッサム"], notSelf: true}}, {op: "selSave"}, {op: "swapBattler", tgt: "self"}, {op: "act", what: "tap", tgt: "self"}, {op: "act", what: "bounce", tgt: "sel0"}]}]}]],
+  "BS08-071": [[/スピリットカード1枚の召喚に支払うコストすべて、または一部を、コスト1につき、自分の手札1枚を破棄することで支払うことができる/, {steps: [{op: "turnRule", r: {k: "handPay", who: "me"}, text: "スピリットカード1枚の召喚コストを、コスト1につき手札1枚の破棄で払える"}]}]],
+  "BS08-055": [[/相手のスピリットの効果の対象になるたび、自分の手札1枚を破棄することで、その効果を受けない/, {kind: "static", period: "自分のアタックステップ", steps: [{op: "flag", tgt: "all", who: "me", k: "discardGuard", f: {fam: ["龍帝", "竜騎"]}, dur: "static"}]}]],
 };
 for (const [k, v] of Object.entries(FIX3)) FIX[k] = (FIX[k] || []).concat(v);
 

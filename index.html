@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v4.4</title>
+<title>バトスピシミュ v4.5</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -1440,10 +1440,12 @@ async function api(path, body) {
     const who = q.as || ME, [, , c] = E.cardAt(st, q.card), f = E.face(c.no);
     if (q.mode === "mirage") { const [cost, red, base] = E.mirageCost(st, who, c.no); return {cost, red, base, lv1: 0, soul_magic: false, keishou_candidates: []}; }
     const ks = (q.keishou || "").split(",").filter(Boolean);
-    const [cost, red] = E.payCost(st, who, c.no, "A", ks);
+    const hp = (q.handpay || "").split(",").filter(Boolean);  // 2期 ビクティム：手札を破棄して払う分
+    const [cost, red] = E.payCost(st, who, c.no, "A", ks, {handPay: hp});
+    const hpc = E.handPayOk(st, who, f) ? st.players[who].hand.filter(t => t.uid !== c.uid).map(t => t.uid) : [];
     const lv1 = f.kind !== "nexus" && f.levels.length ? Math.min(...f.levels.map(x => x[1])) : 0;
     const ex = !E.hasKeishou(f) ? [] : st.players[who].trash.filter(t => E.face(t.no).symbols.some(s => s.endsWith("EX"))).map(t => t.uid);
-    return {cost, red, base: f.cost, lv1, soul_magic: f.kind === "magic" ? E.soulMagicOk(st, who, f) : false, keishou_candidates: ex};
+    return {cost, red, base: f.cost, lv1, soul_magic: f.kind === "magic" ? E.soulMagicOk(st, who, f) : false, keishou_candidates: ex, hand_pay_candidates: hpc};
   });
   if (p === "/api/search") {
     const kw = (q.q || "").trim();
@@ -3043,6 +3045,7 @@ async function playDialog(uid, type) {
   const pl = V.players[ME];
   for (const fc of pl.field) await card(fc.no);
   for (const k of info.keishou_candidates) await card(findCard(k).c.no);
+  for (const k of info.hand_pay_candidates || []) await card(findCard(k).c.no);
   const srcs = ["reserve"].concat(pl.field.map(fc => fc.uid));
   const soulAt = pl.soul;
   closeDlg(); if (typeof closeSheet === "function") closeSheet(); pdClose();
@@ -3051,6 +3054,8 @@ async function playDialog(uid, type) {
       <span class="mini">コスト ${info.base}−軽減 <span id="pdRed">${info.red}</span>＝<b id="pdCost">${info.cost}</b></span></div>
     ${info.keishou_candidates.length ? `<div class="mini pbKs">継召（トラッシュから除外して軽減）：` +
       info.keishou_candidates.map(k => `<label><input type="checkbox" class="ks" value="${k}" onchange="recost('${uid}', this)"> ${esc(cardCache[findCard(k).c.no]?.name || nameOf(k))}</label>`).join(" ") + `</div>` : ""}
+    ${(info.hand_pay_candidates || []).length ? `<div class="mini pbKs">手札を破棄して払う（1枚でコスト1）：` +
+      info.hand_pay_candidates.map(k => `<label><input type="checkbox" class="hp" value="${k}" onchange="recost('${uid}', this)"> ${esc(cardCache[findCard(k).c.no]?.name || nameOf(k))}</label>`).join(" ") + `</div>` : ""}
     ${info.soul_magic ? `<label class="mini" hidden><input type="checkbox" id="pdSM"> ソウルマジック（ソウルコアだけで払う）</label>` : ""}
     ${soulAt === "reserve" || pl.field.some(fc => fc.uid === soulAt) ? `<button id="pdSoulBtn" class="pdSoul" onclick="pdSoulBtn()">ソウルコアを使う${info.soul_magic ? "（ソウルマジック：ソウルコアだけで払う）" : ""}</button>` : ""}
     <div class="pdMode"><button id="pdMpay" onclick="pdMode('pay')">払う</button>${noCores ? "" : `<button id="pdMput" onclick="pdMode('put')">このカードに置く</button>`}</div>
@@ -3186,7 +3191,8 @@ function pdBadges() {
 }
 async function recost(uid, el) {
   const ks = [...document.querySelectorAll(".ks:checked")].map(x => x.value).join(",");
-  try { const i = await api(`/api/cost?as=${ME}&card=${uid}&keishou=${ks}`); $("#pdRed").textContent = i.red; $("#pdCost").textContent = i.cost; if (window.pdInfo) pdAuto(); else pdCheck(); }
+  const hp = [...document.querySelectorAll(".hp:checked")].map(x => x.value).join(",");
+  try { const i = await api(`/api/cost?as=${ME}&card=${uid}&keishou=${ks}${hp ? "&handpay=" + hp : ""}`); $("#pdRed").textContent = i.red; $("#pdCost").textContent = i.cost; if (window.pdInfo) pdAuto(); else pdCheck(); }
   catch (e) { if (el) el.checked = false; return say(e.message); }
 }
 async function doPlay(uid, type, soulAt) {
@@ -3197,6 +3203,7 @@ async function doPlay(uid, type, soulAt) {
   if ($("#pdST")?.checked) a.soul_to = soulAt;
   if ($("#pdSM")?.checked) { a.soul_magic = true; a.pay = {}; }
   a.keishou = [...document.querySelectorAll(".ks:checked")].map(x => x.value);
+  { const hp = [...document.querySelectorAll(".hp:checked")].map(x => x.value); if (hp.length) a.handPay = hp; }
   if (type === "magic" && V.prompt.kind === "main" && !/[\[［](メイン|フラッシュ)[\]］]/.test(cardCache[findCard(uid).c.no].faces.A.effect)) {
     if (!(await ask("[メイン]/[フラッシュ]の無いマジック。使える条件を満たしている？"))) return; a.force = true;
   }

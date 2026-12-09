@@ -523,6 +523,7 @@ function maxMatch(syms, reds) {  // 二部マッチングで満たせる軽減�
   return n;
 }
 const hasKeishou = f => /《継召》/.test(f.effect || "");
+function handPayOk(st, p, f) { return !!st && isSpK(f.kind) && ruleFlags(st, p, "handPay").length > 0 && (st.used || {})[`${p}#handPay`] !== st.turn; }
 function payCost(st, p, no, side = "A", keishou = [], opts = {}) {  // 11-1-1-2〜4 → [支払うコスト, 軽減した数]
   const f = face(no, side), reds = f.reduction, ex = [];
   if (keishou.length && !hasKeishou(f)) err("《継召》を持つカードだけが継召できる [12-2-1-3]");
@@ -568,11 +569,17 @@ function payCost(st, p, no, side = "A", keishou = [], opts = {}) {  // 11-1-1-2�
     if (r.turn !== st.turn || !["addRed", "costSet", "costTax", "noRed"].includes(r.k) || !ruleWho(r, p)) continue;
     if (r.type && r.type !== f.kind) continue;
     if (!cardOk(st, p, null, f, r.f || {})) continue;
-    if (r.k === "addRed") reds2 = reds2.concat([...r.v]); else if (r.k === "costSet") base = r.v === "life" ? st.players[p].cores.life : r.v;  // v life：自分のライフと同じ数（2期 ビッグバンエナジー） else if (r.k === "costTax") extra += r.v; else if (r.k === "noRed") noRed = true;
+    if (r.k === "addRed") reds2 = reds2.concat([...r.v]); else if (r.k === "costSet") base = r.v === "life" ? st.players[p].cores.life : r.v; else if (r.k === "costTax") extra += r.v; else if (r.k === "noRed") noRed = true;  // costSet の v life：自分のライフと同じ数（2期 ビッグバンエナジー）
   }
   const red = noRed ? 0 : redAll ? reds2.length : Math.min(reds2.length, maxMatch(syms, reds2) + plusRed);
   const out = [Math.max(0, Math.max(0, base) - red) + extra, red];
   out.once = once;
+  if ((opts.handPay || []).length) {  // 部品 handPay：このターン中1回、スピリットカードの召喚コストを、コスト1につき手札1枚の破棄で払う（2期 ビクティム）
+    const k = opts.handPay.length;
+    if (!handPayOk(st, p, f)) err("今は手札を破棄してコストを払えない");
+    if (k > out[0]) err(`手札で払えるのは支払うコスト（${out[0]}）まで`);
+    out[0] -= k; out.handPay = k;
+  }
   if (out[0] > 0 && face(no, side).kind === "nexus" && st.step === "main" && ruleFlags(st, p, "nexusMillPay").length && st.players[p].deck.length > out[0]) { out.mill = out[0]; out[0] = 0; }  // 1期 栄光の表彰台：コスト1につきデッキ1枚破棄で払う（使えるときは必ず使う・推定）
   return out;
 }
@@ -1027,14 +1034,17 @@ function actPlay(st, p, a) {  // 11-1 / 11-2 / 11-3
       how = "ソウルコアだけで";
     } else {
       const ks = a.keishou || [];
-      const pc = payCost(st, p, c.no, "A", ks), [cost, red] = pc;
+      const hp = (a.handPay || []).filter(u => u !== c.uid);
+      if (hp.some(u => !pl.hand.some(x => x.uid === u))) err("手札のカードを選んで");
+      const pc = payCost(st, p, c.no, "A", ks, {handPay: hp}), [cost, red] = pc;
       resolvePayment(st, p, a, cost);
       if (pc.mill) { const got = pl.deck.splice(0, pc.mill); pl.trash.push(...got); log(st, p, `栄光の表彰台：配置のコスト${pc.mill}をデッキの上から${got.length}枚破棄して払った`); if (got.length) fx(st, "mill", p, got); }
       if (a.pay_soul) (st.soulPaid = st.soulPaid || {})[c.uid] = true;  // 「コストの支払いにソウルコアを使用していたなら」用
       if (pc.once) (st.used = st.used || {})[`${p}:${f.name}#cm`] = st.turn;
       if (ks.length) (st.kei = st.kei || {})[c.uid] = ks.map(u => cardAt(st, u)[2].no);  // 「この継召で除外した〜」用
       for (const uid of ks) moveCard(st, uid, "removed");
-      how = `コスト${f.cost}・軽減${red}・支払い${cost}` + (ks.length ? `・継召${ks.length}枚` : "");
+      if (hp.length) { (st.used = st.used || {})[`${p}#handPay`] = st.turn; handMove(st, p, hp, "trash"); log(st, p, `手札${hp.length}枚を破棄して、コスト${hp.length}を払った`); }
+      how = `コスト${f.cost}・軽減${red}・支払い${cost}` + (ks.length ? `・継召${ks.length}枚` : "") + (hp.length ? `・手札${hp.length}枚` : "");
     }
     pl.hand = pl.hand.filter(x => x.uid !== c.uid);
     pl.revealed = pl.revealed.filter(u => u !== c.uid);
@@ -1067,6 +1077,7 @@ function actPlay(st, p, a) {  // 11-1 / 11-2 / 11-3
     setAfter(st, {then: "magic_done", next: back});
   } else {
     const verb = want === "spirit" ? "召喚" : "配置";
+    if (fs && fs.then) (st.pend = st.pend || []).push({player: p, reason: `${f.name}：${fs.text || "召喚のあとの手順"}`, auto: {src: fc.uid, no: fc.no, side: fc.side || "A", inline: {steps: fs.then, text: fs.text || ""}, pc: 0, ctx: {sel: [], did: true, open: []}}});  // 部品 flashSummon then：その召喚のあとに続けて行う手順（2期 ブラックカラカロッサム）
     fire(st, want === "spirit" ? "summon" : "place", p, fc);
     if (want === "spirit") fireEvent(st, "summoned", {owner: p, card: fc, by: p}); else fireEvent(st, "placed", {owner: p, card: fc, by: p});
     flushPend(st);
@@ -1911,6 +1922,16 @@ function runAuto0(st, w) {
     if ((ab.kind !== "magic" && !A.inline) || A.fxLater) A.fxPending = true;  // 画面のカットインは、実際に何かが起きたときに出す（条件が合わず不発なら出さない）
   }
   while (A.pc < steps.length) {
+    if ((ctx.dgQ || []).length) {  // 部品 discardGuard：対象になったスピリットの持ち主に「手札1枚を破棄して受けない？」を聞く（2期 竜騎集う円卓 Lv2）
+      const u = ctx.dgQ.shift(); let at; try { at = cardAt(st, u); } catch (e) { at = null; }
+      if (at && at[1] === "field" && (ctx.sel || []).includes(u) && st.players[at[0]].hand.length) {
+        const q = at[0], pl = st.players[q], cands = pl.hand.map(c => c.uid);
+        prompt(st, q, "choose", {reason: `${cnameFc(at[2])} が ${face(A.no, A.side).name} の効果の対象になった：手札1枚を破棄して、その効果を受けない？（選ばなければ受ける）`, cands, n: 1, upto: true, goal: "help",
+          what: "hand", cards: cands.map(x => ({uid: x, no: pl.hand.find(y => y.uid === x).no})), dgQ: q, dgT: u});
+        return "wait";
+      }
+      continue;
+    }
     let s = steps[A.pc];
     if (A.patch && A.patch.op === s.op) { s = Object.assign({}, s, A.patch, {f: A.patch.fRep || Object.assign({}, s.f, A.patch.f)}); delete A.patch; }
     if (A.adds) { const i = A.adds.findIndex(a => a.op === s.op); if (i >= 0) { const a = A.adds.splice(i, 1)[0]; s = Object.assign({}, s, {f: Object.assign({}, s.f)});
@@ -2034,7 +2055,7 @@ function runAuto0(st, w) {
       if (s.chooserMe && ruleFlags(st, p, s.chooserMe).length) s = Object.assign({}, s, {chooser: "me"});
       if (s.nSpDiff) { const k = q2 => st.players[q2].field.filter(x => isSpK(face(x.no, x.side).kind)).length; s = Object.assign({}, s, {n: Math.max(0, k(other(p)) - k(p))}); if (!s.n) { ctx.sel = []; ctx.did = false; A.pc++; continue; } }  // nSpDiff：相手のスピリットが自分と同じ体数になるまで（2期 ジャッジメントフレア）
       if (s.sum && typeof s.sum.max === "string") { const mx = s.sum.max === "sel0Cost" ? (ctx.sel0 || []).reduce((a, u) => { try { const at = cardAt(st, u); return a + (face(at[2].no, at[2].side || "A").cost || 0); } catch (e) { return a; } }, 0) : s.sum.max === "killBp" ? ((st.lastBpKill || {}).lose || {}).bp || 0 : 0; s = Object.assign({}, s, {sum: Object.assign({}, s.sum, {max: mx})}); }  // sum.max：sel0Cost（控えたカードのコスト）・killBp（BP比べで破壊したスピリットのBP）  // chooserMe：決まりがあれば自分で選ぶ（2期 ワールウィンド・緑翼の大樹）
-      if (s.all || (!s.upto && cands.length <= s.n)) { ctx.sel = keep.concat(cands); ctx.did = ctx.sel.length > 0; if (!s.all) { payMeisai(st, p, A, cands); redirectSel(st, p, A); } A.pc++; continue; }
+      if (s.all || (!s.upto && cands.length <= s.n)) { ctx.sel = keep.concat(cands); ctx.did = ctx.sel.length > 0; if (!s.all) { payMeisai(st, p, A, cands); redirectSel(st, p, A); discardGuardQ(st, p, A); } A.pc++; continue; }
       if (!cands.length) { ctx.sel = keep; ctx.did = keep.length > 0; A.pc++; continue; }
       if (s.sum) A.sum = s.sum; else delete A.sum;
       const chooser = s.chooser === "op" ? other(p) : p;
@@ -2189,6 +2210,11 @@ function restToBottom(st, p, ctx) {
 }
 // 1期 アルカナソルジャー・サンク／プリンセス・スノーホワイト：相手のマジックの対象にこのスピリットが含まれたら、対象をこのスピリットだけにする（持ち主は必ずそうする・推定）
 // 部品 redirectSel：v = {f: 見張る対象の条件（無ければこのカード自身）, kinds: 付け替える効果の種類（既定はマジック）}
+function discardGuardQ(st, p, A) {  // 相手のスピリットの効果で選ばれた、discardGuard を持つ自分のスピリットを控える
+  if (!A || face(A.no, A.side).kind !== "spirit") return;
+  const q = other(p), us = (A.ctx.sel || []).filter(u => { try { const [w, z, fc] = cardAt(st, u); return w === q && z === "field" && groupFlags(st, q, fc, "discardGuard").length > 0; } catch (e) { return false; } });
+  if (us.length && st.players[q].hand.length) A.ctx.dgQ = (A.ctx.dgQ || []).concat(us);
+}
 function redirectSel(st, p, A) {
   const kind = A.inline ? "spirit" : (abilityOf(A.no, A.side, A.ab) || {}).kind === "magic" ? "magic" : face(A.no, A.side).kind;
   const sel = A.ctx.sel || []; if (!sel.length) return;
@@ -2687,7 +2713,7 @@ function execStep(st, p, s, A) {
       ctx.mult = ids.length; ctx.did = ids.length > 0; break;
     }
     case "swapBattler": {  // 部品：バトルしている自分のスピリット（アタック中ならアタック、ブロック中ならブロック）を選んだスピリットに入れ替える
-      const b = st.battle, u = (ctx.sel || [])[0]; ctx.did = false; if (!b || !u) break;
+      const b = st.battle, u = s.tgt === "self" ? A.src : (ctx.sel || [])[0]; ctx.did = false; if (!b || !u) break;  // tgt self：このカードに入れ替える
       if (b.player === p && b.attacker) { log(st, p, `アタックしているスピリットを ${cname(st, u)} に入れ替えた`); b.attacker = u; ctx.did = true; }
       else if (b.player !== p && b.blocker) { log(st, p, `ブロックしているスピリットを ${cname(st, u)} に入れ替えた`); b.blocker = u; ctx.did = true; }
       break;
@@ -2719,6 +2745,10 @@ function actChoose(st, p, a) {
   if (pick.some(u => !pr.cands.includes(u))) err("選べないカードが入っている");
   const need = Math.min(pr.n, pr.cands.length);
   if (pr.upto ? pick.length > pr.n : pick.length !== need) err(pr.upto ? `${pr.n}枚（体）まで選ぶ` : `${need}つ選ぶ`);
+  if (pr.dgQ) {  // discardGuard の答え（今の手順より先に見る）
+    if (pick.length) { handMove(st, pr.dgQ, [pick[0]], "trash"); A.ctx.sel = (A.ctx.sel || []).filter(u => u !== pr.dgT); log(st, pr.dgQ, `手札1枚を破棄して、${cname(st, pr.dgT)} はその効果を受けない`); }
+    if (!nextWindow(st)) windowsDone(st); return;
+  }
   if (s.op === "pick") pickMove(st, w.player, pick, s.to, A.ctx);
   else if (s.op === "hand") { handMove(st, s.who === "op" ? other(w.player) : w.player, pick, s.to); A.ctx.sel = pick.slice(); }
   else if (s.op === "may") { if (!pick.length) { A.pc = 1e9; log(st, p, "使わない"); } }
@@ -2757,7 +2787,7 @@ function actChoose(st, p, a) {
       if (got.length < pick.length) log(st, p, `合計${A.sum.max}を超える分は指定しない`);
     }
     if (s.op === "sel" && s.add) got = (A.ctx.selKeep || []).concat(got);
-    A.ctx.sel = got; A.ctx.did = got.length > 0; if (s.op === "sel") redirectSel(st, w.player, A); const pick0 = pick; { const pick = got.filter(u => pick0.includes(u)); log(st, p, `選んだ：${pick.map(u => cname(st, u)).join("・") || "なし"}`); if (s.op === "sel" && s.chooser !== "op") payMeisai(st, w.player, A, pick); } }
+    A.ctx.sel = got; A.ctx.did = got.length > 0; if (s.op === "sel" && !s.all) { redirectSel(st, w.player, A); discardGuardQ(st, w.player, A); } else if (s.op === "sel") redirectSel(st, w.player, A); const pick0 = pick; { const pick = got.filter(u => pick0.includes(u)); log(st, p, `選んだ：${pick.map(u => cname(st, u)).join("・") || "なし"}`); if (s.op === "sel" && s.chooser !== "op") payMeisai(st, w.player, A, pick); } }
   A.pc++;
   if (!nextWindow(st)) windowsDone(st);
 }
@@ -2813,5 +2843,5 @@ const ACTIONS = {order: actOrder, mulligan: actMulligan, summon: actPlay, place:
 root.Engine = {RuleError, isEternal, FORMAT_NAME, hasKeishou, STEPS, STEP_JA, ZONE_JA, other, loadCards, getCard, face, lookup, parseDeck, checkDeck,
   newGame, apply, view, legal, payCost, mirageCost, soulMagicOk, lv1Cost, level, bp, totalCores, fieldSymbols, symsOf,
   fieldAbilities: (st, uid) => { const [q, z, fc] = cardAt(st, uid); return z === "field" ? abilitiesOf(fc, st, q) : face(fc.no, fc.side || "A").abilities; },
-  hasBurst, cardAt, maxMatch, cards: () => CARDS, cardOk, selCands, blockers, mustBlock, forcedBlockers, abKw, canAttack, flashSummonAb, mustAttackers, magicOk, summonCapped};
+  hasBurst, cardAt, maxMatch, handPayOk, cards: () => CARDS, cardOk, selCands, blockers, mustBlock, forcedBlockers, abKw, canAttack, flashSummonAb, mustAttackers, magicOk, summonCapped};
 })(typeof window !== "undefined" ? window : globalThis);
