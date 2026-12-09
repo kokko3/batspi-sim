@@ -222,7 +222,10 @@ function lv1Cost(fc) {
   if (f.kind === "nexus" || !f.levels.length) return 0;
   return Math.max(1, Math.min(...f.levels.map(x => x[1]).filter(x => x != null)));  // スピリットは最低1個（3-2-5-4）
 }
-function bp(st, p, fc) {
+// bp の計算中は「〜すべてに与える」の対象の BP 条件を見ない（bp → groupFlags → bp と回らないように）。2026-12-09
+let bpDepth = 0;
+function bp(st, p, fc) { bpDepth++; try { return bpCalc(st, p, fc); } finally { bpDepth--; } }
+function bpCalc(st, p, fc) {
   const f = face(fc.no, fc.side), lv = level(st, p, fc);
   let base = 0;
   let lvB = lv;  // 初年度 果て無き地平線「Lv1の自分のスピリットすべては、バトルでBPを比べるときLv2BPを使用する」
@@ -293,12 +296,12 @@ function groupFlags(st, p, fc, k) {  // k はフラグの種類か、絞り込�
   for (const q of [p, other(p)]) for (const c of st.players[q].field) for (const [s] of staticActive(st, q, c)) {
     if (s.op !== "flag" || !okK(s) || s.tgt !== "all") continue;
     const who = s.who || "me"; if ((who === "me" && q !== p) || (who === "op" && q === p)) continue;
-    if ((s.orSelf && c.uid === fc.uid) || cardOk(st, p, fc, me, s.f || {}, true)) out.push(s);
+    if ((s.orSelf && c.uid === fc.uid) || cardOk(st, p, fc, me, s.f || {}, bpDepth > 0)) out.push(s);  // 「BP8000以上の自分のスピリットすべてに」の BP も見る（2026-12-09 星創られし場所が BP に関係なく【激突】を与えていた）
   }
   // 部品 turnRule（tgt:"all"）：「このターン中、〜を持つ自分のスピリットすべては…」。あとから出たスピリットにも効く
   for (const r of st.turnRules || []) {
     if (r.turn !== st.turn || r.tgt !== "all" || !okK(r) || !ruleWho(r, p)) continue;
-    if (cardOk(st, p, fc, me, r.f || {}, true)) out.push(r);
+    if (cardOk(st, p, fc, me, r.f || {}, bpDepth > 0)) out.push(r);
   }
   return out;
 }
