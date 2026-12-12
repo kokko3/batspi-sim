@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v4.8</title>
+<title>バトスピシミュ v4.9</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -34,6 +34,7 @@ input, select, textarea { background:#11131a; color:var(--text); border:1px soli
 .card .badge { position:absolute; left:2px; bottom:2px; background:rgba(0,0,0,.78); border-radius:4px; padding:0 4px; font-size:12px; }
 .card .cores { position:absolute; right:2px; top:2px; background:#e0a33a; color:#111; border-radius:99px; min-width:22px; text-align:center; font-weight:700; font-size:12px; padding:0 4px; }
 .card .cores .sbadge { font-style:normal; color:#a0127a; }
+.card img.brv { position:absolute; left:-4px; top:-6px; width:44%; height:auto; border-radius:3px; outline:2px solid #e0a33a; box-shadow:0 1px 4px rgba(0,0,0,.6); }
 .hand .card, .hand .card img { width:80px; } .hand .card img { height:116px; }
 .back { width:46px; height:66px; border-radius:4px; background:repeating-linear-gradient(45deg,#3a2230,#3a2230 4px,#2a1822 4px,#2a1822 8px); border:1px solid #5a2a33; }
 #prompt { padding:8px 10px; border-bottom:1px solid var(--line); background:#232838; }
@@ -881,6 +882,10 @@ function animFx(s, layer, evs, base = 0) {
       const c = e.cards[0], b = c && s.cards[c.uid];
       if (b) fxBreak(layer, b, e.k === "destroy" ? "破壊" : "消滅", e.k, t);
       t += 80;
+    } else if (e.k === "brave") {  // 3期 ブレイヴの合体：合体先に「合体」の文字
+      const c = e.cards[0], b = c && s.cards[c.uid];
+      if (b) fxText(layer, b, "合体", "draw", t);
+      t += 120;
     }
   }
   return t;
@@ -2684,7 +2689,7 @@ function cardHtml(c, pl) {
   if (V.prompt && V.prompt.kind === "choose" && V.prompt.player === ME && V.prompt.cands.includes(c.uid)) { cls.push("cand"); if (chosen.includes(c.uid)) cls.push("chosen"); }
   let extra = "";
   if (pl) {
-    extra = `<span class="cores">${pl.soul === c.uid && !c.cores ? "" : c.cores}${pl.soul === c.uid ? '<i class="sbadge" title="ソウルコア">' + (c.cores ? "+S" : "S") + '</i>' : ""}</span><span class="badge">Lv${c.lv}${c.bp != null ? " BP" + c.bp : ""}</span>`;
+    extra = (c.brv ? `<img class="brv" draggable="false" loading="lazy" src="${imgSrc(c.brv.no)}" alt="" title="合体しているブレイヴ">` : "") + `<span class="cores">${pl.soul === c.uid && !c.cores ? "" : c.cores}${pl.soul === c.uid ? '<i class="sbadge" title="ソウルコア">' + (c.cores ? "+S" : "S") + '</i>' : ""}</span><span class="badge">Lv${c.lv}${c.bp != null ? " BP" + c.bp : ""}${c.brv ? " 合体" : ""}</span>`;
   }
   const dzA = pl ? dz(pl === V.players.p1 ? "p1" : "p2", c.uid) : "";
   return `<div class="${cls.join(" ")}" data-uid="${c.uid}" ${dzA} onclick="pick('${c.uid}')"><img draggable="false" src="${img}" alt="">${extra}</div>`;
@@ -2698,6 +2703,7 @@ function battleInfo() {
 function findCard(uid) {
   for (const [p, pl] of Object.entries(V.players)) {
     for (const z of ["field","hand","trash","removed","peek"]) { const c = (pl[z] || []).find(x => x.uid === uid); if (c) return {p, z, c}; }
+    for (const fc of pl.field || []) if (fc.brv && fc.brv.uid === uid) return {p, z:"brave", c:Object.assign({host: fc.uid}, fc.brv)};  // 合体しているブレイヴ
     if (pl.burst && pl.burst.uid === uid) return {p, z:"burst", c:pl.burst};
   }
   if (V.resolving && V.resolving.card.uid === uid) return {p:V.resolving.player, z:"resolving", c:V.resolving.card};
@@ -2993,7 +2999,10 @@ async function showDetail(uid, box) {
   let h = `<img src="${imgSrc(c.no)}" alt=""><b>${esc(fa.name)}</b> <span class="mini">${c.no} ${esc(fa.category)} ${esc(fa.attributes)}</span>
     <div class="mini">コスト${fa.cost} 軽減[${fa.reduction.join("")}] シンボル[${fa.symbols.join("") || "なし"}] ${lv}</div>
     ${c.cores !== undefined ? `<div class="mini">今：Lv${c.lv}${c.bp != null ? " BP" + c.bp : ""} コア${c.total_cores}個 ${STATE_JA[c.state]}</div>` : ""}
-    <pre>${esc(fa.effect)}</pre><div class="acts">${cardActions(p, z, c, fa)}</div>`;
+    <pre>${esc(fa.effect)}</pre>`;
+  if (c.brv) { const bd = await card(c.brv.no), bf = bd.faces.A;  // 合体スピリット：合体しているブレイヴ
+    h += `<div class="mini" style="margin-top:6px">合体しているブレイヴ：<b>${esc(bf.name)}</b>（コスト${bf.cost} ${esc(bf.attributes)} シンボル[${bf.symbols.join("") || "なし"}]）</div><pre>${esc(bf.effect)}</pre>`; }
+  h += `<div class="acts">${cardActions(p, z, c, fa)}</div>`;
   box.innerHTML = h;
 }
 function cardActions(p, z, c, fa) {
@@ -3002,6 +3011,7 @@ function cardActions(p, z, c, fa) {
   let b = "";
   if (k === "main" && mine && z === "hand") {
     if (fa.kind === "spirit") b += `<button class="main" onclick="playDialog('${u}','summon')">召喚</button>`;
+    if (isBraveFace(fa)) b += `<button onclick="fuseHostDialog('${u}','summon')">直接合体して召喚</button>`;
     if (fa.kind === "nexus") b += `<button class="main" onclick="playDialog('${u}','place')">配置</button>`;
     if (fa.kind === "magic") b += `<button class="main" onclick="playDialog('${u}','magic')">使用</button>`;
     if (hasBurst(fa)) b += `<button onclick="act({type:'burst_set',card:'${u}'})">バーストセット</button>`;
@@ -3009,6 +3019,13 @@ function cardActions(p, z, c, fa) {
   }
   if (k === "flash" && mine && z === "hand" && fa.kind === "magic") b += `<button class="main" onclick="playDialog('${u}','magic')">使用</button>`;
   if (k === "main" && mine && z === "field") b += `<button onclick="coreMoveDialog('${u}')">コア移動</button>`;
+  if (k === "main" && mine && z === "field" && isBraveFace(fa)) b += `<button onclick="fuseHostDialog('${u}','fuse')">合体</button>`;
+  if (k === "main" && mine && z === "field" && c.brv) {  // 分離：ブレイヴを Lv1 にするコアはリザーブから（足りなければトラッシュへ）。交換：ブレイヴをほかのスピリットへ
+    const n = braveLv1(c.brv.no);
+    b += `<button onclick="act({type:'split',card:'${u}',cores:${n} ? {reserve:${n}} : {}})">分離（リザーブのコア${n}個で残す）</button>`;
+    if (n) b += `<button onclick="act({type:'split',card:'${u}',cores:{}})">分離（ブレイヴはトラッシュへ）</button>`;
+    b += `<button onclick="fuseHostDialog('${u}','fuse')">ブレイヴを交換</button>`;
+  }
   if (k === "attack" && mine && z === "field") b += `<button class="main" onclick="act({type:'attack',card:'${u}'})">アタック</button>`;
   if (k === "block" && mine && z === "field") b += `<button class="main" onclick="act({type:'block',card:'${u}'})">ブロック</button>`;
   if ((k === "main" || k === "flash") && mine && z === "field") b += activateButtons(u, fa, k);
@@ -3024,6 +3041,22 @@ function cardActions(p, z, c, fa) {
   return b;
 }
 async function op(o) { return act({type:"op", ...o}); }
+// ---------------- ブレイヴ（3期）
+function isBraveFace(fa) { return /ブレイヴ/.test(fa.category || ""); }
+function braveLv1(no) { const f = cardCache[no]?.faces?.A; return f && f.levels && f.levels.length ? Math.min(...f.levels.map(l => l[1])) : 1; }
+// 合体先を選ぶ：mode summon＝直接合体して召喚、fuse＝場のブレイヴ（スピリット状態）を合体／合体スピリットのブレイヴを交換
+async function fuseHostDialog(uid, mode) {
+  const me = V.players[ME], f = findCard(uid), bno = f.c.brv ? f.c.brv.no : f.c.no;
+  const bf = (await card(bno)).faces.A, cond = ((bf.effect || "").match(/《合体条件[：:]([^》]+)》/) || [])[1] || "";
+  const hosts = []; for (const fc of me.field) { if (fc.uid === uid) continue; const fa = (await card(fc.no)).faces[fc.side || "A"];
+    if (isBraveFace(fa) || fa.kind !== "spirit" && !/スピリット/.test(fa.category || "")) continue;
+    let why = ""; try { if (typeof Engine !== "undefined" && Engine.fuseBlock && typeof G !== "undefined" && G.st) { const real = G.st.players[ME].field.find(x => x.uid === fc.uid); why = real ? Engine.fuseBlock(G.st, ME, real, Engine.face(bno, "A")) || "" : ""; } } catch (e) {}
+    hosts.push({fc, fa, why}); }
+  const go = h => mode === "summon" ? `closeDlg();playDialog('${uid}','summon','${h.fc.uid}')` : `act({type:'fuse',brave:'${uid}',target:'${h.fc.uid}'}).then(ok=>{if(ok)closeDlg()})`;
+  dlg(`<h3>${esc(bf.name)} の合体先${cond ? `（合体条件：${esc(cond)}）` : ""}</h3>` +
+    (hosts.length ? hosts.map(h => `<button ${h.why ? "disabled" : ""} onclick="${go(h)}">${esc(h.fa.name)}（コスト${h.fa.cost}${h.fc.brv ? "・合体中" : ""}）${h.why ? "：" + esc(h.why) : ""}</button>`).join(" ") : `<p class="mini">合体できる自分のスピリットがいない</p>`) +
+    `<p><button onclick="closeDlg()">やめる</button></p>`);
+}
 
 // ---------------- ダイアログ
 function dlg(html) { $("#dlgBody").innerHTML = html; $("#dlg").showModal(); }
@@ -3038,10 +3071,10 @@ function locOptions(p, withVoid, withAll) {
 }
 // 召喚・配置・使用：下に支払いの帯を出し、場のスピリット・リザーブをタップした数だけコアを取る
 // 取るのは通常コアから。通常コアを取りきったら、そこにあるソウルコアを取る
-async function playDialog(uid, type) {
+async function playDialog(uid, type, fuse = null) {  // fuse：ブレイヴの直接合体先（コアは置かない）
   const c = findCard(uid).c, cd = await card(c.no), fa = cd.faces.A;
   const info = await api(`/api/cost?as=${ME}&card=${uid}${type === "mirage_set" ? "&mode=mirage" : ""}`);
-  const noCores = type === "magic" || type === "mirage_set";
+  const noCores = type === "magic" || type === "mirage_set" || !!fuse;
   const pl = V.players[ME];
   for (const fc of pl.field) await card(fc.no);
   for (const k of info.keishou_candidates) await card(findCard(k).c.no);
@@ -3050,7 +3083,7 @@ async function playDialog(uid, type) {
   const soulAt = pl.soul;
   closeDlg(); if (typeof closeSheet === "function") closeSheet(); pdClose();
   const bar = document.createElement("div"); bar.id = "payBar";
-  bar.innerHTML = `<div class="pbHead"><b>${esc(fa.name)}</b> を${{summon:"召喚",place:"配置",magic:"使用",mirage_set:"ミラージュとしてセット"}[type]}
+  bar.innerHTML = `<div class="pbHead"><b>${esc(fa.name)}</b> を${{summon:"召喚",place:"配置",magic:"使用",mirage_set:"ミラージュとしてセット"}[type]}${fuse ? `（${esc(nameOf(fuse))} に直接合体）` : ""}
       <span class="mini">コスト ${info.base}−軽減 <span id="pdRed">${info.red}</span>＝<b id="pdCost">${info.cost}</b></span></div>
     ${info.keishou_candidates.length ? `<div class="mini pbKs">継召（トラッシュから除外して軽減）：` +
       info.keishou_candidates.map(k => `<label><input type="checkbox" class="ks" value="${k}" onchange="recost('${uid}', this)"> ${esc(cardCache[findCard(k).c.no]?.name || nameOf(k))}</label>`).join(" ") + `</div>` : ""}
@@ -3065,7 +3098,7 @@ async function playDialog(uid, type) {
     <div hidden>${srcs.map(v => `<input class="pay" data-loc="${v}" value="0"><input class="put" data-loc="${v}" value="0">`).join("")}
       <input type="checkbox" id="pdPS"><input type="checkbox" id="pdST"></div>`;
   document.body.appendChild(bar); document.body.classList.add("paying");
-  window.pdInfo = {uid, lv1: noCores ? 0 : info.lv1, noCores, soulAt, mode: "pay", hist: []};
+  window.pdInfo = {uid, lv1: noCores ? 0 : info.lv1, noCores, soulAt, mode: "pay", hist: [], fuse};
   bar.querySelectorAll("input[type=checkbox]").forEach(i => i.addEventListener("change", pdCheck));
   pdAuto();
   // ソウルマジックで使えるのにコストが足りないときは、初めからソウルマジックを選ぶ
@@ -3202,6 +3235,7 @@ async function doPlay(uid, type, soulAt) {
   if ($("#pdPS")?.checked || window.pdInfo?.forceSoul) a.pay_soul = soulAt;
   if ($("#pdST")?.checked) a.soul_to = soulAt;
   if ($("#pdSM")?.checked) { a.soul_magic = true; a.pay = {}; }
+  if (window.pdInfo?.fuse) { a.fuse = window.pdInfo.fuse; a.cores = {}; delete a.soul_to; }
   a.keishou = [...document.querySelectorAll(".ks:checked")].map(x => x.value);
   { const hp = [...document.querySelectorAll(".hp:checked")].map(x => x.value); if (hp.length) a.handPay = hp; }
   if (type === "magic" && V.prompt.kind === "main" && !/[\[［](メイン|フラッシュ)[\]］]/.test(cardCache[findCard(uid).c.no].faces.A.effect)) {
@@ -3279,7 +3313,7 @@ function renderLobby() {
         <button onclick="clearImages()">覚えた画像を消す</button></p>
       <p class="mini" id="imgStatus"></p>
     </details>
-    <div class="grid2" style="margin:8px 0"><span>フォーマット</span><select id="fmtSel" onchange="setFormat(this.value)"><option value="standard"${V.format === "standard" ? " selected" : ""}>スタンダード</option><option value="eternal"${V.format === "eternal" ? " selected" : ""}>エターナル1期（BS01〜05・P001〜016）</option><option value="eternal2"${V.format === "eternal2" ? " selected" : ""}>エターナル2期（BS01〜BS09【超星】・SD01〜02・P001〜027・PX01〜07）</option></select>
+    <div class="grid2" style="margin:8px 0"><span>フォーマット</span><select id="fmtSel" onchange="setFormat(this.value)"><option value="standard"${V.format === "standard" ? " selected" : ""}>スタンダード</option><option value="eternal"${V.format === "eternal" ? " selected" : ""}>エターナル1期（BS01〜05・P001〜016）</option><option value="eternal2"${V.format === "eternal2" ? " selected" : ""}>エターナル2期（BS01〜BS09【超星】・SD01〜02・P001〜027・PX01〜07）</option><option value="eternal3"${V.format === "eternal3" ? " selected" : ""}>エターナル3期（BS01〜BS13【星空の王者】・SD01〜03・BSC05・P001〜047・PX01〜13）</option></select>
       <span>相手（CPU）のデッキ</span><select id="aiColor">${aiOptions()}</select>
       <span>CPU の考え方</span><select id="aiMode"><option value="easy">かんたん（速い）</option></select></div>
     <p class="mini" style="margin-bottom:2px">デッキを入れる（押すと今のデッキと入れ替わる）</p>

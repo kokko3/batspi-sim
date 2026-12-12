@@ -17,6 +17,8 @@ function playAction(st, p, c) {
   const ks = keishouPick(st, p, c.no), [cost] = E.payCost(st, p, c.no, "A", ks);
   const lv1 = f.kind === "spirit" ? Math.max(1, minLv1(f)) : 0;
   const r = pl.cores.reserve, soul = pl.soul === "reserve";
+  const host = f.brave ? braveHost(st, p, f) : null;  // 3期 ブレイヴ：合体できるスピリットがいれば直接合体（コアは置かない）
+  if (host && cost <= r + (soul ? 1 : 0)) return Object.assign({type: "summon", card: c.uid, fuse: host.uid}, cost <= r ? {pay: cost ? {reserve: cost} : {}} : {pay: cost - 1 ? {reserve: cost - 1} : {}, pay_soul: "reserve"});
   if (cost + lv1 > r + (soul ? 1 : 0)) return null;
   const a = {type: f.kind === "spirit" ? "summon" : "place", card: c.uid, pay: {}, cores: {}};
   if (ks.length) a.keishou = ks;
@@ -36,6 +38,17 @@ function playAction(st, p, c) {
   return a;
 }
 
+// ブレイヴの合体先：合体条件に合う自分のスピリットのうち、BP のいちばん高いもの
+function braveHost(st, p, bf, except = null) {
+  const hs = st.players[p].field.filter(x => x.uid !== except && !E.face(x.no, x.side || "A").brave && !E.fuseBlock(st, p, x, bf));
+  return hs.sort((a, b) => E.bp(st, p, b) - E.bp(st, p, a))[0] || null;
+}
+// メインステップ：スピリット状態のブレイヴを合体させる
+function fuseAction(st, p) {
+  for (const b of st.players[p].field) { const bf = E.face(b.no, b.side || "A"); if (!bf.brave) continue;
+    const h = braveHost(st, p, bf, b.uid); if (h) return {type: "fuse", brave: b.uid, target: h.uid}; }
+  return null;
+}
 // 《継召》：トラッシュの EX シンボルを持つカードを、コストが下がるあいだ1枚ずつ除外に使う
 function keishouPick(st, p, no) {
   const f = E.face(no); if (!E.hasKeishou(f)) return [];
@@ -148,6 +161,8 @@ function easyMain(st, p, plan) {
     const r = (oppUp && findMagic(st, p, "main", k => k.k === "kill")) || findMagic(st, p, "main", k => k.k === "draw");
     if (r) { focus = null; return r[0]; }
   }
+  const fu = st.step === "main" && fuseAction(st, p);
+  if (fu) return fu;
   const lu = levelUpAction(st, p);
   if (lu) return lu;
   return {type: "end_step"};
@@ -205,6 +220,10 @@ function chooseCards(st, p, pr) {
   if (pr.ask) return [];  // 読めない条件は、確かめられないので「満たしていない」で控えめに
   if (pr.what === "hand") {  // デッキの下に戻す手札：コストの高いものから
     const P = st.players[p].hand; return pr.cands.slice().sort((a, b) => E.face(P.find(c => c.uid === b).no).cost - E.face(P.find(c => c.uid === a).no).cost).slice(0, pr.n);
+  }
+  if (pr.what === "corefrom") {  // ブレイヴを残すコア：リザーブから。無ければコアのいちばん多い自分のカードから（消滅しにくい）
+    if (pr.cands.includes("リザーブ")) return ["リザーブ"];
+    const fs = pr.cands.map(u => E.cardAt(st, u)[2]).sort((a, b) => b.cores - a.cores); return fs.length && fs[0].cores > 1 ? [fs[0].uid] : [];
   }
   if (pr.what === "open" || pr.what === "trash" || pr.what === "yesno" || pr.what === "color" || pr.what === "num" || pr.what === "order" || pr.what === "pick1") return pr.cands.slice(0, pr.n);  // 色は相手のシンボルが多い順に並んでいる
   const info = pr.cands.map(u => { const [q, , fc] = E.cardAt(st, u); return {u, mine: q === p, bp: E.bp(st, q, fc)}; });
@@ -298,7 +317,7 @@ function autoDeck(color, seed, format) {
   const all = Object.keys(E.cards()).filter(no => {
     const c = E.getCard(no), f = E.face(no);
     return f.attributes && f.attributes.includes(color) && (f.kind === "spirit" || f.kind === "nexus") && f.cost >= 0 && f.cost <= 8 &&
-      (/^eternal/.test(st0format) ? c.le !== 0 && (!root.EffectParser || root.EffectParser.eternalReady(no, st0format)) : c.ls !== 0) && f.levels && (f.kind === "nexus" || f.levels.length) && (f.category === "スピリット" || f.category === "ネクサス");  // ブレイヴ・アルティメット・契約はまだ扱えない
+      (/^eternal/.test(st0format) ? c.le !== 0 && (!root.EffectParser || root.EffectParser.eternalReady(no, st0format)) : c.ls !== 0) && f.levels && (f.kind === "nexus" || f.levels.length) && (f.category === "スピリット" || f.category === "ネクサス" || (f.category === "ブレイヴ" && st0format === "eternal3"));  // ブレイヴは3期から（2026-12-11）。アルティメット・契約はまだ扱えない
   });
   let s = seed || 1; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
   const by = {}; for (const no of all) { const f = E.face(no); const b = f.cost <= 2 ? 0 : f.cost <= 4 ? 1 : f.cost <= 6 ? 2 : 3; (by[b] = by[b] || []).push(no); }
