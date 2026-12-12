@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.0</title>
+<title>バトスピシミュ v5.1</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -36,6 +36,7 @@ input, select, textarea { background:#11131a; color:var(--text); border:1px soli
 .card .cores .sbadge { font-style:normal; color:#a0127a; }
 .card img.brv { position:absolute; left:-4px; top:-6px; width:44%; height:auto; border-radius:3px; outline:2px solid #e0a33a; box-shadow:0 1px 4px rgba(0,0,0,.6); }
 .card img.brv.brv2 { left:auto; right:-4px; }
+.card img.brv[data-brv] { cursor:grab; touch-action:none; }
 .hand .card, .hand .card img { width:80px; } .hand .card img { height:116px; }
 .back { width:46px; height:66px; border-radius:4px; background:repeating-linear-gradient(45deg,#3a2230,#3a2230 4px,#2a1822 4px,#2a1822 8px); border:1px solid #5a2a33; }
 #prompt { padding:8px 10px; border-bottom:1px solid var(--line); background:#232838; }
@@ -2690,7 +2691,7 @@ function cardHtml(c, pl) {
   if (V.prompt && V.prompt.kind === "choose" && V.prompt.player === ME && V.prompt.cands.includes(c.uid)) { cls.push("cand"); if (chosen.includes(c.uid)) cls.push("chosen"); }
   let extra = "";
   if (pl) {
-    extra = (c.brv ? `<img class="brv" draggable="false" loading="lazy" src="${imgSrc(c.brv.no)}" alt="" title="合体しているブレイヴ">` : "") + (c.brv2 ? `<img class="brv brv2" draggable="false" loading="lazy" src="${imgSrc(c.brv2.no)}" alt="" title="合体しているブレイヴ（2つ目）">` : "") + `<span class="cores">${pl.soul === c.uid && !c.cores ? "" : c.cores}${pl.soul === c.uid ? '<i class="sbadge" title="ソウルコア">' + (c.cores ? "+S" : "S") + '</i>' : ""}</span><span class="badge">Lv${c.lv}${c.bp != null ? " BP" + c.bp : ""}${c.brv ? " 合体" : ""}</span>`;
+    extra = (c.brv ? `<img class="brv" ${pl === V.players[ME] ? `data-brv="${c.uid}" draggable="true"` : 'draggable="false"'} loading="lazy" src="${imgSrc(c.brv.no)}" alt="" title="合体しているブレイヴ">` : "") + (c.brv2 ? `<img class="brv brv2" draggable="false" loading="lazy" src="${imgSrc(c.brv2.no)}" alt="" title="合体しているブレイヴ（2つ目）">` : "") + `<span class="cores">${pl.soul === c.uid && !c.cores ? "" : c.cores}${pl.soul === c.uid ? '<i class="sbadge" title="ソウルコア">' + (c.cores ? "+S" : "S") + '</i>' : ""}</span><span class="badge">Lv${c.lv}${c.bp != null ? " BP" + c.bp : ""}${c.brv ? " 合体" : ""}</span>`;
   }
   const dzA = pl ? dz(pl === V.players.p1 ? "p1" : "p2", c.uid) : "";
   return `<div class="${cls.join(" ")}" data-uid="${c.uid}" ${dzA} onclick="pick('${c.uid}')"><img draggable="false" src="${img}" alt="">${extra}</div>`;
@@ -2782,7 +2783,44 @@ function canMoveCores(sp, dp) {
   if (pr.kind === "main" && sp === ME && dp === ME) return "";
   return pr.kind === "main" ? "メインステップで動かせるのは自分のコアだけ（相手のコアは効果処理の窓で）" : "コアを動かせるのはメインステップか効果処理の窓の中だけ";
 }
-let dragSrc = null, dragHand = null, dragPeek = null;
+let dragSrc = null, dragHand = null, dragPeek = null, dragBrv = false;
+// ---------------- ブレイヴをカードに重ねて合体（2026-12-12 ユーザー指示「コア移動と同じくカードを重ねれば良い形に」）
+// ・スピリット状態のブレイヴを自分のスピリットへ落とす：合体。合体できないときは理由を出して、いつものコア移動へ
+// ・合体スピリットのブレイヴ（左上の小さい絵）をほかの自分のスピリットへ落とす：交換（付け替え）。リザーブへ落とす：分離
+async function faceOfField(uid) { const fc = V.players[ME].field.find(x => x.uid === uid); if (!fc) return null; try { return (await card(fc.no)).faces[fc.side || "A"] || (await card(fc.no)).faces.A; } catch (e) { return null; } }
+const isHostFace = fa => fa && !isBraveFace(fa) && (fa.kind === "spirit" || /スピリット/.test(fa.category || ""));
+function fuseWhy(braveUid, hostUid) {
+  try { if (typeof Engine === "undefined" || !Engine.fuseBlock || typeof G === "undefined" || !G.st) return "";
+    const pl = G.st.players[ME], host = pl.field.find(x => x.uid === hostUid), b = pl.field.find(x => x.uid === braveUid); if (!host || !b) return "";
+    const bv = b.brv || b; return Engine.fuseBlock(G.st, ME, host, Engine.face(bv.no, bv.side || "A")) || ""; } catch (e) { return ""; }
+}
+// カードどうしを重ねたとき：合体として扱えれば合体して true。扱わないなら false（コア移動へ）
+async function braveCardDrop(src, dst, x, y) {
+  const [sp, sl] = src.split("|"), [dp, dl] = dst.split("|");
+  if (sp !== ME || dp !== ME || sl === dl) return false;
+  const sf = await faceOfField(sl), df = await faceOfField(dl);
+  if (!isBraveFace(sf) || !isHostFace(df)) return false;
+  if (!V.prompt || V.prompt.player !== ME || V.prompt.kind !== "main") return false;  // 合体はメインステップだけ。ほかはコア移動のまま
+  const why = fuseWhy(sl, dl);
+  if (why) { coreDropPop(src, dst, x, y, `合体できない：${why}（コアを動かすならこのまま）`); return true; }
+  await act({type: "fuse", brave: sl, target: dl}); return true;
+}
+// 合体スピリットのブレイヴの絵を落としたとき
+async function braveImgDrop(hostUid, el, x, y) {
+  if (!V.prompt || V.prompt.player !== ME || V.prompt.kind !== "main") return say("ブレイヴの合体・交換・分離はメインステップだけ");
+  const loc = el && el.dataset.cloc; if (!loc) return;
+  const [dp, dl] = loc.split("|"); if (dp !== ME || dl === hostUid) return;
+  if (dl === "reserve") {  // 分離：いつもの分離ボタンと同じ2つから選ぶ
+    const fc = V.players[ME].field.find(c => c.uid === hostUid); if (!fc || !fc.brv) return;
+    const n = Math.min(braveLv1(fc.brv.no), V.players[ME].cores.reserve || 0), u = hostUid;
+    return dlg(`<h3>${esc(cardCache[fc.brv.no]?.name || "ブレイヴ")} を分離</h3><p>` +
+      (n ? `<button onclick="closeDlg();act({type:'split',card:'${u}',cores:{reserve:${n}}})">リザーブのコア${n}個で残す</button> ` : "") +
+      `<button onclick="closeDlg();act({type:'split',card:'${u}',cores:{}})">ブレイヴはトラッシュへ</button> <button onclick="closeDlg()">やめる</button></p>`);
+  }
+  const df = await faceOfField(dl); if (!isHostFace(df)) return say("ブレイヴを付け替えられるのは自分のスピリットだけ");
+  const why = fuseWhy(hostUid, dl); if (why) return say("合体できない：\n" + why);
+  act({type: "fuse", brave: hostUid, target: dl});
+}
 // 自分のスピリットを相手の Field へ落とす：メインステップならアタックステップへ移ってアタック、アタックステップならそのままアタック
 const isMyFieldCard = loc => { const [p, l] = loc.split("|"); return p === ME && V.players[ME].field.some(x => x.uid === l); };
 const attackMode = () => V.prompt && V.prompt.player === ME && ((V.prompt.kind === "main" && V.step === "main") || V.prompt.kind === "attack");
@@ -2843,11 +2881,14 @@ const onDragStart = e => {
   const pk = e.target.closest("[data-peek]");
   if (pk) { dragPeek = pk.dataset.peek; dragSrc = null; pk.classList.add("dragging"); e.dataTransfer.setData("text/plain", dragPeek); e.dataTransfer.effectAllowed = "move"; return; }
   dragPeek = null;
+  const bv = e.target.closest("[data-brv]");
+  if (bv) { dragSrc = `${ME}|${bv.dataset.brv}`; dragBrv = true; bv.classList.add("dragging"); e.dataTransfer.setData("text/plain", dragSrc); e.dataTransfer.effectAllowed = "move"; return; }
+  dragBrv = false;
   const el = e.target.closest("[data-cloc]"); if (!el) return;
   dragSrc = el.dataset.cloc; el.classList.add("dragging");
   e.dataTransfer.setData("text/plain", dragSrc); e.dataTransfer.effectAllowed = "move";
 };
-const onDragEnd = () => { dragHand = null; dragPeek = null; document.querySelectorAll(".dragging,.dropok").forEach(x => x.classList.remove("dragging","dropok")); };
+const onDragEnd = () => { dragHand = null; dragPeek = null; dragBrv = false; document.querySelectorAll(".dragging,.dropok").forEach(x => x.classList.remove("dragging","dropok")); };
 const onDragOver = e => {
   if (dragHand) {
     const t = e.target.closest("[data-play]"); if (!t) return;
@@ -2857,7 +2898,7 @@ const onDragOver = e => {
   const dropOn = t => { e.preventDefault(); e.dataTransfer.dropEffect = "move"; document.querySelectorAll(".dropok").forEach(x => x !== t && x.classList.remove("dropok")); t.classList.add("dropok"); };
   if (dragPeek) { const t = e.target.closest("[data-handdrop]"); if (t) dropOn(t); return; }
   const atk = e.target.closest("[data-atk]");
-  if (atk && dragSrc && isMyFieldCard(dragSrc) && attackMode()) return dropOn(atk);
+  if (atk && dragSrc && !dragBrv && isMyFieldCard(dragSrc) && attackMode()) return dropOn(atk);
   const el = e.target.closest("[data-cloc]"); if (!el || !dragSrc || el.dataset.cloc === dragSrc) return;
   e.preventDefault(); e.dataTransfer.dropEffect = "move";
   document.querySelectorAll(".dropok").forEach(x => x !== el && x.classList.remove("dropok")); el.classList.add("dropok");
@@ -2870,12 +2911,13 @@ const onDrop = e => {
     const u = dragHand; dragHand = null; return handDrop(u, t.dataset.play);
   }
   if (dragPeek) { const t = e.target.closest("[data-handdrop]"); const u = dragPeek; dragPeek = null; if (!t) return; e.preventDefault(); t.classList.remove("dropok"); return peekToHand(u); }
+  if (dragBrv) { const el = e.target.closest("[data-cloc]"); const u = dragSrc && dragSrc.split("|")[1]; dragSrc = null; dragBrv = false; if (!el || !u) return; e.preventDefault(); el.classList.remove("dropok"); return braveImgDrop(u, el, e.clientX, e.clientY); }
   const atk = e.target.closest("[data-atk]");
   if (atk && dragSrc && isMyFieldCard(dragSrc) && attackMode()) { e.preventDefault(); atk.classList.remove("dropok"); const u = dragSrc.split("|")[1]; dragSrc = null; return attackDrop(u); }
   const el = e.target.closest("[data-cloc]"); if (!el || !dragSrc) return;
   e.preventDefault(); el.classList.remove("dropok");
   const src = dragSrc; dragSrc = null;
-  if (src !== el.dataset.cloc) coreDropPop(src, el.dataset.cloc, e.clientX, e.clientY);
+  if (src !== el.dataset.cloc) { const dst = el.dataset.cloc, x = e.clientX, y = e.clientY; braveCardDrop(src, dst, x, y).then(done => { if (!done) coreDropPop(src, dst, x, y); }); }
 };
 board.addEventListener("dragstart", e => { if (lastPointer !== "mouse") { e.preventDefault(); return; } onDragStart(e); });  // 指は下の pointer の処理で
 board.addEventListener("dragend", onDragEnd);
@@ -2931,7 +2973,7 @@ function lvAt(fc, total) {
   let L = 0; for (const [l, co] of lv) if (total >= co) L = Math.max(L, l);
   return {L, kind: fa && /ネクサス/.test(fa.category || "") ? "nexus" : "spirit", next: lv.map(x => x[1]).filter(co => co > total).sort((a, b) => a - b)[0]};
 }
-async function coreDropPop(src, dst, x, y) {
+async function coreDropPop(src, dst, x, y, note = "") {
   const [sp, sl] = src.split("|"), [dp, dl] = dst.split("|");
   const why = canMoveCores(sp, dp); if (why) { say("動かせない：\n" + why); return; }
   const n = coreAvail(sp, sl), soul = V.players[sp].soul === sl;
@@ -2954,7 +2996,7 @@ async function coreDropPop(src, dst, x, y) {
   const backRow = dn || dsoul ? `<div style="margin-top:6px">同時に戻す（入れ替え）：${esc(locName(dp, dl))} → ${esc(locName(sp, sl))} <select id="cmPopB">${bOpts}</select>
     ${dsoul ? `<label style="margin-left:8px"><input type="checkbox" id="cmPopBS"${onlyOne && !dn ? " checked" : ""}> ソウルコアも</label>` : ""}</div>` : "";
   const d = document.createElement("div"); d.id = "cmPop";
-  d.innerHTML = `<div class="t">${esc(locName(sp, sl))} → ${esc(locName(dp, dl))}</div>
+  d.innerHTML = `<div class="t">${esc(locName(sp, sl))} → ${esc(locName(dp, dl))}</div>${note ? `<div class="mini" style="color:#e0a33a">${esc(note)}</div>` : ""}
     <div>コア <select id="cmPopN">${opts}</select>
     ${soul ? `<label style="margin-left:8px"><input type="checkbox" id="cmPopS"${s0 ? " checked" : ""}> ソウルコアも</label>` : ""}</div>${backRow}
     <div id="cmPopLv" class="mini" style="margin-top:6px"></div>
