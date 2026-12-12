@@ -2105,7 +2105,7 @@ function destroyCard(st, by, uid, how) {
   else { fire(st, "destroyed", q, card, lv); if (by !== q) fire(st, "destroyed_by_op", q, card, lv); }
   const src = st.effBy === by && how !== "BP比べで" ? st.effSrc : null;
   (st.lastDestroy = st.lastDestroy || {})[uid] = {by, src, turn: st.turn, how: how === "BP比べで" ? "battle" : "effect", lv, brv: card.brv && card.brv.uid};
-  fireEvent(st, "destroyed_any", {owner: q, card: Object.assign({}, fc, card.brv ? {brv: card.brv} : {}), by, how: how === "BP比べで" ? "battle" : "effect", bp: bpWas, src, srcKind: src && src.kind});  // card.brv：破壊された時点の合体スピリットとして条件を見る（コストはブレイヴ込み。公式 Q4420）／srcKind：「相手のスピリットの効果で破壊された時」の ev.srcKinds 用（3期 時刻む花時計）
+  fireEvent(st, "destroyed_any", {owner: q, card: Object.assign({}, fc, card.brv ? {brv: card.brv, brv2: card.brv2} : {}), by, how: how === "BP比べで" ? "battle" : "effect", bp: bpWas, src, srcKind: src && src.kind});  // card.brv：破壊された時点の合体スピリットとして条件を見る（コストはブレイヴ込み。公式 Q4420）／srcKind：「相手のスピリットの効果で破壊された時」の ev.srcKinds 用（3期 時刻む花時計）
   if (face(fc.no, fc.side).kind === "nexus") { const tc = st.players[q].trash.find(x => x.uid === uid);  // 「自分のネクサスが破壊された時」は、破壊されたこのネクサス自身でも発揮する（公式 Q&A Q22103・Q22117）
     if (tc) for (const ab of face(fc.no, fc.side).abilities) if (ab.kind === "event" && ab.ev && ab.ev.subj === "myNexus" && !ab.zone && lvOk(ab, lv) && (!ab.ev.byOpFx || (by !== q && how !== "BP比べで"))) queueAbility(st, q, tc, ab, "破壊された時", uid); }
   if (how === "BP比べで" && (hasFx(fc, "bpDieToHand") || (st.bpHandUids || []).includes(uid)) && by !== q) { const pl = st.players[q], c = pl.trash.find(x => x.uid === uid), pay = (st.bpHandPay || {})[uid] || 0;
@@ -2540,14 +2540,14 @@ function runAuto0(st, w) {
         return "wait";
       }
     }
-    if (s.op === "summon" && !s.free && !s.fuse && !ctx.sumStop && ctx.sel && ctx.sel.length) {  // 効果での召喚のコスト：リザーブが足りなければ場のカードのコアからも払える（2026-12-07 ユーザー指示「操霊が不発。リザーブ以外でも払える」）
+    if (s.op === "summon" && !s.fuse && !ctx.sumStop && ctx.sel && ctx.sel.length) {  // 「コストを支払わずに」でも Lv1 分のコアは要る：リザーブに無ければ場のカードのコアからも置ける（2026-12-12 ユーザー報告「マネキキャットでジュエルグΣが召喚されずトラッシュへ」）  // 効果での召喚のコスト：リザーブが足りなければ場のカードのコアからも払える（2026-12-07 ユーザー指示「操霊が不発。リザーブ以外でも払える」）
       const pl = st.players[p], souryou = !A.inline && (abilityOf(A.no, A.side, A.ab) || {}).kw === "操霊";
       let need = 0, nm = [];
       for (const u of ctx.sel) {
         let at; try { at = cardAt(st, u); } catch (e) { continue; }
         if (at[1] === "field") continue;
         const fa = face(at[2].no), lv1 = fa.kind === "nexus" || !fa.levels.length ? 0 : Math.max(1, Math.min(...fa.levels.map(x => x[1])));
-        need += payCost(st, p, at[2].no, "A", [], {via: souryou ? "souryou" : null})[0] + lv1; nm.push(fa.name);
+        need += (s.free ? 0 : payCost(st, p, at[2].no, "A", [], {via: souryou ? "souryou" : null})[0]) + lv1; nm.push(fa.name);
       }
       const cands = pl.field.filter(fc => fc.cores > 0 && !ctx.sel.includes(fc.uid)).map(fc => fc.uid);
       if (need > pl.cores.reserve && cands.length) {
@@ -2830,6 +2830,7 @@ function execStep(st, p, s, A) {
           if (st.players[p].cores.reserve < cost + lv1) { log(st, p, `${fa.name}：コスト${cost}とコア${lv1}個をリザーブから払えないので${s.how || "召喚"}できない`); continue; }
           st.players[p].cores.reserve -= cost; st.players[p].cores.trash += cost;
         }
+        if (s.free && st.players[p].cores.reserve < lv1) { log(st, p, `${fa.name}：Lv1 のコア${lv1}個を置けないので${s.how || "召喚"}できない`); continue; }  // コア0個で出して消滅させない
         const k = Math.min(lv1, st.players[p].cores.reserve);
         moveCard(st, u, "field", p, {reserve: k});
         ctx.open = ctx.open.filter(x => x !== u);
