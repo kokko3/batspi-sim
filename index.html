@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.3</title>
+<title>バトスピシミュ v5.4</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -2791,8 +2791,25 @@ async function faceOfField(uid) { const fc = V.players[ME].field.find(x => x.uid
 const isHostFace = fa => fa && !isBraveFace(fa) && (fa.kind === "spirit" || /スピリット/.test(fa.category || ""));
 function fuseWhy(braveUid, hostUid) {
   try { if (typeof Engine === "undefined" || !Engine.fuseBlock || typeof G === "undefined" || !G.st) return "";
-    const pl = G.st.players[ME], host = pl.field.find(x => x.uid === hostUid), b = pl.field.find(x => x.uid === braveUid); if (!host || !b) return "";
+    const pl = G.st.players[ME], host = pl.field.find(x => x.uid === hostUid), b = pl.field.find(x => x.uid === braveUid) || pl.hand.find(x => x.uid === braveUid); if (!host || !b) return "";
     const bv = b.brv || b; return Engine.fuseBlock(G.st, ME, host, Engine.face(bv.no, bv.side || "A")) || ""; } catch (e) { return ""; }
+}
+// 手札のブレイヴを自分のスピリットへ落とす：直接合体して召喚（公式ルール「召喚と直接合体」。コアはブレイヴに置かず、コストだけ払う）
+const handBrave = uid => { const c = V.players[ME].hand.find(x => x.uid === uid); const fa = c && cardCache[c.no]?.faces?.A; return !!(fa && isBraveFace(fa)); };
+const myHostEl = t => { const el = t && t.closest && t.closest("[data-cloc]"); if (!el) return null; const [p, l] = el.dataset.cloc.split("|"); if (p !== ME) return null;
+  const fc = V.players[ME].field.find(x => x.uid === l); const fa = fc && cardCache[fc.no]?.faces?.[fc.side || "A"]; return fa && isHostFace(fa) ? el : null; };
+async function braveHandDrop(uid, hostUid) {
+  if (!V.prompt || V.prompt.player !== ME || V.prompt.kind !== "main") return say("直接合体して召喚できるのはメインステップだけ");
+  const why = fuseWhy(uid, hostUid); if (why) return say("直接合体できない：\n" + why);
+  return playDialog(uid, "summon", hostUid);
+}
+// 手札のブレイヴをフィールド（スピリットの上でないところ）へ落としたとき：スピリット状態で召喚するか、直接合体して召喚するかを選ぶ
+async function braveFieldChoice(uid) {
+  const c = V.players[ME].hand.find(x => x.uid === uid); if (!c) return;
+  const name = esc(cardCache[c.no]?.name || "ブレイヴ");
+  dlg(`<h3>${name} を召喚</h3><p class="mini">合体先のスピリットへ直接落としても、直接合体して召喚できる</p><p>` +
+    `<button class="main" onclick="closeDlg();playDialog('${uid}','summon')">スピリット状態で召喚</button> ` +
+    `<button onclick="closeDlg();fuseHostDialog('${uid}','summon')">直接合体して召喚</button> <button onclick="closeDlg()">やめる</button></p>`);
 }
 // カードどうしを重ねたとき：合体として扱えれば合体して true。扱わないなら false（コア移動へ）
 async function braveCardDrop(src, dst, x, y) {
@@ -2865,6 +2882,7 @@ async function handDrop(uid, where) {
   if (where === "field") {
     if (fa.kind === "magic") { if (k !== "main" && k !== "flash") return say("マジックはメインステップかフラッシュタイミングで"); return playDialog(uid, "magic"); }
     if (k !== "main" && !(k === "flash" && fa.kind === "spirit" && flashSummonable(uid, fa))) return say("召喚・配置はメインステップだけ（フラッシュでは【神速】など、今召喚できる効果を持つスピリットだけ）");
+    if (isBraveFace(fa) && k === "main") return braveFieldChoice(uid);
     if (fa.kind === "spirit") return playDialog(uid, "summon");
     if (fa.kind === "nexus") return playDialog(uid, "place");
     return say("このカードはフィールドに出せない");
@@ -2890,6 +2908,7 @@ const onDragStart = e => {
 };
 const onDragEnd = () => { dragHand = null; dragPeek = null; dragBrv = false; document.querySelectorAll(".dragging,.dropok").forEach(x => x.classList.remove("dragging","dropok")); };
 const onDragOver = e => {
+  if (dragHand && handBrave(dragHand)) { const h = myHostEl(e.target); if (h) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; document.querySelectorAll(".dropok").forEach(x => x !== h && x.classList.remove("dropok")); h.classList.add("dropok"); return; } }
   if (dragHand) {
     const t = e.target.closest("[data-play]"); if (!t) return;
     e.preventDefault(); e.dataTransfer.dropEffect = "move";
@@ -2905,6 +2924,7 @@ const onDragOver = e => {
 };
 board.addEventListener("dragleave", e => { const el = e.target.closest("[data-cloc],[data-play],[data-atk],[data-handdrop]"); if (el && !el.contains(e.relatedTarget)) el.classList.remove("dropok"); });
 const onDrop = e => {
+  if (dragHand && handBrave(dragHand)) { const h = myHostEl(e.target); if (h) { e.preventDefault(); h.classList.remove("dropok"); const u = dragHand; dragHand = null; return braveHandDrop(u, h.dataset.cloc.split("|")[1]); } }
   if (dragHand) {
     const t = e.target.closest("[data-play]"); if (!t) return;
     e.preventDefault(); t.classList.remove("dropok");
