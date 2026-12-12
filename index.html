@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v4.9</title>
+<title>バトスピシミュ v5.0</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -35,6 +35,7 @@ input, select, textarea { background:#11131a; color:var(--text); border:1px soli
 .card .cores { position:absolute; right:2px; top:2px; background:#e0a33a; color:#111; border-radius:99px; min-width:22px; text-align:center; font-weight:700; font-size:12px; padding:0 4px; }
 .card .cores .sbadge { font-style:normal; color:#a0127a; }
 .card img.brv { position:absolute; left:-4px; top:-6px; width:44%; height:auto; border-radius:3px; outline:2px solid #e0a33a; box-shadow:0 1px 4px rgba(0,0,0,.6); }
+.card img.brv.brv2 { left:auto; right:-4px; }
 .hand .card, .hand .card img { width:80px; } .hand .card img { height:116px; }
 .back { width:46px; height:66px; border-radius:4px; background:repeating-linear-gradient(45deg,#3a2230,#3a2230 4px,#2a1822 4px,#2a1822 8px); border:1px solid #5a2a33; }
 #prompt { padding:8px 10px; border-bottom:1px solid var(--line); background:#232838; }
@@ -2689,7 +2690,7 @@ function cardHtml(c, pl) {
   if (V.prompt && V.prompt.kind === "choose" && V.prompt.player === ME && V.prompt.cands.includes(c.uid)) { cls.push("cand"); if (chosen.includes(c.uid)) cls.push("chosen"); }
   let extra = "";
   if (pl) {
-    extra = (c.brv ? `<img class="brv" draggable="false" loading="lazy" src="${imgSrc(c.brv.no)}" alt="" title="合体しているブレイヴ">` : "") + `<span class="cores">${pl.soul === c.uid && !c.cores ? "" : c.cores}${pl.soul === c.uid ? '<i class="sbadge" title="ソウルコア">' + (c.cores ? "+S" : "S") + '</i>' : ""}</span><span class="badge">Lv${c.lv}${c.bp != null ? " BP" + c.bp : ""}${c.brv ? " 合体" : ""}</span>`;
+    extra = (c.brv ? `<img class="brv" draggable="false" loading="lazy" src="${imgSrc(c.brv.no)}" alt="" title="合体しているブレイヴ">` : "") + (c.brv2 ? `<img class="brv brv2" draggable="false" loading="lazy" src="${imgSrc(c.brv2.no)}" alt="" title="合体しているブレイヴ（2つ目）">` : "") + `<span class="cores">${pl.soul === c.uid && !c.cores ? "" : c.cores}${pl.soul === c.uid ? '<i class="sbadge" title="ソウルコア">' + (c.cores ? "+S" : "S") + '</i>' : ""}</span><span class="badge">Lv${c.lv}${c.bp != null ? " BP" + c.bp : ""}${c.brv ? " 合体" : ""}</span>`;
   }
   const dzA = pl ? dz(pl === V.players.p1 ? "p1" : "p2", c.uid) : "";
   return `<div class="${cls.join(" ")}" data-uid="${c.uid}" ${dzA} onclick="pick('${c.uid}')"><img draggable="false" src="${img}" alt="">${extra}</div>`;
@@ -2703,7 +2704,8 @@ function battleInfo() {
 function findCard(uid) {
   for (const [p, pl] of Object.entries(V.players)) {
     for (const z of ["field","hand","trash","removed","peek"]) { const c = (pl[z] || []).find(x => x.uid === uid); if (c) return {p, z, c}; }
-    for (const fc of pl.field || []) if (fc.brv && fc.brv.uid === uid) return {p, z:"brave", c:Object.assign({host: fc.uid}, fc.brv)};  // 合体しているブレイヴ
+    for (const fc of pl.field || []) if (fc.brv && fc.brv.uid === uid) return {p, z:"brave", c:Object.assign({host: fc.uid}, fc.brv)};
+    for (const fc of pl.field || []) if (fc.brv2 && fc.brv2.uid === uid) return {p, z:"brave", c:Object.assign({host: fc.uid}, fc.brv2)};  // 合体しているブレイヴ
     if (pl.burst && pl.burst.uid === uid) return {p, z:"burst", c:pl.burst};
   }
   if (V.resolving && V.resolving.card.uid === uid) return {p:V.resolving.player, z:"resolving", c:V.resolving.card};
