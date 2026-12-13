@@ -219,7 +219,7 @@ function easyBlock(st, p, plan) {
 function chooseCards(st, p, pr) {
   if (pr.ask) return [];  // 読めない条件は、確かめられないので「満たしていない」で控えめに
   if (pr.what === "hand") {  // デッキの下に戻す手札：コストの高いものから
-    const P = st.players[p].hand; return pr.cands.slice().sort((a, b) => E.face(P.find(c => c.uid === b).no).cost - E.face(P.find(c => c.uid === a).no).cost).slice(0, pr.n);
+    const P = st.players[p].hand.concat(st.players[p].trash); return pr.cands.slice().sort((a, b) => E.face(P.find(c => c.uid === b).no).cost - E.face(P.find(c => c.uid === a).no).cost).slice(0, pr.n);  // trash：hsel alsoTrash（4期 BS16-X05）
   }
   if (pr.what === "corefrom") {  // ブレイヴを残すコア：リザーブから。無ければコアのいちばん多い自分のカードから（消滅しにくい）
     if (pr.cands.includes("リザーブ")) return ["リザーブ"];
@@ -318,7 +318,7 @@ function autoDeck(color, seed, format) {
   const all = Object.keys(E.cards()).filter(no => {
     const c = E.getCard(no), f = E.face(no);
     return f.attributes && f.attributes.includes(color) && (f.kind === "spirit" || f.kind === "nexus") && f.cost >= 0 && f.cost <= 8 &&
-      (/^eternal/.test(st0format) ? c.le !== 0 && (!root.EffectParser || root.EffectParser.eternalReady(no, st0format)) : c.ls !== 0) && f.levels && (f.kind === "nexus" || f.levels.length) && (f.category === "スピリット" || f.category === "ネクサス" || (f.category === "ブレイヴ" && st0format === "eternal3"));  // ブレイヴは3期から（2026-12-11）。アルティメット・契約はまだ扱えない
+      (/^eternal/.test(st0format) ? c.le !== 0 && (!root.EffectParser || root.EffectParser.eternalReady(no, st0format)) : c.ls !== 0) && f.levels && (f.kind === "nexus" || f.levels.length) && (f.category === "スピリット" || f.category === "ネクサス" || (f.category === "ブレイヴ" && /^eternal[34]$/.test(st0format)));  // ブレイヴは3期から（2026-12-11）。アルティメット・契約はまだ扱えない
   });
   let s = seed || 1; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
   const by = {}; for (const no of all) { const f = E.face(no); const b = f.cost <= 2 ? 0 : f.cost <= 4 ? 1 : f.cost <= 6 ? 2 : 3; (by[b] = by[b] || []).push(no); }
