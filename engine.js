@@ -860,9 +860,12 @@ function beginTurn(st, p) {
   runSteps(st, "start");
 }
 const firstTurn = st => st.turn === 1;
+// 部品 stepSeq：効果で決まったこのターンの残りのステップの順（4期 BS15-X04「アタックステップ終了後、ドロー/リフレッシュ/メインステップの内どれか1つを行う」）
+const stepSeq = st => st.stepSeq && st.stepSeq.turn === st.turn && st.stepSeq.p === st.active ? st.stepSeq.list : STEPS;
+const nextStep = (st, s) => { const q = stepSeq(st); return q.indexOf(s) >= 0 ? q[q.indexOf(s) + 1] : {main: "attack", attack: "main2", main2: "end"}[s]; };
 function runSteps(st, step) {
-  const p = st.active, pl = st.players[p];
-  for (const s of STEPS.slice(STEPS.indexOf(step))) {
+  const p = st.active, pl = st.players[p], seq0 = stepSeq(st), seq = seq0.includes(step) ? seq0 : STEPS;
+  for (const s of seq.slice(seq.indexOf(step))) {
     if (s === "main2" && isEternal(st.format)) continue;  // エターナルには第2メインステップが無い：入りもしない（帯も出さない。2026-12-08 ユーザー「そこは絶対」）
     st.step = s; clearFx(st, "step"); syncNexusAs(st); fx(st, "step", p, [], {step: s, turn: st.turn});  // 画面：ステップの帯
     if (root.Engine && root.Engine.onStep) root.Engine.onStep(st);  // 画面：ステップの始まりの盤面を控える（帯と動きを合わせる）
@@ -905,7 +908,7 @@ function continueAfterStep(st, s) {
   if (s === "main" || s === "main2") prompt(st, p, "main");
   else if (s === "attack") prompt(st, p, "attack");
   else if (s === "end") endTurn(st);
-  else runSteps(st, STEPS[STEPS.indexOf(s) + 1]);
+  else runSteps(st, nextStep(st, s));
 }
 function endTurn(st) {
   const p = st.active;
@@ -998,11 +1001,20 @@ function windowsDone(st) {
   const cont = st.after_windows; delete st.after_windows;
   if (!st.winner && cont) runCont(st, cont);
 }
+function oneStepOffer(st, p) {
+  for (const h of st.players[p].field) for (const [s] of staticActive(st, p, h)) if (s.op === "flag" && s.k === "oneStepAfterAtk") {
+    const key = `${p}:${face(h.no, h.side).name}#os`; if ((st.used || {})[key] === st.turn) continue; (st.used = st.used || {})[key] = st.turn;
+    (st.pend = st.pend || []).push({player: p, reason: `${face(h.no, h.side).name}：アタックステップ終了後`, auto: {src: h.uid, no: h.no, side: h.side, inline: {steps: [{op: "pickStep"}], text: "ドローステップ/リフレッシュステップ/メインステップの内、どれか1つを行う"}, pc: 0, ctx: {sel: [], did: true, open: []}}});
+    flushPend(st); setAfter(st, {then: "oneStep"}); if (!nextWindow(st)) windowsDone(st); return true;
+  }
+  return false;
+}
 function runCont(st, cont) {
   const t = cont.then;
   if (t === "step") continueAfterStep(st, cont.step);
-  else if (t === "prompt") { if (cont.kind === "attack" && st.battle) return; if ((cont.kind === "main" || cont.kind === "main2") && st.endMainT === st.turn && (st.step === "main" || st.step === "main2")) { delete st.endMainT; log(st, st.active, `${STEP_JA[st.step]}を終了（効果）`); runSteps(st, {main: "attack", main2: "end"}[st.step]); return; } prompt(st, cont.player, cont.kind); }
+  else if (t === "prompt") { if (cont.kind === "attack" && st.battle) return; if ((cont.kind === "main" || cont.kind === "main2") && st.endMainT === st.turn && (st.step === "main" || st.step === "main2")) { delete st.endMainT; log(st, st.active, `${STEP_JA[st.step]}を終了（効果）`); runSteps(st, nextStep(st, st.step)); return; } prompt(st, cont.player, cont.kind); }
   else if (t === "battle") battleNext(st, cont.stage);
+  else if (t === "oneStep") { const k = st.oneStepPick; delete st.oneStepPick; if (k) { st.stepSeq = {turn: st.turn, p: st.active, list: [k, "main2", "end"]}; log(st, st.active, `効果で、${STEP_JA[k]}をもう1回行う`); return runSteps(st, k); } runSteps(st, "main2"); }
   else if (t === "flash_used") flashAfterUse(st, cont.player);
   else if (t === "magic_done") { finishMagic(st); runCont(st, cont.next); }
 }
@@ -1190,6 +1202,7 @@ function magicRules(st, p, c, f, a) {
   for (const ab of f.abilities) if (ab.kind === "magic" && ab.notWhen) {  // 部品 notWhen（4期）：「この効果は、『自分のターン』で使えない」myTurn・「メインステップで使えない」main（この1枚の効果すべて）
     if (ab.notWhen === "myTurn" && st.active === p) err(`${f.name}：自分のターンには使えない`);
     if (ab.notWhen === "main" && st.prompt && st.prompt.kind === "main") err(`${f.name}：メインステップには使えない`);
+    if (ab.notWhen === "opPreBlock" && !(st.active !== p && st.step === "attack" && st.battle && !st.battle.blocker && st.prompt && st.prompt.kind === "flash")) err(`${f.name}：相手のアタックステップのブロック前のフラッシュタイミングでしか使えない`);  // opPreBlock（4期 BS18-082）
   }
   { const mb = st.battle && st.battle.magicBan; if (mb && mb[p] != null && f.cost === mb[p]) err(`このバトル中、コスト${mb[p]}のマジックカードは使えない`); }  // 部品 battleMagicBan（3期 リボル・アームズ）
   for (const r of ruleFlags(st, p, "magicPayNoField")) for (const k of Object.keys(a.pay || {}).concat(a.pay_soul ? [a.pay_soul] : [])) {  // 部品 magicPayNoField：マジックのコストを、スピリット上（v spirit）／フィールド（v field）のコアでは払えない（3期 ナタ・ゴレム）
@@ -1402,7 +1415,10 @@ function actPlay(st, p, a) {  // 11-1 / 11-2 / 11-3
     else if (ng && ng.s.pay === "selfBottom") { log(st, other(p), `${cnameFc(neg)}：マジック ${f.name} の効果を無効にし、デッキの下に戻した`); leaveField(st, other(p), neg.uid, "deck_bottom"); }
     else if (neg) { const used = st.used = st.used || {}; used[`neg:${neg.uid}`] = st.turn; const k = Math.min(2, neg.cores); neg.cores -= k;
       log(st, other(p), `${cnameFc(neg)}：マジック ${f.name} の効果を無効にした（ネクサスのコア${k}個をボイドへ）`); ruleProcess(st); }
-    else if (mab && mab.steps) { queueAbility(st, p, c, mab, ""); if (kind0 === "flash") for (const w of st.pend || []) if (w.auto) w.auto.flash = true; flushPend(st); }
+    else if (mab && mab.steps) { queueAbility(st, p, c, mab, "");
+      { const b = st.battle, at = b && b.player === p && st.players[p].field.find(x => x.uid === b.attacker);  // 部品 magicTwice：このスピリットのアタック中、自分のマジックの効果をもう1度・バトル終了時にこのバトルで使ったマジックを手札へ（4期【魔光芒】クレオパトラス。推定：もう1度は必ず発揮）
+        if (at && staticActive(st, p, at).some(([x]) => x.op === "flag" && x.tgt === "self" && x.k === "magicTwice")) { queueAbility(st, p, c, mab, "【魔光芒】もう1度"); b.kouboh = b.kouboh || []; if (!b.kouboh.includes(p)) b.kouboh.push(p); } }
+      if (ruleFlags(st, p, "magicTax").length) { const w = (st.pend || []).find(x => x.auto && x.auto.src === c.uid); if (w) w.auto.prefix = [{op: "may", what: `手札のコスト${f.cost}以上のカード1枚を破棄して、${f.name} の効果を発揮する`}, {op: "hsel", f: {costMin: f.cost}, type: null, n: 1, upto: false}, {op: "ifdid"}, {op: "act", what: "discard", tgt: "sel"}, {op: "ctxReset"}]; } if (kind0 === "flash") for (const w of st.pend || []) if (w.auto) w.auto.flash = true; flushPend(st); }  // 部品 magicTax：このターン、マジックの効果は手札のコスト以上のカード1枚を破棄しないと発揮されない（4期 ジン・アームズ。A.prefix：本文の前に足す手順）
     else openWindow(st, p, `マジック ${f.name} の効果を処理（終わったら完了）`, {force: true});
     st.magicLog = (st.magicLog || []).filter(x => x.turn === st.turn).concat([{p, uid: c.uid, no: c.no, side: c.side || "A", flash: kind0 === "flash", turn: st.turn, step: st.step}]).slice(-3);  // 使われたマジックの記録（2期 マジックミラー）
     { const mc = st.magicCnt = st.magicCnt && st.magicCnt.turn === st.turn ? st.magicCnt : {turn: st.turn}; mc[p] = (mc[p] || 0) + 1; }  // このターンにマジックを使用した回数（3期 巨人港）
@@ -1560,7 +1576,8 @@ function actEndStep(st, p) {
   const s = st.step;
   if (s === "attack" && st.active === p) { const ms = mustAttackers(st, p); if (ms.length) err(`${ms.map(cnameFc).join("・")} は効果でアタックしなければならない（アタックできる間はアタックステップを終了できない）`); }
   log(st, p, `${STEP_JA[s]}を終了`);
-  runSteps(st, {main: "attack", attack: "main2", main2: "end"}[s]);
+  if (s === "attack" && st.active === p && oneStepOffer(st, p)) return;
+  runSteps(st, nextStep(st, s));
 }
 
 // ---------------------------------------------------------------- バトル（8）
@@ -1606,6 +1623,7 @@ function battleNext(st, stage) {
   if (stage === "flash1") { st.flash = {passes: 0, next: "block"}; prompt(st, q, "flash"); }  // 8-1-2
   else if (stage === "block") {  // 8-1-3
     st.flash = null;
+    if (b.forceBlock) { const bo = b.blkOwner ?? q, t = st.players[bo].field.find(x => x.uid === b.forceBlock); delete b.forceBlock; if (t && fights(t)) { log(st, bo, `効果で、${cnameFc(t)} でブロックする`); return blockDo(st, bo, t, face(t.no, t.side)); } delete b.blkOwner; }  // 部品 forceBlockWith（4期 BS18-082）
     const atk = st.players[p].field.find(x => x.uid === b.attacker);
     const rw = ruleFlags(st, q, "blockUnblockable").length > 0;  // 1期 レッドウォール
     if (!rw && hasState(st, p, atk, "unblockable")) { log(st, q, "効果でブロックされない"); return battleNext(st, "resolve"); }
@@ -1662,6 +1680,11 @@ function actBlock(st, p, a) {
         for (const y of want.concat(rest).slice(0, bc.tap)) { y.state = "tapped"; log(st, p, `相手の効果で、ブロックするのに ${cnameFc(y)} を疲労させた`); }
       }
     } }
+  blockDo(st, p, fc, f);
+}
+// ブロックする（actBlock と、効果で「そのスピリットでブロックする」4期 BS18-082）
+function blockDo(st, p, fc, f) {
+  const b = st.battle;
   if (!st.blk || st.blk.turn !== st.turn) st.blk = {turn: st.turn}; st.blk[p] = (st.blk[p] || 0) + 1;
   { const at = st.players[b.player].field.find(x => x.uid === b.attacker), keep = at && (staticActive(st, p, fc).some(([s]) => s.op === "flag" && s.k === "noTapBlock" && s.tgt !== "all" && cardOk(st, b.player, at, face(at.no, at.side), s.f || {}, true)) ||  // 初年度 巨神機トール
       groupFlags(st, p, fc, "noTapBlock").some(s => (!s.af || cardOk(st, b.player, at, face(at.no, at.side), s.af, true)) && (!s.sameCost || face(at.no, at.side).cost === face(fc.no, fc.side).cost)));  // 部品：「〜を持つ自分のスピリットすべては、（同じコストの／af の）相手をブロックしても疲労しない」（2期 BS07-065）
@@ -1760,7 +1783,7 @@ function lifeMillGuard(st, q, p, att, n) {
   return n;
 }
 function resolveBattle(st) {
-  const b = st.battle, p = b.player, q = other(p);
+  const b = st.battle, p = b.player, q = b.blkOwner ?? other(p);  // blkOwner：効果でアタックしている側のスピリットがブロックした（4期 BS18-082）
   const att = st.players[p].field.find(x => x.uid === b.attacker);
   const blk = st.players[q].field.find(x => x.uid === b.blocker);
   let pass = !!(att && blk && passThrough(st, p, att, q, blk));
@@ -1810,15 +1833,21 @@ function resolveBattle(st) {
     if (!st.battle?.blocker) for (const c of st.players[q].field) if (staticActive(st, q, c).some(([s]) => s.op === "flag" && s.k === "lifeGuardBp") && bp(st, p, att) <= bp(st, q, c)) { if (n) log(st, q, `${cnameFc(c)} の効果で、ライフは減らない`); n = 0; }  // 初年度 硝子の女神フレイア
 const pl = st.players[q], noL = hasState(st, p, att, "noLife"); let hit = noL ? 0 : Math.min(n, pl.cores.life);
     if (noL) log(st, q, "効果でライフは減らない");
+    let lifeRep = false;  // 部品 lifeTo：ライフを減らすとき、そのかわりに 7個以上→4／6・5個→3／4個→2 になるようにリザーブへ（4期 豹人アリババ・シェハラザード。推定：多く減るときだけ使う）
+    if (hit && (staticActive(st, p, att).some(([s]) => s.op === "flag" && s.tgt === "self" && s.k === "lifeTo") || ruleFlags(st, p, "lifeTo").some(r => cardOk(st, p, att, face(att.no, att.side), r.f || {})))) {
+      const L = pl.cores.life, t = L >= 7 ? 4 : L >= 5 ? 3 : L === 4 ? 2 : null;
+      if (t != null && L - t > hit) { log(st, q, `効果で、ライフのコアが${t}個になるようにリザーブに置く`); hit = L - t; lifeRep = true; }
+    }
     if (hit && ruleFlags(st, q, "lifeNoZero").some(r => r.v && (r.v.all || (r.v.atkCostMin != null && (face(att.no, att.side).cost || 0) >= r.v.atkCostMin)))) { const tot = pl.cores.life + (pl.soul === "life" ? 1 : 0); if (hit >= tot) { hit = Math.max(0, tot - 1); log(st, q, "効果で、このアタックではライフは0にならない"); } }  // 部品 lifeNoZero（3期 ラストリゾート）
     if (hit) hit = lifeSaveNexus(st, q, hit);
-    const toTrash = groupFlags(st, p, att, "lifeToTrash").length > 0, toVoid = hasState(st, p, att, "lifeToVoid");  // 初年度 スライミー：ボイドへ
+    const toTrash = !lifeRep && groupFlags(st, p, att, "lifeToTrash").length > 0, toVoid = !lifeRep && hasState(st, p, att, "lifeToVoid");  // 初年度 スライミー：ボイドへ
     pl.cores.life -= hit; if (!toVoid) pl.cores[toTrash ? "trash" : "reserve"] += hit;  // 8-1-5-1
     if (toVoid && hit) log(st, q, "減ったライフのコアは効果でボイドへ"); else if (toTrash && hit) log(st, q, "減ったライフのコアは効果でトラッシュへ");
     log(st, q, `ライフ -${hit}（残り ${pl.cores.life + (pl.soul === "life" ? 1 : 0)}）`);
     ruleProcess(st);
     if (st.winner) return;
-    if (hit) { fireEvent(st, "life_hit", {owner: p, card: att, by: p}); fireDelayed(st, "life_hit", att.uid); fireEvent(st, "life_lost", {owner: q, by: p, atk: true}); flushPend(st); }
+    if (hit) { if (st.battle) st.battle.lifeHit = att.uid; st.lastLifeHit = {uid: att.uid, turn: st.turn};  // lifeHitMe 用
+      fireEvent(st, "life_hit", {owner: p, card: att, by: p}); fireDelayed(st, "life_hit", att.uid); fireEvent(st, "life_lost", {owner: q, by: p, atk: true}); flushPend(st); }
     openWindow(st, q, "ライフが減ったときの効果", {keys: ["ライフが減", "ライフ減少"], burst: true});
     openWindow(st, p, "ライフを減らしたときの効果", {keys: ["ライフを減らした"]});
   }
@@ -1938,6 +1967,7 @@ function condOk0(st, p, c, srcUid, A = null) {
   if (c.t === "prev_atk_fused") return !!(st.atk && st.atk.turn === st.turn && st.atk["prev_" + p]);  // 部品：自分の合体しているスピリットの次にアタックした（3期）
   if (c.t === "died_opfx") { const d = (st.lastDestroy || {})[srcUid]; return !!d && d.by !== p && d.how === "effect" && (!c.srcKind || (!!d.src && d.src.kind === c.srcKind)); }  // srcKind：その種類の効果で（3期「相手のスピリットの効果で破壊された時」）  // 1期 チャガマル「相手の効果で破壊された」
   if (c.t === "step_not_main") return st.step !== "main";
+  if (c.t === "first_atk") return !!(st.atk && st.atk.turn === st.turn && st.atk[p] === 1);  // 部品 first_atk：ターンの最初のアタック中（4期 神焔の高天ヶ原）
   if (c.t === "op_no_attack") return !(st.atk && st.atk.turn === st.turn && st.atk[other(p)] > 0);  // ハートレス・ティン
   if (c.t === "funsai_has") { const L = st.funsaiLast; return !!L && L.turn === st.turn && L.src === srcUid && L.nos.some(no => face(no).kind === c.kind); }  // ジュード
   if (c.t === "names_all") return c.names.every(nm => pl.field.some(fc => face(fc.no, fc.side).name === nm));  // ベル・ダンディア
@@ -2303,7 +2333,7 @@ function selCands(st, p, s, A) {
     const kd = hasFx(fc, "asSpirit") ? "spirit" : fa.kind;
     if (s.type === "spirit" && kd !== "spirit" && kd !== "token") continue;
     if (s.costAct === "tap" && fc.state !== "up") continue;  // 疲労させるコスト：回復状態のものだけ
-    if (s.type === "nexus" && kd !== "nexus") continue;
+    if (s.type === "nexus" && kd !== "nexus" && !(s.sub && q === p && staticActive(st, q, fc).some(([x]) => x.op === "flag" && x.k === "nexusSub" && x.v === s.sub))) continue;  // 部品 nexusSub：【強襲】などでネクサスの代わりにこのスピリットを疲労させられる（4期 P055）
     if (s.type === "both" && !["spirit", "nexus"].includes(fa.kind)) continue;
     if (isMagic && q !== p && hasState(st, q, fc, "noOpMagic")) continue;
     if (A && q !== p && armored(st, q, fc, A)) continue;
@@ -2311,6 +2341,7 @@ function selCands(st, p, s, A) {
     if (A && !isMagic && q !== p && s.chooser !== "op" && isSpK(face(A.no, A.side).kind)) { const v = stateVal(st, q, fc, "meisai"); if (v && st.players[p].cores.reserve < v) continue; }
     if (s.f && s.f.bpEqSelf && !(src && bp(st, q, fc) === bp(st, p, src))) continue;
     if (s.f && s.f.notEv && A && fc.uid === A.ctx.ev) continue;
+    if (s.f && s.f.lifeHitMe && !(st.battle ? st.battle.lifeHit === fc.uid : (st.lastLifeHit || {}).turn === st.turn && st.lastLifeHit.uid === fc.uid)) continue;  // 部品 lifeHitMe：このバトル中（バトルの外では、このターン最後に）自分のライフを減らしたスピリット（4期 次元断。推定）
     if (s.f && s.f.notSelf && A && fc.uid === A.src) continue;
     if (s.f && s.f.ctxFam && A && A.ctx.fam && !cardOk(st, q, fc, fa, {fam: [A.ctx.fam]})) continue;  // フロックリカバリー
     if (s.f && s.f.ctxColor && A && A.ctx.color && !attrOf(st, q, fc, fa).includes(A.ctx.color)) continue;  // 「色をひとつ選び、その色を持つ」
@@ -2390,7 +2421,7 @@ function perCount(st, p, c, A) {
   return 0;
 }
 function runAuto0(st, w) {
-  const A = w.auto, p = w.player, ab = A.inline || abilityOf(A.no, A.side, A.ab), steps = ab.steps, ctx = A.ctx;
+  const A = w.auto, p = w.player, ab = A.inline || abilityOf(A.no, A.side, A.ab), steps = A.prefix ? A.prefix.concat(ab.steps) : ab.steps, ctx = A.ctx;
   if (!ctx.srcKind) ctx.srcKind = face(A.no, A.side).kind;
   if (!A.logged) {
     log(st, p, `（自動）${A.bno ? `${face(A.bno, "A").name}（${face(A.no, A.side).name} に合体）` : face(A.no, A.side).name}：${ab.text.replace(/\n/g, " ")}`); A.logged = true;
@@ -2501,6 +2532,11 @@ function runAuto0(st, w) {
       if (!at || at[1] !== "hand" || at[0] !== p) { ctx.did = false; A.pc = 1e9; continue; }
       moveCard(st, A.src, "trash", p); fx(st, "move", p, [at[2]], {from: "hand", to: "trash"}); log(st, p, `手札の ${face(at[2].no, at[2].side || "A").name} を破棄した`); ctx.did = true; A.pc++; continue;
     }
+    if (s.op === "forceBlockWith") { const u = (ctx.sel || [])[0]; let at = null; try { at = u && cardAt(st, u); } catch (e) {} if (st.battle && !st.battle.blocker && at && at[1] === "field") { st.battle.forceBlock = u; st.battle.blkOwner = at[0]; log(st, p, `${cnameFc(at[2])} でブロックすることになった`); ctx.did = true; } else ctx.did = false; A.pc++; continue; }  // 部品 forceBlockWith：そのスピリットでブロックする（4期 BS18-082）
+    if (s.op === "fillLife") { const pl = st.players[p], k = ruleFlags(st, p, "noLifeCore").length ? 0 : Math.max(0, Math.min(s.n - pl.cores.life - (pl.soul === "life" ? 1 : 0), pl.cores.reserve)); if (k) { pl.cores.reserve -= k; pl.cores.life += k; log(st, p, `リザーブのコア${k}個をライフへ（ライフ ${pl.cores.life + (pl.soul === "life" ? 1 : 0)}）`); fireEvent(st, "life_up", {owner: p, by: p, n: k}); } A.pc++; continue; }  // 部品 fillLife：ライフが n になるまでリザーブからコアを置く（4期 ロード・ドラゴン・セイバー。推定：フィールドのコアは使わない）
+    if (s.op === "ctxReset") { ctx.sel = []; ctx.did = true; A.pc++; continue; }  // 部品 ctxReset：前置きの手順（magicTax の破棄）の選択を消して本文へ
+    if (s.op === "tapDownTo") { const k = selCands(st, p, {who: s.who, type: "spirit", f: {state: "up"}}, A).length - s.n; if (k > 0) A.patch = {op: "sel", n: k}; else A.pc += 2; A.pc++; continue; }  // 部品 tapDownTo：回復状態のスピリットが n 体になるように疲労させる（次の sel の数を決める。4期 BS17-072）
+    if (s.op === "pickStep") { prompt(st, p, "choose", {reason: `${face(A.no, A.side).name}：行うステップを選ぶ`, cands: ["ドローステップ", "リフレッシュステップ", "メインステップ"], n: 1, upto: false, goal: "help", what: "pick1"}); return "wait"; }  // 部品 pickStep（4期 BS15-X04）
     if (s.op === "choice") {  // 「Aか、Bを指定する」で数が違う：どちらにするか選ぶ
       prompt(st, p, "choose", {reason: `${face(A.no, A.side).name}：${s.q}`, cands: [s.a, s.b], n: 1, upto: false, goal: "help", what: "pick1"});
       return "wait";
@@ -2943,6 +2979,8 @@ function execStep(st, p, s, A) {
           if (to === "up" && untapBlocked(st, fc)) { log(st, who, `${nm} は効果で回復できない`); continue; }
           if (to === "up" && ruleFlags(st, who, "noFxUntap").some(r => (r.kinds || []).includes(A.inline ? "spirit" : face(A.no, A.side).kind))) { log(st, who, `${nm} はネクサス/マジックの効果では回復しない`); continue; }  // 部品 noFxUntap（2期 鮫人サンゴジョー）
           if (to !== "up" && face(fc.no, fc.side).kind === "nexus" && ruleFlags(st, who, "nexusNoTap").length) { log(st, who, `${nm} は疲労させることができない`); continue; }  // 部品 nexusNoTap（2期 花の宮殿）
+          if (to !== "up" && fc.state === "up" && who !== p && ["spirit", "brave"].includes(A.inline ? "spirit" : face(A.no, A.side).kind) && st.players[who].deck.length >= 2 && ruleFlags(st, who, "tapMillGuard").some(r => cardOk(st, who, fc, face(fc.no, fc.side), r.f || {}, true))) {  // 部品 tapMillGuard：相手のスピリット/ブレイヴの効果で疲労するとき、デッキの上から1枚をトラッシュに置いて疲労しない（4期 冥司書ダンタリアン。推定：デッキが2枚以上なら必ず使う）
+            const pw = st.players[who], got = pw.deck.splice(0, 1); pw.trash.push(...got); fx(st, "mill", who, got); log(st, who, `デッキの上から1枚（${got.map(c => face(c.no).name).join("・")}）をトラッシュに置いて、${nm} は疲労しない`); continue; }
           if (to !== "up" && who !== p && hasState(st, who, fc, "noOpTap")) { log(st, who, `${nm} は相手の効果では疲労しない`); continue; }  // 初年度
           const was = fc.state; fc.state = to; log(st, who, `${nm} を${{tapped: "疲労", heavy: "重疲労", up: "回復"}[to]}させた`); n++;
           if (to === "up" && was !== "up") fireEvent(st, "untapped", {owner: who, card: fc, by: p, srcKind: A.inline ? "spirit" : face(A.no, A.side).kind});  // srcKind：回復させた効果の種類（4期 BS14-085）
@@ -3224,6 +3262,8 @@ function execStep(st, p, s, A) {
           break; } }  // 部品 noMill：`who` のデッキは破棄されない（2期 ディスコンティニュー・鳳翼の聖剣）
       const pl = st.players[q], got = pl.deck.splice(0, k); pl.trash.push(...got);
       log(st, q, `デッキの上から${got.length}枚を破棄：` + got.map(c => face(c.no).name).join("・")); if (got.length) fx(st, "mill", q, got); ctx.did = got.length > 0;
+      if (funsai && q !== p && got.some(c => (face(c.no, c.side || "A").abilities || []).some(a => a.burst))) { const nb = ruleFlags(st, p, "funsaiBurstMill").reduce((a, r) => a + (r.v || 0), 0);  // 部品 funsaiBurstMill：【粉砕】/【大粉砕】でバースト効果を持つカードが破棄されたとき、さらに N 枚（4期 ショベル・ゴレム）
+        if (nb) { const g2 = pl.deck.splice(0, nb); pl.trash.push(...g2); got.push(...g2); log(st, q, `さらにデッキの上から${g2.length}枚を破棄：` + g2.map(c => face(c.no).name).join("・")); if (g2.length) fx(st, "mill", q, g2); } }
       if (q !== p && got.length) {
         const tm = got.filter(c => face(c.no).kind === "magic" && ruleFlags(st, q, "millToTemoto").length);  // 部品 millToTemoto：相手の効果で破棄される自分のマジックは手元へ（2期 混迷する魔法実験場）
         if (tm.length) { pl.trash = pl.trash.filter(c => !tm.includes(c)); pl.hand.push(...tm); st.temoto = st.temoto || {}; st.temoto[q] = (st.temoto[q] || []).concat(tm.map(c => c.uid)); log(st, q, "手元に置いた（手札と同じように使える）：" + tm.map(c => face(c.no).name).join("・")); }
@@ -3553,7 +3593,7 @@ function execStep(st, p, s, A) {
 }
 function actChoose(st, p, a) {
   if (st.prompt.what === "order") return actOrderPick(st, p, a);
-  const pr = st.prompt, w = st.windows[0], A = w.auto, ab = A.inline || abilityOf(A.no, A.side, A.ab), s = ab.steps[A.pc];
+  const pr = st.prompt, w = st.windows[0], A = w.auto, ab = A.inline || abilityOf(A.no, A.side, A.ab), s = (A.prefix ? A.prefix.concat(ab.steps) : ab.steps)[A.pc];
   const pick = [...new Set(a.cards || [])];
   if (pick.some(u => !pr.cands.includes(u))) err("選べないカードが入っている");
   const need = Math.min(pr.n, pr.cands.length);
@@ -3580,6 +3620,7 @@ function actChoose(st, p, a) {
   else if (s.op === "tenshouAlt") { const fc = st.players[p].field.find(x => x.uid === (A.ctx.sel || [])[0]); if (pick.length && fc) { fc.state = "tapped"; log(st, p, `${cnameFc(fc)} を疲労させ、コアを置いたものとして扱った`); A.pc++; } }
   else if (s.op === "ask") { log(st, p, `「${s.q}」：${pick.length ? "満たしている" : "満たしていない"}`); if (!pick.length) A.pc += s.skip; }
   else if (s.op === "alt") { log(st, p, `「${s.q}」：${pick.length ? "満たしている" : "満たしていない"}`); if (pick.length) A.patch = s.patch; }
+  else if (s.op === "pickStep") { st.oneStepPick = {ドローステップ: "draw", リフレッシュステップ: "refresh", メインステップ: "main"}[pick[0]] || "draw"; log(st, p, `選んだ：${pick[0] || "ドローステップ"}`); }
   else if (s.op === "choice") { log(st, p, `選んだ：${pick[0] || s.a}`); if (pick[0] === s.b) A.pc += s.skipA; }
   else if (s.op === "num") { A.ctx.num = pick.length ? parseInt(pick[0].replace(/\D/g, "")) : 0; }
   else if (s.op === "braveKill" && A.ctx.bkFc) { (A.ctx.bkPick = A.ctx.bkPick || {})[A.ctx.bkFc] = String(pick[0] || "").startsWith("2つ目") ? 2 : 1; delete A.ctx.bkFc; log(st, p, `選んだ：${pick[0] || "1つ目"}`); if (!nextWindow(st)) windowsDone(st); return; }
