@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.9</title>
+<title>バトスピシミュ v5.10</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -3383,7 +3383,7 @@ function renderLobby() {
         <button onclick="clearImages()">覚えた画像を消す</button></p>
       <p class="mini" id="imgStatus"></p>
     </details>
-    <div class="grid2" style="margin:8px 0"><span>フォーマット</span><select id="fmtSel" onchange="setFormat(this.value)"><option value="standard"${V.format === "standard" ? " selected" : ""}>スタンダード</option><option value="eternal"${V.format === "eternal" ? " selected" : ""}>エターナル1期（BS01〜05・P001〜016）</option><option value="eternal2"${V.format === "eternal2" ? " selected" : ""}>エターナル2期（BS01〜BS09【超星】・SD01〜02・P001〜027・PX01〜07）</option><option value="eternal3"${V.format === "eternal3" ? " selected" : ""}>エターナル3期（BS01〜BS13【星空の王者】・SD01〜03・BSC05・P001〜047・PX01〜13）</option><option value="eternal4"${V.format === "eternal4" ? " selected" : ""}>エターナル4期（BS01〜BS18【覇王大決戦】・SD01〜03・SD06・BSC05・P001〜084・PX01〜19）</option></select>
+    <div class="grid2" style="margin:8px 0"><span>フォーマット</span><select id="fmtSel" onchange="setFormat(this.value)"><option value="standard"${V.format === "standard" ? " selected" : ""}>スタンダード</option><option value="eternal"${V.format === "eternal" ? " selected" : ""}>エターナル1期（BS01〜05・P001〜016）</option><option value="eternal2"${V.format === "eternal2" ? " selected" : ""}>エターナル2期（BS01〜BS09【超星】・SD01〜02・P001〜027・PX01〜07）</option><option value="eternal3"${V.format === "eternal3" ? " selected" : ""}>エターナル3期（BS01〜BS13【星空の王者】・SD01〜03・BSC05・P001〜047・PX01〜13）</option><option value="eternal4"${V.format === "eternal4" ? " selected" : ""}>エターナル4期（BS01〜BS18【覇王大決戦】・SD01〜03・SD06・BSC05・P001〜084・PX01〜19）</option><option value="eternal5"${V.format === "eternal5" ? " selected" : ""}>エターナル5期（BS01〜BS23・SD10〜17・P13-01〜28）</option></select>
       <span>相手（CPU）のデッキ</span><select id="aiColor">${aiOptions()}</select>
       <span>CPU の考え方</span><select id="aiMode"><option value="easy">かんたん（速い）</option></select></div>
     <p class="mini" style="margin-bottom:2px">デッキを入れる（押すと今のデッキと入れ替わる）</p>
