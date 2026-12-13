@@ -318,7 +318,7 @@ function autoDeck(color, seed, format) {
   const all = Object.keys(E.cards()).filter(no => {
     const c = E.getCard(no), f = E.face(no);
     return f.attributes && f.attributes.includes(color) && (f.kind === "spirit" || f.kind === "nexus") && f.cost >= 0 && f.cost <= 8 &&
-      (/^eternal/.test(st0format) ? c.le !== 0 && (!root.EffectParser || root.EffectParser.eternalReady(no, st0format)) : c.ls !== 0) && f.levels && (f.kind === "nexus" || f.levels.length) && (f.category === "スピリット" || f.category === "ネクサス" || (f.category === "ブレイヴ" && /^eternal[34]$/.test(st0format)));  // ブレイヴは3期から（2026-12-11）。アルティメット・契約はまだ扱えない
+      (/^eternal/.test(st0format) ? E.limitOf(no, st0format) !== 0 && (!root.EffectParser || root.EffectParser.eternalReady(no, st0format)) : E.limitOf(no, st0format) !== 0) && f.levels && (f.kind === "nexus" || f.levels.length) && (f.category === "スピリット" || f.category === "ネクサス" || (f.category === "ブレイヴ" && /^eternal[34]$/.test(st0format)));  // ブレイヴは3期から（2026-12-11）。アルティメット・契約はまだ扱えない
   });
   let s = seed || 1; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
   const by = {}; for (const no of all) { const f = E.face(no); const b = f.cost <= 2 ? 0 : f.cost <= 4 ? 1 : f.cost <= 6 ? 2 : 3; (by[b] = by[b] || []).push(no); }
@@ -328,7 +328,7 @@ function autoDeck(color, seed, format) {
     let n = 0;
     for (const no of pool) {
       const nm = E.getCard(no).name; if (names.has(nm) || E.face(no).kind === "nexus" && n > 0) continue;
-      names.add(nm); const lim = /^eternal/.test(st0format) ? E.getCard(no).le : E.getCard(no).ls; const k = lim == null ? 3 : Math.min(3, lim);
+      names.add(nm); const lim = E.limitOf(no, st0format); const k = lim == null ? 3 : Math.min(3, lim);
       for (let i = 0; i < k && out.length < 40; i++) out.push(no);
       if (++n >= want[b]) break;
     }

@@ -206,6 +206,26 @@ function parseDeck(text) {
 // レギュレーション：standard／eternal（エターナル1期）／eternal2（エターナル2期：BS01〜BS09【超星】。2026-12-09）。ルールはエターナル共通
 const FORMAT_NAME = {standard: "スタンダード", eternal: "エターナル1期", eternal2: "エターナル2期", eternal3: "エターナル3期", eternal4: "エターナル4期"};  // eternal3：BS01〜BS13【星空の王者】・ブレイヴ（2026-12-11）／eternal4：〜BS18【覇王大決戦】・バースト（2026-12-12）
 const isEternal = fmt => /^eternal/.test(fmt || "");
+// 禁止・制限：期ごとの表（2026-12-13）。ERA_LIMITS[fmt] = {カード名: 上限枚数（0=禁止）}。
+//  表のキーはカード名（公式は「カード名単位」で指定。同名別番号・リバイバルもまとめて効く）。
+//  表が無い（undefined）期は今の禁止・制限（カードDBの le／ls）を使う。表がある期はその表だけを使い、載っていないカードは制限なし（3枚まで）。
+//  1〜4期の表は build/make_era_limits.py が rules/source/limited-history（batspi.com の第1〜45回改定）から作る。
+const ERA_LIMITS = {  // カード名 → 上限枚数（0=禁止）。build/make_era_limits.py が書き換える。手で直さない
+  // ERA_LIMITS:BEGIN
+  eternal: {"イビルオーラ": 1, "大天使ミカファール": 1},  // 第1回改定（適用 2009/05/01～2009/12/31）2名
+  eternal2: {"イビルオーラ": 0, "大天使ミカファール": 0, "ストームドロー": 1, "マインドコントロール": 1, "ライフチェイン": 1, "栄光の表彰台": 1},  // 第3回改定（適用 2010/06/01～2010/09/30）6名
+  eternal3: {"イビルオーラ": 0, "ストームドロー": 0, "ライフチェイン": 0, "大天使ミカファール": 0, "栄光の表彰台": 0, "魔法監視塔": 0, "インビジブルクローク": 1, "マインドコントロール": 1, "マジックブック": 1, "ルナティックシール": 1, "侵されざる聖域": 1, "大天使ヴァリエル": 1, "灼熱の谷": 1, "牙皇ケルベロード": 1},  // 第6回改定（適用 2011/09/01～2011/12/31）14名
+  eternal4: {"イビルオーラ": 0, "ウィッグバインド": 0, "ストームドロー": 0, "トリックプランク": 0, "ハンドタイフーン": 0, "ライフチェイン": 0, "ルナティックシール": 0, "大天使ミカファール": 0, "巨人港": 0, "栄光の表彰台": 0, "魔法監視塔": 0, "インビジブルクローク": 1, "タマムッシュ": 1, "マインドコントロール": 1, "マジックブック": 1, "侵されざる聖域": 1, "大天使ヴァリエル": 1, "灼熱の谷": 1, "烈の覇王セイリュービ": 1, "牙皇ケルベロード": 1, "血塗られた魔具": 1, "龍の覇王ジーク・ヤマト・フリード": 1},  // 第10回改定（適用 2012/09/01～2013/03/22）22名
+  // ERA_LIMITS:END
+};
+
+function limitOf(no, fmt) {  // 戻り値：上限枚数（null＝3枚まで以外の制限なし）
+  const t = ERA_LIMITS[fmt];
+  const c = getCard(no);
+  if (t) return Object.prototype.hasOwnProperty.call(t, c.name) ? t[c.name] : null;
+  return isEternal(fmt) ? c.le : c.ls;
+}
+const hasEraLimits = fmt => !!ERA_LIMITS[fmt];
 function checkDeck(cards, fmt) {  // 6-1
   const errs = [];
   if (cards.length < 40) errs.push(`デッキは40枚以上（今 ${cards.length} 枚）[6-1-1]`);
@@ -214,7 +234,7 @@ function checkDeck(cards, fmt) {  // 6-1
   for (const [nm, n] of Object.entries(byName)) if (n > 3) errs.push(`同じ名前は3枚まで：${nm} が ${n} 枚 [6-1-1-2]`);
   for (const [no, n] of Object.entries(byNo)) {
     const c = getCard(no);
-    const lim = isEternal(fmt) ? c.le : c.ls;
+    const lim = limitOf(no, fmt);
     if (isEternal(fmt) && root.EffectParser && root.EffectParser.eternalReady && !no.startsWith("TEST-") && !root.EffectParser.eternalReady(no, fmt)) errs.push(`${FORMAT_NAME[fmt] || fmt}では使えないカード：${no} ${c.name}`);
     if (lim !== null && lim !== undefined && n > lim) errs.push(`${lim === 0 ? "禁止" : `制限 ${lim} 枚`}：${no} ${c.name}（${n} 枚）`);
     if (face(no).kind === "token") errs.push(`トークンはデッキに入れられない：${no}`);
@@ -3711,7 +3731,7 @@ const ACTIONS = {order: actOrder, mulligan: actMulligan, summon: actPlay, place:
   core: actCore, burst_set: actBurstSet, mirage_set: actMirageSet, effect: actEffect, end_step: actEndStep,
   fuse: actFuse, split: actSplit, attack: actAttack, block: actBlock, no_block: actNoBlock, pass: actPass, op: actOp, done: actDone, choose: actChoose, activate: actActivate};
 
-root.Engine = {RuleError, isEternal, FORMAT_NAME, hasKeishou, STEPS, STEP_JA, ZONE_JA, other, loadCards, getCard, face, lookup, parseDeck, checkDeck,
+root.Engine = {RuleError, isEternal, FORMAT_NAME, hasKeishou, STEPS, STEP_JA, ZONE_JA, other, loadCards, getCard, face, lookup, parseDeck, checkDeck, limitOf, hasEraLimits, ERA_LIMITS,
   newGame, apply, view, legal, runInline, payCost, mirageCost, soulMagicOk, lv1Cost, level, bp, totalCores, fieldSymbols, symsOf,
   fieldAbilities: (st, uid) => { const [q, z, fc] = cardAt(st, uid); return z === "field" ? abilitiesOf(fc, st, q) : face(fc.no, fc.side || "A").abilities; },
   fuseBlock, fieldAbs, hasBurst, cardAt, tapHelpers, maxMatch, handPayOk, cards: () => CARDS, cardOk, selCands, blockers, mustBlock, forcedBlockers, abKw, canAttack, flashSummonAb, mustAttackers, magicOk, summonCapped, famsOf, ruleFlags, trashNameOf};
