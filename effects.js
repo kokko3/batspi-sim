@@ -1323,13 +1323,18 @@ const isEra3 = no => !!no && (ERA3.test(no) || ERA3_PROMO.has(no));
 const ERA4 = /^(?:BS1[4-8]|SD06)-/;
 const ERA4_PROMO = new Set([...Array.from({length: 37}, (_, i) => "P0" + (i + 48)), ...Array.from({length: 6}, (_, i) => "PX" + (i + 14))]);
 const isEra4 = no => !!no && (ERA4.test(no) || ERA4_PROMO.has(no));
-const isEra34 = no => isEra3(no) || isEra4(no);
-const isOldCard = no => isEra1(no) || isEra2(no) || isEra3(no) || isEra4(no);
+// 5期（剣刃編：SD10・SD11・SD13〜SD17・BS19【聖剣時代】〜BS23【剣刃神話】・P13-01〜P13-28）。【強化】【連鎖】が入る（2026-12-13 ユーザー「5期の実装よろしく」）
+// SD12 はカードDBに無い。プロモは2013年の年つき番号 P13-01〜28 を5期に数えた（推定・未確認：BS24 アルティメット編の発売日より前かは、番号が年単位なので確かめられない。文面はどれも剣刃編）。BS24〜（アルティメット編）は6期
+const ERA5 = /^(?:BS19|BS2[0-3]|SD1[0-7])-/;
+const ERA5_PROMO = new Set(Array.from({length: 28}, (_, i) => "P13-" + String(i + 1).padStart(2, "0")));
+const isEra5 = no => !!no && (ERA5.test(no) || ERA5_PROMO.has(no));
+const isEra34 = no => isEra3(no) || isEra4(no) || isEra5(no);
+const isOldCard = no => isEra1(no) || isEra2(no) || isEra3(no) || isEra4(no) || isEra5(no);
 // エターナルで使える（効果を整備済みの）カード：デッキメイカー・相手役のデッキはこれだけを出す（2026-12-08 ユーザー「実装前のカードを出さないでおいて」）。
 // レギュレーション（2026-12-09 ユーザー「レギュレーションを追加。(エターナル2期)とし、bs01から超星まで」）：
 //   eternal＝エターナル1期（BS01〜05・P001〜016）／eternal2＝エターナル2期（BS01〜BS09【超星】・SD01・SD02・P001〜027）／eternal3＝3期（〜BS13）／eternal4＝4期（〜BS18【覇王大決戦】・SD06・P084・PX19）
 // 1期はすべて整備済み。2期のカードは faceReady（読めない文が残っていない）ものだけを cards-eternal.json に入れる（make_cards.py --eternal）
-const FORMAT_POOL = {eternal: isEra1, eternal2: no => isEra1(no) || isEra2(no), eternal3: no => isEra1(no) || isEra2(no) || isEra3(no), eternal4: no => isEra1(no) || isEra2(no) || isEra3(no) || isEra4(no)};
+const FORMAT_POOL = {eternal: isEra1, eternal2: no => isEra1(no) || isEra2(no), eternal3: no => isEra1(no) || isEra2(no) || isEra3(no), eternal4: no => isEra1(no) || isEra2(no) || isEra3(no) || isEra4(no), eternal5: no => isEra1(no) || isEra2(no) || isEra3(no) || isEra4(no) || isEra5(no)};
 const isEternalFormat = fmt => !!fmt && Object.prototype.hasOwnProperty.call(FORMAT_POOL, fmt);
 const eternalReady = (no, fmt) => (FORMAT_POOL[fmt] || (n => isEra1(n) || isEra2(n)))(no);
 // 整備済みの面：読めない行（手動の窓・一部の文だけ手動）が無い
@@ -1351,7 +1356,7 @@ function normalize(eff, old = false, no = "") {
   // 2期のカードは見出し（［Lv1-Lv2］【装甲：青】『…時』）と本文が改行で分かれているので、読み替えの前につなぐ（2026-12-09）
   if (old && (isEra2(no) || isEra34(no))) t = joinHeads(t);
   if (old && isEra34(no)) t = t.replace(/。(\[Lv|《合体時》)/g, "。\n$1");  // 3期は1行に複数の能力が続く（PX09）→ 能力ごとに行を分ける
-  if (old && isEra4(no)) for (const [a, b] of OLD4) t = t.replace(a, b);
+  if (old && (isEra4(no) || isEra5(no))) for (const [a, b] of OLD4) t = t.replace(a, b);
   if (old && isEra34(no)) for (const [a, b] of OLD3) t = t.replace(a, b);
   // 古い言い回し → 今の言い回し（意味は同じもの）
   for (const [a, b] of OLD_WORDS) t = t.replace(a, b);
@@ -2724,5 +2729,5 @@ function parseFace(f) {
 }
 
 const faceReady = f => parseFace(f).every(abReady);
-root.EffectParser = {parseFace, sentence, parseDesc, normalize, isOldCard, isEra1, isEra2, isEra3, isEra4, eternalReady, isEternalFormat, faceReady, abReady, body};
+root.EffectParser = {parseFace, sentence, parseDesc, normalize, isOldCard, isEra1, isEra2, isEra3, isEra4, isEra5, eternalReady, isEternalFormat, faceReady, abReady, body};
 })(typeof window !== "undefined" ? window : globalThis);

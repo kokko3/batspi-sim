@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.8</title>
+<title>バトスピシミュ v5.9</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -3108,7 +3108,7 @@ function cardActions(p, z, c, fa) {
 }
 async function op(o) { return act({type:"op", ...o}); }
 // ---------------- ブレイヴ（3期）
-function isBraveFace(fa) { return /ブレイヴ/.test(fa.category || ""); }
+function isBraveFace(fa) { return !!fa && /ブレイヴ/.test(fa.category || ""); }
 function braveLv1(no) { const f = cardCache[no]?.faces?.A; return f && f.levels && f.levels.length ? Math.min(...f.levels.map(l => l[1])) : 1; }
 // 合体先を選ぶ：mode summon＝直接合体して召喚、fuse＝場のブレイヴ（スピリット状態）を合体／合体スピリットのブレイヴを交換
 async function fuseHostDialog(uid, mode) {
