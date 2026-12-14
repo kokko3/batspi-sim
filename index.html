@@ -3324,6 +3324,75 @@ function presetDeck(name) { const t = allDecks()[name]; if (t != null) { $("#dec
 let MY = {};
 try { MY = JSON.parse(store.get("batspiMyDecks") || "{}") || {}; } catch (e) { MY = {}; }
 const allDecks = () => Object.assign({}, DECKS, MY);
+// ---- ログイン（Pages 版だけ・2026-12-14 ユーザー指示「ログイン機能。デッキがスマホと PC で共有されなくて不便。ID とパスワードで雑に」）
+// 2026-12-14 ユーザー指示で、パスワード無し・ユーザー名だけに簡素化。保存先は Firestore の decks/<ユーザー名> にマイデッキ全体を json 1本。REST で呼ぶ。
+// ログインしたとき、ゲストの端末にあるマイデッキは名前で照合して登録する。同じ名前で中身が違うものは、1つずつ上書きするか聞く。
+const ACCT = {apiKey: "", project: "battlespirits-66263"};
+const acctOn = () => /^[a-z][a-z0-9-]{3,}$/.test(ACCT.project);
+let acct = null;  // {id}
+try { acct = JSON.parse(store.get("batspiAcct") || "null"); } catch (e) { acct = null; }
+const acctSave = () => store.set("batspiAcct", JSON.stringify(acct));
+const acctDocUrl = () => `https://firestore.googleapis.com/v1/projects/${ACCT.project}/databases/(default)/documents/decks/${encodeURIComponent(acct.id.toLowerCase())}` + (ACCT.apiKey && !/^__/.test(ACCT.apiKey) ? "?key=" + ACCT.apiKey : "");
+async function acctPull() {  // ユーザー名のマイデッキ（無ければ {}）
+  const r = await fetch(acctDocUrl());
+  if (r.status === 404) return {};
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error((j.error && j.error.message) || "HTTP " + r.status);
+  const s = j.fields && j.fields.json && j.fields.json.stringValue;
+  return s ? JSON.parse(s) || {} : {};
+}
+async function acctPush(decks) {
+  const u = acctDocUrl(), r = await fetch(u + (u.includes("?") ? "&" : "?") + "updateMask.fieldPaths=json", {method: "PATCH", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({fields: {json: {stringValue: JSON.stringify(decks)}}})});
+  if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error((j.error && j.error.message) || "HTTP " + r.status); }
+}
+const deckNorm = t => String(t).replace(/^#.*\n?/, "").split("\n").map(s => s.trim()).filter(Boolean).join("\n");
+const deckN = t => { try { return Engine.parseDeck(t).length + "枚"; } catch (e) { return "?枚"; } };
+// この端末のマイデッキ（ゲスト）をアカウントへ：名前が無ければ登録、同じなら何もしない、中身が違えば1つずつ聞く
+async function acctMerge() {
+  const cloud = await acctPull(), local = MY, merged = Object.assign({}, cloud);
+  let add = 0, over = 0, keep = 0;
+  for (const [name, text] of Object.entries(local)) {
+    if (!(name in cloud)) { merged[name] = text; add++; continue; }
+    if (deckNorm(cloud[name]) === deckNorm(text)) continue;
+    if (await ask(`マイデッキ「${name}」は、このユーザー名にも同じ名前で中身の違うデッキがある（この端末 ${deckN(text)}／保存済み ${deckN(cloud[name])}）。この端末のデッキで上書きする？（「いいえ」なら保存済みのまま）`)) { merged[name] = text; over++; } else keep++;
+  }
+  MY = merged; store.set("batspiMyDecks", JSON.stringify(MY));
+  if (add || over) await acctPush(MY);
+  return {add, over, keep};
+}
+async function acctLoad() {  // 起動時：ユーザー名のデッキを正とする。読めなければ端末のままで進む
+  try { MY = await acctPull(); store.set("batspiMyDecks", JSON.stringify(MY)); } catch (e) {}
+  refreshDeckLists();
+}
+async function acctLogin() {
+  const id = ($("#acctId").value || "").trim(), st = $("#acctMsg");
+  if (!/^[A-Za-z0-9_.-]{3,20}$/.test(id)) { st.textContent = "ユーザー名は半角の英数字と _ . - で3〜20文字"; return; }
+  acct = {id}; acctSave();
+  let r; try { r = await acctMerge(); } catch (e) { r = null; }
+  refreshDeckLists();
+  await say(r ? `ユーザー名「${acct.id}」で入った。` + (r.add || r.over || r.keep ? `この端末のデッキ：新しく登録 ${r.add}・上書き ${r.over}・保存済みのまま ${r.keep}。` : "") + "ほかの端末も同じユーザー名で入れば、同じマイデッキが使える。"
+    : `ユーザー名「${acct.id}」で入った（アカウントのデッキを読めなかった。通信を確かめて、もう一度入って）`);
+}
+async function acctLogout() {
+  if (!await ask("やめる？（この端末のマイデッキは消える。ユーザー名のほうには残っている）")) return;
+  acct = null; store.set("batspiAcct", "null"); MY = {}; store.set("batspiMyDecks", "{}");
+  refreshDeckLists();
+}
+function acctRender() {
+  const box = $("#acctBox"); if (!box) return;
+  if (!acctOn()) { box.innerHTML = ""; return; }
+  const key = acct ? acct.id : "";
+  if (box.dataset.k === key && box.innerHTML) return;  // 入力中の欄を消さない
+  box.dataset.k = key;
+  box.innerHTML = acct
+    ? `<p class="mini">ユーザー名：<b>${esc(acct.id)}</b>（マイデッキはこの名前で保存。ほかの端末でも同じ名前で入れば使える） <button onclick="acctLogout()">やめる</button></p>`
+    : `<details class="online"><summary>ユーザー名で入る（マイデッキをスマホと PC で共有）</summary>
+        <p class="mini">ユーザー名を入れると、マイデッキがその名前で保存され、ほかの端末でも使える。パスワードは無い。同じ名前を打てば誰でも見える・書き換えられるので、他人と被りにくい名前にして。いまこの端末のマイデッキは、入るときに名前で照合して登録する（同じ名前で中身が違うものは、1つずつ上書きするか聞く）。</p>
+        <p><input id="acctId" placeholder="ユーザー名（英数字 3〜20文字）" style="width:14em"> <button onclick="acctLogin()">入る</button></p>
+        <p class="mini" id="acctMsg"></p></details>`;
+}
+
 let myDecksDoc = null;
 async function getMyDecksDoc() {
   if (myDecksDoc !== null) return myDecksDoc;
@@ -3337,6 +3406,7 @@ async function getMyDecksDoc() {
 }
 let myLoaded = false;
 async function loadMyDecks() {
+  if (acctOn() && acct) { await acctLoad(); return; }
   if (!myLoaded) {
     myLoaded = true;
     try { const d = await getMyDecksDoc(); if (d) { const s = await d.get(); if (s.exists) { MY = JSON.parse(s.data().json || "{}") || {}; store.set("batspiMyDecks", JSON.stringify(MY)); } } } catch (e) {}
@@ -3345,6 +3415,7 @@ async function loadMyDecks() {
 }
 async function saveMyDecks() {
   store.set("batspiMyDecks", JSON.stringify(MY));
+  if (acctOn() && acct) { try { await acctPush(MY); } catch (e) { say("ユーザー名への保存に失敗した（この端末には残っている）。通信を確かめて、もう一度登録して"); } return; }
   try { const d = await getMyDecksDoc(); if (d) await d.set({json: JSON.stringify(MY)}); } catch (e) { /* 端末には残っている */ }
 }
 // いまのフォーマットで使えるデッキか（エターナルは整備済みのカードしか読まないので、スタンダードの登録デッキは出さない）
@@ -3359,6 +3430,7 @@ function aiOptions() {
     Object.keys(MY).map(k => `<option value="deck:${esc(k)}">マイデッキ ${esc(k)}</option>`).join("") + `<option value="">おまかせ</option>`;
 }
 function refreshDeckLists() {
+  acctRender();
   if ($("#presetBtns")) $("#presetBtns").innerHTML = deckButtons();
   const sel = $("#aiColor"); if (!sel) return;
   const v = sel.value; sel.innerHTML = aiOptions(); sel.value = v; if (sel.value !== v) sel.value = "赤";
@@ -4515,6 +4587,7 @@ function renderLobby() {
     <p class="mini" style="margin-bottom:2px">デッキを入れる（押すと今のデッキと入れ替わる）</p>
     <p id="presetBtns">${deckButtons()}</p>
     <p><button onclick="sampleDeck()">ほかの色のスターターを入れる</button> <button onclick="registerDeck()">今のデッキをマイデッキに登録</button></p>
+    <div id="acctBox"></div>
     <div class="grid2"><span>名前</span><input id="pname" value="${esc(store.get("batspiName") || "あなた")}"></div>
     <p><button class="main" onclick="submitDeck()">このデッキで始める</button> <span class="mini" id="deckCount"></span></p>
     <div class="err" id="deckErr"></div>
