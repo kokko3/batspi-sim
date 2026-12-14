@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.23</title>
+<title>バトスピシミュ v5.24</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -1424,11 +1424,11 @@ function zodiacPlay(el, n0, f, zd, col) {
   A(ros[2], [{stroke: col.ring, strokeWidth: 16}, {stroke: col.inner, strokeWidth: 22, offset: .35}, {stroke: col.ring, strokeWidth: 18}], {duration: 520, delay: G, fill: "forwards"});  // 輪も一瞬白く
   // 星座へ寄る（いちばん明るい星へ）→ 金色の閃光 → 光の柱で抜ける
   const Z = 2300, [tx, ty] = P[top];
-  A(stage, [{transform: "translate(0,0) scale(1)", opacity: 1}, {transform: `translate(${-tx * 3.2 * k}px,${-ty * 3.2 * k}px) scale(3.2)`, opacity: .85}], {duration: 520, delay: Z, easing: "cubic-bezier(.6,0,.9,.4)", fill: "forwards"});
-  A(q(".zdFlash"), [{opacity: 0}, {opacity: .95, offset: .4}, {opacity: 0}], {duration: 420, delay: Z + 380});
-  A(q(".zdBeam"), [{opacity: 0, transform: "translateX(-50%) scaleX(.05)"}, {opacity: 1, transform: "translateX(-50%) scaleX(1)", offset: .3}, {opacity: 0, transform: "translateX(-50%) scaleX(1.8)"}], {duration: 600, delay: Z + 450, easing: "ease-out"});
-  A(box, [{opacity: 1}, {opacity: 0}], {duration: 300, delay: Z + 760, fill: "forwards"});
-  const OUT = Z + 700;
+  A(stage, [{transform: "translate(0,0) scale(1)", opacity: 1}, {transform: `translate(${-tx * 3.2 * k}px,${-ty * 3.2 * k}px) scale(3.2)`, opacity: .85}], {duration: 240, delay: Z, easing: "cubic-bezier(.45,0,.75,.35)", fill: "forwards"});
+  A(q(".zdFlash"), [{opacity: 0}, {opacity: .95, offset: .4}, {opacity: 0}], {duration: 420, delay: Z + 170});
+  A(q(".zdBeam"), [{opacity: 0, transform: "translateX(-50%) scaleX(.05)"}, {opacity: 1, transform: "translateX(-50%) scaleX(1)", offset: .3}, {opacity: 0, transform: "translateX(-50%) scaleX(1.8)"}], {duration: 600, delay: Z + 210, easing: "ease-out"});
+  A(box, [{opacity: 1}, {opacity: 0}], {duration: 300, delay: Z + 560, fill: "forwards"});
+  const OUT = Z + 500;
   setTimeout(() => { app.style.opacity = ""; A(app, [{transform: "scale(1.4)", opacity: .4}, {transform: "scale(1)", opacity: 1}], {duration: 420, easing: "cubic-bezier(.1,.8,.3,1)", fill: "none"}); }, OUT);
   // 着地：カードが輪の色に光る
   setTimeout(() => {
