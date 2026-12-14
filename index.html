@@ -3372,7 +3372,7 @@ async function acctLogin() {
   let r; try { r = await acctMerge(); } catch (e) { r = null; }
   refreshDeckLists();
   await say(r ? `ユーザー名「${acct.id}」で入った。` + (r.add || r.over || r.keep ? `この端末のデッキ：新しく登録 ${r.add}・上書き ${r.over}・保存済みのまま ${r.keep}。` : "") + "ほかの端末も同じユーザー名で入れば、同じマイデッキが使える。"
-    : `ユーザー名「${acct.id}」で入った（アカウントのデッキを読めなかった。通信を確かめて、もう一度入って）`);
+    : `ユーザー名「${acct.id}」で入った（保存済みのデッキを読めなかった。通信を確かめて、もう一度入って）`);
 }
 async function acctLogout() {
   if (!await ask("やめる？（この端末のマイデッキは消える。ユーザー名のほうには残っている）")) return;
