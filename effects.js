@@ -249,7 +249,30 @@ function sentence0(x) {
   x = x.replace(/（[^）]*）/g, "").trim();
   if (!x) return [];
   // ===== 5期（2026-12-14）
-  if ((m = x.match(/^この効果で(?:そのスピリット|相手のスピリット)(?:上)?のコアが0個になったとき、(.+)$/))) { const r = sentence(m[1]); return r && [{op: "count", what: "vanishedNow", per: 1}].concat(r.map(t => Object.assign({mult: true}, t))); }
+  if ((m = x.match(/^このブレイヴカードは、?(\d+)コスト以上支払わなければ召喚できない$/))) return [{op: "flag", tgt: "self", k: "minPay", v: +m[1], dur: "static"}];  // 部品 minPay（5期）
+  if ((m = x.match(/^相手のスピリット(\d+)体のコア(\d+)個(ずつ)?を相手のリザーブに置く$/))) return [{op: "sel", who: "op", type: "spirit", n: +m[1], upto: false, chooser: "me", f: {}}, {op: "rmcore", tgt: "sel", n: +m[2], to: "reserve"}];  // 5期
+  if (/^このマジックカードは手札に戻る$/.test(x)) return [{op: "magicback"}];  // 5期（効果の途中で戻る）
+  if (/^この効果が無効になった(?:とき|時)、?破棄される$/.test(x)) return [];  // 常駐マジックの終わり方の一つ（無効にする効果は無いので、何もしない）
+  if ((m = x.match(/^このマジックカードは、(.+?)まで自分のフィールドに置いておき、その間、効果を発揮し続ける$/))) { const c = m[1].replace(/相手の効果によって/, "相手の効果で").replace(/される$/, "された").replace(/減る$/, "減った"), ev = parseEvent(c); return ev && [{op: "stayMagic", until: ev, text: "このマジックカードは、" + m[1] + "まで自分のフィールドに置いておき、その間、効果を発揮し続ける"}]; }  // 部品 stayMagic（5期：常駐マジック）
+  if (/^お互い、スピリットすべては、効果(?:によって|では)疲労せず、フィールドから手札\/デッキに戻らない$/.test(x)) return [{op: "flag", tgt: "rule", who: "both", k: "noFxTap", dur: "static"}, {op: "flag", tgt: "rule", who: "both", k: "noBounceField", deck: true, dur: "static"}];
+  if ((m = x.match(/^(?:(お互い|自分|相手)の)?(.*?)スピリットすべては、(相手の)?効果では疲労しない$/))) { const f = parseDesc(m[2]); return f && [{op: "flag", tgt: "rule", who: m[1] ? WHO[m[1]] : "both", k: "noFxTap", byOp: !!m[3], f, dur: "static"}]; }
+  if (/^お互い、コアステップ以外でボイドからコアを増やせず、デッキを破棄することができない$/.test(x)) return [{op: "flag", tgt: "rule", who: "both", k: "noVoidCore", dur: "static"}, {op: "flag", tgt: "rule", who: "both", k: "noMill", dur: "static"}];
+  if (/^お互い、デッキを破棄できず、効果でスピリットを回復できない$/.test(x)) return [{op: "flag", tgt: "rule", who: "both", k: "noMill", dur: "static"}, {op: "flag", tgt: "rule", who: "both", k: "noFxUntap", kinds: ["spirit", "nexus", "magic", "brave"], dur: "static"}];
+  if ((m = x.match(/^ボイドからコア(\d+)個(?:ずつ)?を(.*?)自分の(.*?)スピリット(すべて|1体|)に置く$/)) && (m[2] || m[3] || m[4])) { const f = parseDesc(m[2] + m[3]); return f && [Object.assign({op: "sel", who: "me", type: "spirit", n: 1, upto: false, chooser: "me", f}, m[4] === "すべて" ? {all: true} : {}), {op: "addcore", from: "void", n: +m[1], to: "sel"}]; }  // 5期：ボイドからコアを、条件つきの自分のスピリットへ
+  if ((m = x.match(/^ボイドからコア(\d+)個を(?:そのスピリット|アタックしたスピリット)に置く$/))) return [{op: "selev"}, {op: "addcore", from: "void", n: +m[1], to: "sel"}];
+  if (/^(?:その後、)?残り(?:のカード)?は好きな順番でデッキの上に戻す$|^(?:その後、)?残った(?:カード)?は好きな順番でデッキの上に戻す$/.test(x)) return [{op: "rest", to: "deck_top"}];  // 5期
+  if ((m = x.match(/^その中の(.*?)(?:スピリット|ブレイヴ)カード(?:\/(?:スピリット|ブレイヴ)カード)?(すべて|1枚)を手札に加える$/))) { const f = m[1] ? parseDesc(m[1]) : {}; return f && [{op: "pick", f, type: "spirit", n: m[2] === "すべて" ? 99 : 1, upto: m[2] === "すべて", to: "hand"}]; }  // 5期：オープンした中の【強化】などを手札に
+  if (/^このバトルが終了したとき、アタックステップを終了する$/.test(x)) return [{op: "turnRule", r: {k: "attackEnd"}, text: "アタックステップを終える"}];
+  if (/^この効果は重複しない$/.test(x)) return [];  // 推定：同じ効果が重なって増えない（重ねがけは起きない前提で、何もしない）
+  if (/^自分の手札は相手の(?:スピリット\/ネクサス\/マジックの|スピリットの|スピリット\/マジックの)?効果を受けない$/.test(x)) return [{op: "flag", tgt: "rule", who: "me", k: "handImmune", dur: "static"}];  // 5期（既存の handImmune）
+  if (/^(?:相手|お互い)の?スピリットすべては回復できない$/.test(x)) return [{op: "flag", tgt: "rule", who: /^相手/.test(x) ? "op" : "both", k: "noFxUntap", kinds: ["spirit", "nexus", "magic", "brave"], dur: "static"}];  // 推定：効果による回復を止める
+  if (/^お互い、ボイドからコアを増やすことができない$/.test(x)) return [{op: "flag", tgt: "rule", who: "both", k: "noVoidCore", dur: "static"}];
+  if ((m = x.match(/^(コスト[\d\/]+の)?(相手|自分)のスピリットは(アタック|ブロック)できない$/))) { const f = m[1] ? parseDesc(m[1]) : {}; return f && [{op: "flag", tgt: "all", who: WHO[m[2]], k: m[3] === "アタック" ? "noAttack" : "noBlock", f, dur: "static"}]; }  // 5期：コスト指定の禁止
+  if ((m = x.match(/^(コスト[\d\/]+の)スピリットすべては(アタック\/ブロック|アタック|ブロック)できない$/))) { const f = parseDesc(m[1]); return f && (m[2] === "アタック/ブロック" ? ["noAttack", "noBlock"] : [m[2] === "アタック" ? "noAttack" : "noBlock"]).map(k => ({op: "flag", tgt: "all", who: "any", k, f, dur: "static"})); }
+  if ((m = x.match(/^BP0になったスピリットすべてを(破壊する|疲労させる)$/))) return [{op: "selev"}, m[1] === "破壊する" ? {op: "act", what: "destroy", tgt: "sel"} : {op: "act", what: "tap", tgt: "sel"}];  // BP0 の出来事の相手（5期）
+  if ((m = x.match(/^自分の手札にあるこのスピリットと合体可能な(.*?)ブレイヴカード1枚を、コストを支払わずに(?:召喚できる|召喚する)$/))) { const f = parseDesc(m[1]) || {}; return [{op: "hsel", f: Object.assign({brave: true}, f), type: "spirit", n: 1, upto: true}, {op: "summon", tgt: "sel", how: "召喚", free: true, fuse: "self"}]; }  // 【抜刀】：手札の合体できるブレイヴを直接合体（5期）
+  if ((m = x.match(/^自分の手札にある(系統：.*?)(?:スピリット|ブレイヴ)カード(?:\/.*?)?を、コストを支払わずに好きなだけ召喚する$/))) { const fam = [...x.matchAll(/「([^」]+)」/g)].map(y => y[1]); return [{op: "hsel", f: {fam}, type: "spirit", n: 99, upto: true}, {op: "summon", tgt: "sel", how: "召喚", free: true}]; }  // 手札から好きなだけ（5期）
+  if ((m = x.match(/^この効果で(?:そのスピリット|相手のスピリット)(?:上)?のコアが0個になった(?:とき|時)、(.+)$/))) { const r = sentence(m[1]); return r && (r.some(t => t.op === "magicback") ? [{op: "count", what: "vanishedNow", per: 1}, {op: "if", c: {t: "mult", min: 1}, skip: r.length}].concat(r) : [{op: "count", what: "vanishedNow", per: 1}].concat(r.map(t => Object.assign({mult: true}, t)))); }
   if ((m = x.match(/^バトル終了時、(.+)$/))) { const r = sentence(m[1]); return r && [{op: "delay", ev: "battle_end", tgt: "self", dur: "battle", steps: r}]; }
   if ((m = x.match(/^(このターン中|このバトル中)、このスピリットは、?(.*?)相手のスピリットからブロックされない$/))) { const by = parseDesc(m[2]); return by && [{op: "flag", tgt: "self", k: "unblockBy", by, dur: m[1] === "このバトル中" ? "battle" : "turn"}]; }
   if ((m = x.match(/^自分のスピリットのコア(\d+)個までを自分のリザーブに置ける$/))) return [{op: "sel", who: "me", type: "spirit", n: 1, upto: true, chooser: "me", f: {}}, {op: "num", from: "sel", max: +m[1]}, {op: "rmcore", tgt: "sel", n: "num", to: "reserve"}];
@@ -792,7 +815,7 @@ function sentence0(x) {
 // 本文（複数の文）→ 手順。▶ の前はコスト
 // 読めない文は note（そこで止めて、その文だけ手動で処理してもらう）にする。読めた手順が1つも無ければ null
 const REAL = new Set(["burstFlash", "coreTake", "noflash", "tenshouAlt", "sel", "tsel", "hsel", "act", "bp", "bpall", "rmcore", "addcore", "draw", "life", "mill", "open", "pick", "pay", "hand",
-  "flag", "summon", "token", "usemagic", "delay", "movecore", "soulto", "selfmill", "rsv2life", "magicback", "selev", "runkw", "unblockEvBp", "pickcolor", "soulmove", "handall", "lifeguard", "num", "selfback", "cancelfx", "choice", "symas", "endbattle", "kouboh", "designate", "skipRefresh", "rsvmove", "deadCoreMove", "turnRule", "coreToVoid", "revive", "burstSet", "burstDiscard", "burstReveal", "skipMainNext", "battleRule", "braveKill", "fushiFree", "turnTrig"]);
+  "stayMagic", "flag", "summon", "token", "usemagic", "delay", "movecore", "soulto", "selfmill", "rsv2life", "magicback", "selev", "runkw", "unblockEvBp", "pickcolor", "soulmove", "handall", "lifeguard", "num", "selfback", "cancelfx", "choice", "symas", "endbattle", "kouboh", "designate", "skipRefresh", "rsvmove", "deadCoreMove", "turnRule", "coreToVoid", "revive", "burstSet", "burstDiscard", "burstReveal", "skipMainNext", "battleRule", "braveKill", "fushiFree", "turnTrig"]);
 function splitText(text) {  // 。と▶で切る（“”の中は切らない）
   const out = []; let cur = "", q = 0;
   for (const ch of text) {
@@ -852,6 +875,7 @@ function body(text, opt = {}) {
     if (t.op === "sel" || t.op === "hsel") { const nx = steps[i + 1]; if (nx && nx.op === "act" && nx.tgt === "sel") t.costAct = nx.what; }
   }
   if (costLen) for (let i = costLen; i < steps.length; i++) if (steps[i].op === "sel" && !steps[i].upto && !steps[i].all) steps[i].needTgt = true;  // 「する」先の対象がいなければ使えない
+  { const i = steps.findIndex(t => t.op === "stayMagic"); if (i > 0) { const st0 = steps.splice(0, i); steps[0].steps = st0; } }  // 常駐マジック：前の手順（決まり）を、居続ける間の決まりとして持たせる
   return steps;
 }
 
@@ -893,6 +917,9 @@ function parseEvent(c) {
   if (/^(このスピリットが)?ブロックされた$/.test(c)) return {ev: "blocked", subj: "self"};
   if ((m = c.match(/^(?:このスピリットが)?(.*?)相手のスピリットにブロックされた$/))) { const f = desc(m[1]); return f && {ev: "blocked", subj: "self", byF: f}; }  // 例：BP5000以下の相手のスピリットにブロックされた
   if ((m = c.match(/^(.*?)自分の(.*?)スピリットがブロックされた$/))) { const f = desc(m[1] + m[2]); return f && {ev: "blocked", subj: "mine", f}; }
+  if ((m = c.match(/^(相手|自分)のスピリットが(ターンで初めて)?BP0になった$/))) return {ev: "bp_zero", subj: m[1] === "相手" ? "op" : "mine", f: {}, firstZero: !!m[2]};  // BP0になった（5期）
+  if ((m = c.match(/^(.*?)自分のスピリットのアタックで相手のライフが減った$/))) { const f = desc(m[1]); return f && {ev: "life_hit", subj: "mine", f}; }  // 5期
+  if (/^相手がドローした$/.test(c)) return {ev: "drew", subj: "opp"};  // 5期
   if (/^相手のスピリットがアタックした$/.test(c)) return {ev: "attack", subj: "op"};
   if ((m = c.match(/^(.+?)相手のスピリットがアタックした$/))) { const f = desc(m[1]); return f && {ev: "attack", subj: "op", f}; }
   if (/^自分のネクサスが破壊された$/.test(c)) return {ev: "destroyed_any", subj: "mine", f: {orNexus: true}};
@@ -1036,8 +1063,9 @@ function parseMagic(effect) {
     else if (t) { const ab = parseLine(t, i); if (ab.kind === "event" && ab.zone === "trash") out.push(ab); }  // ［メイン］より前の「トラッシュのこのカードは、〜時」（リバースサンダー）
   });
   for (const ab of out) { if (ab.kind !== "magic") continue; ab.line = ab.lines.join("\n"); ab.text = ab.line;
-    let src = ab.lines.join(""); const nw = src.match(/。?この効果は、(『自分のターン』|メインステップ)で使えない。?$/);  // 4期：使えない時（部品 notWhen。engine.js magicRules）
-    if (nw) { ab.notWhen = nw[1] === "メインステップ" ? "main" : "myTurn"; src = src.slice(0, nw.index) + "。"; }
+    let src = ab.lines.join(""); if (/この効果はターンに1回しか使えない。?/.test(src)) { ab.once = true; src = src.replace(/。?この効果はターンに1回しか使えない。?/, "。"); }  // 部品 once（5期）：この効果はターンに1回しか使えない（engine.js magicRules）
+    const nw = src.match(/。?この効果は、(『自分のターン』|メインステップ)で使えない。?(?=$|自分の[^。]*シンボルがあるなら)/);  // 4期：使えない時（部品 notWhen。engine.js magicRules）
+    if (nw) { ab.notWhen = nw[1] === "メインステップ" ? "main" : "myTurn"; src = src.slice(0, nw.index) + "。" + src.slice(nw.index + nw[0].length); }
     ab.steps = body(src); delete ab.lines; }
   return out;
 }
@@ -2827,15 +2855,29 @@ for (const [k, v] of Object.entries(FIX6B)) FIX[k] = (FIX[k] || []).concat(v);
 // ===== FIX7：5期（剣刃編。2026-12-14 ユーザー「5期の実装よろしく」）。【強化】は sentence の kyoka・【連鎖】は normalize が「自分の色シンボルがあるなら、」に直す
 // 5期の言い回しを、読める言い回しに直す（normalize の最後に当てる）
 const OLD5 = [
+  [/自分は、相手の手札(\d+)枚を破棄する/g, "相手は、相手の手札$1枚を破棄する"],
+  [/(?<!\/)相手の効果によって破壊された(?!\/)/g, "相手の効果で破壊された"],
+  [/た(?:とき|時)、/g, "た時、"],
+  [/自分のデッキを上から(\d+)枚オープンし、その中の/g, "自分のデッキの上から$1枚をオープンする。その中の"],
+  [/\[Lv(\d)-Lv(\d)\]/g, "[Lv$1-$2]"],
+  [/BP0になったとき、/g, "BP0になった時、"],
   // 【神速】のあとの【連鎖】：神速で召喚されたとき、続けて発揮する
   [/(手札のこのカードは、召喚コストの支払いと上に置くコアをリザーブから使用して召喚できる。)((?:自分の[赤紫緑白黄青]シンボルがあるなら、[^。\n]*。)+)/g, (m, a, b) => a + "\n『召喚時』" + b.split("。").filter(Boolean).map(x => "このスピリットが【神速】で召喚されていたなら、" + x + "。").join("")],
-  [/そのスピリットの『召喚時』効果は発揮されない/g, "『召喚時』効果は発揮されない"],
+  [/(?:そのスピリット|このスピリット(?:\/ブレイヴ)?)の『召喚時』効果は発揮されない|『(?:そのスピリット|このスピリット(?:\/ブレイヴ)?)の召喚時』効果は発揮されない/g, "『召喚時』効果は発揮されない"],
 ];
 const UNTAP_SEL = {op: "act", what: "untap", tgt: "sel"};
 const SYM = c => ({t: "sym_ge", c, n: 1});   // 自分の c 色のシンボルがある
 const EVT = (ev, steps, text) => Object.assign({kind: "event", trig: null, ev, steps}, text ? {text} : {});
 const FIX7 = {
   // @@FIX7-BEGIN
+  // ===== コストの支払い（BS22・BS23）
+  "BS22-072": [[/お互い、コスト0\/3\/4のスピリットカード\/ブレイヴカードを召喚するとき/, ST([{op: "flag", tgt: "rule", who: "any", k: "costTax", type: "spirit", f: {costIn: [0, 3, 4]}, v: 1, dur: "static"}], "お互い、コスト0/3/4のスピリット/ブレイヴを召喚するとき、1コスト余分に支払わなければならない")],
+    [/相手は、コスト6\/7のスピリットカード\/ブレイヴカードを召喚するとき/, ST([{op: "flag", tgt: "rule", who: "op", k: "costTax", type: "spirit", f: {costIn: [6, 7]}, v: 3, dur: "static"}], "相手は、コスト6/7のスピリット/ブレイヴを召喚するとき、3コスト余分に支払わなければならない")]],
+  "BS23-005": [[/自分のトラッシュにあるこのスピリットカードは、カード名に「シャイニング・ドラゴン」と入っている自分のスピリットが召喚された時、手札に戻る/, {kind: "event", zone: "trash", lv: null, ev: {ev: "summoned", subj: "mine", f: {nameHas: "シャイニング・ドラゴン"}}, text: "トラッシュのこのカードは、カード名に「シャイニング・ドラゴン」と入っている自分のスピリットが召喚された時、手札に戻る", steps: [{op: "selSrc"}, {op: "act", what: "bounce", tgt: "sel"}]}]],
+  "BS23-X06": [[/系統：「異合」を持つ自分のスピリットがアタックした時、相手は、相手の手札1枚を破棄しなければブロックできない/, EVT({ev: "attack", subj: "mine", f: {fam: ["異合"]}}, [{op: "selev"}, {op: "flag", tgt: "sel", k: "blockHandTax", dur: "turn"}], "系統：「異合」を持つ自分のスピリットがアタックした時、相手は手札1枚を破棄しなければブロックできない")],
+    [/相手がバーストを発動するとき、相手はそのカードのコストを支払わなければ発動できない/, ST([{op: "flag", tgt: "rule", who: "op", k: "burstPay", dur: "static"}], "相手がバーストを発動するとき、そのカードのコストを支払わなければ発動できない")],
+    [/シンボルを、そのスピリットが持つシンボルと同じ色のシンボル2つにする/, ST([{op: "flag", tgt: "all", who: "me", k: "symDup", f: {fam: ["異合"]}, dur: "static"}], "系統：「異合」を持つ自分のスピリットすべてのシンボルを、同じ色のシンボル2つにする")]],
+  "BS22-012": [[/コスト4\/6\/7のスピリットカードを召喚するとき、持ち主のリザーブのコア1個をボイドに置かなければ召喚できない/, ST([{op: "flag", tgt: "rule", who: "any", k: "summonVoid", f: {costIn: [4, 6, 7]}, v: 1, dur: "static"}], "お互い、コスト4/6/7のスピリットを召喚するとき、リザーブのコア1個をボイドに置かなければ召喚できない")]],
   // ===== BS19（聖剣時代）
   "BS19-003": [[/重装甲】を持つ相手のスピリットにブロックされたとき回復する/, EVT({ev: "blocked", subj: "mine", f: {fam: ["星竜"]}, byF: {kw: "重装甲"}}, [{op: "selev"}, UNTAP_SEL], "系統：「星竜」を持つ自分のスピリットが【重装甲】を持つ相手のスピリットにブロックされたとき、そのスピリットを回復させる")]],
   "BS19-005": [[/自分の手札1枚につき、このスピリットをBP\+1000する/, ST([{op: "count", what: "hand"}, {op: "bp", tgt: "self", d: 1000, dur: "static", mult: true}], "自分の手札1枚につき、このスピリットをBP+1000する")]],
@@ -2846,6 +2888,10 @@ const FIX7 = {
     [/このスピリットは黄のスピリットとしても扱う/, REP(/黄のスピリットとしても扱う/, [{op: "flag", tgt: "self", k: "colorAs", v: "黄", dur: "static"}])]],
   // @@FIX7-END
 };
+// 同じ文を持つ複数のカードに同じ直しを当てる（カード専用の関数ではなく、部品の組み合わせ）
+const SAME = (ids, entry) => { for (const id of ids) (FIX7[id] = FIX7[id] || []).push(entry); };
+SAME(["BS20-002", "BS20-013", "BS20-022", "BS20-030", "BS20-039", "BS20-047"], [/コスト3以下の自分のスピリットすべては、相手の効果で破壊された時、疲労状態でフィールドに残ることができる/,
+  EVT({ev: "destroyed_any", subj: "mine", f: {costMax: 3}, how: "相手の効果で"}, [{op: "may", what: "疲労状態でフィールドに残す"}, {op: "revive", tgt: "ev", tapped: true}], "コスト3以下の自分のスピリットが相手の効果で破壊された時、疲労状態でフィールドに残ることができる")]);
 for (const [k, v] of Object.entries(FIX7)) FIX[k] = (FIX[k] || []).concat(v);
 
 // 2期のキーワード能力（どのカードでも同じ書き方）：行に当たる正規表現 → 能力を作る関数（2026-12-09）
