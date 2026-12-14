@@ -2036,13 +2036,15 @@ const TRIG_JA = {summon: "召喚時", place: "配置時", attack: "アタック�
   core_self: "自分のコアステップ", draw_op: "相手のドローステップ", end_op: "相手のエンドステップ", start_main_op: "相手のメインステップ開始時"};
 function abilityOf(no, side, id) { return face(no, side || "A").abilities.find(a => a.id === id); }
 // 試験用：st.trace があれば条件の判定結果を残す（test_conds.js。2026-12-08 ユーザー指示「条件付きは満たす場合と満たさない場合で1回ずつ」）
+// 破壊された記録。合体していたブレイヴの《合体時》効果（srcUid がブレイヴ）は、合体先の記録（brv）を見る（5期 BS22-063）
+function ldOf(st, u) { const m = st.lastDestroy || {}; if (m[u]) return m[u]; for (const k in m) if (m[k].brv === u) return m[k]; return undefined; }
 function condOk(st, p, c, srcUid, A = null) { if (!staticMemo) return memoRoot(() => condOk(st, p, c, srcUid, A)); const r = condOk0(st, p, c, srcUid, A); if (st && st.trace) st.trace.push({c, r, p, src: srcUid}); return r; }
 function condOk0(st, p, c, srcUid, A = null) {
   const pl = st.players[p];
   if (c.t === "nx_colors") { const cols = new Set(); for (const q of c.who === "both" ? [p, other(p)] : [c.who === "op" ? other(p) : p]) for (const fc of st.players[q].field) { const fa = face(fc.no, fc.side); if (fa.kind === "nexus") for (const ch of attrOf(st, q, fc, fa)) if (COLORS.includes(ch)) cols.add(ch); } return cols.size >= c.min; }  // 1期 プレシオス
   if (c.t === "mult") { const k = (A && A.ctx && A.ctx.mult) || 0; return (c.min == null || k >= c.min) && (c.max == null || k <= c.max); }  // 部品：直前の count・coreTake の数
   if (c.t === "prev_atk_fused") return !!(st.atk && st.atk.turn === st.turn && st.atk["prev_" + p]);  // 部品：自分の合体しているスピリットの次にアタックした（3期）
-  if (c.t === "died_opfx") { const d = (st.lastDestroy || {})[srcUid]; return !!d && d.by !== p && d.how === "effect" && (!c.srcKind || (!!d.src && d.src.kind === c.srcKind)); }  // srcKind：その種類の効果で（3期「相手のスピリットの効果で破壊された時」）  // 1期 チャガマル「相手の効果で破壊された」
+  if (c.t === "died_opfx") { const d = ldOf(st, srcUid); return !!d && d.by !== p && d.how === "effect" && (!c.srcKind || (!!d.src && d.src.kind === c.srcKind)); }  // srcKind：その種類の効果で（3期「相手のスピリットの効果で破壊された時」）  // 1期 チャガマル「相手の効果で破壊された」
   if (c.t === "step_not_main") return st.step !== "main";
   if (c.t === "first_atk") return !!(st.atk && st.atk.turn === st.turn && st.atk[p] === 1);  // 部品 first_atk：ターンの最初のアタック中（4期 神焔の高天ヶ原）
   if (c.t === "op_no_attack") return !(st.atk && st.atk.turn === st.turn && st.atk[other(p)] > 0);  // ハートレス・ティン
@@ -2112,7 +2114,7 @@ function condOk0(st, p, c, srcUid, A = null) {
   if (c.t === "life_lost_turn") return !!(st.lifeLost && st.lifeLost[p] === st.turn);
   if (c.t === "self_blocked") return !!(st.battle && st.battle.attacker === srcUid && st.battle.blocker);
   if (c.t === "any_life_le") return [p, other(p)].some(q => st.players[q].cores.life + (st.players[q].soul === "life" ? 1 : 0) <= c.n);
-  if (c.t === "died_bp") return ((st.lastDestroy || {})[srcUid] || {}).how === "battle";
+  if (c.t === "died_bp") return (ldOf(st, srcUid) || {}).how === "battle";
   if (c.t === "or") return condOk(st, p, c.a, srcUid, A) || condOk(st, p, c.b, srcUid, A);
   if (c.t === "and") return condOk(st, p, c.a, srcUid, A) && condOk(st, p, c.b, srcUid, A);
   if (c.t === "did") return !!(A && A.ctx.did);
@@ -2120,7 +2122,7 @@ function condOk0(st, p, c, srcUid, A = null) {
   if (c.t === "trash_ex_none") return !pl.trash.some(x => trashSyms(st, x).some(y => y.endsWith("EX")));
   if (c.t === "majutsu") return !!(st.majutsu && st.majutsu.uid === srcUid && st.majutsu.turn === st.turn);
   if (c.t === "op_vanished_any") return !!(st.vanishAnyT && st.vanishAnyT[other(p)] === st.turn);
-  if (c.t === "destroyed_by_src") { const d = (st.lastDestroy || {})[srcUid]; return !!d && d.by === p && !!d.src && cardOk(st, p, null, face(d.src.no, d.src.side), c.f); }
+  if (c.t === "destroyed_by_src") { const d = ldOf(st, srcUid); return !!d && d.by === p && !!d.src && cardOk(st, p, null, face(d.src.no, d.src.side), c.f); }
   if (c.t === "trash_all_color") return pl.trash.length > 0 && pl.trash.every(x => (face(x.no, x.side || "A").attributes || "").includes(c.c));
   if (c.t === "self_state") { const fc = pl.field.find(x => x.uid === srcUid); return !!fc && (fc.state === "up") === c.up; }
   if (c.t === "atk_state") { const b = st.battle, fc = b && st.players[b.player].field.find(x => x.uid === b.attacker); return !!fc && b.player !== p && (fc.state === "up") === c.up; }
@@ -2136,7 +2138,7 @@ function condOk0(st, p, c, srcUid, A = null) {
   if (c.t === "self_brv_color") { const fc = pl.field.find(x => x.uid === srcUid); return !!fc && bravesOf(fc).some(b => [...(braveFace(b).attributes || "")].some(x => String(c.v).includes(x))); }  // 部品 self_brv_color：このスピリットが v の色のブレイヴと合体している（4期 BS17-036）
   if (c.t === "self_brave_free") { const fc = pl.field.find(x => x.uid === srcUid); const b = st.battle; return !!fc && !!face(fc.no, fc.side).brave && !(b && (b.attacker === fc.uid || b.blocker === fc.uid)); }  // 部品 self_brave_free：このカードがバトルしていないスピリット状態のブレイヴ（3期 モクバオー）
   if (c.t === "has_rule") return ruleFlags(st, p, c.k).length > 0;  // 部品 has_rule：自分に決まり k がある（3期【超覚醒】をリザーブからも）
-  if (c.t === "died_byop") { const d = (st.lastDestroy || {})[srcUid]; return !!d && d.by !== p; }  // 部品 died_byop：相手によって破壊された（効果でもBP比べでも。3期）
+  if (c.t === "died_byop") { const d = ldOf(st, srcUid); return !!d && d.by !== p; }  // 部品 died_byop：相手によって破壊された（効果でもBP比べでも。3期）
   if (c.t === "nameKinds") { const ns = new Set(selCands(st, p, {who: c.who || "me", type: c.type || null, f: c.f || {}}).map(u => { try { return face(cardAt(st, u)[2].no).name; } catch (e) { return ""; } })); return ns.size >= c.min; }  // 部品 nameKinds：f に合うカードが何種類（カード名）あるか（3期「古代戦艦」が4種類）
   if (c.t === "attacks_eq") return !!(st.atk && st.atk.turn === st.turn && (st.atk[p] || 0) === c.n);  // 部品 attacks_eq：このターンの自分のアタックがちょうど n 回目（3期 ガンナー・ハンゾウ「最初のアタック」）
   if (c.t === "uhit") return !!A && (A.ctx.uhit || 0) >= (c.n || 1);  // 部品 uhit：この効果のUトリガーがヒットした（n 回以上。6期）
@@ -3108,8 +3110,8 @@ function execStep(st, p, s, A) {
           if (s.ifBpMax != null && bp(st, who, fc) > s.ifBpMax) continue;
           if (["deck_bottom", "deck_top"].includes(s.what) && ruleFlags(st, who, "noBounceField").some(r => r.deck)) { log(st, who, `${nm} はフィールドから手札/デッキに戻らない`); continue; }
           if (s.what === "bounce" && ruleFlags(st, who, "noBounceField").length) { log(st, who, `${nm} はフィールドから手札に戻らない`); continue; }  // 決まり noBounceField（4期 BS16-012）
-          if (["deck_bottom", "deck_top"].includes(s.what) && who !== p && hasState(st, who, fc, "noOpDeck")) { log(st, who, `${nm} は相手の効果ではデッキに戻らない`); continue; }  // 部品 noOpDeck（6期）
-          if (s.what === "bounce" && who !== p && hasState(st, who, fc, "noOpBounce")) { log(st, who, `${nm} は相手の効果では手札に戻らない`); continue; }  // 部品 noOpBounce（2期 恐竜姫ジュラ・タルタルガー）
+          if (["deck_bottom", "deck_top"].includes(s.what) && who !== p && (hasState(st, who, fc, "noOpDeck") || (face(A.no, A.side).kind === "magic" && hasState(st, who, fc, "noOpDeckM")))) { log(st, who, `${nm} は相手の効果ではデッキに戻らない`); continue; }  // 部品 noOpDeck（6期）
+          if (s.what === "bounce" && who !== p && (hasState(st, who, fc, "noOpBounce") || (face(A.no, A.side).kind === "magic" && hasState(st, who, fc, "noOpBounceM")))) { log(st, who, `${nm} は相手の効果では手札に戻らない`); continue; }  // 部品 noOpBounce（2期 恐竜姫ジュラ・タルタルガー）
           const zone = s.what === "bounce" && (st.turnRules || []).some(r => r.turn === st.turn && r.k === "bounceTop" && r.p === p) ? "deck_top" : {bounce: "hand", deck_bottom: "deck_bottom", deck_top: "deck_top", remove: "removed"}[s.what];  // 部品 turnRule bounceTop：自分の効果で手札に戻るスピリットはデッキの上へ（3期 ヴァニシングデイ）
           leaveField(st, who, fc.uid, zone); log(st, who, `${nm} を${{hand: "手札に戻した", deck_bottom: "デッキの下に戻した", deck_top: "デッキの上に戻した", removed: "除外した"}[zone]}`); n++;
           if (zone === "hand") fireEvent(st, "bounced", {owner: who, card: fc, by: p, effect: true});  // 出来事 bounced：手札に戻った（2期 紅玉の火山弾）

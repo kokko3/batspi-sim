@@ -158,7 +158,7 @@ function parseCond(c) {
   if (/^このターンに相手のスピリットが消滅していた$/.test(c)) return {t: "op_vanished_any"};
   if ((m = c.match(/^ターンの(\d+)回目以降のアタック$/))) return {t: "attacks_ge", n: +m[1]};
   if ((m = c.match(/^(.*?)自分の効果で破壊されていた$/))) { const f = parseDesc(m[1]); return f && {t: "destroyed_by_src", f}; }
-  if ((m = c.match(/^自分のライフが(\d+)以下$/))) return {t: "life_le", n: +m[1]};
+  if ((m = c.match(/^自分のライフ(?:のコア)?が(\d+)(?:個)?以下$/))) return {t: "life_le", n: +m[1]};  // 「ライフのコアが2個以下」も（5期 BS23-081）
   if ((m = c.match(/^相手のトラッシュに(.*?)カードが(\d+)枚以上ある$/))) { const f = parseDesc(m[1]); return f && {t: "trash_count", who: "op", f, type: null, min: +m[2]}; }
   if ((m = c.match(/^自分のトラッシュのカードすべてが([赤紫緑白黄青])$/))) return {t: "trash_all_color", c: m[1]};
   if ((m = c.match(/^このスピリットが(回復|疲労)状態$/))) return {t: "self_state", up: m[1] === "回復"};
@@ -321,7 +321,7 @@ function sentence0(x) {
     const w = splitWho(m[2]), f = w && parseDesc(w.desc);
     if (f && (Object.keys(f).length || w.who !== "both")) return m[1] ? [{op: "turnRule", r: {k: "noAttack", tgt: "all", who: w.who, f}, text: x}] : [{op: "flag", tgt: "all", who: w.who, k: "noAttack", f, dur: "static"}]; }
   if ((m = x.match(/^(.*?)(自分の|相手の|お互いの)(.*?)スピリットすべては、(相手の)?効果では疲労しない$/)) && (m[1] || m[3] || true)) { const f = parseDesc(m[1] + m[3]); if (f) return [{op: "flag", tgt: "rule", who: {"相手の": "op", "自分の": "me", "お互いの": "both"}[m[2]], k: "noFxTap", byOp: !!m[4], f, dur: "static"}]; }  // 部品 noFxTap（f つき）
-  if ((m = x.match(/^(.*?)(自分の|相手の|お互いの)(.*?)スピリットすべては、相手の(?:スピリット|マジック|ネクサス)(?:\/(?:スピリット|マジック|ネクサス))*の効果では、?フィールドから手札\/デッキに戻らない$/)) || (m = x.match(/^(.*?)(自分の|相手の|お互いの)(.*?)スピリットすべては、相手のマジックの効果では、?フィールドから手札\/デッキに戻らない$/))) { const f = parseDesc(m[1] + m[3]); if (f) return [{op: "flag", tgt: "all", who: {"相手の": "op", "自分の": "me", "お互いの": "both"}[m[2]], k: "noOpBounce", f, dur: "static"}, {op: "flag", tgt: "all", who: {"相手の": "op", "自分の": "me", "お互いの": "both"}[m[2]], k: "noOpDeck", f, dur: "static"}]; }  // 部品 noOpBounce・noOpDeck（f つき・常時）
+  if ((m = x.match(/^(.*?)(自分の|相手の|お互いの)(.*?)スピリットすべては、相手の(?:スピリット|マジック|ネクサス)(?:\/(?:スピリット|マジック|ネクサス))*の効果では、?フィールドから手札\/デッキに戻らない$/)) || (m = x.match(/^(.*?)(自分の|相手の|お互いの)(.*?)スピリットすべては、相手のマジックの効果では、?フィールドから手札\/デッキに戻らない$/))) { const f = parseDesc(m[1] + m[3]), mg = /相手のマジックの効果では/.test(x) ? "M" : ""; if (f) return [{op: "flag", tgt: "all", who: {"相手の": "op", "自分の": "me", "お互いの": "both"}[m[2]], k: "noOpBounce" + mg, f, dur: "static"}, {op: "flag", tgt: "all", who: {"相手の": "op", "自分の": "me", "お互いの": "both"}[m[2]], k: "noOpDeck" + mg, f, dur: "static"}]; }  // 「相手のマジックの効果では」だけは noOpBounceM・noOpDeckM（マジックの効果だけ止める。5期デバッグ）  // 部品 noOpBounce・noOpDeck（f つき・常時）
   if ((m = x.match(/^(.*?)スピリットすべては合体できない$/)) && !/^(?:このスピリット|それ)/.test(m[1])) { const w = splitWho(m[1]), f = parseDesc(w.desc); if (f) return [{op: "flag", tgt: "all", who: w.who, k: "noFuse", f, dur: "static"}]; }  // 部品 noFuse（5期以降）
   if ((m = x.match(/^(お互い|相手)は?、?([赤紫緑白黄青](?:\/[赤紫緑白黄青])*)のマジックカードを使用できない$/))) return [{op: "flag", tgt: "rule", who: m[1] === "相手" ? "op" : "both", k: "magicRule", v: {colors: m[2].replace(/\//g, "")}, dur: "static"}];  // 部品 magicRule colors（5期）
   if (/^相手は、?トラッシュ(?:から|の)カードを(?:手札に戻せない|手札に加えられない)$/.test(x)) return [{op: "flag", tgt: "rule", who: "op", k: "noTrashToHand", dur: "static"}];
@@ -330,7 +330,7 @@ function sentence0(x) {
   if ((m = x.match(/^(.*?)(自分の|相手の)(.*?)スピリットすべては、相手によってコアをリザーブに置かれない$/))) { const f = parseDesc(m[1] + m[3]); if (f) return [{op: "flag", tgt: "all", who: m[2] === "自分の" ? "me" : "op", k: "noOpCoreMove", f, dur: "static"}]; }  // 推定：相手の効果でコアをリザーブへ置かれない＝コアは相手の効果では動かない
   if ((m = x.match(/^(自分の[^、。]*?(?:スピリット|ネクサス)\d+(?:体|つ))を(疲労させる|破壊する)ことで[、▷](.+)$/))) { const r = sentence(m[3]), c = sentence(`${m[1]}を${m[2]}`); if (r && c && !r.some(t => t.op === "note") && !c.some(t => t.op === "note")) return [{op: "may", what: `${m[1]}を${m[2]}`}].concat(c, [{op: "ifdid"}], r); }  // 部品：コスト「〜を疲労させる／破壊する」ことで（5期）
   if ((m = x.match(/^この効果で(スピリット|ネクサス|マジック)カードを破棄した(?:とき|時)、(.+)$/))) { const r = sentence(m[2]); if (r && !r.some(t => t.op === "note")) return [{op: "if", c: {t: "sel_kind", kind: {スピリット: "spirit", ネクサス: "nexus", マジック: "magic"}[m[1]]}, skip: r.length}].concat(r); }  // 「この効果で〜カードを破棄した時」（直前に選んだ／破棄したカードの種類）
-  if (/^このスピリットは、?ターンに1回まで、自分のネクサス1つを疲労させることで回復できる$/.test(x)) return [{op: "if", c: {t: "uses_lt", key: "ネクサス回復", n: 1}, skip: 5}, {op: "sel", who: "me", type: "nexus", n: 1, upto: true, chooser: "me", f: {state: "up"}, sub: "ネクサス回復"}, {op: "act", what: "tap", tgt: "sel"}, {op: "ifdid"}, {op: "act", what: "untap", tgt: "self"}, {op: "useMark", key: "ネクサス回復"}];  // 【強襲：1】と同じ（5期の連鎖の効果）
+  if (/^このスピリットは、?ターンに1回まで、自分のネクサス1つを疲労させることで回復できる$/.test(x)) return [{op: "if", c: {t: "uses_lt", key: "ネクサス回復", n: 1}, skip: 5}, {op: "sel", who: "me", type: "nexus", n: 1, upto: true, chooser: "me", f: {state: "up"}, sub: "ネクサス回復"}, {op: "act", what: "tap", tgt: "sel"}, {op: "if", c: {t: "did"}, skip: 2}, {op: "act", what: "untap", tgt: "self"}, {op: "useMark", key: "ネクサス回復"}];  // 【強襲：1】と同じ（5期の連鎖の効果）。ifdid は能力の終わりまで飛ぶので、後ろの【連鎖】が消えないよう if did で2手順だけ飛ばす（5期デバッグ P13-14）
   // ===== 5期（2026-12-14）
   if ((m = x.match(/^このブレイヴカードは、?(\d+)コスト以上支払わなければ召喚できない$/))) return [{op: "flag", tgt: "self", k: "minPay", v: +m[1], dur: "static"}];  // 部品 minPay（5期）
   if ((m = x.match(/^相手のスピリット(\d+)体のコア(\d+)個(ずつ)?を相手のリザーブに置く$/))) return [{op: "sel", who: "op", type: "spirit", n: +m[1], upto: false, chooser: "me", f: {}}, {op: "rmcore", tgt: "sel", n: +m[2], to: "reserve"}];  // 5期
@@ -1006,9 +1006,20 @@ function body(text, opt = {}) {
       steps.forEach((t, j) => { if ((t.op === "if" || t.op === "ask") && j < i && j + t.skip >= i) t.skip++; });
       steps.splice(i, 0, r[0]); continue;
     }
+    if (r.length === 1 && r[0].op === "bpall" && /^さらに、/.test(s)) {  // 「このターンの間、AをBP+N。さらに、BをBP+M」：さらに〜も同じ期間の一度きりの効果（5期 BS19-097）
+      const pb = [...steps].reverse().find(t => t.op === "bp" && t.tgt === "sel" && t.dur), ps = [...steps].reverse().find(t => t.op === "sel" && t.all);
+      if (pb && ps) { steps.push(Object.assign({}, ps, {f: r[0].f}), Object.assign({}, pb, {d: r[0].d})); continue; }
+    }
     steps.push(...r);
   }
   if (!steps.some(t => REAL.has(t.op))) return null;
+  for (let j = 1; j < steps.length; j++) {  // 【連鎖】の2文目以降に同じ条件を付けたものは、直前の条件の中にまとめる（同じ色シンボルの if が続くだけ）
+    const t = steps[j]; if (t.op !== "if" || !t.c || t.c.t !== "sym_ge") continue;
+    const i = steps.findIndex((u, k) => k < j && u.op === "if" && u.c && JSON.stringify(u.c) === JSON.stringify(t.c) && k + 1 + u.skip === j); if (i < 0) continue;
+    steps.forEach((u, k) => { if ((u.op === "if" || u.op === "ask" || (u.op === "may" && u.skip != null)) && k < j && k !== i && k + u.skip >= j) u.skip--; });
+    steps[i].skip += t.skip; steps.splice(j, 1); j--;
+  }
+  steps.forEach((t, i) => { if (t.op === "ifdid" || (t.op === "may" && t.skip == null && !t.burst && !t.payCost)) { const k = steps.findIndex((u, j) => j > i && u.op === "if" && u.c && u.c.t === "sym_ge"); if (k > i) { if (t.op === "may") t.skip = k - i - 1; else steps[i] = {op: "if", c: {t: "did"}, skip: k - i - 1}; } } });  // 【連鎖】は前の効果が不発（コストを払わなかった）でも続く：ifdid は能力の終わりまで飛ぶので、後ろに色シンボルの条件（連鎖）があればそこまでだけ飛ぶ（5期 BS21-075）
   { const k = steps.findIndex(t => t.op === "xu"), i = steps.findIndex(t => t.op === "utrig");  // 6期「Uトリガー後、〜なら、XUトリガーを行う」：もう1つ別の Uトリガー（XUトリガー）を行い、ヒットしたら【XUトリガー】の効果（2026-12-14 ユーザー「もうひとつ別のトリガーを追加発動させるイメージ」）
     if (k > i && i >= 0) { const hit = steps.slice(i + 1, k), x = steps[k], h = steps.findIndex(t => t.op === "xuHit");
       if (hit[0] && hit[0].op === "if") { hit[0].c = Object.assign({}, hit[0].c); delete hit[0].c.whole; hit[0].skip = hit.length - 1; }  // Uトリガーのヒット効果は、外れても XUトリガーまで飛ぶ
@@ -1606,6 +1617,7 @@ function normalize(eff, old = false, no = "") {
   if (old && (isEra2(no) || isEra34(no))) t = t.replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/Ｌ[vｖ]/g, "Lv");  // 2期の元データの全角数字・「Ｌv」
   if (old) t = t.replace(/\[(Lv[^\]:：]*?)[:：]フラッシュ\](?!【神速】)/g, "[$1]【起動：フラッシュ】");  // 旧：[Lv1-Lv2:フラッシュ] → 起動効果
   t = t.replace(/\[Lv(\d)((?:[-・]Lv\d)*)\]/g, (m, a, rest) => { const ns = [a, ...(rest.match(/\d/g) || [])].map(Number); return `[Lv${Math.min(...ns)}${ns.length > 1 ? "-" + Math.max(...ns) : ""}]`; });
+  t = t.replace(/【合体時】/g, "《合体時》");  // 5期の一部（BS20・SD17 の6枚）は【合体時】と書いてある → 《合体時》と同じ（合体している間だけ働く）
   t = t.replace(/『この(?:スピリット|ネクサス|ブレイヴ|アルティメット)の/g, "『");
   const HEAD = /^(\s*(\[Lv[^\]]*\]|『[^』]*』|【[^】]*】|〔[^〕]*〕|《[^》]*》))+\s*$/;
   const joinHeads = t => { const lines = t.split("\n"), out = [];
@@ -1621,7 +1633,8 @@ function normalize(eff, old = false, no = "") {
   if (old && (isEra4(no) || isEra56(no))) for (const [a, b] of OLD4) t = t.replace(a, b);
   // 5期【連鎖：条件《色シンボル》】（自分の色シンボルがあるとき、下の効果を続けて発揮する）色：効果 → 直前の文の続き「自分の色シンボルがあるなら、効果」（前の効果が不発でも続く。2026-12-14）
   if (old && isEra56(no)) t = t.replace(/『(召喚時|破壊時|アタック時|ブロック時)』効果を持(つ|たない)/g, "$1効果を持$2");  // 見出しの『召喚時』と区別する（5期）
-  if (old && isEra56(no)) { t = t.replace(/L[ｖv]/g, "Lv").replace(/\n*【連鎖：条件《([赤紫緑白黄青\/]+)シンボル》】\n[（(][^）)\n]*[）)]\n((?:[赤紫緑白黄青]+：[^\n]*\n(?=[赤紫緑白黄青]+：))*[赤紫緑白黄青]+：[^\n]*)/g, (m, cs, body) => body.trim().split("\n").map(l => l.trim().replace(/^([赤紫緑白黄青]+)：(.*)$/, (x, k, rest) => { const pre = "自分の" + [...new Set(k)].map(c => { const n = [...k].filter(y => y === c).length; return n > 1 ? `${c}シンボルが${n}つ以上あるなら、` : `${c}シンボルがあるなら、`; }).join("自分の"); return pre + rest.replace(/。その後、/g, "。" + pre); })).join("")); }  // 6期「白白：」＝白シンボル2つ以上
+  if (old && isEra56(no)) { t = t.replace(/L[ｖv]/g, "Lv").replace(/\n*【連鎖：条件《([赤紫緑白黄青\/]+)シンボル》】\n[（(][^）)\n]*[）)]\n((?:[赤紫緑白黄青]+：[^\n]*\n(?=[赤紫緑白黄青]+：))*[赤紫緑白黄青]+：[^\n]*)/g, (m, cs, body) => body.trim().split("\n").map(l => l.trim().replace(/^([赤紫緑白黄青]+)：(.*)$/, (x, k, rest) => { const pre = "自分の" + [...new Set(k)].map(c => { const n = [...k].filter(y => y === c).length; return n > 1 ? `${c}シンボルが${n}つ以上あるなら、` : `${c}シンボルがあるなら、`; }).join("自分の"); return pre + rest.split("。").map((x, i) => i === 0 || x === "" || /^(?:または、|ただし、|この効果は)/.test(x) ? x : pre + x.replace(/^その後、/, "")).join("。"); })  // 2文目以降も同じ条件の中に入れる（「その後、」は外す。5期 BS19-X03・BS20-033）
+    ).join("")); }  // 6期「白白：」＝白シンボル2つ以上
   if (old && isEra34(no)) for (const [a, b] of OLD3) t = t.replace(a, b);
   // 古い言い回し → 今の言い回し（意味は同じもの）
   for (const [a, b] of OLD_WORDS) t = t.replace(a, b);
@@ -3257,6 +3270,7 @@ function parseFace0(f) {
   const out = unmark(old ? fixAbs(f.no, kwAbs(abs)) : abs);
   if (/ブレイヴ/.test(f.category || "")) { for (const a of out) if (/《合体時》/.test(a.line || "")) a.fused = true; }  // ブレイヴの《合体時》：合体スピリットの効果（engine.js fieldAbs）
   else if (/スピリット/.test(f.category || "")) { for (const a of out) if (/^\s*《合体時》/.test(a.line || "")) a.fused = true; }  // スピリット自身の《合体時》：合体している間だけ（engine.js fieldAbs。3期 天王神龍スレイ・カエルスで見つけた）
+  for (let i = 0; i + 1 < out.length; i++) if (/^\s*《合体時》\s*$/.test(out[i].line || "") && !/^\s*(《|\[Lv|［Lv)/.test(out[i + 1].line || "")) out[i + 1].fused = true;  // 見出しだけの《合体時》の行に続く、見出しの無い次の行も合体時の効果（5期 BS21-063・BS22-061・BS22-063 ほか10枚）
   return out;
 }
 
