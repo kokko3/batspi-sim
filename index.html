@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.19</title>
+<title>バトスピシミュ v5.20</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -1355,12 +1355,13 @@ function zodiacPlay(el, n0, f, zd, col) {
         <g mask="url(#${id}m)"><image href="${src}" x="${-cw / 2}" y="${-chh * .37}" width="${cw}" height="${chh}" filter="url(#${id}e)" preserveAspectRatio="none"/></g>
       </svg></div>
       <svg class="zdSvg" viewBox="-500 -500 1000 1000">
+        <defs><radialGradient id="${id}h"><stop offset="0" stop-color="#fff6d0" stop-opacity=".75"/><stop offset=".35" stop-color="#fff0b0" stop-opacity=".35"/><stop offset="1" stop-color="#ffe080" stop-opacity="0"/></radialGradient></defs>
         <g class="zdRing">
           <g class="o">${ringC(468, 60, .12, col.glow)}${ringC(468, 36, .22, col.ring)}${ringC(468, 16, 1, col.ring)}</g>
           <g class="i">${ringC(436, 14, .25, col.inner)}${ringC(436, 5, 1, col.inner)}</g>
         </g>
         <g class="zdLines">${lines.map(L => `<g><line x1="${L.x1}" y1="${L.y1}" x2="${L.x2}" y2="${L.y2}" stroke="#ffb45a" stroke-width="12" opacity=".3" stroke-linecap="round" stroke-dasharray="${L.len}" stroke-dashoffset="${L.len}"/><line x1="${L.x1}" y1="${L.y1}" x2="${L.x2}" y2="${L.y2}" stroke="#ffb45a" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="${L.len}" stroke-dashoffset="${L.len}"/></g>`).join("")}</g>
-        <g class="zdStars">${P.map(([x, y, b]) => `<g class="st"><circle cx="${x}" cy="${y}" r="${(5 + b * 3) * 2.8}" fill="#fff" opacity=".22"/><circle cx="${x}" cy="${y}" r="${(5 + b * 3) * 1.7}" fill="#fff" opacity=".3"/><circle class="c" cx="${x}" cy="${y}" r="${5 + b * 3}" fill="#fff"/></g>`).join("")}</g>
+        <g class="zdStars">${P.map(([x, y, b]) => `<g class="st"><circle cx="${x}" cy="${y}" r="${(5 + b * 3) * 3.4}" fill="url(#${id}h)"/><circle class="c" cx="${x}" cy="${y}" r="${5 + b * 3}" fill="#fff"/></g>`).join("")}</g>
       </svg>
     </div>
     <i class="zdBeam"></i><i class="zdFlash"></i>`;
@@ -1389,7 +1390,7 @@ function zodiacPlay(el, n0, f, zd, col) {
   // 金色に強く光る（星は大きく、線は太く金色に）
   const G = 1750;
   stars.forEach((s, i) => A(s, [{transform: "scale(1)"}, {transform: "scale(1.7)", offset: .35}, {transform: "scale(1.45)"}], {duration: 520, delay: G + i * 18, fill: "forwards", easing: "ease-out", composite: "replace"}));
-  qa(".zdStars circle").forEach(c => A(c, [{fill: "#ffffff"}, {fill: "#fff2a8", offset: .35}, {fill: "#ffe98a"}], {duration: 520, delay: G, fill: "forwards"}));
+  cores.forEach(c => A(c, [{fill: "#ffffff"}, {fill: "#fff2a8", offset: .35}, {fill: "#ffe98a"}], {duration: 520, delay: G, fill: "forwards"}));
   lg.forEach(g => { const [w, t] = g.querySelectorAll("line"); A(w, [{stroke: "#ffb45a", strokeWidth: 12}, {stroke: "#ffd44a", strokeWidth: 22}], {duration: 380, delay: G, fill: "forwards"}); A(t, [{stroke: "#ffb45a", strokeWidth: 3.5}, {stroke: "#fff0a0", strokeWidth: 7}], {duration: 380, delay: G, fill: "forwards"}); });
   A(ros[2], [{stroke: col.ring, strokeWidth: 16}, {stroke: col.inner, strokeWidth: 22, offset: .35}, {stroke: col.ring, strokeWidth: 18}], {duration: 520, delay: G, fill: "forwards"});  // 輪も一瞬白く
   // 星座へ寄る（いちばん明るい星へ）→ 金色の閃光 → 光の柱で抜ける
