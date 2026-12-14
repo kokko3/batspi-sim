@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.12</title>
+<title>バトスピシミュ v5.13</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -482,6 +482,28 @@ body.paying .prompt, body.paying #prompt { visibility:hidden; }
 .ciBurst { inset:0; opacity:0; background:radial-gradient(circle at var(--x) var(--y), #fff 0, var(--b0) 6%, var(--b2) 16%, transparent 34%); mix-blend-mode:screen; }
 .ciLand { position:fixed; z-index:56; width:220px; aspect-ratio:1; border-radius:50%; border:3px solid #fff; pointer-events:none; mix-blend-mode:screen; box-shadow:0 0 18px #fff8, inset 0 0 12px #fff8; }
 @media (prefers-reduced-motion: reduce) { .ciWrap { display:none; } }
+/* 十二宮Xレアの紋章（build/zodiac.js・2026-12-14）：暗い雲・二重の光る輪・カードの絵の輪郭・星座 */
+.zdWrap { position:fixed; inset:0; z-index:10000; pointer-events:none; overflow:hidden; margin:0; padding:0; border:0; background:none; width:auto; height:auto; max-width:none; max-height:none; color:inherit; }
+.zdWrap > * { position:absolute; }
+.zdBg { inset:0; clip-path:circle(0% at 50% 50%); overflow:hidden; background:#120e10; }
+.zdBg > i { position:absolute; }
+.zdBg .cl { inset:-10%; background:
+  radial-gradient(28% 22% at 22% 30%, #4a3c38 0, transparent 70%), radial-gradient(30% 26% at 78% 24%, #3e3436 0, transparent 70%),
+  radial-gradient(34% 28% at 30% 78%, #40363a 0, transparent 70%), radial-gradient(30% 30% at 80% 76%, #463a36 0, transparent 70%),
+  radial-gradient(60% 60% at 50% 50%, #2a2224 0, #140f11 100%); filter:blur(12px); animation:zdDrift 6s ease-in-out infinite alternate; }
+.zdBg .cl2 { inset:-20%; opacity:.55; mix-blend-mode:screen; background:
+  radial-gradient(18% 12% at 35% 45%, #5a4e4a 0, transparent 70%), radial-gradient(16% 14% at 66% 55%, #544640 0, transparent 70%),
+  radial-gradient(20% 14% at 52% 20%, #4e4446 0, transparent 70%), radial-gradient(22% 16% at 48% 86%, #4c4040 0, transparent 70%); filter:blur(18px); animation:zdDrift 4.5s ease-in-out infinite alternate-reverse; }
+.zdBg .halo { inset:0; opacity:0; background:radial-gradient(circle at 50% 50%, transparent 0, transparent 28vmin, color-mix(in srgb, var(--zg) 55%, transparent) 46vmin, transparent 62vmin); mix-blend-mode:screen; }
+@keyframes zdDrift { from { transform:translate(-2%, 1%) scale(1); } to { transform:translate(2%, -1%) scale(1.06); } }
+.zdStreak { inset:0; opacity:0; background:
+  repeating-linear-gradient(120deg, transparent 0 7vmax, rgba(255,250,200,.95) 7vmax 7.6vmax, transparent 7.6vmax 11vmax, rgba(255,240,150,.7) 11vmax 11.4vmax, transparent 11.4vmax 16vmax),
+  radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--zr) 70%, #fff) 0, var(--zr) 40%, color-mix(in srgb, var(--zg) 70%, #000) 100%); }
+.zdSvg { position:absolute; overflow:visible; }
+.zdSvg .zdStars circle, .zdSvg .zdFig { transform-box:fill-box; transform-origin:center; }
+.zdBeam { left:50%; top:-10%; width:34vmin; height:120%; opacity:0; background:linear-gradient(90deg, transparent, color-mix(in srgb, var(--zr) 50%, #fff) 30%, #fff 50%, color-mix(in srgb, var(--zr) 50%, #fff) 70%, transparent); filter:blur(6px); mix-blend-mode:screen; }
+.zdFlash { inset:0; opacity:0; background:radial-gradient(circle at 50% 50%, #fffbe0 0, #ffe9a0 40%, #ffd060 100%); }
+@media (prefers-reduced-motion: reduce) { .zdWrap { display:none; } }
 #netBadge{position:fixed;right:8px;bottom:8px;z-index:50;font-size:12px;padding:3px 8px;border-radius:10px;background:#244;color:#cfe;pointer-events:none}
 #netBadge.ng{background:#622;color:#fdd}
 .btnlike{display:inline-block;padding:4px 10px;border:1px solid #888;border-radius:6px;cursor:pointer;background:#2a2f3a;color:#eee}
@@ -674,7 +696,7 @@ function animCards(s, layer, wait = {}) {
     const o = s.cards[u], n = boxOf(el), r1 = ROT(el);
     if (!n.w) continue;
     if (el.dataset.cloc && (!o || !o.fld) && findCard(u)?.z === "field") {  // 場に出た
-      const ci = cutinSummon(el, n, wait[u] || 0, findCard(u));  // 登録したカードは召喚カットイン（build/cutin.js）
+      const ci = zodiacSummon(el, n, wait[u] || 0, findCard(u)) || cutinSummon(el, n, wait[u] || 0, findCard(u));  // 十二宮Xレアは紋章（build/zodiac.js）、登録したカードは召喚カットイン（build/cutin.js）
       if (ci) ANIM.cutBusy = Math.max(ANIM.cutBusy || 0, ci);
       else if (hype()) hySummon(el, n, wait[u] || 0, findCard(u));  // 高演出：魔法陣など
     }
@@ -1236,6 +1258,156 @@ function cutinPlay(el, n0, f, col, txtUrl) {
     box.remove(); app.style.transformOrigin = "";
   }, LAND);
 }
+
+// ==== 十二宮Xレアの紋章（2026-12-14 ユーザー「12宮を出す時の演出を模倣して欲しい」「12宮の紋章と星座が出るとこだけで良い」）
+// 元：アニメ「バトルスピリッツ ブレイヴ」で十二宮Xレアを召喚するときの場面（ニコニコ動画 sm15650436 の 0:24〜0:29・0:53〜0:56 を見て写した）
+//   閃光 → 暗い雲の中に二重の光る輪（輪の色＝カードの色）→ 輪の中に生き物の輪郭が細い光線で浮かぶ
+//   → 星が1つずつ灯り、星どうしを線でつなぐ（星座）→ 星と線が金色に強く光る → 星座へ寄って光の柱で抜ける。約3.4秒
+// 生き物の輪郭は、カードの絵を SVG のフィルター（輪郭の抽出）で光る線にしたもの。星座は実際の星の並びを簡単にしたもの
+// 登録はカード名（再録も同じ）。召喚カットイン（cutin.js）と同じく、高速モード・動きを減らす設定では出さない
+const ZODIAC = {
+  // 星：[x, y, 明るさ 1〜3]（-1〜1。上が -）、線：[星の番号, 星の番号]
+  "白羊樹神セフィロ・アリエス": {sign: "牡羊座", s: [[.85, -.5, 1], [.45, -.28, 3], [-.15, .02, 2], [-.42, .32, 1.5], [-.85, .5, 1]], l: [[0, 1], [1, 2], [2, 3], [3, 4]]},
+  "金牛龍神ドラゴニック・タウラス": {sign: "牡牛座", s: [[0, .05, 3], [.18, -.05, 1.5], [.08, -.22, 1.5], [.3, .2, 1.5], [-.62, -.78, 2.5], [-.8, -.3, 2], [.55, .52, 1], [.85, .82, 1], [.66, -.62, 1], [.74, -.56, .8], [.7, -.7, .8], [.6, -.55, .8]],
+    l: [[3, 1], [1, 2], [2, 4], [3, 0], [0, 5], [3, 6], [6, 7]]},
+  "魔導双神ジェミナイズ": {sign: "双子座", s: [[-.38, -.82, 2.5], [.12, -.78, 3], [-.45, -.38, 1.5], [-.5, .05, 1.5], [-.62, .42, 1.5], [-.75, .75, 1], [.12, -.38, 1.5], [.18, .02, 1.5], [.08, .38, 1.5], [.02, .78, 2], [-.15, -.1, 1]],
+    l: [[0, 2], [2, 3], [3, 4], [4, 5], [1, 6], [6, 7], [7, 8], [8, 9], [2, 10], [10, 6]]},
+  "巨蟹武神キャンサード": {sign: "蟹座", s: [[-.55, -.5, 1.5], [0, -.05, 2], [.22, -.02, 1.5], [.72, 0, 2], [-.32, .26, 1.5], [-.72, .6, 2]], l: [[0, 1], [1, 2], [2, 3], [1, 4], [4, 5]]},
+  "獅機龍神ストライクヴルム・レオ": {sign: "獅子座", s: [[.5, .32, 3], [.52, .02, 1.5], [.45, -.3, 2], [.58, -.6, 1.5], [.82, -.66, 1], [.95, -.45, 1.5], [-.35, -.18, 2], [-.35, .22, 1.5], [-.9, .05, 2.5]],
+    l: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [2, 6], [6, 8], [8, 7], [7, 0]]},
+  "戦神乙女ヴィエルジェ": {sign: "乙女座", s: [[.15, .75, 3], [.02, .32, 1.5], [-.08, 0, 2], [-.32, -.25, 1.5], [-.62, -.38, 1.5], [.18, -.2, 1.5], [.38, -.58, 2], [.45, .15, 1.5], [.78, .55, 1]],
+    l: [[4, 3], [3, 2], [2, 5], [5, 6], [2, 1], [1, 0], [5, 7], [7, 8]]},
+  "天秤造神リブラ・ゴレム": {sign: "天秤座", s: [[.08, -.72, 2.5], [.42, .1, 2.5], [-.38, -.15, 2], [.52, .72, 1.5], [-.5, .6, 1.5]], l: [[0, 1], [1, 2], [2, 0], [1, 3], [2, 4]]},
+  "天蠍神騎スコル・スピア": {sign: "蠍座", s: [[.72, -.6, 1.5], [.8, -.33, 2], [.74, -.06, 1.5], [.46, -.22, 1.5], [.28, -.1, 3], [.12, .02, 1.5], [-.06, .26, 1.5], [-.15, .55, 1.5], [-.36, .76, 1.5], [-.62, .76, 1.5], [-.82, .55, 2], [-.86, .26, 1.5], [-.66, .1, 1.5], [-.44, .16, 2.5]],
+    l: [[0, 1], [1, 2], [1, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8], [8, 9], [9, 10], [10, 11], [11, 12], [12, 13]]},
+  "光龍騎神サジット・アポロドラゴン": {sign: "射手座", s: [[.62, .36, 2], [.36, .1, 2], [.46, .55, 2.5], [.18, -.22, 1.5], [-.05, .1, 1.5], [-.32, .05, 2.5], [-.2, .46, 2], [-.6, .32, 1.5], [.15, -.6, 1], [-.3, -.4, 1]],
+    l: [[0, 1], [1, 2], [2, 0], [1, 3], [3, 4], [4, 1], [4, 6], [6, 2], [4, 5], [5, 7], [7, 6], [3, 8], [5, 9]]},
+  "魔羯邪神シュタイン・ボルグ": {sign: "山羊座", s: [[.78, -.6, 2], [.66, -.34, 2], [.46, .24, 1.5], [.34, .56, 1.5], [-.15, .46, 1.5], [-.78, -.25, 2.5], [-.56, -.2, 1.5], [-.25, -.2, 1.5], [.08, -.25, 1.5]],
+    l: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8], [8, 1]]},
+  "宝瓶神機アクア・エリシオン": {sign: "水瓶座", s: [[.9, .12, 1.5], [.55, -.1, 2.5], [.15, -.35, 2.5], [-.15, -.25, 1.5], [-.28, -.48, 1.5], [-.05, -.62, 1.5], [.05, 0, 1.5], [-.15, .3, 1.5], [-.05, .76, 2], [-.45, .45, 1.5], [-.62, .72, 1.5]],
+    l: [[0, 1], [1, 2], [2, 3], [3, 4], [3, 5], [2, 6], [6, 7], [7, 8], [7, 9], [9, 10]]},
+  "双魚賊神ピスケガレオン": {sign: "魚座", s: [[.02, .8, 2.5], [-.25, .66, 1.5], [-.46, .55, 1.5], [-.66, .4, 1.5], [-.76, .14, 1.5], [-.84, -.1, 1.5], [-.95, -.32, 1.5], [-.72, -.48, 1.5], [-.55, -.3, 1.5], [.16, .52, 1.5], [.26, .22, 1.5], [.36, -.08, 1.5], [.46, -.42, 1.5], [.6, -.72, 1.5]],
+    l: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8], [8, 5], [0, 9], [9, 10], [10, 11], [11, 12], [12, 13]]},
+};
+// 輪 ring・外の光 glow・内の細い輪 inner・生き物の輪郭 fig（cutin の CUTIN_COL と同じ6色）
+const ZD_COL = {
+  青: {ring: "#7464ff", glow: "#4a36ff", inner: "#e0dcff", fig: [168, 184, 255]},
+  緑: {ring: "#36e060", glow: "#10b838", inner: "#d4ffda", fig: [182, 240, 176]},
+  赤: {ring: "#ff5030", glow: "#ff2a10", inner: "#ffe0d4", fig: [255, 190, 166]},
+  紫: {ring: "#b450ff", glow: "#8420ff", inner: "#f2deff", fig: [218, 180, 255]},
+  白: {ring: "#eaf6ff", glow: "#78b6ff", inner: "#ffffff", fig: [214, 236, 255]},
+  黄: {ring: "#ffd23a", glow: "#ffaa00", inner: "#fff6c8", fig: [255, 234, 160]},
+};
+const ZD_MS = 3400;
+let zdSeq = 0;
+function zodiacFor(fa) { return fa ? ZODIAC[fa.name] || null : null; }
+// 場に出たカードの要素 el・位置 n・待ち時間 delay・findCard の結果 f。出したら演出の長さ（ms）を返す（cutinSummon と同じ形）
+function zodiacSummon(el, n, delay, f) {
+  const fa = f && f.c && cardCache[f.c.no] ? (cardCache[f.c.no].faces[f.c.side || "A"] || cardCache[f.c.no].faces.A) : null;
+  const zd = zodiacFor(fa);
+  if (!zd) return 0;
+  try { if (matchMedia("(prefers-reduced-motion: reduce)").matches) return 0; } catch (e) {}
+  const k = ((String(fa.attributes || "") + (fa.symbols || []).join("")).match(/[赤紫緑白黄青]/) || ["青"])[0];
+  const T0 = delay + AD;
+  setTimeout(() => zodiacPlay(el, n, f, zd, ZD_COL[k]), T0);
+  return T0 + ZD_MS;
+}
+function zodiacPlay(el, n0, f, zd, col) {
+  const n = el && el.isConnected ? boxOf(el) : n0;
+  const app = $("#app") || document.body, Wv = innerWidth, Hv = innerHeight, id = "zd" + (++zdSeq);
+  const ox = n.x / Wv * 100, oy = n.y / Hv * 100;
+  const S = Math.min(Wv, Hv) * .94;  // 紋章の大きさ（正方形の舞台）
+  // 星座：-1〜1 → 半径 300 の中へ。線は星の順に引く
+  const P = zd.s.map(([x, y, b]) => [x * 300, y * 300, b]);
+  const lines = zd.l.map(([a, b], i) => { const [x1, y1] = P[a], [x2, y2] = P[b]; return {x1, y1, x2, y2, len: Math.hypot(x2 - x1, y2 - y1), i}; });
+  const top = P.reduce((m, p, i) => p[2] > P[m][2] ? i : m, 0);  // 最後に寄る先＝いちばん明るい星
+  const [fr, fg, fb] = col.fig.map(v => (v / 255).toFixed(3));
+  // カードの絵の場所（カード 675×983 の上の方）を輪の中心に。幅は輪の内側より少し広く
+  const cw = 960, chh = cw * 983 / 675;
+  const src = imgSrc(f.c.no);
+  const box = document.createElement("div"); box.className = "zdWrap";
+  box.style.setProperty("--zr", col.ring); box.style.setProperty("--zg", col.glow);
+  box.innerHTML = `<div class="zdBg"><i class="cl"></i><i class="cl2"></i><i class="halo"></i></div>
+    <i class="zdStreak"></i>
+    <svg class="zdSvg" viewBox="-500 -500 1000 1000" style="width:${S}px;height:${S}px;left:${(Wv - S) / 2}px;top:${(Hv - S) / 2}px">
+      <defs>
+        <filter id="${id}e" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
+          <feColorMatrix type="matrix" values=".3 .59 .11 0 0  .3 .59 .11 0 0  .3 .59 .11 0 0  0 0 0 1 0"/>
+          <feConvolveMatrix order="3" kernelMatrix="-1 -1 -1 -1 8 -1 -1 -1 -1" preserveAlpha="true"/>
+          <feComponentTransfer><feFuncR type="linear" slope="3.2" intercept="-.12"/><feFuncG type="linear" slope="3.2" intercept="-.12"/><feFuncB type="linear" slope="3.2" intercept="-.12"/></feComponentTransfer>
+          <feColorMatrix type="matrix" values="0 0 0 0 ${fr}  0 0 0 0 ${fg}  0 0 0 0 ${fb}  .34 .33 .33 0 0" result="e"/>
+          <feGaussianBlur in="e" stdDeviation="5" result="b"/>
+          <feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="e"/></feMerge>
+        </filter>
+        <filter id="${id}g" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="9" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+        <filter id="${id}s" x="-200%" y="-200%" width="500%" height="500%"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+        <radialGradient id="${id}f"><stop offset=".72" stop-color="#fff"/><stop offset="1" stop-color="#000"/></radialGradient>
+        <mask id="${id}m"><circle r="415" fill="url(#${id}f)"/></mask>
+      </defs>
+      <g class="zdZoom">
+        <g class="zdFig" mask="url(#${id}m)"><image href="${src}" x="${-cw / 2}" y="${-chh * .37}" width="${cw}" height="${chh}" filter="url(#${id}e)" preserveAspectRatio="none"/></g>
+        <g class="zdRing" filter="url(#${id}g)">
+          <circle class="o" r="468" fill="none" stroke="${col.ring}" stroke-width="16"/>
+          <circle class="i" r="436" fill="none" stroke="${col.inner}" stroke-width="5"/>
+        </g>
+        <g class="zdLines" filter="url(#${id}s)">${lines.map(L => `<line x1="${L.x1}" y1="${L.y1}" x2="${L.x2}" y2="${L.y2}" stroke="#ffb45a" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="${L.len}" stroke-dashoffset="${L.len}"/>`).join("")}</g>
+        <g class="zdStars" filter="url(#${id}s)">${P.map(([x, y, b]) => `<circle cx="${x}" cy="${y}" r="${5 + b * 3}" fill="#fff"/>`).join("")}</g>
+      </g>
+    </svg>
+    <i class="zdBeam"></i><i class="zdFlash"></i>`;
+  document.body.appendChild(box);
+  try { box.popover = "manual"; box.showPopover(); } catch (e) {}
+  const q = s => box.querySelector(s), qa = s => [...box.querySelectorAll(s)], A = (e, k, o) => e.animate(k, {fill: "both", ...o});
+  const bg = q(".zdBg"), zoom = q(".zdZoom"), C = r => `circle(${r} at ${ox}% ${oy}%)`;
+  // 入り：盤面がカードへ寄って白く飛ぶ → カードの色の閃光と光の筋 → 暗い雲が丸く開く
+  app.style.transformOrigin = `${n.x}px ${n.y}px`;
+  A(app, [{transform: "scale(1)", filter: "none"}, {transform: "scale(2.2)", filter: "brightness(1.8) blur(6px)"}], {duration: 260, easing: "cubic-bezier(.6,0,1,.6)", fill: "none"});
+  A(q(".zdStreak"), [{opacity: 0, backgroundPosition: "0 0"}, {opacity: .95, offset: .3}, {opacity: 0, backgroundPosition: "-40vmax 60vmax"}], {duration: 460, delay: 80, easing: "ease-out"});
+  A(bg, [{clipPath: C("0%")}, {clipPath: C("150%")}], {duration: 240, delay: 200, easing: "cubic-bezier(.5,0,.9,.5)"});
+  setTimeout(() => { app.style.opacity = "0"; }, 320);
+  // 輪：外の太い輪 → 内の細い輪を一周描く。描き終わったら光が脈打つ
+  const ring = q(".zdRing"), ro = q(".zdRing .o"), ri = q(".zdRing .i"), Co = 2 * Math.PI * 468, Ci = 2 * Math.PI * 436;
+  A(ring, [{opacity: 0}, {opacity: 1}], {duration: 120, delay: 300});
+  A(ro, [{strokeDasharray: `${Co}`, strokeDashoffset: Co}, {strokeDasharray: `${Co}`, strokeDashoffset: 0}], {duration: 420, delay: 300, easing: "cubic-bezier(.3,.6,.4,1)"});
+  A(ri, [{strokeDasharray: `${Ci}`, strokeDashoffset: -Ci}, {strokeDasharray: `${Ci}`, strokeDashoffset: 0}], {duration: 420, delay: 380, easing: "cubic-bezier(.3,.6,.4,1)"});
+  A(q(".halo"), [{opacity: 0}, {opacity: 1, offset: .3}, {opacity: .7, offset: .6}, {opacity: 1}], {duration: 2000, delay: 600});
+  // 生き物の輪郭：うっすら浮かんで、少し縮みながら定まる
+  A(q(".zdFig"), [{opacity: 0, transform: "scale(1.06)"}, {opacity: .9, transform: "scale(1)"}], {duration: 600, delay: 520, easing: "ease-out"});
+  // 星が1つずつ灯り、線が星から星へ伸びる
+  const stars = qa(".zdStars circle"), ls = qa(".zdLines line");
+  stars.forEach((s, i) => A(s, [{opacity: 0, transform: "scale(2.6)"}, {opacity: 1, transform: "scale(1)"}], {duration: 220, delay: 700 + i * 50, easing: "cubic-bezier(.2,.8,.3,1)"}));
+  ls.forEach((L, i) => A(L, [{strokeDashoffset: lines[i].len}, {strokeDashoffset: 0}], {duration: 170, delay: 820 + i * 55, easing: "linear"}));
+  // 金色に強く光る（星は大きく、線は太く金色に）
+  const G = 1750;
+  stars.forEach((s, i) => A(s, [{fill: "#ffffff", transform: "scale(1)"}, {fill: "#fff2a8", transform: "scale(1.7)", offset: .35}, {fill: "#ffe98a", transform: "scale(1.45)"}], {duration: 520, delay: G + i * 18, fill: "forwards", easing: "ease-out"}));
+  ls.forEach(L => A(L, [{stroke: "#ffb45a", strokeWidth: 3.5}, {stroke: "#ffd44a", strokeWidth: 7}], {duration: 380, delay: G, fill: "forwards"}));
+  A(ro, [{stroke: col.ring, strokeWidth: 16}, {stroke: col.inner, strokeWidth: 22, offset: .35}, {stroke: col.ring, strokeWidth: 18}], {duration: 520, delay: G, fill: "forwards"});  // 輪も一瞬白く
+  // 星座へ寄る（いちばん明るい星へ）→ 金色の閃光 → 光の柱で抜ける
+  const Z = 2300, [tx, ty] = P[top];
+  zoom.style.transformBox = "view-box"; zoom.style.transformOrigin = "50% 50%";  // viewBox の中心＝(0,0)
+  A(zoom, [{transform: "translate(0,0) scale(1)", filter: "blur(0px)"}, {transform: `translate(${-tx * 3.2}px,${-ty * 3.2}px) scale(3.2)`, filter: "blur(4px)"}], {duration: 520, delay: Z, easing: "cubic-bezier(.6,0,.9,.4)", fill: "forwards"});
+  A(q(".zdFlash"), [{opacity: 0}, {opacity: .95, offset: .4}, {opacity: 0}], {duration: 420, delay: Z + 380});
+  A(q(".zdBeam"), [{opacity: 0, transform: "translateX(-50%) scaleX(.05)"}, {opacity: 1, transform: "translateX(-50%) scaleX(1)", offset: .3}, {opacity: 0, transform: "translateX(-50%) scaleX(1.8)"}], {duration: 600, delay: Z + 450, easing: "ease-out"});
+  A(box, [{opacity: 1}, {opacity: 0}], {duration: 300, delay: Z + 760, fill: "forwards"});
+  const OUT = Z + 700;
+  setTimeout(() => { app.style.opacity = ""; A(app, [{transform: "scale(1.4)", filter: "brightness(1.7) blur(6px)"}, {transform: "scale(1)", filter: "none"}], {duration: 420, easing: "cubic-bezier(.1,.8,.3,1)", fill: "none"}); }, OUT);
+  // 着地：カードが輪の色に光る
+  setTimeout(() => {
+    if (el && el.isConnected) el.animate([{filter: `brightness(2) drop-shadow(0 0 18px ${col.ring})`}, {filter: `brightness(1.3) drop-shadow(0 0 10px ${col.ring})`, offset: .5}, {filter: "none"}], {duration: 800});
+    try { shake(8, 0); } catch (e) {}
+    box.remove(); app.style.transformOrigin = "";
+  }, ZD_MS);
+}
+// 見本：ページの末尾に ?zodiac=<カード番号> を付けて開くと、読み込みの後に1回流す（盤面が無くても画面の中央から）
+async function zodiacDemo(no) {
+  const d = await card(no), fa = d.faces.A, zd = zodiacFor(fa);
+  if (!zd) return false;
+  const k = ((String(fa.attributes || "") + (fa.symbols || []).join("")).match(/[赤紫緑白黄青]/) || ["青"])[0];
+  for (let t = 0; t < 40 && imgSrc(no) === BLANK; t++) await new Promise(r => setTimeout(r, 100));  // 画像の束が読めるまで待つ
+  zodiacPlay(null, {x: innerWidth / 2, y: innerHeight / 2, w: 80, h: 112}, {c: {no, side: "A"}}, zd, ZD_COL[k]);
+  return true;
+}
+setTimeout(() => { try { const no = new URLSearchParams(location.search).get("zodiac"); if (no) zodiacDemo(no).catch(e => console.warn("zodiac", e)); } catch (e) {} }, 1500);
 
 // ---- 効果音・BGM（2026-12-08 ユーザー「特定のスピリットが召喚された・ブレイヴしたときに特定の BGM。後で足す前提で」）
 // 鳴らすものは「割り当て表」（sound.json）で決める。音のファイルと割り当て表は、あとから足すだけでよい（作り直し不要）。
