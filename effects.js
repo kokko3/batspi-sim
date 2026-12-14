@@ -94,6 +94,8 @@ function parseDesc(s) {
     [/^([赤紫緑白黄青])のスピリット以外の、?/, m => { f.colorNot = m[1]; }],
     [/^Lv(\d+)(以下|以上)の/, m => { f[m[2] === "以下" ? "lvMax" : "lvMin"] = +m[1]; }],
     [/^コスト(\d+)以外の/, m => { f.costNot = +m[1]; }],
+    [/^コスト((?:\d+\/)+\d+)以外の/, m => { f.costNotIn = m[1].split("/").map(Number); }],  // 5期
+    [/^シンボル(\d+)つだけを持つ/, m => { f.symEq = +m[1]; }],  // 5期
     [/^カード名に((?:「[^」]+」\/)+「[^」]+」)と入っている/, m => { f.nameIn = [...m[1].matchAll(/「([^」]+)」/g)].map(x => x[1]); }],
     [/^カード名に「([^」]+)」と入っている/, m => { f.nameHas = m[1]; }],
     [/^《?継召》?を持つ/, () => { f.keishou = true; }],
@@ -245,6 +247,8 @@ function tagKws(steps, kws) {
   }
   return steps;
 }
+// 文の中の「自分の／相手の／お互いの」を取り出す（持ち主）。残りを parseDesc に渡す
+function splitWho(d) { const m = d.match(/(自分|相手|お互い)の/); return m ? {who: {"自分": "me", "相手": "op", "お互い": "both"}[m[1]], desc: d.replace(m[0], "")} : {who: "both", desc: d}; }
 function sentence(x) {
   const kws = giveKws(x || ""); x = (x || "").replace(/⟦与:[^⟧]+⟧/g, "");
   const r = sentence0(x) || splitRenyo(x);
@@ -291,7 +295,7 @@ function sentence0(x) {
   if ((m = x.match(/^この効果で(?:破壊|消滅)した(?:⟦[両極]⟧)?スピリット(\d+)体につき、(.+)$/))) { const r = sentence(m[2]); return r && !r.some(t => t.op === "note") ? [{op: "count", what: "selGone", per: +m[1]}].concat(r.map(t => Object.assign({mult: true}, t))) : null; }  // 6期（count selGone）
   if ((m = x.match(/^トラッシュに置いたカードのコスト(\d+)につき、(.+)$/))) { const r = sentence(m[2]); return r && !r.some(t => t.op === "note") ? [{op: "count", what: "uCost", per: +m[1]}].concat(r.map(t => Object.assign({mult: true}, t))) : null; }  // Uトリガーでめくったカードのコスト
   if ((m = x.match(/^ヒットしたUトリガー(\d+)回につき、(.+)$/))) { const r = sentence(m[2]); return r && !r.some(t => t.op === "note") ? [{op: "count", what: "uhit", per: +m[1]}].concat(r.map(t => Object.assign({mult: true}, t))) : null; }  // 【WUトリガー】
-  if ((m = x.match(/^相手は可能なら(⟦両⟧)?(?:スピリットで)?ブロックする$/))) return [{op: "flag", tgt: "self", k: "forceBlock", v: {bf: m[1] ? {spu: true} : {}}, dur: "battle"}];  // 部品 forceBlock（このバトルだけ）。bf {}：アルティメットはブロックしなくてよい（cardOk）
+  if ((m = x.match(/^相手は可能なら(?:ば)?(?:必ず)?(⟦両⟧)?(?:スピリットで)?ブロックする$/))) return [{op: "flag", tgt: "self", k: "forceBlock", v: {bf: m[1] ? {spu: true} : {}}, dur: "battle"}];  // 部品 forceBlock（このバトルだけ）。bf {}：アルティメットはブロックしなくてよい（cardOk）
   if (/^ただし、⟦極⟧スピリットはブロックしなくてもよい$/.test(x)) return [];  // 上の forceBlock の bf がスピリットだけ
   if (/^この効果は重複しない$/.test(x)) return [];  // 同じ効果を2回発揮しても上乗せしない（推定：このシミュでは手順を1回だけ行うので何もしない）
   if ((m = x.match(/^(?:このバトル中、)?(?:このスピリットが)?相手の(⟦両⟧)?スピリットにブロックされたら、(.+)$/))) { const r = sentence(m[2]); return r && !r.some(t => t.op === "note") ? [{op: "delay", ev: "blocked", tgt: "self", dur: "battle", byF: m[1] ? {spu: true} : {}, steps: r}] : null; }  // 部品 delay blocked
@@ -312,6 +316,21 @@ function sentence0(x) {
     const ks = [m[1]].concat(m[2].split("/").filter(Boolean)).flatMap(k => k === "⟦両⟧スピリット" ? ["spirit", "ultimate"] : k === "⟦極⟧スピリット" ? ["ultimate"] : [{スピリット: "spirit", ネクサス: "nexus", マジック: "magic", ブレイヴ: "brave"}[k]]);
     return [{op: "flag", tgt: "self", k: "armor", v: "赤紫緑白黄青", kinds: ks, dur: "static"}]; }
   if (/^このスピリットは、?相手の効果(?:で|では|によって)破壊されない$/.test(x)) return [{op: "flag", tgt: "self", k: "noFxDestroy", opOnly: true, dur: "static"}];  // 部品 noFxDestroy
+  // ===== 5期 区切り3（2026-12-14）：「〇〇の自分のスピリットすべては…」など、主語（持ち主）が文の中に入っている常時効果
+  if ((m = x.match(/^(このターン中、)?([^、]*?)スピリット(?:すべて)?は、?アタックできない$/)) && !/^(?:このスピリット|それ)/.test(m[2])) {  // 部品 noAttack（常時／このターン中）：コストN以下のスピリットはアタックできない
+    const w = splitWho(m[2]), f = w && parseDesc(w.desc);
+    if (f && (Object.keys(f).length || w.who !== "both")) return m[1] ? [{op: "turnRule", r: {k: "noAttack", tgt: "all", who: w.who, f}, text: x}] : [{op: "flag", tgt: "all", who: w.who, k: "noAttack", f, dur: "static"}]; }
+  if ((m = x.match(/^(.*?)(自分の|相手の|お互いの)(.*?)スピリットすべては、(相手の)?効果では疲労しない$/)) && (m[1] || m[3] || true)) { const f = parseDesc(m[1] + m[3]); if (f) return [{op: "flag", tgt: "rule", who: {"相手の": "op", "自分の": "me", "お互いの": "both"}[m[2]], k: "noFxTap", byOp: !!m[4], f, dur: "static"}]; }  // 部品 noFxTap（f つき）
+  if ((m = x.match(/^(.*?)(自分の|相手の|お互いの)(.*?)スピリットすべては、相手の(?:スピリット|マジック|ネクサス)(?:\/(?:スピリット|マジック|ネクサス))*の効果では、?フィールドから手札\/デッキに戻らない$/)) || (m = x.match(/^(.*?)(自分の|相手の|お互いの)(.*?)スピリットすべては、相手のマジックの効果では、?フィールドから手札\/デッキに戻らない$/))) { const f = parseDesc(m[1] + m[3]); if (f) return [{op: "flag", tgt: "all", who: {"相手の": "op", "自分の": "me", "お互いの": "both"}[m[2]], k: "noOpBounce", f, dur: "static"}, {op: "flag", tgt: "all", who: {"相手の": "op", "自分の": "me", "お互いの": "both"}[m[2]], k: "noOpDeck", f, dur: "static"}]; }  // 部品 noOpBounce・noOpDeck（f つき・常時）
+  if ((m = x.match(/^(.*?)スピリットすべては合体できない$/)) && !/^(?:このスピリット|それ)/.test(m[1])) { const w = splitWho(m[1]), f = parseDesc(w.desc); if (f) return [{op: "flag", tgt: "all", who: w.who, k: "noFuse", f, dur: "static"}]; }  // 部品 noFuse（5期以降）
+  if ((m = x.match(/^(お互い|相手)は?、?([赤紫緑白黄青](?:\/[赤紫緑白黄青])*)のマジックカードを使用できない$/))) return [{op: "flag", tgt: "rule", who: m[1] === "相手" ? "op" : "both", k: "magicRule", v: {colors: m[2].replace(/\//g, "")}, dur: "static"}];  // 部品 magicRule colors（5期）
+  if (/^相手は、?トラッシュ(?:から|の)カードを(?:手札に戻せない|手札に加えられない)$/.test(x)) return [{op: "flag", tgt: "rule", who: "op", k: "noTrashToHand", dur: "static"}];
+  if (/^お互い、このスピリットのコアは取り除くことができない$/.test(x)) return [{op: "flag", tgt: "self", k: "coreLock", dur: "static"}];  // 部品 coreLock（お互いの効果でも）
+  if (/^相手は、このスピリットのコアを取り除くことができない$/.test(x)) return [{op: "flag", tgt: "self", k: "noOpCoreMove", dur: "static"}];
+  if ((m = x.match(/^(.*?)(自分の|相手の)(.*?)スピリットすべては、相手によってコアをリザーブに置かれない$/))) { const f = parseDesc(m[1] + m[3]); if (f) return [{op: "flag", tgt: "all", who: m[2] === "自分の" ? "me" : "op", k: "noOpCoreMove", f, dur: "static"}]; }  // 推定：相手の効果でコアをリザーブへ置かれない＝コアは相手の効果では動かない
+  if ((m = x.match(/^(自分の[^、。]*?(?:スピリット|ネクサス)\d+(?:体|つ))を(疲労させる|破壊する)ことで[、▷](.+)$/))) { const r = sentence(m[3]), c = sentence(`${m[1]}を${m[2]}`); if (r && c && !r.some(t => t.op === "note") && !c.some(t => t.op === "note")) return [{op: "may", what: `${m[1]}を${m[2]}`}].concat(c, [{op: "ifdid"}], r); }  // 部品：コスト「〜を疲労させる／破壊する」ことで（5期）
+  if ((m = x.match(/^この効果で(スピリット|ネクサス|マジック)カードを破棄した(?:とき|時)、(.+)$/))) { const r = sentence(m[2]); if (r && !r.some(t => t.op === "note")) return [{op: "if", c: {t: "sel_kind", kind: {スピリット: "spirit", ネクサス: "nexus", マジック: "magic"}[m[1]]}, skip: r.length}].concat(r); }  // 「この効果で〜カードを破棄した時」（直前に選んだ／破棄したカードの種類）
+  if (/^このスピリットは、?ターンに1回まで、自分のネクサス1つを疲労させることで回復できる$/.test(x)) return [{op: "if", c: {t: "uses_lt", key: "ネクサス回復", n: 1}, skip: 5}, {op: "sel", who: "me", type: "nexus", n: 1, upto: true, chooser: "me", f: {state: "up"}, sub: "ネクサス回復"}, {op: "act", what: "tap", tgt: "sel"}, {op: "ifdid"}, {op: "act", what: "untap", tgt: "self"}, {op: "useMark", key: "ネクサス回復"}];  // 【強襲：1】と同じ（5期の連鎖の効果）
   // ===== 5期（2026-12-14）
   if ((m = x.match(/^このブレイヴカードは、?(\d+)コスト以上支払わなければ召喚できない$/))) return [{op: "flag", tgt: "self", k: "minPay", v: +m[1], dur: "static"}];  // 部品 minPay（5期）
   if ((m = x.match(/^相手のスピリット(\d+)体のコア(\d+)個(ずつ)?を相手のリザーブに置く$/))) return [{op: "sel", who: "op", type: "spirit", n: +m[1], upto: false, chooser: "me", f: {}}, {op: "rmcore", tgt: "sel", n: +m[2], to: "reserve"}];  // 5期
@@ -569,6 +588,7 @@ function sentence0(x) {
   if ((m = x.match(/^このスピリットをバーストとしてセット(する|できる)$/))) return (m[1] === "できる" ? [{op: "may", what: "このスピリットをバーストとしてセット"}] : []).concat([{op: "burstSet", from: "self"}]);  // 4期
   if (/^(?:その後、)?このスピリットは手札に戻る$/.test(x)) return [{op: "act", what: "bounce", tgt: "self"}];  // 4期（破壊時は トラッシュから）
   if (/^お互いのデッキは破棄されない$/.test(x)) return [{op: "flag", tgt: "rule", who: "both", k: "noMill", dur: "static"}];  // 4期
+  if ((m = x.match(/^(自分|お互い)のライフは、ターンごとに、?(.*?)(?:相手の)?スピリット1体から(?:は)?1までしか減らされない$/)) && m[2]) { const f = parseDesc(m[2]); if (f) return [{op: "flag", tgt: "rule", who: m[1] === "自分" ? "me" : "both", k: "lifePerSpirit", f, dur: "static"}]; }  // 5期：シンボル2つ以上のスピリット1体から1まで
   if (/^お互いのライフは、ターンごとにスピリット1体から1までしか減らされない$/.test(x)) return [{op: "flag", tgt: "rule", who: "both", k: "lifePerSpirit", dur: "static"}];  // 4期
   if ((m = x.match(/^(?:(このターン中|このバトル中)、)?(.*?)(相手|自分|お互い)の(.*?)(スピリット\/ネクサス|スピリット|ネクサス)すべてを(.+)$/))) {
     const f = parseDesc(m[2] + m[4]);
@@ -584,11 +604,13 @@ function sentence0(x) {
   if ((m = x.match(/^自分のデッキの上から(\d+)枚をオープン(する|できる)$/))) return [{op: "open", n: +m[1]}];
   if ((m = x.match(/^その中の(.+?カード\d+枚)と、(.+?カード\d+枚)を手札に加える$/))) { const a = sentence(`その中の${m[1]}を手札に加える`), b = a && sentence(`その中の${m[2]}を手札に加える`); if (b) return a.concat(b); }
   if ((m = x.match(/^その中の(.*?)、?(スピリット|ネクサス|マジック)カードと(スピリット|ネクサス|マジック)カード(\d+)枚ずつを手札に加える$/))) { const a = sentence(`その中の${m[1]}${m[2]}カード${m[4]}枚を手札に加える`), b = a && sentence(`その中の${m[1]}${m[3]}カード${m[4]}枚を手札に加える`); if (b) return a.concat(b); }
-  if ((m = x.match(/^その中の(.*?)((?:(?:スピリット|ネクサス|マジック)カード\/?)*|カード)(\d+枚(?:まで)?|すべて)を(手札に加える|破棄する|(コストを支払わずに)?(召喚|配置|召喚\/配置)(する|できる))$/)) && m[2]) {
+  if ((m = x.match(/^その中の(.*?)((?:(?:スピリット|ネクサス|マジック|ブレイヴ)カード\/?)*|カード)(\d+枚(?:まで)?|すべて)を(手札に加える|破棄する|(コストを支払わずに)?(召喚|配置|召喚\/配置)(する|できる))$/)) && m[2]) {
     const f = parseDesc(m[1]); if (!f) return null;
-    const types = [...m[2].matchAll(/(スピリット|ネクサス|マジック)/g)].map(y => ({スピリット: "spirit", ネクサス: "nexus", マジック: "magic"})[y[1]]);
+    const types = [...m[2].matchAll(/(スピリット|ネクサス|マジック|ブレイヴ)/g)].map(y => ({スピリット: "spirit", ネクサス: "nexus", マジック: "magic", ブレイヴ: "spirit"})[y[1]]).filter((t, i, a) => a.indexOf(t) === i);
     const all = m[3] === "すべて", n = all ? 99 : parseInt(m[3]), upto = all || /まで/.test(m[3]) || m[7] === "できる";
-    const pk = {op: "pick", f, type: types.length === 1 ? types[0] : null, types: types.length > 1 ? types : undefined, n, upto, to: m[4] === "破棄する" ? "trash" : m[4] === "手札に加える" ? "hand" : "sel"};
+    const hasBrave = /ブレイヴ/.test(m[2]);  // ブレイヴカードを含む：種類ごとの絞り（anyOf）にする
+    const pk = hasBrave ? {op: "pick", f: {anyOf: m[2].split("/").filter(Boolean).map(w => Object.assign({}, f, w.startsWith("ブレイヴ") ? {brave: true} : {kindIs: {スピリット: "spirit", ネクサス: "nexus", マジック: "magic"}[w.replace("カード", "")]}))}, type: null, n, upto, to: m[4] === "破棄する" ? "trash" : m[4] === "手札に加える" ? "hand" : "sel"}
+      : {op: "pick", f, type: types.length === 1 ? types[0] : null, types: types.length > 1 ? types : undefined, n, upto, to: m[4] === "破棄する" ? "trash" : m[4] === "手札に加える" ? "hand" : "sel"};
     return pk.to === "sel" ? [pk, {op: "summon", tgt: "sel", how: m[6] === "配置" ? "配置" : "召喚", free: !!m[5]}] : [pk];
   }
   if ((m = x.match(/^その中の(.*?)(スピリット|ネクサス|マジック)?カード(\d+)枚を(手札に加える|破棄する)$/))) {
@@ -699,7 +721,7 @@ function sentence0(x) {
   if ((m = x.match(/^自分のデッキは、相手のスピリット\/ネクサス\/マジックの効果では、1ターンに(\d+)枚以上破棄されない$/))) return [{op: "flag", tgt: "rule", who: "me", k: "millCap", v: +m[1] - 1, dur: "static"}];  // 侵されざる聖域
   if (/^相手のスピリット\/ネクサス\/マジックの「BPを\+する」効果は発揮されない$/.test(x)) return [{op: "flag", tgt: "rule", who: "op", k: "noBpPlus", dur: "static"}];  // 古代闘技場
   // 2期：「コスト2以下のスピリットのアタックでは、お互いのライフは減らされない」：常時の決まり（f に合うスピリットのアタックではライフが減らない）
-  if ((m = x.match(/^(.*?)(相手の|自分の)?スピリットのアタックでは、(お互い|自分|相手)のライフは減らされない$/))) { const f = parseDesc(m[1]); if (f) return [{op: "flag", tgt: "rule", who: {お互い: "both", 自分: "me", 相手: "op"}[m[3]], k: "lifeGuardF", f, dur: "static"}]; }
+  if ((m = x.match(/^(.*?)(相手の|自分の)?スピリットのアタックでは、(お互い|自分|相手)のライフは減ら(?:され)?ない$/))) { const f = parseDesc(m[1]); if (f) return [{op: "flag", tgt: "rule", who: {お互い: "both", 自分: "me", 相手: "op"}[m[3]], k: "lifeGuardF", f, dur: "static"}]; }
   if (/^このスピリットのBP以下のブロックされなかった相手のスピリットのアタックでは、自分のライフは減らされない$/.test(x)) return [{op: "flag", tgt: "self", k: "lifeGuardBp", dur: "static"}];  // 硝子の女神フレイア
   if (/^このスピリットのアタックで減る相手のライフのコアは、リザーブではなくボイドに置かれる$/.test(x)) return [{op: "flag", tgt: "self", k: "lifeToVoid", dur: "static"}];  // スライミー
   if ((m = x.match(/^このスピリットは、(.*?)相手のスピリットをブロックしたとき疲労しない$/))) { const f = parseDesc(m[1]); return f && [{op: "flag", tgt: "self", k: "noTapBlock", f, dur: "static"}]; }  // 巨神機トール
@@ -756,7 +778,7 @@ function sentence0(x) {
   if ((m = x.match(/^対戦相手は、(.*?)相手のスピリットがアタックする時、(\d+)コスト支払わなければアタックできない$/))) { const f = parseDesc(m[1]); return f && [{op: "flag", tgt: "all", who: "op", k: "atkTax", v: +m[2], f, dur: "static"}]; }
   if ((m = x.match(/^対戦相手は、(.*?)スピリットカードを召喚する時、(\d+)コスト余分に支払わなければ召喚できない$/))) { const f = parseDesc(m[1]); return f && [{op: "flag", tgt: "rule", who: "op", k: "summonTax", v: +m[2], f, dur: "static"}]; }
   // 「このスピリットは（条件の）相手のスピリットからブロックされない」「（条件の）自分のスピリットすべては、（条件の）相手のスピリットからブロックされない」（常時）
-  if ((m = x.match(/^このスピリットは、?(.*?)相手のスピリットからブロックされない$/))) { const by = parseDesc(m[1]); if (!by) return null; return [{op: "flag", tgt: "self", k: "unblockBy", by, dur: "static"}]; }
+  if ((m = x.match(/^このスピリットは、?(.*?)(?:相手の)?スピリットからブロックされない$/))) { const by = parseDesc(m[1]); if (!by) return null; return [{op: "flag", tgt: "self", k: "unblockBy", by, dur: "static"}]; }
   if ((m = x.match(/^(.*?)自分の(.*?)スピリットすべては、?(.*?)相手のスピリットからブロックされない$/))) { const f = parseDesc(m[1] + m[2]), by = parseDesc(m[3]); if (!f || !by) return null; return [{op: "flag", tgt: "all", k: "unblockBy", f, by, dur: "static"}]; }
   if ((m = x.match(/^(.*?)自分の(.*?)スピリットすべてに【激突】を与える$/))) { const f = parseDesc(m[1] + m[2]); if (!f) return null; return [{op: "flag", tgt: "all", k: "forceBlock", f, dur: "static"}]; }
   if (/^相手のスピリットすべては、可能ならブロックする$/.test(x)) return [{op: "flag", tgt: "self", k: "forceBlock", dur: "static"}];
@@ -932,6 +954,15 @@ function body(text, opt = {}) {
   if (!opt.noAlt && SPLIT_ON) {  // 部品 alt2（6期だけ）：「A。または、B」：A か B を選ぶ（両方とも全部読めるときだけ）
     const k = text.indexOf("。または、");
     if (k > 0 && text.indexOf("。または、", k + 1) < 0 && !/[“”]/.test(text)) {
+      // 【連鎖】の「自分の緑シンボルがあるなら、A。または、B」：選ぶのは連鎖の中だけ（前の文は必ず行う。5期 BS20-083）
+      const cm = text.slice(0, k).match(/(?:^|。)((?:自分の[赤紫緑白黄青]+シンボル(?:が\d+つ以上)?(?:が)?あるなら、)+)([^。]+)$/);
+      if (cm) {
+        const pre = text.slice(0, k - cm[0].length + (cm[0].startsWith("。") ? 1 : 0)), tb2 = text.slice(k + 5), A0 = body(cm[1] + cm[2] + "。", Object.assign({}, opt, {noAlt: true, strict: true})), B0 = A0 && body(tb2, Object.assign({}, opt, {noAlt: true, strict: true})), P0 = pre ? body(pre, Object.assign({}, opt, {noAlt: true, strict: true})) : [];
+        if (A0 && B0 && P0 && A0[0] && A0[0].op === "if" && A0[0].skip === A0.length - 1) {
+          const Xs = A0.slice(1);
+          return [...P0, {op: "if", c: A0[0].c, skip: Xs.length + B0.length + 2}, {op: "choice", q: "どちらにする？", a: cm[2], b: tb2.replace(/。$/, ""), skipA: Xs.length + 1}, ...Xs, {op: "jump", n: B0.length}, ...B0];
+        }
+      }
       const ta = text.slice(0, k), tb = text.slice(k + 5), A = body(ta, Object.assign({}, opt, {noAlt: true, strict: true})), B = A && body(tb, Object.assign({}, opt, {noAlt: true, strict: true}));
       if (A && B) return [{op: "choice", q: "どちらにする？", a: ta.replace(/。/g, " "), b: tb.replace(/。$/, "").replace(/。/g, " "), skipA: A.length + 1}, ...A, {op: "jump", n: B.length}, ...B];
     }
@@ -1424,7 +1455,7 @@ const OLD_SENT = [
   [/自分のトラッシュにある(.*?)(スピリット|ネクサス)カード[1１]枚を選んで、?コストを支払わずに(?:自分のフィールドに)?(召喚|配置)(?:することが)?できる/g, "自分のトラッシュの$1$2カード1枚を指定できる。それをコストを支払わずに$3する"],
   [/コスト(\d+)～(\d+)の/g, (m, a, b) => `コスト${Array.from({length: b - a + 1}, (_, i) => +a + i).join("/")}の`],
   // 5回目：アタック時
-  [/『アタック時』このスピリットは、?(.*?)(?:相手の)?スピリット(?:から|に)ブロックされない/g, "このスピリットは、$1相手のスピリットからブロックされない"],
+  [/『アタック時』このスピリットは、?(.*?)(?:相手の)?スピリット(?:から|に)ブロックされない(?=。?(?:\n|$))/g, "このスピリットは、$1相手のスピリットからブロックされない"],
   [/相手のLv(\d)スピリット/g, "Lv$1の相手のスピリット"],
   [/このスピリットと同じBPを持つスピリット1体を破壊できる/g, "このスピリットと同じBPの自分か相手のスピリット1体を指定できる。それを破壊する"],
   [/自分のフィールドの([赤紫緑白黄青])のネクサス1つにつき/g, "自分の$1のネクサス1つにつき"],
@@ -1571,6 +1602,7 @@ const abReady = a => a.kind === "keyword" || a.text === "-" || a.kind === "stati
 function normalize(eff, old = false, no = "") {
   let t = eff.replace(/［/g, "[").replace(/］/g, "]").replace(/\r/g, "");
   if (old && isEra6(no)) t = era6Words(t);
+  if (old && isEra5(no)) t = era5Words(t);
   if (old && (isEra2(no) || isEra34(no))) t = t.replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/Ｌ[vｖ]/g, "Lv");  // 2期の元データの全角数字・「Ｌv」
   if (old) t = t.replace(/\[(Lv[^\]:：]*?)[:：]フラッシュ\](?!【神速】)/g, "[$1]【起動：フラッシュ】");  // 旧：[Lv1-Lv2:フラッシュ] → 起動効果
   t = t.replace(/\[Lv(\d)((?:[-・]Lv\d)*)\]/g, (m, a, rest) => { const ns = [a, ...(rest.match(/\d/g) || [])].map(Number); return `[Lv${Math.min(...ns)}${ns.length > 1 ? "-" + Math.max(...ns) : ""}]`; });
@@ -1589,7 +1621,7 @@ function normalize(eff, old = false, no = "") {
   if (old && (isEra4(no) || isEra56(no))) for (const [a, b] of OLD4) t = t.replace(a, b);
   // 5期【連鎖：条件《色シンボル》】（自分の色シンボルがあるとき、下の効果を続けて発揮する）色：効果 → 直前の文の続き「自分の色シンボルがあるなら、効果」（前の効果が不発でも続く。2026-12-14）
   if (old && isEra56(no)) t = t.replace(/『(召喚時|破壊時|アタック時|ブロック時)』効果を持(つ|たない)/g, "$1効果を持$2");  // 見出しの『召喚時』と区別する（5期）
-  if (old && isEra56(no)) { t = t.replace(/L[ｖv]/g, "Lv").replace(/\n*【連鎖：条件《([赤紫緑白黄青\/]+)シンボル》】\n[（(][^）)\n]*[）)]\n((?:[赤紫緑白黄青]+：[^\n]*\n(?=[赤紫緑白黄青]+：))*[赤紫緑白黄青]+：[^\n]*)/g, (m, cs, body) => body.trim().split("\n").map(l => l.trim().replace(/^([赤紫緑白黄青]+)：/, (x, k) => "自分の" + [...new Set(k)].map(c => { const n = [...k].filter(y => y === c).length; return n > 1 ? `${c}シンボルが${n}つ以上あるなら、` : `${c}シンボルがあるなら、`; }).join("自分の"))).join("")); }  // 6期「白白：」＝白シンボル2つ以上
+  if (old && isEra56(no)) { t = t.replace(/L[ｖv]/g, "Lv").replace(/\n*【連鎖：条件《([赤紫緑白黄青\/]+)シンボル》】\n[（(][^）)\n]*[）)]\n((?:[赤紫緑白黄青]+：[^\n]*\n(?=[赤紫緑白黄青]+：))*[赤紫緑白黄青]+：[^\n]*)/g, (m, cs, body) => body.trim().split("\n").map(l => l.trim().replace(/^([赤紫緑白黄青]+)：(.*)$/, (x, k, rest) => { const pre = "自分の" + [...new Set(k)].map(c => { const n = [...k].filter(y => y === c).length; return n > 1 ? `${c}シンボルが${n}つ以上あるなら、` : `${c}シンボルがあるなら、`; }).join("自分の"); return pre + rest.replace(/。その後、/g, "。" + pre); })).join("")); }  // 6期「白白：」＝白シンボル2つ以上
   if (old && isEra34(no)) for (const [a, b] of OLD3) t = t.replace(a, b);
   // 古い言い回し → 今の言い回し（意味は同じもの）
   for (const [a, b] of OLD_WORDS) t = t.replace(a, b);
@@ -1645,6 +1677,21 @@ const ERA6_POST = [
   [/(スピリットのアタックでは、(?:お互い|自分|相手)のライフは)減らない/g, "$1減らされない"],
   [/このターン中、(?:その|指定された)(?:⟦[両極]⟧)?スピリットは自分のライフを減らせない/g, "このターン中、それは自分のライフを減らせない"],
 ];
+// 5期の言い回し → 読める形（2026-12-14）
+function era5Words(t) {
+  return t.replace(/このスピリットに([赤紫緑白黄青神])のシンボル(\d+)つを追加する/g, "このスピリットに$1シンボル$2つを追加する")
+    .replace(/(このスピリット|それ)のシンボルを([赤紫緑白黄青])のシンボル(\d+)つにする/g, "$1を$2シンボル$3つにする")
+    .replace(/(その後、)?自分は、?手札(\d+)枚を破棄する/g, "$1自分の手札$2枚を破棄する")
+    .replace(/(自分の[^。、]*?スピリットがいる)(?:とき|時)、さらに、/g, "$1なら、")
+    .replace(/自分(?:は|の)、?デッキを上から(\d+)枚オープンできる。そのカードが([^。]*?カード(?:\/[^。]*?カード)?)(?:の|なら、?)(?:とき|)、?(?:自分の)?手札に加える。(?:他のカード|それ以外)のときは破棄する/g, "自分のデッキの上から$1枚をオープンする。その中の$2$1枚を手札に加える。残りは破棄する")
+    .replace(/(相手|自分)の([^、。▷『』]*?)(スピリット|ネクサス)(?:(\d+)(?:体|つ))?のコア(\d+)個(?:ずつ)?を(?:相手の|自分の)?(リザーブ|トラッシュ|ボイド)に置く/g, (m0, w, d, k, c, n, z) => `${d}${w}の${k}${c || 1}${k === "ネクサス" ? "つ" : "体"}を指定する。それ${c > 1 ? "ら" : ""}のコア${n}個${c > 1 ? "ずつ" : ""}を${z}に置く`)
+    .replace(/(このターン中|このターンの間|このバトル中|このバトルの間)、(?:その|指定された)スピリットは/g, (_, d) => d.replace("の間", "中") + "、それは")
+    .replace(/(このターン中|このターンの間|このバトル中|このバトルの間)、指定された(相手の)?スピリット(?:は|を)/g, (_, d) => d.replace("の間", "中") + "、それは")
+    .replace(/(?:このスピリットが|このスピリットは、?)相手の効果(?:で|によって)破壊された(?:とき|時)、?(?:このスピリットは、?)?/g, "『破壊時』相手の効果で破壊されたなら、このスピリットは")
+    .replace(/このスピリットは(回復|疲労|同じ)状態でフィールドに残り、/g, "このスピリットは$1状態で自分のフィールドに残る。")
+    .replace(/このスピリットは(回復|疲労|同じ)状態でフィールドに残る/g, "このスピリットは$1状態で自分のフィールドに残る")
+    .replace(/([^。\n]*?)なら、手札にあるこのカードを(?:召喚する(?:時|とき)、)?コスト(\d+)(?:にする|として扱う)/g, "手札のこのカードは、$1なら、コスト$2にする");
+}
 // 6期（アルティメット編）の言い回し → 読める形（2026-12-14）
 // ・Ｕ/Ｗ/Ｘ を半角に。説明だけの行（（Ｕトリガー：…）など、行まるごと（）のもの）は消す
 // ・「このアルティメット」は「このスピリット」と同じ扱い（自身を指すだけ）
@@ -1653,7 +1700,7 @@ const ERA6_POST = [
 function era6Words(t) {
   t = t.replace(/Ｕ/g, "U").replace(/Ｗ/g, "W").replace(/Ｘ/g, "X");
   t = t.replace(/このスピリット\/アルティメット/g, "このスピリット").replace(/『相手によるこの(?:スピリット|アルティメット)の破壊時』/g, "『相手による破壊時』");
-  t = t.replace(/(?:その後、)?自分は、?手札(\d+)枚を破棄する/g, "自分の手札$1枚を破棄する");
+  t = t.replace(/(その後、)?自分は、?手札(\d+)枚を破棄する/g, "$1自分の手札$2枚を破棄する");  // その後、は残す（【連鎖】の中の「その後」を条件の中に入れるため。5期 BS19-X03）
   t = t.split("\n").map(ln => /【WUトリガー】/.test(ln) ? ln.replace(/(?<!W)Uトリガーがヒットした(とき|時)/g, "WUトリガーがヒットした$1") : ln).join("\n");
   return t.split(/(「[^」\n]*」)/).map((x, i) => i % 2 ? x : x
     .replace(/このアルティメット(?!カード)/g, "このスピリット").replace(/このアルティメットカード/g, "このカード")
@@ -3128,6 +3175,26 @@ const SAME = (ids, entry) => { for (const id of ids) (FIX7[id] = FIX7[id] || [])
 SAME(["BS20-002", "BS20-013", "BS20-022", "BS20-030", "BS20-039", "BS20-047"], [/コスト3以下の自分のスピリットすべては、相手の効果で破壊された時、疲労状態でフィールドに残ることができる/,
   EVT({ev: "destroyed_any", subj: "mine", f: {costMax: 3}, how: "相手の効果で"}, [{op: "may", what: "疲労状態でフィールドに残す"}, {op: "revive", tgt: "ev", tapped: true}], "コスト3以下の自分のスピリットが相手の効果で破壊された時、疲労状態でフィールドに残ることができる")]);
 for (const [k, v] of Object.entries(FIX7)) FIX[k] = (FIX[k] || []).concat(v);
+// ===== 5期 区切り3（2026-12-14）：残りの能力を、既存の部品の組み合わせで書く
+const FIX8 = {
+  // @@FIX8-BEGIN
+  "BS19-080": [[/そのスピリットと同じBPの相手のスピリット1体を破壊する/, EVT({ev: "attack", subj: "mine", f: {fam: ["地竜"]}}, [{op: "selev"}, SEL1("op", "spirit", {bpEqSel: true}), DESTROY], "系統：「地竜」を持つ自分のスピリットがアタックした時、そのスピリットと同じBPの相手のスピリット1体を破壊する")]],
+  "BS19-088": [[/増えたカード1枚につき、(?:自分はデッキから)?1枚ドロー/, EVT({ev: "hand_added", subj: "opp", srcKinds: ["spirit", "magic"]}, [{op: "count", what: "evN", per: 1}, {op: "draw", n: 1, mult: true}], "相手のスピリット/マジックの効果で相手の手札が増えた時、増えたカード1枚につき、1枚ドローする")]],
+  "BS20-030": [[/増えたカード1枚につき、相手は、相手の手札1枚を破棄する/, EVT({ev: "hand_added", subj: "opp"}, [{op: "count", what: "evN", per: 1}, {op: "hand", who: "op", n: 1, to: "trash", mult: true}], "相手の手札が増えた時、増えたカード1枚につき、相手は手札1枚を破棄する")]],
+  "BS22-070": [[/増えたカード1枚につき、相手は、相手の手札1枚を破棄する/, EVT({ev: "hand_added", subj: "opp"}, [{op: "count", what: "evN", per: 1}, {op: "hand", who: "op", n: 1, to: "trash", mult: true}], "相手の効果によって相手の手札が増えた時、増えたカード1枚につき、相手は手札1枚を破棄する")]],
+  "BS21-054": [[/増えたカード1枚につき、相手のデッキの上から1枚を破棄する/, EVT({ev: "hand_added", subj: "opp"}, [{op: "count", what: "evN", per: 1}, {op: "mill", n: 1, mult: true}], "相手の効果によって相手の手札が増えた時、増えたカード1枚につき、相手のデッキの上から1枚を破棄する")],
+    [/そのスピリットのコストと同じ枚数破棄する/, EVT({ev: "life_hit", subj: "mine", f: {fam: ["星魂"]}}, [{op: "selev"}, {op: "mill", n: "selCost"}], "系統：「星魂」を持つ自分のスピリットのアタックによって相手のライフを減らした時、相手のデッキを上から、そのスピリットのコストと同じ枚数破棄する")]],
+  "BS19-X04": [[/相手のスピリットが手札に戻った時、自分のスピリット1体を回復させる/, EVT({ev: "bounced", subj: "op", f: {kindIs: "spirit"}}, [SEL1("me", "spirit", {state: "tapped"}), UNTAP_SEL], "相手のスピリットが手札に戻った時、自分のスピリット1体を回復させる")]],
+  "BS21-034": [[/そのスピリットをBP\+3000する/, EVT({ev: "block_ev", subj: "mine", f: {color: "白"}}, [{op: "selev"}, {op: "bp", tgt: "sel", d: 3000, dur: "turn"}], "自分の白のスピリットがブロックした時、そのスピリットをBP+3000する")],
+    [/相手の合体していないスピリットすべては、可能ならば必ずアタックする/, ST([{op: "flag", tgt: "all", who: "op", k: "mustAttack", f: {fused: false}, dur: "static"}], "合体していない相手のスピリットすべては、可能ならば必ずアタックする")]],
+  "BS21-069": [[/バトルしている自分のスピリットをBP\+2000する/, ST([{op: "bpall", f: {battling: true}, d: 2000}], "バトルしている自分のスピリットをBP+2000する")]],
+  "BS20-025": [[/コア1個につき、そのスピリットをBP\+1000する/, ST([{op: "bpall", f: {battling: true}, d: 1000, perCore: true}], "バトルしている自分のスピリットのコア1個につき、そのスピリットをBP+1000する")]],
+  "BS23-004": [[/そのコストを-2する/, ST([{op: "flag", tgt: "self", k: "summonTapHelp", v: 2, f: {fam: ["滅龍"], costMin: 9}, dur: "static"}], "系統：「滅龍」を持つコスト9以上のスピリットカードを召喚するとき、このスピリットを疲労させることで、そのコストを-2する")]],
+  "BS23-010": [[/そのコストを-2する/, ST([{op: "flag", tgt: "self", k: "summonTapHelp", v: 2, f: {nameHas: "アルデウス"}, dur: "static"}], "カード名に「アルデウス」と入っているスピリットカードを召喚するとき、このスピリットを疲労させることで、そのコストを-2する")]],
+  "BS23-037": [[/そのコストを-2する/, ST([{op: "flag", tgt: "self", k: "summonTapHelp", v: 2, f: {nameHas: "ベヒモス"}, dur: "static"}], "カード名に「ベヒモス」と入っているスピリットカードを召喚するとき、このスピリットを疲労させることで、そのコストを-2する")]],
+  // @@FIX8-END
+};
+for (const [k, v] of Object.entries(FIX8)) FIX[k] = (FIX[k] || []).concat(v);
 
 // 2期のキーワード能力（どのカードでも同じ書き方）：行に当たる正規表現 → 能力を作る関数（2026-12-09）
 const OLD_KW = [
@@ -3176,7 +3243,7 @@ function fixAbs(no, abs) {
 }
 let SPLIT_ON = false;  // splitRenyo は 6期のカードを読むときだけ（ほかの期の結果を変えない）
 function parseFace(f) {
-  SPLIT_ON = !!f.no && isEra6(f.no);
+  SPLIT_ON = !!f.no && (isEra6(f.no) || isEra5(f.no));  // 連用形で分ける読み方は5期・6期だけ
   try { return parseFace0(f); } finally { SPLIT_ON = false; }
 }
 function parseFace0(f) {

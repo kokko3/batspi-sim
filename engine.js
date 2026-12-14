@@ -477,7 +477,7 @@ function staticBonus(st, p, fc) {  // 常時効果の BP+（このスピリッ�
   const me = face(fc.no, fc.side);
   for (const c of st.players[p].field) for (const [s, k] of staticActive(st, p, c)) {
     if (s.op === "bp" && c.uid === fc.uid) d += s.d * k;
-    if (s.op === "bpall" && isUnitK(me.kind) && ((s.orSelf && c.uid === fc.uid) || cardOk(st, p, fc, me, s.f, true))) d += s.d * k;
+    if (s.op === "bpall" && isUnitK(me.kind) && ((s.orSelf && c.uid === fc.uid) || cardOk(st, p, fc, me, s.f, true))) d += s.d * k * (s.perCore ? totalCores(st, p, fc) : 1);  // perCore：コア1個につき（5期 BS20-025）
   }
   return d;
 }
@@ -605,6 +605,7 @@ function cardOk(st, q, fc, fa, f, noBp = false) {
   if (f.souryouTurn && !(fc && fc.via === "souryou" && fc.viaTurn === st.turn)) return false;
   if (f.exSym && !(fa.symbols || []).some(x => x.endsWith("EX"))) return false;
   if (f.state && (!fc || (f.state === "up") !== (fc.state === "up"))) return false;
+  if (f.battling && !(fc && st && st.battle && (st.battle.attacker === fc.uid || st.battle.blocker === fc.uid))) return false;  // 部品 battling：バトルしている（5期 BS21-069・BS20-025）
   if (f.marked && !(fc && fc.marks && fc.marks[f.marked] === st.turn)) return false;
   if (f.unmarked && fc && fc.marks && fc.marks[f.unmarked] === st.turn) return false;  // 部品 unmarked：その印が付いていない（3期 冥王神龍クロノ・ハデス「指定されなかったスピリットすべて」）  // 部品：このターン mark の印が付いた（【暴風】で疲労した など）
   if (!noBp && f.bpMax != null && !(fc && bp(st, q, fc) <= f.bpMax)) return false;
@@ -618,6 +619,7 @@ function cardOk(st, q, fc, fa, f, noBp = false) {
   if (f.costMin != null && !costs.some(c => c >= f.costMin)) return false;  // 部品 costMin：コストN以上（4期 BS18-045）
   if (f.costMin != null && !costs.some(c => c >= f.costMin)) return false;
   if (f.costIn && !costs.some(c => f.costIn.includes(c))) return false;
+  if (f.costNotIn && costs.some(c => f.costNotIn.includes(c))) return false;  // 部品 costNotIn：コストがそのどれでもない（5期 BS20-045）
   if (f.lv != null && !(fc && level(st, q, fc) === f.lv)) return false;
   if (f.lvIn && !(fc && f.lvIn.includes(level(st, q, fc)))) return false;
   if (f.cores != null && !(fc && totalCores(st, q, fc) === f.cores)) return false;
@@ -1262,6 +1264,7 @@ function magicRules(st, p, c, f, a) {
     const v = s.v || {}, nm = face(fc.no, fc.side).name;
     if (v.once && st.magicUsed && st.magicUsed.turn === st.turn && (st.magicUsed[p] || []).length) err(`${nm}：マジックはターンに1回しか使えない`);
     if (v.all) err(`${nm}：マジックは使えない`);  // 部品 magicRule all（4期）
+    if (v.colors && [...(f.attributes || "")].some(ch => v.colors.includes(ch))) err(`${nm}：${v.colors}のマジックは使えない`);  // 部品 magicRule colors（5期 メイズ・ハイドラ）
     if (v.costMax != null && f.cost <= v.costMax) err(`${nm}：コスト${v.costMax}以下のマジックは使えない`);
     if (v.noFree && (a.soul_magic || payCost(st, p, c.no)[0] <= 0)) err(`${nm}：コストを払わなければマジックは使えない`);
     if (v.reserveOnly && (Object.keys(a.pay || {}).some(k => k !== "reserve" && +a.pay[k]) || (a.pay_soul && a.pay_soul !== "reserve"))) err(`${nm}：マジックのコストはすべてリザーブから払う`);  // 1期 螺旋の塔
@@ -1902,7 +1905,7 @@ function resolveBattle(st) {
       if (g.uids ? g.uids.includes(att.uid) : cardOk(st, p, att, face(att.no, att.side), g.f || {})) { const mx = g.max || 0; if (n > mx) log(st, q, `効果でライフは${mx ? mx + "しか" : ""}減らない`); n = Math.min(n, mx); }  // max 無し＝0（2026-12-08 ミストカーテンで NaN になりライフ0でも続いた）
     }
     for (const g of ruleFlags(st, q, "lifeGuardF")) if (n && cardOk(st, p, att, face(att.no, att.side), g.f || {})) { log(st, q, "効果で、このスピリットのアタックではライフは減らない"); n = 0; }
-    if (n && ruleFlags(st, q, "lifePerSpirit").length) { const m = st.lifePer && st.lifePer.turn === st.turn ? st.lifePer : (st.lifePer = {turn: st.turn}), k0 = m[att.uid] || 0, cap = Math.max(0, 1 - k0); if (n > cap) log(st, q, `効果で、ライフはこのスピリットからターンに1までしか減らない`); n = Math.min(n, cap); m[att.uid] = k0 + n; }  // 部品 lifePerSpirit：自分のライフは、ターンごとに相手のスピリット1体から1までしか減らない（3期 絶望壁の要塞）
+    if (n && ruleFlags(st, q, "lifePerSpirit").some(r => !r.f || cardOk(st, p, att, face(att.no, att.side), r.f))) { const m = st.lifePer && st.lifePer.turn === st.turn ? st.lifePer : (st.lifePer = {turn: st.turn}), k0 = m[att.uid] || 0, cap = Math.max(0, 1 - k0); if (n > cap) log(st, q, `効果で、ライフはこのスピリットからターンに1までしか減らない`); n = Math.min(n, cap); m[att.uid] = k0 + n; }  // 部品 lifePerSpirit：自分のライフは、ターンごとに相手のスピリット1体から1までしか減らない（3期 絶望壁の要塞）
     if (n) n = lifeMillGuard(st, q, p, att, n);  // 部品 lifeMillGuard（2期 六花の司書長サーガ・天の城門）  // 部品 lifeGuardF：f に合うスピリットのアタックではライフが減らない（2期 カイオーなど）
     if (!st.battle?.blocker) for (const c of st.players[q].field) if (staticActive(st, q, c).some(([s]) => s.op === "flag" && s.k === "lifeGuardBp") && bp(st, p, att) <= bp(st, q, c)) { if (n) log(st, q, `${cnameFc(c)} の効果で、ライフは減らない`); n = 0; }  // 初年度 硝子の女神フレイア
 const pl = st.players[q], noL = hasState(st, p, att, "noLife"); let hit = noL ? 0 : Math.min(n, pl.cores.life);
@@ -2573,6 +2576,7 @@ function runAuto0(st, w) {
     }
     if (s.op === "oncename") { A.pc++; continue; }
     if (s.op === "permod") { (A.adds = A.adds || []).push({op: s.tgt, key: s.key, add: s.add * perCount(st, p, s.cnt, A)}); A.pc++; continue; }
+    if (s.f && s.f.bpEqSel) { let b0 = -1; try { const r0 = cardAt(st, (ctx.sel || [])[0]); b0 = bp(st, r0[0], r0[2]); } catch (e) {} const g = Object.assign({}, s.f, {bpMax: b0, bpMin: b0}); delete g.bpEqSel; s = Object.assign({}, s, {f: g}); }  // 部品：f.bpEqSel＝選んだカードと同じBP（5期 BS19-080）
     if (s.f && s.f.costIn === "$num") s = Object.assign({}, s, {f: Object.assign({}, s.f, {costIn: [ctx.num || 0]})});  // 部品：f.costIn "$num"＝直前の pickCost で指定したコスト（4期 BS14-114）
     if (s.f && s.f.costIn === "$selCost") { let cst = -1; try { const r0 = cardAt(st, (ctx.sel || [])[0]); cst = face(r0[2].no, r0[2].side || "A").cost; } catch (e) {} s = Object.assign({}, s, {f: Object.assign({}, s.f, {costIn: [cst]})}); }  // 部品：f.costIn "$selCost"＝選んだカードと同じコスト（4期 BS16-072・P058）
     if (s.f && Array.isArray(s.f.fam) && s.f.fam.includes("$self")) s = Object.assign({}, s, {f: Object.assign({}, s.f, {fam: s.f.fam.filter(x => x !== "$self").concat(face(A.no, A.side).families || [])})});  // 部品：f.fam "$self"＝このカードと同じ系統（6期【招雷】）
@@ -3082,6 +3086,7 @@ function execStep(st, p, s, A) {
     for (const u of s.tgt === "self" ? [A.src] : ctx.sel) {
       let at; try { at = cardAt(st, u); } catch (e) { continue; }
       if (at[1] === "field") continue;
+      if (s.what === "bounce" && s.tgt === "sel" && at[1] === "trash") continue;  // トラッシュから手札へは下の case act（手札を増やせない・トラッシュから戻せない・手札が増えた時の確認つき）
       const zone = {bounce: "hand", deck_bottom: "deck_bottom", deck_top: "deck_top", remove: "removed", discard: "trash"}[s.what];
       moveCard(st, u, zone); log(st, at[0], `${face(at[2].no).name}：${ZONE_JA[at[1]] || at[1]} → ${ZONE_JA[zone]}`); fx(st, "move", at[0], [at[2]], {from: at[1], to: zone}); n++;
       if (at[1] === "hand" && zone === "trash") fireEvent(st, "hand_discarded", {owner: at[0], card: at[2], by: p, srcKind: A.inline ? "spirit" : face(A.no, A.side).kind});
