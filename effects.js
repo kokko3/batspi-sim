@@ -703,7 +703,7 @@ function sentence0(x) {
   if ((m = x.match(/^相手は、手札が(\d+)枚になるように相手の手札を破棄する$/))) return [{op: "hand", who: "op", n: 0, until: +m[1], to: "trash"}];
   if ((m = x.match(/^お互い、フィールドにスピリットを(\d+)体以上召喚できない$/))) return [{op: "flag", tgt: "rule", who: "both", k: "summonCap", v: +m[1] - 1, dur: "static"}];
   // 初年度：色を足す・【粉砕】【光芒】の追加・『召喚時』を止める
-  if ((m = x.match(/^このスピリットは([赤紫緑白黄青])のスピリットとしても扱う$/))) return [{op: "flag", tgt: "self", k: "colorAs", v: m[1], dur: "static"}];
+  if ((m = x.match(/^このスピリットは([赤紫緑白黄青])のスピリットとしても扱う$/))) return [{op: "flag", tgt: "self", k: "colorAs", v: m[1], dur: "static"}, {op: "flag", tgt: "self", k: "symColorAs", v: m[1], dur: "static"}];  // 旧文の読み替え：のちのエラッタで色だけでなくシンボルも変わると明記されるので、この時代から色とシンボルの両方を変える（2026-12-14 ユーザー）
   if ((m = x.match(/^このターン中、(.*?)自分の(.*?)スピリットすべては([赤紫緑白黄青])のスピリットとしても扱う$/))) { const f = parseDesc(m[1] + m[2]); return f && [{op: "sel", who: "me", type: "spirit", all: true, f}, {op: "flag", tgt: "sel", k: "colorAs", v: m[3], dur: "turn"}]; }
   if ((m = x.match(/^このスピリットの【粉砕】の効果で相手のデッキを破棄したとき、破棄するカードを\+(\d+)枚する$/))) return [{op: "flag", tgt: "self", k: "funsaiPlus", v: +m[1], dur: "static"}];
   if ((m = x.match(/^【粉砕】の効果で相手のデッキを破棄したとき、破棄するカードを\+(\d+)枚する$/))) return [{op: "flag", tgt: "rule", who: "me", k: "funsaiPlus", v: +m[1], dur: "static"}];
@@ -2851,8 +2851,8 @@ const FIX5 = {
   "PX17": [[/このスピリットは、相手のスピリットの効果を受けない/, ST([{op: "flag", tgt: "self", k: "armor", v: "赤紫緑白黄青", kinds: ["spirit"], dur: "static"}])],
     [/バトル終了時、自分の白のスピリット1体を手札に戻すことで▷このスピリットを回復させる/, {steps: [{op: "delay", ev: "battle_end", tgt: "self", dur: "battle", text: "バトル終了時、自分の白のスピリット1体を手札に戻して、このスピリットを回復させる", steps: [{op: "may", what: "自分の白のスピリット1体を手札に戻して、このスピリットを回復させる"}, SEL1("me", "spirit", {color: "白"}), BOUNCE, {op: "ifdid"}, UNTAP_SELF]}]}]],
   "SD06-007": [[/バトル終了時、自分のバースト1つを破棄することで▷このスピリットを回復させる/, {steps: [{op: "delay", ev: "battle_end", tgt: "self", dur: "battle", text: "バトル終了時、自分のバースト1つを破棄して、このスピリットを回復させる", steps: BDC("このスピリットを回復させる").concat([UNTAP_SELF])}]}]],
-  "SD06-008": [[/このスピリットを赤のスピリットとしても扱う/, ST([{op: "flag", tgt: "self", k: "colorAs", v: "赤", dur: "static"}])]],
-  "P066": [[/このスピリットは赤\/紫\/白\/黄\/青のスピリットとしても扱う/, ST([{op: "flag", tgt: "self", k: "colorAs", v: "赤紫白黄青", dur: "static"}])]],
+  "SD06-008": [[/このスピリットを赤のスピリットとしても扱う/, ST([{op: "flag", tgt: "self", k: "colorAs", v: "赤", dur: "static"}, {op: "flag", tgt: "self", k: "symColorAs", v: "赤", dur: "static"}])]],
+  "P066": [[/このスピリットは赤\/紫\/白\/黄\/青のスピリットとしても扱う/, ST([{op: "flag", tgt: "self", k: "colorAs", v: "赤紫白黄青", dur: "static"}, {op: "flag", tgt: "self", k: "symColorAs", v: "赤紫白黄青", dur: "static"}])]],
   "SD06-006": [[/相手のブレイヴ\/ネクサス、どちらか1つを破壊する/, {steps: [{op: "choice", q: "どちらを破壊する？", a: "相手の合体しているスピリットのブレイヴ1つ", b: "相手のネクサス1つ", skipA: 3}, SEL1("op", "spirit", {fused: true}), {op: "braveKill"}, {op: "jump", n: 2}, SEL1("op", "nexus"), DESTROY]}]],
   "SD06-010": [[/このスピリットとコスト2以下のスピリットはアタックできない/, ST([{op: "flag", tgt: "self", k: "noAttack", dur: "static"}, {op: "flag", tgt: "all", who: "any", k: "noAttack", f: {costMax: 2}, dur: "static"}])],
     [/自分のライフは、ターンごとに相手のスピリット1体から1までしか減らされない/, ST([{op: "flag", tgt: "rule", who: "me", k: "lifePerSpirit", dur: "static"}])]],
@@ -3197,7 +3197,7 @@ const FIX7 = {
   "BS19-010": [[/このターン中、系統：「地竜」を持つ自分のスピリットすべてに赤のシンボル1つを追加する/, REP(/赤のシンボル1つを追加/, [{op: "turnRule", r: {k: "sym", tgt: "all", who: "me", f: {fam: ["地竜"]}, v: ["赤"]}, text: "このターン中、系統：「地竜」を持つ自分のスピリットすべてに赤のシンボル1つを追加する"}])]],
   "BS19-011": [[/系統：「星竜」を持つ自分のスピリットがアタックした時、そのスピリットのBP以下の相手のスピリットにブロックされたら、/, "系統：「星竜」を持つ自分のスピリットがそのスピリットのBP以下の相手のスピリットにブロックされた時、"]],
   "BS19-014": [[/このターン中、このスピリットはLv1の相手のスピリットからブロックされない/, REP(/Lv1の相手のスピリットからブロックされない/, [{op: "flag", tgt: "self", k: "unblockBy", by: {lv: 1}, dur: "turn"}])],
-    [/このスピリットは黄のスピリットとしても扱う/, REP(/黄のスピリットとしても扱う/, [{op: "flag", tgt: "self", k: "colorAs", v: "黄", dur: "static"}])]],
+    [/このスピリットは黄のスピリットとしても扱う/, REP(/黄のスピリットとしても扱う/, [{op: "flag", tgt: "self", k: "colorAs", v: "黄", dur: "static"}, {op: "flag", tgt: "self", k: "symColorAs", v: "黄", dur: "static"}])]],
   // @@FIX7-END
 };
 // 同じ文を持つ複数のカードに同じ直しを当てる（カード専用の関数ではなく、部品の組み合わせ）
