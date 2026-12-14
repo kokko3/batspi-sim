@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.18</title>
+<title>バトスピシミュ v5.19</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -490,18 +490,22 @@ body.paying .prompt, body.paying #prompt { visibility:hidden; }
 .zdBg .cl { inset:-10%; background:
   radial-gradient(28% 22% at 22% 30%, #4a3c38 0, transparent 70%), radial-gradient(30% 26% at 78% 24%, #3e3436 0, transparent 70%),
   radial-gradient(34% 28% at 30% 78%, #40363a 0, transparent 70%), radial-gradient(30% 30% at 80% 76%, #463a36 0, transparent 70%),
-  radial-gradient(60% 60% at 50% 50%, #2a2224 0, #140f11 100%); filter:blur(12px); animation:zdDrift 6s ease-in-out infinite alternate; }
-.zdBg .cl2 { inset:-20%; opacity:.55; mix-blend-mode:screen; background:
+  radial-gradient(60% 60% at 50% 50%, #2a2224 0, #140f11 100%); animation:zdDrift 6s ease-in-out infinite alternate; }
+.zdBg .cl2 { inset:-20%; opacity:.45; background:
   radial-gradient(18% 12% at 35% 45%, #5a4e4a 0, transparent 70%), radial-gradient(16% 14% at 66% 55%, #544640 0, transparent 70%),
-  radial-gradient(20% 14% at 52% 20%, #4e4446 0, transparent 70%), radial-gradient(22% 16% at 48% 86%, #4c4040 0, transparent 70%); filter:blur(18px); animation:zdDrift 4.5s ease-in-out infinite alternate-reverse; }
-.zdBg .halo { inset:0; opacity:0; background:radial-gradient(circle at 50% 50%, transparent 0, transparent 28vmin, color-mix(in srgb, var(--zg) 55%, transparent) 46vmin, transparent 62vmin); mix-blend-mode:screen; }
+  radial-gradient(20% 14% at 52% 20%, #4e4446 0, transparent 70%), radial-gradient(22% 16% at 48% 86%, #4c4040 0, transparent 70%); animation:zdDrift 4.5s ease-in-out infinite alternate-reverse; }
+.zdBg .halo { inset:0; opacity:0; background:radial-gradient(circle at 50% 50%, transparent 0, transparent 28vmin, color-mix(in srgb, var(--zg) 55%, transparent) 46vmin, transparent 62vmin); }
 @keyframes zdDrift { from { transform:translate(-2%, 1%) scale(1); } to { transform:translate(2%, -1%) scale(1.06); } }
-.zdStreak { inset:0; opacity:0; background:
+.zdStreak { inset:-25%; opacity:0; background:
   repeating-linear-gradient(120deg, transparent 0 7vmax, rgba(255,250,200,.95) 7vmax 7.6vmax, transparent 7.6vmax 11vmax, rgba(255,240,150,.7) 11vmax 11.4vmax, transparent 11.4vmax 16vmax),
   radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--zr) 70%, #fff) 0, var(--zr) 40%, color-mix(in srgb, var(--zg) 70%, #000) 100%); }
-.zdSvg { position:absolute; overflow:visible; }
-.zdSvg .zdStars circle, .zdSvg .zdFig { transform-box:fill-box; transform-origin:center; }
-.zdBeam { left:50%; top:-10%; width:34vmin; height:120%; opacity:0; background:linear-gradient(90deg, transparent, color-mix(in srgb, var(--zr) 50%, #fff) 30%, #fff 50%, color-mix(in srgb, var(--zr) 50%, #fff) 70%, transparent); filter:blur(6px); mix-blend-mode:screen; }
+.zdStage { position:absolute; will-change:transform; transform-origin:50% 50%; }
+.zdStage > * { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
+.zdFigBox { will-change:transform, opacity; opacity:0; }
+.zdFigBox svg { width:100%; height:100%; overflow:visible; }
+.zdSvg .zdStars .st { transform-box:fill-box; transform-origin:center; }
+.zdBg .cl, .zdBg .cl2, .zdStreak, .zdBeam { will-change:transform; }
+.zdBeam { left:50%; top:-10%; width:34vmin; height:120%; opacity:0; background:linear-gradient(90deg, transparent, color-mix(in srgb, var(--zr) 50%, #fff) 30%, #fff 50%, color-mix(in srgb, var(--zr) 50%, #fff) 70%, transparent); }
 .zdFlash { inset:0; opacity:0; background:radial-gradient(circle at 50% 50%, #fffbe0 0, #ffe9a0 40%, #ffd060 100%); }
 @media (prefers-reduced-motion: reduce) { .zdWrap { display:none; } }
 #netBadge{position:fixed;right:8px;bottom:8px;z-index:50;font-size:12px;padding:3px 8px;border-radius:10px;background:#244;color:#cfe;pointer-events:none}
@@ -1312,11 +1316,15 @@ function zodiacSummon(el, n, delay, f) {
   setTimeout(() => zodiacPlay(el, n, f, zd, ZD_COL[k]), T0);
   return T0 + ZD_MS;
 }
+// 軽くする工夫（2026-12-14 ユーザー「重すぎる」）：
+// - 輪郭を出す重いフィルターは、動かない別の SVG（.zdFigBox）にだけ掛ける。そこは1回描いたら、あとは拡大・透明度を合成で動かすだけ
+// - 輪・線・星の光はぼかしでなく、太く薄い線を重ねて出す（毎コマのぼかしをやめる）
+// - 寄り（ズーム）は SVG の中でなく、外の箱（.zdStage）の transform で。盤面の寄り・背景の雲・光の柱にもフィルターを掛けない
 function zodiacPlay(el, n0, f, zd, col) {
   const n = el && el.isConnected ? boxOf(el) : n0;
   const app = $("#app") || document.body, Wv = innerWidth, Hv = innerHeight, id = "zd" + (++zdSeq);
   const ox = n.x / Wv * 100, oy = n.y / Hv * 100;
-  const S = Math.min(Wv, Hv) * .94;  // 紋章の大きさ（正方形の舞台）
+  const S = Math.min(Wv, Hv) * .94, k = S / 1000;  // 紋章の大きさ（正方形の舞台）・SVG の 1 単位の px
   // 星座：-1〜1 → 半径 300 の中へ。線は星の順に引く
   const P = zd.s.map(([x, y, b]) => [x * 300, y * 300, b]);
   const lines = zd.l.map(([a, b], i) => { const [x1, y1] = P[a], [x2, y2] = P[b]; return {x1, y1, x2, y2, len: Math.hypot(x2 - x1, y2 - y1), i}; });
@@ -1325,72 +1333,73 @@ function zodiacPlay(el, n0, f, zd, col) {
   // カードの絵の場所（カード 675×983 の上の方）を輪の中心に。幅は輪の内側より少し広く
   const cw = 960, chh = cw * 983 / 675;
   const src = imgSrc(f.c.no);
+  const ringC = (r, w, op, c) => `<circle r="${r}" fill="none" stroke="${c}" stroke-width="${w}" opacity="${op}"/>`;
   const box = document.createElement("div"); box.className = "zdWrap";
   box.style.setProperty("--zr", col.ring); box.style.setProperty("--zg", col.glow);
   box.innerHTML = `<div class="zdBg"><i class="cl"></i><i class="cl2"></i><i class="halo"></i></div>
     <i class="zdStreak"></i>
-    <svg class="zdSvg" viewBox="-500 -500 1000 1000" style="width:${S}px;height:${S}px;left:${(Wv - S) / 2}px;top:${(Hv - S) / 2}px">
-      <defs>
-        <filter id="${id}e" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
-          <feColorMatrix type="matrix" values=".3 .59 .11 0 0  .3 .59 .11 0 0  .3 .59 .11 0 0  0 0 0 1 0"/>
-          <feConvolveMatrix order="3" kernelMatrix="-1 -1 -1 -1 8 -1 -1 -1 -1" preserveAlpha="true"/>
-          <feComponentTransfer><feFuncR type="linear" slope="3.2" intercept="-.12"/><feFuncG type="linear" slope="3.2" intercept="-.12"/><feFuncB type="linear" slope="3.2" intercept="-.12"/></feComponentTransfer>
-          <feColorMatrix type="matrix" values="0 0 0 0 ${fr}  0 0 0 0 ${fg}  0 0 0 0 ${fb}  .34 .33 .33 0 0" result="e"/>
-          <feGaussianBlur in="e" stdDeviation="5" result="b"/>
-          <feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="e"/></feMerge>
-        </filter>
-        <filter id="${id}g" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="9" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-        <filter id="${id}s" x="-200%" y="-200%" width="500%" height="500%"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-        <radialGradient id="${id}f" gradientUnits="userSpaceOnUse" cx="0" cy="-80" r="370"><stop offset=".62" stop-color="#fff"/><stop offset="1" stop-color="#000"/></radialGradient>
-        <mask id="${id}m"><circle r="415" fill="url(#${id}f)"/></mask>
-      </defs>
-      <g class="zdZoom">
-        <g class="zdFig" mask="url(#${id}m)"><image href="${src}" x="${-cw / 2}" y="${-chh * .37}" width="${cw}" height="${chh}" filter="url(#${id}e)" preserveAspectRatio="none"/></g>
-        <g class="zdRing" filter="url(#${id}g)">
-          <circle class="o" r="468" fill="none" stroke="${col.ring}" stroke-width="16"/>
-          <circle class="i" r="436" fill="none" stroke="${col.inner}" stroke-width="5"/>
+    <div class="zdStage" style="width:${S}px;height:${S}px;left:${(Wv - S) / 2}px;top:${(Hv - S) / 2}px">
+      <div class="zdFigBox"><svg viewBox="-500 -500 1000 1000">
+        <defs>
+          <filter id="${id}e" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
+            <feColorMatrix type="matrix" values=".3 .59 .11 0 0  .3 .59 .11 0 0  .3 .59 .11 0 0  0 0 0 1 0"/>
+            <feConvolveMatrix order="3" kernelMatrix="-1 -1 -1 -1 8 -1 -1 -1 -1" preserveAlpha="true"/>
+            <feComponentTransfer><feFuncR type="linear" slope="3.2" intercept="-.12"/><feFuncG type="linear" slope="3.2" intercept="-.12"/><feFuncB type="linear" slope="3.2" intercept="-.12"/></feComponentTransfer>
+            <feColorMatrix type="matrix" values="0 0 0 0 ${fr}  0 0 0 0 ${fg}  0 0 0 0 ${fb}  .34 .33 .33 0 0" result="e"/>
+            <feGaussianBlur in="e" stdDeviation="5" result="b"/>
+            <feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="e"/></feMerge>
+          </filter>
+          <radialGradient id="${id}f" gradientUnits="userSpaceOnUse" cx="0" cy="-80" r="370"><stop offset=".62" stop-color="#fff"/><stop offset="1" stop-color="#000"/></radialGradient>
+          <mask id="${id}m"><circle r="415" fill="url(#${id}f)"/></mask>
+        </defs>
+        <g mask="url(#${id}m)"><image href="${src}" x="${-cw / 2}" y="${-chh * .37}" width="${cw}" height="${chh}" filter="url(#${id}e)" preserveAspectRatio="none"/></g>
+      </svg></div>
+      <svg class="zdSvg" viewBox="-500 -500 1000 1000">
+        <g class="zdRing">
+          <g class="o">${ringC(468, 60, .12, col.glow)}${ringC(468, 36, .22, col.ring)}${ringC(468, 16, 1, col.ring)}</g>
+          <g class="i">${ringC(436, 14, .25, col.inner)}${ringC(436, 5, 1, col.inner)}</g>
         </g>
-        <g class="zdLines" filter="url(#${id}s)">${lines.map(L => `<line x1="${L.x1}" y1="${L.y1}" x2="${L.x2}" y2="${L.y2}" stroke="#ffb45a" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="${L.len}" stroke-dashoffset="${L.len}"/>`).join("")}</g>
-        <g class="zdStars" filter="url(#${id}s)">${P.map(([x, y, b]) => `<circle cx="${x}" cy="${y}" r="${5 + b * 3}" fill="#fff"/>`).join("")}</g>
-      </g>
-    </svg>
+        <g class="zdLines">${lines.map(L => `<g><line x1="${L.x1}" y1="${L.y1}" x2="${L.x2}" y2="${L.y2}" stroke="#ffb45a" stroke-width="12" opacity=".3" stroke-linecap="round" stroke-dasharray="${L.len}" stroke-dashoffset="${L.len}"/><line x1="${L.x1}" y1="${L.y1}" x2="${L.x2}" y2="${L.y2}" stroke="#ffb45a" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="${L.len}" stroke-dashoffset="${L.len}"/></g>`).join("")}</g>
+        <g class="zdStars">${P.map(([x, y, b]) => `<g class="st"><circle cx="${x}" cy="${y}" r="${(5 + b * 3) * 2.8}" fill="#fff" opacity=".22"/><circle cx="${x}" cy="${y}" r="${(5 + b * 3) * 1.7}" fill="#fff" opacity=".3"/><circle class="c" cx="${x}" cy="${y}" r="${5 + b * 3}" fill="#fff"/></g>`).join("")}</g>
+      </svg>
+    </div>
     <i class="zdBeam"></i><i class="zdFlash"></i>`;
   document.body.appendChild(box);
   try { box.popover = "manual"; box.showPopover(); } catch (e) {}
-  const q = s => box.querySelector(s), qa = s => [...box.querySelectorAll(s)], A = (e, k, o) => e.animate(k, {fill: "both", ...o});
-  const bg = q(".zdBg"), zoom = q(".zdZoom"), C = r => `circle(${r} at ${ox}% ${oy}%)`;
-  // 入り：盤面がカードへ寄って白く飛ぶ → カードの色の閃光と光の筋 → 暗い雲が丸く開く
+  const q = s => box.querySelector(s), qa = s => [...box.querySelectorAll(s)], A = (e, kf, o) => e.animate(kf, {fill: "both", ...o});
+  const bg = q(".zdBg"), stage = q(".zdStage"), C = r => `circle(${r} at ${ox}% ${oy}%)`;
+  // 入り：盤面がカードへ寄って消える → カードの色の閃光と光の筋 → 暗い雲が丸く開く
   app.style.transformOrigin = `${n.x}px ${n.y}px`;
-  A(app, [{transform: "scale(1)", filter: "none"}, {transform: "scale(2.2)", filter: "brightness(1.8) blur(6px)"}], {duration: 260, easing: "cubic-bezier(.6,0,1,.6)", fill: "none"});
-  A(q(".zdStreak"), [{opacity: 0, backgroundPosition: "0 0"}, {opacity: .95, offset: .3}, {opacity: 0, backgroundPosition: "-40vmax 60vmax"}], {duration: 460, delay: 80, easing: "ease-out"});
+  A(app, [{transform: "scale(1)", opacity: 1}, {transform: "scale(2.2)", opacity: .3}], {duration: 260, easing: "cubic-bezier(.6,0,1,.6)", fill: "none"});
+  A(q(".zdStreak"), [{opacity: 0, transform: "translate(0,0)"}, {opacity: .95, offset: .3}, {opacity: 0, transform: "translate(-12vmax,18vmax)"}], {duration: 460, delay: 80, easing: "ease-out"});
   A(bg, [{clipPath: C("0%")}, {clipPath: C("150%")}], {duration: 240, delay: 200, easing: "cubic-bezier(.5,0,.9,.5)"});
   setTimeout(() => { app.style.opacity = "0"; }, 320);
-  // 輪：外の太い輪 → 内の細い輪を一周描く。描き終わったら光が脈打つ
-  const ring = q(".zdRing"), ro = q(".zdRing .o"), ri = q(".zdRing .i"), Co = 2 * Math.PI * 468, Ci = 2 * Math.PI * 436;
+  // 輪：外の太い輪 → 内の細い輪を一周描く
+  const ring = q(".zdRing"), ros = qa(".zdRing .o circle"), ris = qa(".zdRing .i circle"), Co = 2 * Math.PI * 468, Ci = 2 * Math.PI * 436;
   A(ring, [{opacity: 0}, {opacity: 1}], {duration: 120, delay: 300});
-  A(ro, [{strokeDasharray: `${Co}`, strokeDashoffset: Co}, {strokeDasharray: `${Co}`, strokeDashoffset: 0}], {duration: 420, delay: 300, easing: "cubic-bezier(.3,.6,.4,1)"});
-  A(ri, [{strokeDasharray: `${Ci}`, strokeDashoffset: -Ci}, {strokeDasharray: `${Ci}`, strokeDashoffset: 0}], {duration: 420, delay: 380, easing: "cubic-bezier(.3,.6,.4,1)"});
+  ros.forEach(c => A(c, [{strokeDasharray: `${Co}`, strokeDashoffset: Co}, {strokeDasharray: `${Co}`, strokeDashoffset: 0}], {duration: 420, delay: 300, easing: "cubic-bezier(.3,.6,.4,1)"}));
+  ris.forEach(c => A(c, [{strokeDasharray: `${Ci}`, strokeDashoffset: -Ci}, {strokeDasharray: `${Ci}`, strokeDashoffset: 0}], {duration: 420, delay: 380, easing: "cubic-bezier(.3,.6,.4,1)"}));
   A(q(".halo"), [{opacity: 0}, {opacity: 1, offset: .3}, {opacity: .7, offset: .6}, {opacity: 1}], {duration: 2000, delay: 600});
-  // 生き物の輪郭：うっすら浮かんで、少し縮みながら定まる
-  A(q(".zdFig"), [{opacity: 0, transform: "scale(1.06)"}, {opacity: .9, transform: "scale(1)"}], {duration: 600, delay: 520, easing: "ease-out"});
+  // 生き物の輪郭：うっすら浮かんで、少し縮みながら定まる（合成だけで動く）
+  A(q(".zdFigBox"), [{opacity: 0, transform: "scale(1.06)"}, {opacity: .9, transform: "scale(1)"}], {duration: 600, delay: 520, easing: "ease-out"});
   // 星が1つずつ灯り、線が星から星へ伸びる
-  const stars = qa(".zdStars circle"), ls = qa(".zdLines line");
+  const stars = qa(".zdStars .st"), cores = qa(".zdStars .c"), lg = qa(".zdLines > g");
   stars.forEach((s, i) => A(s, [{opacity: 0, transform: "scale(2.6)"}, {opacity: 1, transform: "scale(1)"}], {duration: 220, delay: 700 + i * 50, easing: "cubic-bezier(.2,.8,.3,1)"}));
-  ls.forEach((L, i) => A(L, [{strokeDashoffset: lines[i].len}, {strokeDashoffset: 0}], {duration: 170, delay: 820 + i * 55, easing: "linear"}));
+  lg.forEach((g, i) => g.querySelectorAll("line").forEach(L => A(L, [{strokeDashoffset: lines[i].len}, {strokeDashoffset: 0}], {duration: 170, delay: 820 + i * 55, easing: "linear"})));
   // 金色に強く光る（星は大きく、線は太く金色に）
   const G = 1750;
-  stars.forEach((s, i) => A(s, [{fill: "#ffffff", transform: "scale(1)"}, {fill: "#fff2a8", transform: "scale(1.7)", offset: .35}, {fill: "#ffe98a", transform: "scale(1.45)"}], {duration: 520, delay: G + i * 18, fill: "forwards", easing: "ease-out"}));
-  ls.forEach(L => A(L, [{stroke: "#ffb45a", strokeWidth: 3.5}, {stroke: "#ffd44a", strokeWidth: 7}], {duration: 380, delay: G, fill: "forwards"}));
-  A(ro, [{stroke: col.ring, strokeWidth: 16}, {stroke: col.inner, strokeWidth: 22, offset: .35}, {stroke: col.ring, strokeWidth: 18}], {duration: 520, delay: G, fill: "forwards"});  // 輪も一瞬白く
+  stars.forEach((s, i) => A(s, [{transform: "scale(1)"}, {transform: "scale(1.7)", offset: .35}, {transform: "scale(1.45)"}], {duration: 520, delay: G + i * 18, fill: "forwards", easing: "ease-out", composite: "replace"}));
+  qa(".zdStars circle").forEach(c => A(c, [{fill: "#ffffff"}, {fill: "#fff2a8", offset: .35}, {fill: "#ffe98a"}], {duration: 520, delay: G, fill: "forwards"}));
+  lg.forEach(g => { const [w, t] = g.querySelectorAll("line"); A(w, [{stroke: "#ffb45a", strokeWidth: 12}, {stroke: "#ffd44a", strokeWidth: 22}], {duration: 380, delay: G, fill: "forwards"}); A(t, [{stroke: "#ffb45a", strokeWidth: 3.5}, {stroke: "#fff0a0", strokeWidth: 7}], {duration: 380, delay: G, fill: "forwards"}); });
+  A(ros[2], [{stroke: col.ring, strokeWidth: 16}, {stroke: col.inner, strokeWidth: 22, offset: .35}, {stroke: col.ring, strokeWidth: 18}], {duration: 520, delay: G, fill: "forwards"});  // 輪も一瞬白く
   // 星座へ寄る（いちばん明るい星へ）→ 金色の閃光 → 光の柱で抜ける
   const Z = 2300, [tx, ty] = P[top];
-  zoom.style.transformBox = "view-box"; zoom.style.transformOrigin = "50% 50%";  // viewBox の中心＝(0,0)
-  A(zoom, [{transform: "translate(0,0) scale(1)", filter: "blur(0px)"}, {transform: `translate(${-tx * 3.2}px,${-ty * 3.2}px) scale(3.2)`, filter: "blur(4px)"}], {duration: 520, delay: Z, easing: "cubic-bezier(.6,0,.9,.4)", fill: "forwards"});
+  A(stage, [{transform: "translate(0,0) scale(1)", opacity: 1}, {transform: `translate(${-tx * 3.2 * k}px,${-ty * 3.2 * k}px) scale(3.2)`, opacity: .85}], {duration: 520, delay: Z, easing: "cubic-bezier(.6,0,.9,.4)", fill: "forwards"});
   A(q(".zdFlash"), [{opacity: 0}, {opacity: .95, offset: .4}, {opacity: 0}], {duration: 420, delay: Z + 380});
   A(q(".zdBeam"), [{opacity: 0, transform: "translateX(-50%) scaleX(.05)"}, {opacity: 1, transform: "translateX(-50%) scaleX(1)", offset: .3}, {opacity: 0, transform: "translateX(-50%) scaleX(1.8)"}], {duration: 600, delay: Z + 450, easing: "ease-out"});
   A(box, [{opacity: 1}, {opacity: 0}], {duration: 300, delay: Z + 760, fill: "forwards"});
   const OUT = Z + 700;
-  setTimeout(() => { app.style.opacity = ""; A(app, [{transform: "scale(1.4)", filter: "brightness(1.7) blur(6px)"}, {transform: "scale(1)", filter: "none"}], {duration: 420, easing: "cubic-bezier(.1,.8,.3,1)", fill: "none"}); }, OUT);
+  setTimeout(() => { app.style.opacity = ""; A(app, [{transform: "scale(1.4)", opacity: .4}, {transform: "scale(1)", opacity: 1}], {duration: 420, easing: "cubic-bezier(.1,.8,.3,1)", fill: "none"}); }, OUT);
   // 着地：カードが輪の色に光る
   setTimeout(() => {
     if (el && el.isConnected) el.animate([{filter: `brightness(2) drop-shadow(0 0 18px ${col.ring})`}, {filter: `brightness(1.3) drop-shadow(0 0 10px ${col.ring})`, offset: .5}, {filter: "none"}], {duration: 800});
