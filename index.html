@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.16</title>
+<title>バトスピシミュ v5.17</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -1400,7 +1400,10 @@ function zodiacPlay(el, n0, f, zd, col) {
 }
 // 見本：ページの末尾に ?zodiac=<カード番号> を付けて開くと、読み込みの後に1回流す（盤面が無くても画面の中央から）
 async function zodiacDemo(no) {
-  const d = await card(no), fa = d.faces.A, zd = zodiacFor(fa);
+  let d, back = false;
+  try { d = await card(no); } catch (e) { await loadFormat("eternal6"); back = true; d = await card(no); }  // 今のフォーマットに無いカードは、エターナルのカードを一時だけ読む
+  const fa = d.faces.A, zd = zodiacFor(fa);
+  if (back) setTimeout(() => { LOADED = null; loadFormat(FORMAT).catch(() => {}); }, ZD_MS + 500);
   if (!zd) return false;
   const k = ((String(fa.attributes || "") + (fa.symbols || []).join("")).match(/[赤紫緑白黄青]/) || ["青"])[0];
   for (let t = 0; t < 40 && imgSrc(no) === BLANK; t++) await new Promise(r => setTimeout(r, 100));  // 画像の束が読めるまで待つ
