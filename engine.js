@@ -247,17 +247,17 @@ function limitOf(no, fmt) {  // 戻り値：上限枚数（null＝3枚まで以�
   return isEternal(fmt) ? c.le : c.ls;
 }
 const hasEraLimits = fmt => !!ERA_LIMITS[fmt];
-function checkDeck(cards, fmt) {  // 6-1
+function checkDeck(cards, fmt, free) {  // 6-1。free：ブースタードラフト・構築戦（開封したカードから組む）は同名3枚・禁止制限を見ない（2026-12-14）
   const errs = [];
   if (cards.length < 40) errs.push(`デッキは40枚以上（今 ${cards.length} 枚）[6-1-1]`);
   const byName = {}, byNo = {};
   for (const no of cards) { const c = getCard(no); byName[c.name] = (byName[c.name] || 0) + 1; byNo[no] = (byNo[no] || 0) + 1; }
-  for (const [nm, n] of Object.entries(byName)) if (n > 3) errs.push(`同じ名前は3枚まで：${nm} が ${n} 枚 [6-1-1-2]`);
+  if (!free) for (const [nm, n] of Object.entries(byName)) if (n > 3) errs.push(`同じ名前は3枚まで：${nm} が ${n} 枚 [6-1-1-2]`);
   for (const [no, n] of Object.entries(byNo)) {
     const c = getCard(no);
     const lim = limitOf(no, fmt);
     if (isEternal(fmt) && root.EffectParser && root.EffectParser.eternalReady && !no.startsWith("TEST-") && !root.EffectParser.eternalReady(no, fmt)) errs.push(`${FORMAT_NAME[fmt] || fmt}では使えないカード：${no} ${c.name}`);
-    if (lim !== null && lim !== undefined && n > lim) errs.push(`${lim === 0 ? "禁止" : `制限 ${lim} 枚`}：${no} ${c.name}（${n} 枚）`);
+    if (!free && lim !== null && lim !== undefined && n > lim) errs.push(`${lim === 0 ? "禁止" : `制限 ${lim} 枚`}：${no} ${c.name}（${n} 枚）`);
     if (face(no).kind === "token") errs.push(`トークンはデッキに入れられない：${no}`);
   }
   return errs;
@@ -268,8 +268,8 @@ function newPlayer(name) {
   return {name, deck_ready: false, deck: [], hand: [], trash: [], removed: [], burst: null, mirage: null, field: [],
     cores: {reserve: 0, trash: 0, life: 0}, soul: "void", mulligan: null, peek: [], revealed: []};
 }
-function newGame(fmt = "standard", seed, names = ["あなた", "Claude"]) {
-  return {format: fmt, seed: seed ?? Math.floor(Math.random() * 2 ** 30), rng: 0, uid: 0, turn: 0, active: null, first: null,
+function newGame(fmt = "standard", seed, names = ["あなた", "Claude"], opts = {}) {
+  return {format: fmt, free: !!opts.free, seed: seed ?? Math.floor(Math.random() * 2 ** 30), rng: 0, uid: 0, turn: 0, active: null, first: null,
     step: "lobby", prompt: null, windows: [], battle: null, flash: null, resolving: null, winner: null, log: [],
     players: {p1: newPlayer(names[0]), p2: newPlayer(names[1])}};
 }
@@ -1212,7 +1212,7 @@ function apply(st, p, a) {
 function actDeck(st, p, a) {
   if (st.step !== "lobby") err("デッキはゲーム開始前にだけ出せる");
   const cards = Array.isArray(a.cards) ? a.cards : parseDeck(a.text || "");
-  const errs = checkDeck(cards, st.format);
+  const errs = checkDeck(cards, st.format, st.free);
   if (errs.length) err("デッキが条件を満たさない：\n" + errs.join("\n"));
   const pl = st.players[p];
   pl.deck = cards.map(no => ({uid: newUid(st), no, side: "A"}));

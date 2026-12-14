@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.27</title>
+<title>バトスピシミュ v5.28</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -508,6 +508,24 @@ body.paying .prompt, body.paying #prompt { visibility:hidden; }
 .zdBeam { left:50%; top:-10%; width:34vmin; height:120%; opacity:0; background:linear-gradient(90deg, transparent, color-mix(in srgb, var(--zr) 50%, #fff) 30%, #fff 50%, color-mix(in srgb, var(--zr) 50%, #fff) 70%, transparent); }
 .zdFlash { inset:0; opacity:0; background:radial-gradient(circle at 50% 50%, #fffbe0 0, #ffe9a0 40%, #ffd060 100%); }
 @media (prefers-reduced-motion: reduce) { .zdWrap { display:none; } }
+/* ---- ブースタードラフト・構築戦のルーム（2026-12-14） */
+.rmhead { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:6px; }
+.rmpl { list-style:none; padding:0; margin:4px 0; } .rmpl li { padding:3px 0; border-bottom:1px solid #2a2f3a; } .rmpl li.me b { color:#7fd0ff; } .rmpl i { font-style:normal; font-size:11px; padding:0 4px; border-radius:3px; background:#2a3140; color:#aab; } .rmpl i.ng { background:#5a2a2a; color:#fbb; }
+.rmset { display:flex; gap:6px; align-items:center; margin:4px 0; } .rmset input { width:4.5em; }
+.rmgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(112px,1fr)); gap:8px; margin:8px 0; }
+.rmc { border:2px solid #2a3140; border-radius:8px; padding:3px; background:#161a22; cursor:pointer; position:relative; }
+.rmc img { width:100%; display:block; border-radius:5px; background:#222; aspect-ratio:300/420; object-fit:cover; }
+.rmc[data-sel="1"] { border-color:#ffd24a; box-shadow:0 0 10px #ffd24a88; transform:translateY(-3px); }
+.rmc .rmn { font-size:11px; margin-top:2px; line-height:1.25; word-break:break-all; } .rmc .rmi { font-size:11px; color:#99a; }
+.rmr { display:inline-block; min-width:1.2em; text-align:center; border-radius:3px; background:#333; color:#fff; font-size:10px; }
+.rarR .rmr { background:#b8860b; } .rarM .rmr { background:#8e44ad; } .rarX .rmr { background:#c0392b; } .rarU .rmr { background:#2471a3; }
+.rmc.rarR, .rmc.rarM, .rmc.rarX { border-color:#6a5a2a; }
+.rmdet { background:#161a22; border:1px solid #2a3140; border-radius:8px; padding:8px; margin:6px 0; } .rmdet pre { white-space:pre-wrap; margin:4px 0 0; font-size:12px; }
+.rmmini { max-height:260px; overflow:auto; font-size:12px; } .rmrow { padding:1px 0; } .rmrow span { display:inline-block; min-width:1.4em; color:#9ab; }
+.rmpacks { max-height:240px; overflow:auto; font-size:11px; } .rmpk { padding:2px 0; border-bottom:1px solid #222; } .rmpk span { margin-right:6px; color:#aab; } .rmpk .rarR, .rmpk .rarM, .rmpk .rarX { color:#ffd24a; }
+.rmmine { background:#1b2433; border:1px solid #35507a; border-radius:8px; padding:8px 10px; margin:8px 0; }
+.rmtab { border-collapse:collapse; margin:6px 0; } .rmtab th, .rmtab td { padding:3px 10px; border-bottom:1px solid #2a2f3a; text-align:left; } .rmtab tr.me td { color:#7fd0ff; font-weight:bold; }
+.rmok { background:#1d3326; border:1px solid #2f7a4a; border-radius:6px; padding:6px 10px; margin:6px 0; } .rmchamp { font-size:20px; font-weight:bold; color:#ffd24a; }
 #netBadge{position:fixed;right:8px;bottom:8px;z-index:50;font-size:12px;padding:3px 8px;border-radius:10px;background:#244;color:#cfe;pointer-events:none}
 #netBadge.ng{background:#622;color:#fdd}
 .btnlike{display:inline-block;padding:4px 10px;border:1px solid #888;border-radius:6px;cursor:pointer;background:#2a2f3a;color:#eee}
@@ -1689,24 +1707,25 @@ async function api(path, body) {
 
 // ---- デッキメイカー（2026-12-07）：名前・効果・系統・色・コスト・カテゴリ・シンボルで探し、＋／−で組む。
 // 正本は #deckText（「枚数 カード番号  # 名前」の行）。ここはそれを読んで表に出し、＋／−で書き直すだけ。
-const DM = {f: {q: "", where: "all", fam: "", colors: [], cats: [], cmin: "", cmax: "", sym: "", sort: "new"}, shown: 60, open: null, idx: null, idxFor: null};
+// DM.pool：{カード番号: 持っている枚数}。ブースタードラフト・構築戦では、開けたカードだけを探せて、持っている枚数まで入れられる（同名3枚・禁止制限は無視。2026-12-14）
+const DM = {pool: null, f: {q: "", where: "all", fam: "", colors: [], cats: [], cmin: "", cmax: "", sym: "", sort: "new"}, shown: 60, open: null, idx: null, idxFor: null};
 const DM_COLORS = [..."赤紫緑白黄青"], DM_COL = {赤: "#c0392b", 紫: "#8e44ad", 緑: "#229954", 白: "#d0d3d4", 黄: "#d4ac0d", 青: "#2471a3"};
 function dmNorm(s) {  // 全角半角・ひらがなカタカナ・大文字小文字をそろえる
   return String(s || "").normalize("NFKC").toLowerCase().replace(/[ぁ-ゖ]/g, c => String.fromCharCode(c.charCodeAt(0) + 0x60)).replace(/\s+/g, "");
 }
 function dmCat(c) { return /アルティメット/.test(c) ? "アルティメット" : /ブレイヴ/.test(c) ? "ブレイヴ" : /マジック/.test(c) ? "マジック" : /ネクサス/.test(c) ? "ネクサス" : "スピリット"; }
 function dmIndex() {
-  if (DM.idx && DM.idxFor === LOADED) return DM.idx;
+  if (DM.idx && DM.idxFor === LOADED + (DM.pool ? "#pool" : "")) return DM.idx;
   const all = Engine.cards ? Engine.cards() : {};
   const ready = Engine.isEternal(LOADED) && window.EffectParser && EffectParser.eternalReady;  // エターナルは整備済みで、そのレギュレーションのカードだけ
-  DM.idx = Object.keys(all).filter(no => !no.startsWith("TEST-") && (!ready || EffectParser.eternalReady(no, LOADED))).map(no => {
+  DM.idx = Object.keys(all).filter(no => DM.pool ? DM.pool[no] > 0 : !no.startsWith("TEST-") && (!ready || EffectParser.eternalReady(no, LOADED))).map(no => {
     const c = all[no], f = c.faces.A, fb = c.faces.B;
     const eff = (f.effect || "") + (fb ? "\n" + (fb.effect || "") : "");
     const fam = [...(f.families || []), ...((fb && fb.families) || [])];
     return {no, name: c.name, f, cat: f.category || "", cat2: dmCat(f.category || ""), attr: f.attributes || "", cost: f.cost ?? 0, sym: f.symbols || [], fam,
       nName: dmNorm(c.name + (fb && fb.name && fb.name !== c.name ? " " + fb.name : "")), nNo: dmNorm(no), nEff: dmNorm(eff), nFam: fam.map(dmNorm), ls: c.ls, le: c.le};
   });
-  DM.idxFor = LOADED; DM.famList = null;
+  DM.idxFor = LOADED + (DM.pool ? "#pool" : ""); DM.famList = null;
   return DM.idx;
 }
 function dmFamList() {
@@ -1737,6 +1756,7 @@ function dmDeckOrder(a, b) {
 }
 function dmByName(counts, name) { let n = 0; for (const no in counts) if (Engine.getCard(no).name === name) n += counts[no]; return n; }
 function dmLimit(no) {  // 制限：0=禁止・1=1枚まで（null は 3 枚まで）
+  if (DM.pool) return DM.pool[no] || 0;  // 開けたカードの枚数まで
   const l = Engine.limitOf(no, FORMAT);  // 期ごとの表（ERA_LIMITS）。表の無い期だけ今の le／ls（2026-12-14 解禁が反映されない不具合）
   return l == null ? 3 : Math.min(3, +l);
 }
@@ -1744,7 +1764,8 @@ function dmAdd(no, d) {
   const {counts, head, bad} = dmRead();
   if (bad.length) { $("#deckErr").textContent = "読めない行があるので直してから：" + bad.join("・"); return; }
   const name = Engine.getCard(no).name, cur = counts[no] || 0;
-  if (d > 0 && dmByName(counts, name) >= dmLimit(no)) { dmToast(dmLimit(no) === 0 ? `${name} は禁止カード` : `${name} は ${dmLimit(no)} 枚まで`); return; }
+  if (d > 0 && DM.pool) { if (cur >= (DM.pool[no] || 0)) { dmToast(`${name} は ${DM.pool[no] || 0} 枚しか持っていない`); return; } }
+  else if (d > 0 && dmByName(counts, name) >= dmLimit(no)) { dmToast(dmLimit(no) === 0 ? `${name} は禁止カード` : `${name} は ${dmLimit(no)} 枚まで`); return; }
   counts[no] = Math.max(0, cur + d);
   dmWrite(counts, head);
 }
@@ -1790,7 +1811,7 @@ function dmReset() { DM.f = {q: "", where: "all", fam: "", colors: [], cats: [],
 function dmDot(attr) { return [...new Set(attr || "")].map(c => `<i class="dmdot" style="background:${DM_COL[c] || "#777"}"></i>`).join("") || `<i class="dmdot" style="background:#777"></i>`; }
 function dmRow(r, counts, inDeck) {
   const n = counts[r.no] || 0, open = DM.open === (inDeck ? "d:" : "r:") + r.no;
-  const lim = dmLimit(r.no), tag = lim === 0 ? `<b class="dmban">禁止</b>` : lim < 3 ? `<b class="dmban">制限${lim}</b>` : "";
+  const lim = dmLimit(r.no), tag = DM.pool ? `<b class="dmban">${esc(RAR_TAG[Engine.getCard(r.no).r] || "")}・持 ${lim}</b>` : lim === 0 ? `<b class="dmban">禁止</b>` : lim < 3 ? `<b class="dmban">制限${lim}</b>` : "";
   const lv = (r.f.levels || []).map(([L, c, b]) => `Lv${L}(${c})${b != null ? " " + b : ""}`).join(" ／ ");
   return `<div class="dmrow${n ? " in" : ""}">
     <div class="dmline" onclick="dmOpen('${inDeck ? "d:" : "r:"}${r.no}')">${dmDot(r.attr)}<span class="dmcost">${r.cost}</span>
@@ -1799,6 +1820,7 @@ function dmRow(r, counts, inDeck) {
     ${open ? `<div class="dmdet"><img src="${imgSrc(r.no)}" alt=""><div><div class="mini">${esc(r.no)}${r.f.reduction ? "・軽減 " + esc(r.f.reduction) : ""}${lv ? "<br>" + esc(lv) : ""}</div><pre>${esc(r.f.effect || "（効果なし）")}</pre>${Engine.getCard(r.no).faces.B ? `<div class="mini">裏面：${esc(Engine.getCard(r.no).faces.B.name || "")}</div><pre>${esc(Engine.getCard(r.no).faces.B.effect || "")}</pre>` : ""}</div></div>` : ""}
   </div>`;
 }
+const RAR_TAG = {C: "C", U: "U", R: "R", M: "M", X: "X"};
 function dmOpen(k) { DM.open = DM.open === k ? null : k; dmRenderRes(); dmRenderDeck(); }
 function dmRenderFilters() {
   const f = DM.f, el = $("#dmFilters"); if (!el) return;
@@ -1827,7 +1849,7 @@ function dmRenderDeck() {
   const {counts, bad} = dmRead(), nos = Object.keys(counts).filter(no => counts[no] > 0).sort(dmDeckOrder);
   const total = nos.reduce((s, no) => s + counts[no], 0);
   const cards = []; for (const no of nos) for (let i = 0; i < counts[no]; i++) cards.push(no);
-  let errs = []; try { errs = Engine.checkDeck(cards, (G.st && G.st.format) || "standard"); } catch (e) { errs = [e.message]; }
+  let errs = []; try { errs = Engine.checkDeck(cards, (G.st && G.st.format) || "standard", !!DM.pool); } catch (e) { errs = [e.message]; }
   if (bad.length) errs.unshift("読めない行：" + bad.join("・"));
   // コストの山・色・種類
   const curve = {}, cols = {}, kinds = {};
@@ -2063,6 +2085,885 @@ async function netResume(s) {
 // 2人対戦の決着のあとの「新しく始める」は、部屋を出てロビーへ
 { const _ng = newGame; newGame = async function () { if (netOn()) return netQuit(); return _ng(); }; }
 
+// ---- ブースタードラフト・構築戦の部品（画面にも通信にも触らない。node で試験できる：node test_booster.js）
+// 2026-12-14 ユーザー「ブードラモード、構築戦モードを実装したい」。共通ルール：同名3枚の制限・禁止制限は完全に無視（Engine.checkDeck の free）。
+//  ブースタードラフト：パックを開けて1枚取り、隣へ渡す。これを5パック。3人以上の部屋で必ず総当たり。
+//  構築戦：20パック（1BOX）を開けた結果から40枚以上で好きに組んで、部屋の総当たりで対戦。
+// 1パック（8枚）＝コモン5〜6・アンコモン1〜2・レア以上1（レア・マスターレア・Xレアのどれか）。
+// 1BOX（20パック）の目安：R 約14〜15・U 約30〜40・C 約100〜110。→ レア枠は R 72.5%・M 20%・X 7.5%、アンコモンは 2枚が75%（平均1.75）。
+// 箱らしさ：同じ弾・同じレアリティは「袋」から引く（袋が空になるまで同じカードは出ない）ので、1BOXで全種類がほぼ揃い、コモンは2〜3枚ずつ重なる。
+(function (root) {
+  "use strict";
+  const RARS = ["C", "U", "R", "M", "X"];
+  const RAR_JA = {C: "コモン", U: "アンコモン", R: "レア", M: "マスターレア", X: "Xレア"};
+  const W_RARE = {R: 0.725, M: 0.2, X: 0.075}, P_U2 = 0.75, PACK_SIZE = 8;
+  const SET_NAME = {BS01: "BS01（第1弾）", BS02: "BS02【激翔】", BS03: "BS03【覇闘】", BS04: "BS04【龍帝】", BS05: "BS05【皇騎】", BS06: "BS06【爆神】", BS07: "BS07【天醒】", BS08: "BS08【戦嵐】", BS09: "BS09【超星】",
+    BS10: "BS10 星座編 第1弾【八星龍降臨】", BS11: "BS11 星座編 第2弾【灼熱の太陽】", BS12: "BS12 星座編 第3弾【月の咆哮】", BS13: "BS13 星座編 第4弾【星空の王者】",
+    BS14: "BS14 覇王編 第1弾【英雄龍の伝説】", BS15: "BS15 覇王編 第2弾【黄金の大地】", BS16: "BS16 覇王編 第3弾【爆烈の覇道】", BS17: "BS17 覇王編 第4弾【剣舞う世界】", BS18: "BS18 覇王編 第5弾【覇王大決戦】",
+    BS19: "BS19 剣刃編 第1弾【聖剣時代】", BS20: "BS20 剣刃編 第2弾【乱剣戦記】", BS21: "BS21 剣刃編 第3弾【光輝剣武】", BS22: "BS22 剣刃編 第4弾【暗黒刃翼】", BS23: "BS23 剣刃編 第5弾【剣刃神話】",
+    BS24: "BS24 アルティメットバトル01", BS25: "BS25 アルティメットバトル02", BS26: "BS26 アルティメットバトル03", BS27: "BS27 アルティメットバトル04", BS28: "BS28 アルティメットバトル05", BS29: "BS29 アルティメットバトル06", BS30: "BS30 アルティメットバトル07"};
+  const setLabel = code => SET_NAME[code] || code;
+
+  // ---- 乱数（種から。同じ種なら同じ結果）
+  function rng(seed) {
+    let a = (seed >>> 0) || 1;
+    const f = () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    return f;
+  }
+  function shuffle(arr, r) { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+  // ---- 弾ごとのカード置き場：{弾: {C: [番号…], U: […], R, M, X}}。ok(番号)＝そのレギュレーションで使えるか（整備済みか）
+  function poolsOf(cards, ok) {
+    const out = {};
+    for (const no of Object.keys(cards)) {
+      const m = /^(BS\d+)-/.exec(no); if (!m) continue;
+      const r = cards[no].r; if (!RARS.includes(r)) continue;
+      if (ok && !ok(no)) continue;
+      const p = out[m[1]] || (out[m[1]] = {C: [], U: [], R: [], M: [], X: []});
+      p[r].push(no);
+    }
+    for (const p of Object.values(out)) for (const r of RARS) p[r].sort();
+    return out;
+  }
+  // パックを作れる弾（コモン・アンコモン・レア以上が足りるもの）
+  function usableSets(pools) {
+    return Object.keys(pools).filter(k => { const p = pools[k]; return p.C.length >= 10 && p.U.length >= 4 && p.R.length + p.M.length + p.X.length >= 3; })
+      .sort((a, b) => +a.slice(2) - +b.slice(2));
+  }
+
+  // ---- 開封する人：袋から引く。open(弾) → 8枚（レア以上・アンコモン・コモンの順）
+  function Opener(pools, seed) {
+    const r = rng(seed), bags = {};
+    function draw(set, rar, taken) {
+      const key = set + ":" + rar, pool = pools[set][rar];
+      if (!pool.length) return null;
+      for (let tries = 0; tries < pool.length + 2; tries++) {
+        if (!bags[key] || !bags[key].length) bags[key] = shuffle(pool, r);
+        const no = bags[key].pop();
+        if (!taken.includes(no)) return no;
+        bags[key].unshift(no);  // 同じパックにもう入っているカードは袋の底に戻す
+      }
+      return null;
+    }
+    function open(set) {
+      const p = pools[set]; if (!p) throw new Error("その弾のカードが無い：" + set);
+      const pack = [], taken = [];
+      const add = (rar, n) => { for (let i = 0; i < n; i++) { const no = draw(set, rar, taken); if (no) { taken.push(no); pack.push(no); } } };
+      // レア枠：R・M・X のうち、カードがある段からだけ重みで選ぶ
+      const tiers = ["R", "M", "X"].filter(t => p[t].length), tot = tiers.reduce((s, t) => s + W_RARE[t], 0);
+      let x = r() * tot, tier = tiers[tiers.length - 1];
+      for (const t of tiers) { if (x < W_RARE[t]) { tier = t; break; } x -= W_RARE[t]; }
+      if (tier) add(tier, 1);
+      const u = r() < P_U2 ? 2 : 1;
+      add("U", u);
+      add("C", PACK_SIZE - pack.length);
+      let guard = 0; while (pack.length < PACK_SIZE && guard++ < 20) add(p.U.length > p.C.length ? "U" : "C", 1);  // コモンが足りない弾の穴埋め
+      return pack;
+    }
+    return {open};
+  }
+  // 弾の選び方：set が弾の番号ならずっとその弾。"random" なら使える弾からランダム（draft は1周ごとに、sealed は1人の箱ごとに）
+  function setFor(spec, usable, r) { return spec === "random" ? usable[Math.floor(r() * usable.length)] : spec; }
+
+  // ---- ブースタードラフト：packs[周][席] = 8枚。各席に「手元のパックの列」（queue）があり、取ったら残りを隣（席+1）の列へ送る。
+  // 全員のパックが空になったら次の周。1周＝1パック。取る順番は席ごとに自分のペース（手元にパックが来たら取れる）
+  function Draft(n, packs) {
+    const d = {n, rounds: packs.length, round: 0, packs, queue: [], picks: Array.from({length: n}, () => []), left: 0, nextId: 1, done: false};
+    startRound(d);
+    return d;
+  }
+  function startRound(d) {
+    d.queue = Array.from({length: d.n}, () => []);
+    for (let s = 0; s < d.n; s++) d.queue[s].push({id: d.nextId++, cards: d.packs[d.round][s].slice(), first: s});
+    d.left = d.n;  // 空でないパックの数
+  }
+  function draftHead(d, seat) { return d.done ? null : d.queue[seat][0] || null; }
+  function draftPick(d, seat, packId, idx) {
+    const pk = draftHead(d, seat);
+    if (!pk) throw new Error("いま取れるパックが無い");
+    if (pk.id !== packId) throw new Error("そのパックはもう手元に無い");
+    if (!(idx >= 0 && idx < pk.cards.length)) throw new Error("そのカードは無い");
+    const [no] = pk.cards.splice(idx, 1);
+    d.picks[seat].push(no); d.queue[seat].shift();
+    if (pk.cards.length) d.queue[(seat + 1) % d.n].push(pk); else d.left--;
+    if (d.left === 0) { d.round++; if (d.round >= d.rounds) d.done = true; else startRound(d); }
+    return no;
+  }
+
+  // ---- 総当たり：円の方法。n が奇数なら1人ずつ休み。rounds[r] = [[席a, 席b], …]（休みは入れない）
+  function roundRobin(n) {
+    const seats = Array.from({length: n}, (_, i) => i); if (n % 2) seats.push(null);
+    const m = seats.length, rounds = [];
+    for (let r = 0; r < m - 1; r++) {
+      const row = [];
+      for (let i = 0; i < m / 2; i++) { const a = seats[i], b = seats[m - 1 - i]; if (a !== null && b !== null) row.push(a < b ? [a, b] : [b, a]); }
+      rounds.push(row);
+      seats.splice(1, 0, seats.pop());
+    }
+    return rounds;
+  }
+  // 順位：勝ち数 → 同率どうしの直接対決の勝ち数 → 席順。results: [{a, b, w（勝った席）}]
+  function standings(n, results) {
+    const wins = Array(n).fill(0), played = Array(n).fill(0), h2h = Array.from({length: n}, () => Array(n).fill(0));
+    for (const m of results) { if (m.w == null) continue; if (m.bye) { wins[m.w]++; continue; } const l = m.w === m.a ? m.b : m.a; wins[m.w]++; played[m.a]++; played[m.b]++; h2h[m.w][l]++; }
+    const seats = Array.from({length: n}, (_, i) => i);
+    const tie = s => seats.filter(t => wins[t] === wins[s]);
+    const sub = s => tie(s).reduce((x, t) => x + h2h[s][t], 0);
+    seats.sort((a, b) => wins[b] - wins[a] || sub(b) - sub(a) || a - b);
+    let rank = 0;
+    return seats.map((s, i) => { if (i === 0 || wins[s] !== wins[seats[i - 1]] || sub(s) !== sub(seats[i - 1])) rank = i + 1; return {seat: s, w: wins[s], l: played[s] - wins[s], played: played[s], rank}; });
+  }
+
+  // ---- CPU の取り方・組み方。info(番号) → {attr: "赤紫"（色）, cost, cat: "スピリット"…, r}
+  const RAR_V = {C: 1, U: 1.6, R: 3, M: 3.6, X: 4.6};
+  function base(info) {
+    let v = RAR_V[info.r] || 1;
+    if (info.cat === "スピリット") v += 1.2; else if (info.cat === "ブレイヴ" || info.cat === "アルティメット") v += 0.6;
+    const c = info.cost ?? 0; v -= c > 6 ? (c - 6) * 0.5 : 0; if (c <= 3) v += 0.3;
+    return v;
+  }
+  function colorsOf(info) { return [...new Set((info.attr || "").split("").filter(x => "赤紫緑白黄青".includes(x)))]; }
+  function cpuPick(pickedInfos, packInfos) {  // pickedInfos：取ったカードの info の列、packInfos：手元のパックの info。戻り：取るカードの位置
+    const have = {}; for (const i of pickedInfos) for (const c of colorsOf(i)) have[c] = (have[c] || 0) + 1;
+    const top = Object.entries(have).sort((a, b) => b[1] - a[1]).slice(0, 2).map(x => x[0]), n = pickedInfos.length;
+    let best = 0, bv = -1e9;
+    packInfos.forEach((i, k) => {
+      const cs = colorsOf(i); let v = base(i);
+      if (cs.length && n >= 5) v += cs.every(c => top.includes(c)) ? 2 : -2.5;   // 5枚取ったら色を絞る
+      else if (cs.length) v += cs.reduce((s, c) => s + (have[c] || 0), 0) * 0.25;
+      if (v > bv) { bv = v; best = k; }
+    });
+    return best;
+  }
+  function cpuDeck(infos, nos) {  // infos[i] が nos[i] の info。戻り：40枚（プールが40枚以下なら全部）
+    if (nos.length <= 40) return nos.slice();
+    const COL = [..."赤紫緑白黄青"], opts = [];
+    for (let i = 0; i < 6; i++) for (let j = i; j < 6; j++) opts.push([COL[i], COL[j]]);
+    const idx = nos.map((_, k) => k);
+    let bestSet = null, bs = -1;
+    for (const o of opts) {
+      const ok = idx.filter(k => colorsOf(infos[k]).every(c => o.includes(c))).sort((a, b) => base(infos[b]) - base(infos[a])).slice(0, 40);
+      const s = ok.reduce((t, k) => t + base(infos[k]), 0) - (ok.length < 40 ? (40 - ok.length) * 4 : 0);
+      if (s > bs) { bs = s; bestSet = ok; }
+    }
+    const pick = bestSet.slice(), used = new Set(pick);
+    // スピリットを22枚以上に・マジックとネクサスは多すぎないように（足りなければ他の色から）
+    const cnt = cat => pick.filter(k => infos[k].cat === cat).length;
+    if (pick.length < 40) for (const k of idx.filter(k => !used.has(k)).sort((a, b) => base(infos[b]) - base(infos[a]))) { if (pick.length >= 40) break; pick.push(k); used.add(k); }
+    let guard = 0;
+    while (cnt("スピリット") < 22 && guard++ < 40) {
+      const add = idx.filter(k => !used.has(k) && infos[k].cat === "スピリット" && colorsOf(infos[k]).every(c => pick.some(p => colorsOf(infos[p]).includes(c)) || !colorsOf(infos[k]).length)).sort((a, b) => base(infos[b]) - base(infos[a]))[0];
+      const drop = pick.filter(k => infos[k].cat !== "スピリット").sort((a, b) => base(infos[a]) - base(infos[b]))[0];
+      if (add == null || drop == null) break;
+      pick.splice(pick.indexOf(drop), 1, add); used.add(add); used.delete(drop);
+    }
+    return pick.map(k => nos[k]);
+  }
+
+  root.Booster = {RARS, RAR_JA, PACK_SIZE, setLabel, rng, shuffle, poolsOf, usableSets, Opener, setFor, Draft, draftHead, draftPick, roundRobin, standings, cpuPick, cpuDeck, colorsOf};
+})(typeof globalThis !== "undefined" ? globalThis : this);
+
+// ---- ルームの進行役（部屋を作った人のブラウザで動く。画面にも通信にも触らない：node で試験できる）
+// 2026-12-14 ブースタードラフト・構築戦。部屋の流れ：lobby（人集め・CPU を足す）→ draft（ドラフトのみ）／build（デッキを組む）→ play（総当たり）→ done。
+// 人どうしの対戦の手も、CPU 相手の手も、ここを通る（ホストが全試合の盤面を持つ＝正本）。
+//  - 手は {t:"act", mid, n, a, h, p}。n は試合の中の通し番号（両者の手を合わせた順）。ホストが正本の盤面に当てて通れば、相手へ中継して記録する。通らなければ送った人へ「go（最初から）」を送り直して盤面を正す
+//  - 切れた・再読み込みした人には、種・デッキ・今までの手（acts）を送れば同じ盤面に戻れる
+//  - CPU の手もホストが打つ（相手が CPU の試合はホストが AI.next を回す。CPU どうしの試合は一気に最後まで）
+// send(id, msg) で外へ送る（id は人の識別子。ホスト自身も人のひとり）。受け取りは onMsg(id, msg)。
+(function (root) {
+  "use strict";
+  const B = root.Booster;
+  const MAXP = 8;
+  function stHash(st) {  // 盤面の要約（online_peer.js の netHash と同じ式。クライアントのずれ検出と合わせる）
+    const s = [st.turn, st.step, st.prompt && st.prompt.player, st.prompt && st.prompt.kind, st.winner || ""];
+    for (const p of ["p1", "p2"]) { const pl = st.players[p]; s.push(pl.cores.life, pl.cores.reserve, pl.cores.trash, pl.hand.length, pl.deck.length, pl.trash.length, pl.field.map(c => c.uid + ":" + c.cores + c.state).join(",")); }
+    let h = 0; for (const ch of s.join("|")) h = (h * 31 + ch.charCodeAt(0)) | 0;
+    return h;
+  }
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const hash2 = (a, b) => { let h = 2166136261 ^ a; for (const c of String(b)) { h = Math.imul(h ^ c.charCodeAt(0), 16777619); } return (h >>> 0) % 2 ** 30 || 1; };
+
+  function RoomCore(opt, saved) {
+    const E = opt.Engine, AI = opt.AI, cards = opt.cards, send = opt.send || (() => {}), pace = opt.paceMs ?? 350;
+    const core = this;
+    const S = core.S = saved || {v: 1, code: opt.code || "", mode: "draft", fmt: "eternal2", sets: [{set: "BS01", n: 5}], format: "auto", sched: null, byes: [], seed: Math.floor(Math.random() * 2 ** 30) + 1, phase: "lobby",
+      players: [], draft: null, plan: null, round: 0, matches: {}, results: [], log: []};
+    const M = {};  // 実行時の試合：mid → {st, mem, busy}
+    const ok = no => !opt.ok || opt.ok(no, S.fmt);
+    const info = no => { const f = E.getCard(no).faces.A; return {attr: f.attributes || "", cost: f.cost ?? 0, cat: f.category || "", r: cards[no] && cards[no].r}; };
+    const seatOf = id => S.players.findIndex(p => p.id === id);
+    const isCpu = seat => !!(S.players[seat] && S.players[seat].cpu);
+    const note = t => { S.log.push(t); if (S.log.length > 60) S.log.shift(); };
+    core.onChange = opt.onChange || (() => {});
+
+    // ---- 人集め
+    core.join = (id, name) => {  // 入る・つなぎ直す
+      let i = seatOf(id);
+      if (i >= 0) { S.players[i].online = true; if (name && S.phase === "lobby") S.players[i].name = name; core.push(); return i; }
+      if (S.phase !== "lobby") throw new Error("もう始まっている部屋には新しく入れない");
+      if (S.players.length >= MAXP) throw new Error(`部屋は ${MAXP} 人まで`);
+      S.players.push({id, name: name || "あなた", cpu: false, online: true, deck: null, pool: [], packs: []});
+      core.push(); return S.players.length - 1;
+    };
+    core.addCpu = () => {
+      if (S.phase !== "lobby") throw new Error("始まる前にだけ足せる");
+      if (S.players.length >= MAXP) throw new Error(`部屋は ${MAXP} 人まで`);
+      const n = S.players.filter(p => p.cpu).length + 1;
+      S.players.push({id: "cpu" + n + "_" + Math.floor(Math.random() * 1e6), name: "CPU" + n, cpu: true, online: true, deck: null, pool: [], packs: []});
+      core.push();
+    };
+    core.remove = seat => { if (S.phase !== "lobby") throw new Error("始まる前にだけ外せる"); S.players.splice(seat, 1); core.push(); };
+    core.setOnline = (id, on) => { const i = seatOf(id); if (i >= 0 && S.players[i].online !== on) { S.players[i].online = on; core.push(); } };
+    core.setName = (id, name) => { const i = seatOf(id); if (i >= 0 && name) { S.players[i].name = String(name).slice(0, 16); core.push(); } };
+    core.config = c => {
+      if (S.phase !== "lobby") throw new Error("始まる前にだけ変えられる");
+      for (const k of ["mode", "fmt", "sets", "format"]) if (c[k] !== undefined) S[k] = c[k];
+      if (c.mode && c.sets === undefined) S.sets = [{set: S.sets[0].set, n: core.total()}];  // モードを替えたら、先頭の弾だけでパック数を合わせ直す
+      core.push();
+    };
+    core.total = () => S.mode === "draft" ? 5 : 20;  // 1人が開けるパック数：ドラフト5・構築戦20（1BOX）
+    core.pools = () => B.poolsOf(cards, no => ok(no));
+    core.usable = () => B.usableSets(core.pools());
+
+    // ---- 開始
+    core.start = () => {
+      if (S.phase !== "lobby") throw new Error("もう始まっている");
+      const n = S.players.length;
+      if (S.mode === "draft" && n < 3) throw new Error("ブースタードラフトは3人以上で（CPU を足してもよい）");
+      if (n < 2) throw new Error("2人以上で（CPU を足してもよい）");
+      const pools = core.pools(), usable = B.usableSets(pools);
+      if (!usable.length) throw new Error("パックを作れる弾が無い");
+      const sets = (S.sets || []).filter(x => x.n > 0);
+      if (!sets.length || sets.some(x => !usable.includes(x.set))) throw new Error("その弾はこのレギュレーションでパックを作れない");
+      const sum = sets.reduce((t, x) => t + x.n, 0);
+      if (sum !== core.total()) throw new Error(`パックは合計 ${core.total()} 個にして（今 ${sum} 個）`);
+      const list = sets.flatMap(x => Array(x.n).fill(x.set));  // 全員が開ける弾の並び（同じ内訳）
+      note("弾：" + sets.map(x => `${x.set}×${x.n}`).join("・"));
+      note(S.mode === "draft" ? "ブースタードラフトを始める" : "構築戦を始める");
+      if (S.mode === "draft") {
+        const o = B.Opener(pools, S.seed + 1), packs = [];
+        for (let k = 0; k < list.length; k++) packs.push(Array.from({length: n}, () => o.open(list[k])));
+        S.draft = B.Draft(n, packs); S.phase = "draft";
+        cpuDraft();
+        if (S.draft.done) toBuild();
+      } else {
+        S.players.forEach((p, i) => {  // 1人1BOX：決めた内訳どおりの20パック
+          const o = B.Opener(pools, S.seed + 100 + i);
+          p.packs = list.map(set => ({set, cards: o.open(set)})); p.pool = p.packs.flatMap(x => x.cards);
+        });
+        toBuild();
+      }
+      core.push();
+    };
+    function cpuDraft() {
+      const d = S.draft; let moved = true;
+      while (moved && !d.done) {
+        moved = false;
+        for (let s = 0; s < d.n; s++) {
+          if (!isCpu(s)) continue;
+          const h = B.draftHead(d, s); if (!h) continue;
+          const k = B.cpuPick(d.picks[s].map(info), h.cards.map(info));
+          B.draftPick(d, s, h.id, k); moved = true;
+        }
+      }
+    }
+    function toBuild() {
+      if (S.mode === "draft") S.players.forEach((p, i) => { p.pool = S.draft.picks[i].slice(); });
+      S.phase = "build";
+      for (const p of S.players) if (p.cpu) p.deck = B.cpuDeck(p.pool.map(info), p.pool);
+      note("デッキを組む");
+      if (S.players.every(p => p.deck)) startPlay();
+    }
+    // ---- ドラフトの1手
+    function draftPick(id, msg) {
+      if (S.phase !== "draft") throw new Error("いまはドラフト中ではない");
+      const i = seatOf(id); if (i < 0) throw new Error("この部屋の人ではない");
+      B.draftPick(S.draft, i, msg.pack, msg.idx);
+      cpuDraft();
+      if (S.draft.done) toBuild();
+    }
+    // ---- デッキを出す
+    function submitDeck(id, msg) {
+      if (S.phase !== "build") throw new Error("いまはデッキを出す時間ではない");
+      const i = seatOf(id); if (i < 0) throw new Error("この部屋の人ではない");
+      const cs = (msg.cards || []).slice(), have = {}, use = {};
+      for (const no of S.players[i].pool) have[no] = (have[no] || 0) + 1;
+      for (const no of cs) { use[no] = (use[no] || 0) + 1; if (use[no] > (have[no] || 0)) throw new Error(`持っていない（枚数が足りない）：${no}`); }
+      const errs = E.checkDeck(cs, S.fmt, true);
+      if (errs.length) throw new Error(errs.join("\n"));
+      S.players[i].deck = cs;
+      if (S.players.every(p => p.deck)) startPlay();
+    }
+    core.unsubmit = id => { const i = seatOf(id); if (S.phase === "build" && i >= 0) { S.players[i].deck = null; core.push(); } };  // 出したデッキを直したいとき（全員そろう前だけ）
+
+    // ---- 対戦の組み方：総当たり（rr）・スイスドロー（swiss）・トーナメント（tour）。おまかせ：3人は総当たり、4人以上の偶数はトーナメント、5人以上の奇数は総当たり
+    //  不戦勝（人数が奇数の回の休み）は勝ち1つとして数える。トーナメントは1回負けたら終わり（残った人どうしで組む）。スイスは勝ち数の近い人どうし・同じ相手とは当たらない
+    const log2 = n => Math.ceil(Math.log2(n));
+    core.schedFor = (n, format) => {
+      const f = format === "auto" || !format ? (n >= 4 && n % 2 === 0 ? "tour" : "rr") : format;
+      if (f === "tour" && n < 3) return {type: "rr", rounds: 1};
+      return f === "rr" ? {type: "rr", rounds: B.roundRobin(n).length} : {type: f, rounds: log2(n)};
+    };
+    function startPlay() {
+      S.sched = core.schedFor(S.players.length, S.format);
+      S.plan = S.sched.type === "rr" ? B.roundRobin(S.players.length) : null;
+      S.round = 0; S.phase = "play"; S.matches = {}; S.results = []; S.byes = [];
+      note(({rr: "総当たり", swiss: "スイスドロー", tour: "トーナメント"})[S.sched.type] + "を始める（" + S.sched.rounds + " 回戦）");
+      makeRound();
+    }
+    function pairs(r) {  // この回の組み合わせと不戦勝：[[席, 席]…], 不戦勝の席 or null
+      const n = S.players.length, t = S.sched.type;
+      if (t === "rr") return [S.plan[r], null];
+      const w = new Array(n).fill(0), met = new Set(), had = new Set();
+      for (const x of S.results) { if (x.bye) { w[x.w]++; had.add(x.w); } else { w[x.w]++; met.add(x.a + "-" + x.b); } }
+      let pool;
+      if (t === "tour") {  // 残っている人：まだ負けていない人（勝ち数＝回戦数）
+        pool = [...Array(n).keys()].filter(i => w[i] === r);
+        if (pool.length % 2) { const bye = pool.shift(); return [chunk(pool), bye]; }
+        return [chunk(pool), null];
+      }
+      pool = [...Array(n).keys()].sort((a, b) => w[b] - w[a] || a - b);
+      let bye = null;
+      if (pool.length % 2) { const c = pool.slice().reverse().find(i => !had.has(i)); bye = c === undefined ? pool[pool.length - 1] : c; pool.splice(pool.indexOf(bye), 1); }
+      const out = [], left = pool.slice();
+      while (left.length) {
+        const a = left.shift(); let k = left.findIndex(b => !met.has(Math.min(a, b) + "-" + Math.max(a, b)));
+        if (k < 0) k = 0;
+        const b = left.splice(k, 1)[0]; out.push([Math.min(a, b), Math.max(a, b)]);
+      }
+      return [out, bye];
+    }
+    function chunk(a) { const o = []; for (let i = 0; i + 1 < a.length; i += 2) o.push([Math.min(a[i], a[i + 1]), Math.max(a[i], a[i + 1])]); return o; }
+    function makeRound() {
+      const [prs, bye] = pairs(S.round);
+      S.byes[S.round] = bye;
+      if (bye !== null) { S.results.push({a: bye, b: bye, w: bye, round: S.round, bye: true}); note(`${S.players[bye].name} は不戦勝`); }
+      for (const [a, b] of prs) {
+        const mid = `${S.round}-${a}-${b}`;
+        S.matches[mid] = {mid, round: S.round, a, b, status: "wait", ready: [isCpu(a), isCpu(b)], seed: hash2(S.seed, mid), winner: null, acts: []};
+      }
+      for (const m of Object.values(S.matches)) if (m.round === S.round && m.ready[0] && m.ready[1]) startMatch(m.mid);
+    }
+    function more() {  // 次の回があるか
+      if (S.round + 1 >= S.sched.rounds) return false;
+      if (S.sched.type === "tour") { const w = new Array(S.players.length).fill(0); for (const x of S.results) w[x.w]++; return w.filter(x => x === S.round + 1).length > 1; }
+      return true;
+    }
+    function ensureM(mid) {  // 実行時の盤面（再読み込みのあとは、種・デッキ・手の記録から作り直す）
+      const m = S.matches[mid]; if (!m) throw new Error("その試合は無い");
+      if (M[mid]) return M[mid];
+      const st = E.newGame(S.fmt, m.seed, [S.players[m.a].name, S.players[m.b].name], {free: true});
+      E.apply(st, "p1", {type: "deck", cards: S.players[m.a].deck, name: S.players[m.a].name});
+      E.apply(st, "p2", {type: "deck", cards: S.players[m.b].deck, name: S.players[m.b].name});
+      for (const x of m.acts) E.apply(st, x.p, x.a);
+      return M[mid] = {st, mem: {p1: {}, p2: {}}, busy: false};
+    }
+    function startMatch(mid) {
+      const m = S.matches[mid]; if (m.status !== "wait") return;
+      m.status = "live"; m.acts = []; delete M[mid];
+      ensureM(mid);
+      note(`${S.players[m.a].name} と ${S.players[m.b].name} の対戦（第${m.round + 1}回戦）`);
+      for (const seat of [m.a, m.b]) if (!isCpu(seat)) sendGo(seat, mid);
+      cpuRun(mid);
+    }
+    function sendGo(seat, mid) {
+      const m = S.matches[mid], p = S.players[seat];
+      send(p.id, {t: "go", mid, you: seat === m.a ? "p1" : "p2", seed: m.seed, fmt: S.fmt, names: [S.players[m.a].name, S.players[m.b].name], decks: [S.players[m.a].deck, S.players[m.b].deck],
+        acts: m.acts, oppSeat: seat === m.a ? m.b : m.a, round: m.round});
+    }
+    core.resend = id => {  // つなぎ直した人へ：いま対戦中ならその試合を最初から送り直す
+      const i = seatOf(id); if (i < 0) return;
+      for (const m of Object.values(S.matches)) if (m.status === "live" && (m.a === i || m.b === i)) sendGo(i, m.mid);
+    };
+    function ready(id, msg) {
+      const i = seatOf(id), m = S.matches[msg.mid];
+      if (!m || m.status !== "wait" || (i !== m.a && i !== m.b)) return;
+      m.ready[i === m.a ? 0 : 1] = true;
+      if (m.ready[0] && m.ready[1]) startMatch(m.mid);
+    }
+    // 手：人から（正本の盤面に当てて、通れば相手へ中継）
+    function onAct(id, msg) {
+      const i = seatOf(id), m = S.matches[msg.mid];
+      if (!m || m.status !== "live" || (i !== m.a && i !== m.b)) return;
+      const me = i === m.a ? "p1" : "p2", mm = ensureM(m.mid);
+      if (msg.n <= m.acts.length) return;  // もう持っている
+      if (msg.n !== m.acts.length + 1 || msg.p !== me) return sendGo(i, m.mid);  // 抜け・席違い：正しい盤面を送り直す
+      try { E.apply(mm.st, me, msg.a); }
+      catch (e) { send(id, {t: "err", text: "ホストの盤面では通らなかった（" + e.message + "）。盤面を正す"}); return sendGo(i, m.mid); }
+      const x = {n: msg.n, a: msg.a, h: stHash(mm.st), p: me};
+      m.acts.push(x);
+      const other = i === m.a ? m.b : m.a;
+      if (!isCpu(other)) send(S.players[other].id, {t: "act", mid: m.mid, n: x.n, a: x.a, h: x.h, p: x.p});
+      if (mm.st.winner) finish(m.mid, mm.st.winner === "p1" ? m.a : m.b); else cpuRun(m.mid);
+    }
+    core.syncActs = (id, msg) => {  // 取りこぼした手を送る
+      const i = seatOf(id), m = S.matches[msg.mid];
+      if (!m || m.status !== "live" || (i !== m.a && i !== m.b)) return;
+      for (const x of m.acts) if (x.n > (msg.seq || 0) && x.p !== (i === m.a ? "p1" : "p2")) send(id, {t: "act", mid: m.mid, n: x.n, a: x.a, h: x.h, p: x.p});
+    };
+    // CPU の手（プロンプトが CPU のあいだ打ち続ける。人が相手のときは動きが見えるよう間を置く）
+    async function cpuRun(mid) {
+      const m = S.matches[mid]; if (!m || m.status !== "live") return;
+      const mm = ensureM(mid); if (mm.busy) return;
+      mm.busy = true;
+      try {
+        const humans = !isCpu(m.a) || !isCpu(m.b);
+        for (let steps = 0; ; steps++) {
+          const st = mm.st, pr = st.prompt;
+          if (st.winner || !pr) break;
+          const seat = pr.player === "p1" ? m.a : m.b;
+          if (!isCpu(seat)) break;
+          if (steps > 8000) { note("CPU どうしの対戦が終わらない：ライフの多い方の勝ちにした"); forceEnd(mid); return; }
+          let a; try { a = await AI.next(st, pr.player, "easy", null, mm.mem[pr.player]); } catch (e) { a = AI.fallback(st); }
+          if (S.matches[mid] !== m || m.status !== "live") return;
+          if (humans && pace) await sleep(pace);
+          const snap = JSON.stringify(st);
+          try { E.apply(st, pr.player, a); }
+          catch (e) {
+            const back = JSON.parse(snap); for (const k of Object.keys(st)) delete st[k]; Object.assign(st, back);
+            try { a = AI.fallback(st); E.apply(st, pr.player, a); } catch (e2) { note("CPU が手を打てなかった"); forceEnd(mid); return; }
+          }
+          const x = {n: m.acts.length + 1, a, h: stHash(st), p: pr.player};
+          m.acts.push(x);
+          for (const s of [m.a, m.b]) if (!isCpu(s)) send(S.players[s].id, {t: "act", mid, n: x.n, a: x.a, h: x.h, p: x.p});
+          if (!humans && steps % 40 === 39) await sleep(0);
+        }
+      } finally { mm.busy = false; }
+      if (mm.st.winner && S.matches[mid].status === "live") finish(mid, mm.st.winner === "p1" ? m.a : m.b);
+    }
+    function forceEnd(mid) {
+      const m = S.matches[mid], st = M[mid].st, l1 = st.players.p1.cores.life, l2 = st.players.p2.cores.life;
+      finish(mid, l1 === l2 ? (st.seed % 2 ? m.a : m.b) : l1 > l2 ? m.a : m.b);
+    }
+    function finish(mid, winnerSeat) {
+      const m = S.matches[mid]; if (!m || m.status === "done") return;
+      m.status = "done"; m.winner = winnerSeat; m.acts = []; delete M[mid];
+      S.results.push({a: m.a, b: m.b, w: winnerSeat, round: m.round});
+      note(`${S.players[winnerSeat].name} の勝ち（対 ${S.players[winnerSeat === m.a ? m.b : m.a].name}）`);
+      for (const seat of [m.a, m.b]) if (!isCpu(seat)) send(S.players[seat].id, {t: "over", mid, winner: winnerSeat});
+      const rest = Object.values(S.matches).filter(x => x.round === S.round && x.status !== "done");
+      if (!rest.length) {
+        if (!more()) { S.phase = "done"; note("対戦終了"); }
+        else { S.round++; makeRound(); }
+      }
+      core.push();
+    }
+    // ホストだけ：相手が来ない試合を、勝敗を決めて進める
+    core.forfeit = (mid, loserSeat) => {
+      const m = S.matches[mid]; if (!m || m.status === "done") throw new Error("その試合は進められない");
+      if (loserSeat !== m.a && loserSeat !== m.b) throw new Error("その席は試合に出ていない");
+      m.status = "live"; finish(mid, loserSeat === m.a ? m.b : m.a);
+    };
+
+    // ---- 受け取り口
+    core.onMsg = (id, msg) => {
+      try {
+        if (!msg || typeof msg !== "object") return;
+        if (msg.t === "pick") { draftPick(id, msg); core.push(); }
+        else if (msg.t === "deck") { submitDeck(id, msg); core.push(); }
+        else if (msg.t === "unsubmit") core.unsubmit(id);
+        else if (msg.t === "ready") { ready(id, msg); core.push(); }
+        else if (msg.t === "act") onAct(id, msg);
+        else if (msg.t === "sync") core.syncActs(id, msg);
+        else if (msg.t === "resend") core.resend(id);
+        else if (msg.t === "name") core.setName(id, msg.name);
+      } catch (e) { send(id, {t: "err", text: e.message}); core.push(id); }
+    };
+
+    // ---- 見え方（人ごと）
+    core.view = id => {
+      const i = seatOf(id), me = S.players[i];
+      const v = {code: S.code, mode: S.mode, fmt: S.fmt, sets: S.sets, total: core.total(), format: S.format, phase: S.phase, seat: i, host: id === "host", log: S.log.slice(-8),
+        players: S.players.map((p, k) => ({seat: k, name: p.name, cpu: p.cpu, online: p.online, decked: !!p.deck, picks: S.draft ? S.draft.picks[k].length : 0}))};
+      if (!me) return v;
+      if (S.phase === "draft") {
+        const d = S.draft, h = B.draftHead(d, i);
+        v.draft = {round: d.round + 1, rounds: d.rounds, pack: h ? {id: h.id, cards: h.cards.slice()} : null, queue: d.queue[i].length, picks: d.picks[i].slice(), nextName: S.players[(i + 1) % d.n].name, total: d.rounds * 8};
+      }
+      if (S.phase === "build" || S.phase === "play" || S.phase === "done") { v.pool = me.pool.slice(); v.deck = me.deck ? me.deck.slice() : null; if (S.mode === "sealed") v.packs = me.packs; }
+      if (S.phase === "play" || S.phase === "done") {
+        v.sched = S.sched.type; v.rounds = S.sched.rounds; v.round = S.round + 1; v.bye = S.byes[S.round] === i ? true : false;
+        v.matches = Object.values(S.matches).filter(x => x.round === S.round).map(x => ({mid: x.mid, a: x.a, b: x.b, status: x.status, winner: x.winner, ready: x.ready.slice(), round: x.round}));
+        v.results = S.results.slice();
+        v.standings = B.standings(S.players.length, S.results).map(s => Object.assign(s, {name: S.players[s.seat].name, cpu: S.players[s.seat].cpu}));
+        v.mine = v.matches.find(x => x.a === i || x.b === i) || null;
+      }
+      return v;
+    };
+    core.push = only => {
+      for (const p of S.players) if (!p.cpu && (!only || p.id === only)) send(p.id, {t: "view", v: core.view(p.id)});
+      core.onChange();
+    };
+    core.snapshot = () => JSON.stringify(S);
+    core.runLive = () => { for (const m of Object.values(S.matches)) if (m.status === "live") cpuRun(m.mid); };  // 再読み込みのあと、CPU の番で止まっている試合を動かす
+    core.allDone = () => S.phase === "done";
+  }
+  RoomCore.stHash = stHash;
+  root.RoomCore = RoomCore;
+})(typeof globalThis !== "undefined" ? globalThis : this);
+
+// ---- ブースタードラフト・構築戦のルーム（画面と通信）。進行の本体は roomcore.js（部屋を作った人のブラウザで動く）
+// 2026-12-14。通信は PeerJS（Pages 版）：部屋を作った人（ホスト）に全員がつなぐ星型。手は全部ホストを通る（人どうしの対戦も、CPU 相手の対戦も）。
+// 対戦そのものは今までの2人対戦と同じ仕組み（netSend／netTake）。つなぎ先が相手でなくホストになるだけ。
+// アーティファクト版は PeerJS が無いので、CPU だけを足した部屋（ひとり）で遊べる。
+const ROOM_PREFIX = "bspi-r1-";
+const ROOM = {on: false, host: false, code: "", tok: "", name: "", core: null, peer: null, conns: {}, conn: null, v: null, mid: null, show: false, sel: null, selPack: null, picking: null, status: "", closing: false, retry: null, saveT: null, built: null, seenOver: {}};
+const roomOn = () => ROOM.on;
+const roomShown = () => ROOM.on && ROOM.show;
+const netSaveOn = () => netOn() && !ROOM.on;  // 部屋の対戦は「続きから」に出さない（部屋の続きから、は別）
+const RM_FMTS = ["eternal", "eternal2", "eternal3", "eternal4", "eternal5", "eternal6"];
+const RM_FORMAT = [["auto", "おまかせ（3人は総当たり・4人以上の偶数はトーナメント・奇数は総当たり）"], ["rr", "総当たり"], ["swiss", "スイスドロー"], ["tour", "トーナメント"]];
+const RM_SCHED = {rr: "総当たり", swiss: "スイスドロー", tour: "トーナメント"};
+const rmJ = x => JSON.parse(JSON.stringify(x));
+function roomTok() { let t = ""; try { t = sessionStorage.getItem("batspiTok") || ""; } catch (e) {} if (!t) { t = "t" + Math.random().toString(36).slice(2, 12); try { sessionStorage.setItem("batspiTok", t); } catch (e) {} } return t; }
+
+// ---- 送り受け
+function roomToHost(m) {
+  if (!ROOM.on || !m) return;
+  if (ROOM.host) queueMicrotask(() => ROOM.core && ROOM.core.onMsg("host", rmJ(m)));
+  else { try { if (ROOM.conn && ROOM.conn.open) ROOM.conn.send(m); } catch (e) {} }
+}
+function roomCoreSend(id, msg) {
+  msg = rmJ(msg);
+  if (id === "host") queueMicrotask(() => roomRecv(msg));
+  else { const c = ROOM.conns[id]; try { if (c && c.open) c.send(msg); } catch (e) {} }
+}
+async function roomRecv(msg) {
+  if (!msg || typeof msg !== "object" || !ROOM.on) return;
+  if (msg.t === "view") {
+    ROOM.v = msg.v;
+    const v = msg.v;
+    if (v.phase !== "lobby" && v.fmt && LOADED !== v.fmt) { try { await loadFormat(v.fmt); FORMAT = v.fmt; } catch (e) {} }
+    if (ROOM.show) roomRender();
+    roomSaveSoon();
+  } else if (msg.t === "go") await roomGo(msg);
+  else if (msg.t === "act") { if (msg.mid === ROOM.mid) netTake(msg); }
+  else if (msg.t === "err") { if (!/手元に無い|もう始まっている/.test(msg.text)) say(msg.text); }
+  else if (msg.t === "bye") { say(msg.text || "部屋から外された"); roomLeave(); }
+}
+// 対戦が始まる（最初から・つなぎ直しのどちらも）：種・デッキ・今までの手から同じ盤面を作る
+async function roomGo(m) {
+  ROOM.mid = m.mid; ROOM.show = false;
+  if (LOADED !== m.fmt) await loadFormat(m.fmt);
+  FORMAT = m.fmt; ME = m.you; AIP = ME === "p1" ? "p2" : "p1"; aiStop = true;
+  const st = Engine.newGame(m.fmt, m.seed, m.names, {free: true});
+  Engine.apply(st, "p1", {type: "deck", cards: m.decks[0], name: m.names[0]});
+  Engine.apply(st, "p2", {type: "deck", cards: m.decks[1], name: m.names[1]});
+  for (const x of m.acts) Engine.apply(st, x.p, x.a);
+  G.st = st; aiMem = {}; netQ = [];
+  const conn = {open: true, send: x => roomToHost(x.t === "act" ? Object.assign({}, x, {mid: ROOM.mid}) : x.t === "sync" ? {t: "sync", mid: ROOM.mid, seq: x.seq} : null)};
+  Object.assign(NET, {room: ROOM, conn, code: ROOM.code, seat: ME, started: true, seq: m.acts.length, acts: m.acts.map(x => Object.assign({}, x)), deck: null, name: ROOM.name, fmt: m.fmt, seed: m.seed, warned: false, opp: {}, closing: false});
+  aiStop = false;
+  V = await api("/api/state?as=" + ME); ver = V.ver; $("#lobby").innerHTML = ""; scrollTo(0, 0); await preload(); render();
+  roomBadge();
+}
+function roomBadge() {
+  let b = $("#netBadge"); if (!b) { b = document.createElement("div"); b.id = "netBadge"; document.body.appendChild(b); }
+  if (!ROOM.on || ROOM.show || !netOn()) { b.remove(); return; }
+  const ok = ROOM.host || (ROOM.conn && ROOM.conn.open);
+  b.textContent = ok ? "ルームにつながっている" : "ホストとのつながりが切れた（つなぎ直している…）"; b.className = ok ? "ok" : "ng";
+  b.onclick = roomBack; b.title = "押すとルームの画面へ";
+}
+async function roomBack() {  // 対戦の画面からルームの画面へ（対戦は続いている。「盤面へ戻る」で入り直す）
+  if (!ROOM.on) return;
+  NET.started = false; NET.room = null; NET.conn = null; ROOM.show = true;
+  const b = $("#netBadge"); if (b) b.remove();
+  G.st = Engine.newGame(FORMAT, undefined, [store.get("batspiName") || "あなた", "CPU"]); aiMem = {};
+  V = await api("/api/state?as=p1"); ME = "p1"; AIP = "p2"; ver = V.ver; render();
+}
+{ const _ng = newGame; newGame = async function () { if (roomOn()) return roomBack(); return _ng(); }; }
+
+// ---- 入る・作る・出る
+async function roomInit(host, code, name) {
+  await roomLeave(true);
+  Object.assign(ROOM, {on: true, host, code, name, tok: roomTok(), core: null, peer: null, conns: {}, conn: null, v: null, mid: null, show: true, sel: null, selPack: null, picking: null, status: "", closing: false, built: null});
+  store.set("batspiName", name);
+}
+async function roomCreate() {
+  const name = ($("#rmName") ? $("#rmName").value : "").trim().slice(0, 16) || "あなた";
+  const fmt = Engine.isEternal(FORMAT) ? FORMAT : "eternal2";
+  if (LOADED !== fmt) { try { await loadFormat(fmt); } catch (e) { return say("カードのデータが読めなかった"); } }
+  FORMAT = fmt;
+  const mode = $("#rmMode") ? $("#rmMode").value : "draft";
+  await roomInit(true, String(Math.floor(100000 + Math.random() * 900000)), name);
+  roomMakeCore(null);
+  const first = ROOM.core.usable()[0] || "BS01";
+  ROOM.core.config({fmt, mode, sets: [{set: first, n: ROOM.core.total()}]});
+  ROOM.core.S.fmt = fmt;
+  ROOM.core.join("host", name);
+  await roomOpenPeer();
+  G.st = Engine.newGame(fmt, undefined, [name, "CPU"]); V = await api("/api/state?as=p1"); ME = "p1"; AIP = "p2"; ver = V.ver; render();
+}
+function roomMakeCore(saved) {
+  ROOM.core = new RoomCore({send: roomCoreSend, Engine, AI, cards: Engine.cards(), ok: (no, fmt) => EffectParser.eternalReady(no, fmt), code: ROOM.code, onChange: roomSaveSoon}, saved);
+  ROOM.core.S.code = ROOM.code;
+}
+async function roomOpenPeer(resume) {  // 部屋の番号の名前で待ち受ける（PeerJS が無い・入れないときは、CPU とだけ遊べる）
+  if (typeof peerOk !== "function" || !peerOk()) { ROOM.status = "オンラインの通信部品が無い版なので、CPU だけを足して遊べる"; return; }
+  try {
+    for (let i = 0; ; i++) {
+      try { ROOM.peer = await newPeer(ROOM_PREFIX + ROOM.code); break; }
+      catch (e) {
+        if (e && e.type === "unavailable-id") { if (resume && i < 20) { await sleep(3000); continue; } if (!resume && i < 5) { ROOM.code = String(Math.floor(100000 + Math.random() * 900000)); ROOM.core.S.code = ROOM.code; continue; } }
+        throw e;
+      }
+    }
+  } catch (e) { ROOM.peer = null; ROOM.status = "つなぎ役のサーバーに入れなかった（" + (e && e.type || "通信") + "）。CPU だけなら遊べる"; return; }
+  ROOM.peer.on("connection", c => {
+    c.on("data", m => roomHostRecv(c, m));
+    c.on("close", () => { if (c._tok && ROOM.conns[c._tok] === c) { delete ROOM.conns[c._tok]; ROOM.core && ROOM.core.setOnline(c._tok, false); } });
+  });
+  ROOM.peer.on("disconnected", () => { if (!ROOM.closing) setTimeout(() => { try { if (ROOM.peer && ROOM.peer.disconnected && !ROOM.peer.destroyed) ROOM.peer.reconnect(); } catch (e) {} }, 2000); });
+}
+function roomHostRecv(c, m) {
+  if (!m || typeof m !== "object" || !ROOM.core) return;
+  if (m.t === "hello") {
+    const tok = String(m.tok || "").slice(0, 40); if (!tok || tok === "host") return;
+    c._tok = tok; ROOM.conns[tok] = c;
+    try { ROOM.core.join(tok, String(m.name || "あなた").slice(0, 16)); ROOM.core.resend(tok); }
+    catch (e) { try { c.send({t: "err", text: e.message}); } catch (e2) {} }
+    return;
+  }
+  if (c._tok) ROOM.core.onMsg(c._tok, m);
+}
+async function roomJoin() {
+  const name = ($("#rmName") ? $("#rmName").value : "").trim().slice(0, 16) || "あなた", code = ($("#rmCode") ? $("#rmCode").value : "").replace(/\D/g, "").slice(0, 6);
+  if (code.length < 4) return say("部屋の番号を入れて");
+  if (typeof peerOk !== "function" || !peerOk()) return say("このページでは、ほかの人の部屋には入れない（Pages 版で開いて）");
+  await roomInit(false, code, name);
+  try { ROOM.peer = await newPeer(); } catch (e) { ROOM.on = false; return say("つなぎ役のサーバーに入れなかった（" + (e && e.type || "通信") + "）。少しして試して"); }
+  ROOM.peer.on("error", e => { if (e && e.type === "peer-unavailable") { ROOM.status = "その番号の部屋が見つからない（作った人がページを閉じていない？）"; if (ROOM.show) roomRender(); } });
+  roomDial(); roomRedial();
+  G.st = Engine.newGame(FORMAT, undefined, [name, "CPU"]); V = await api("/api/state?as=p1"); ME = "p1"; AIP = "p2"; ver = V.ver; ROOM.status = "部屋につないでいる…"; render();
+  setTimeout(() => { if (ROOM.on && !ROOM.v && ROOM.show) { ROOM.status = "まだつながらない。番号が合っているか、部屋を作った人がページを開いたままか確かめて"; roomRender(); } }, 9000);
+}
+function roomDial() {
+  if (!ROOM.peer || ROOM.host) return;
+  const c = ROOM.peer.connect(ROOM_PREFIX + ROOM.code, {reliable: true}); ROOM.conn = c;
+  c.on("open", () => { c.send({t: "hello", tok: ROOM.tok, name: ROOM.name}); roomBadge(); });
+  c.on("data", m => roomRecv(m));
+  c.on("close", () => { if (ROOM.conn !== c) return; ROOM.conn = null; roomBadge(); if (ROOM.show) roomRender(); });
+  c.on("error", () => {});
+}
+function roomRedial() {  // 切れたら3秒おきにつなぎ直す（ホストは再読み込みしても、同じ番号で戻ってくる）
+  clearTimeout(ROOM.retry);
+  ROOM.retry = setTimeout(() => {
+    if (!ROOM.on || ROOM.host || ROOM.closing) return;
+    if (!(ROOM.conn && ROOM.conn.open)) { try { if (ROOM.peer.disconnected) ROOM.peer.reconnect(); } catch (e) {} roomDial(); }
+    roomRedial();
+  }, 3000);
+}
+async function roomLeave(quiet) {
+  if (!ROOM.on && !ROOM.peer) return;
+  ROOM.closing = true; clearTimeout(ROOM.retry);
+  try { if (ROOM.conn) ROOM.conn.close(); } catch (e) {}
+  try { for (const c of Object.values(ROOM.conns)) c.close(); } catch (e) {}
+  try { if (ROOM.peer) ROOM.peer.destroy(); } catch (e) {}
+  Object.assign(ROOM, {on: false, core: null, peer: null, conns: {}, conn: null, v: null, mid: null, show: false});
+  try { sessionStorage.removeItem("batspiRoom"); } catch (e) {}
+  NET.started = false; NET.room = null; NET.conn = null;
+  const b = $("#netBadge"); if (b) b.remove();
+  if (!quiet) { ME = "p1"; AIP = "p2"; G.st = Engine.newGame(FORMAT, undefined, [store.get("batspiName") || "あなた", "CPU"]); aiMem = {}; V = await api("/api/state?as=p1"); ver = V.ver; render(); }
+}
+async function roomLeaveAsk() { if (await ask("この部屋を出る？" + (ROOM.host ? "（部屋を作った人が出ると、部屋は閉じる）" : ""))) roomLeave(); }
+// ---- 再読み込みから戻る
+function roomSaveSoon() { clearTimeout(ROOM.saveT); ROOM.saveT = setTimeout(roomSave, 800); }
+function roomSave() { try { if (!ROOM.on) return; sessionStorage.setItem("batspiRoom", JSON.stringify({code: ROOM.code, host: ROOM.host, tok: ROOM.tok, name: ROOM.name, snap: ROOM.host && ROOM.core ? ROOM.core.snapshot() : null})); } catch (e) {} }
+function roomSaved() { try { const j = sessionStorage.getItem("batspiRoom"); return j ? JSON.parse(j) : null; } catch (e) { return null; } }
+async function roomResume() {
+  const s = roomSaved(); if (!s) return;
+  const fmt = s.snap ? JSON.parse(s.snap).fmt : FORMAT;
+  if (LOADED !== fmt) await loadFormat(fmt); FORMAT = fmt;
+  await roomInit(s.host, s.code, s.name); ROOM.tok = s.tok;
+  G.st = Engine.newGame(FORMAT, undefined, [s.name, "CPU"]); V = await api("/api/state?as=p1"); ME = "p1"; AIP = "p2"; ver = V.ver;
+  if (s.host) {
+    roomMakeCore(JSON.parse(s.snap));
+    for (const p of ROOM.core.S.players) if (!p.cpu && p.id !== "host") p.online = false;
+    ROOM.core.join("host", s.name); render();
+    await roomOpenPeer(true);
+    ROOM.core.runLive(); ROOM.core.resend("host"); ROOM.core.push();
+  } else {
+    render();
+    try { ROOM.peer = await newPeer(); } catch (e) { return say("つなぎ役のサーバーに入れなかった。少しして「ルームに戻る」をもう一度"); }
+    roomDial(); roomRedial();
+  }
+}
+
+// ---- 画面
+const rmRar = {C: "C", U: "U", R: "R", M: "M", X: "X"};
+function rmCard(no, extra = "") {
+  const c = Engine.getCard(no), f = c.faces.A;
+  return `<div class="rmc rar${c.r || ""}" ${extra}><img src="${imgSrc(no)}" alt="" loading="lazy" onerror="noImg(this)"><div class="rmn"><b class="rmr">${rmRar[c.r] || ""}</b> ${esc(c.name)}</div><div class="rmi">${dmDot(f.attributes)}${f.cost ?? ""}・${esc(f.category || "")}</div></div>`;
+}
+function rmPlayers(v) {
+  return `<ul class="rmpl">${v.players.map(p => `<li class="${p.seat === v.seat ? "me" : ""}"><b>${esc(p.name)}</b>${p.cpu ? " <i>CPU</i>" : ""}${p.seat === v.seat ? " <i>あなた</i>" : ""}${!p.online && !p.cpu ? " <i class=\"ng\">切れている</i>" : ""}` +
+    (v.phase === "draft" ? ` <span class="mini">${p.picks}枚取った</span>` : v.phase === "build" ? ` <span class="mini">${p.decked ? "デッキ提出済み" : "デッキを組んでいる"}</span>` : "") +
+    (v.phase === "lobby" && v.host && p.cpu ? ` <button onclick="ROOM.core.remove(${p.seat})">外す</button>` : "") + `</li>`).join("")}</ul>`;
+}
+function roomRender() {
+  if (!ROOM.on) return;
+  $("#app").hidden = true; $("#lobby").hidden = false;
+  const v = ROOM.v, head = `<div class="rmhead"><b>ルーム ${esc(ROOM.code)}</b> <span class="mini">${v ? esc(Engine.FORMAT_NAME[v.fmt] || "") + "・" + (v.mode === "draft" ? "ブースタードラフト" : "構築戦") + "・3枚制限・禁止制限なし" : ""}</span> <button onclick="roomLeaveAsk()">部屋を出る</button></div>`;
+  if (!v) { $("#lobby").innerHTML = head + `<p>${esc(ROOM.status || "部屋につないでいる…")}</p>`; return; }
+  const ph = {lobby: rmLobby, draft: rmDraft, build: rmBuild, play: rmPlay, done: rmPlay}[v.phase];
+  if (v.phase === "build" && $("#rmBuild")) { rmBuildStat(v); return; }  // デッキを組んでいる途中の画面は作り直さない（組みかけが消えないよう）
+  $("#lobby").innerHTML = head + ph(v);
+  if (v.phase === "build") rmBuildInit(v);
+}
+function rmSets() { return ROOM.core ? ROOM.core.usable() : []; }
+function rmLobby(v) {
+  const host = v.host, core = ROOM.core, n = v.players.length;
+  const tot = v.sets.reduce((t, x) => t + x.n, 0), want = v.total;
+  const sched = core ? core.schedFor(n, v.format) : null;
+  const setTxt = v.sets.map(x => `${Booster.setLabel(x.set)} ×${x.n}`).join("　＋　");
+  let cfg;
+  if (host) {
+    const us = rmSets();
+    cfg = `<div class="grid2">
+      <span>モード</span><select onchange="roomCfg({mode:this.value})"><option value="draft"${v.mode === "draft" ? " selected" : ""}>ブースタードラフト（5パック・隣へ回す）</option><option value="sealed"${v.mode === "sealed" ? " selected" : ""}>構築戦（20パック＝1BOX を開ける）</option></select>
+      <span>レギュレーション</span><select onchange="roomCfgFmt(this.value)">${RM_FMTS.map(f => `<option value="${f}"${v.fmt === f ? " selected" : ""}>${esc(Engine.FORMAT_NAME[f])}</option>`).join("")}</select>
+      <span>対戦方式</span><select onchange="roomCfg({format:this.value})">${RM_FORMAT.map(([k, l]) => `<option value="${k}"${v.format === k ? " selected" : ""}>${l}</option>`).join("")}</select></div>
+      <p class="mini" style="margin:8px 0 2px">使う弾とパック数（全員が同じ内訳で開ける。合計 ${want} パックにする）</p>
+      ${v.sets.map((x, i) => `<div class="rmset"><select onchange="roomSetRow(${i},'set',this.value)">${us.map(s => `<option value="${s}"${x.set === s ? " selected" : ""}>${esc(Booster.setLabel(s))}</option>`).join("")}</select>
+        <input type="number" min="1" max="${want}" value="${x.n}" onchange="roomSetRow(${i},'n',this.value)"> パック${v.sets.length > 1 ? ` <button onclick="roomSetRow(${i},'del')">×</button>` : ""}</div>`).join("")}
+      <p><button onclick="roomSetRow(-1,'add')">＋ 弾を足す</button> <button onclick="roomSetRow(-1,'even')">均等にする</button> <b class="${tot === want ? "ok" : "ng"}">合計 ${tot}／${want}</b></p>`;
+  } else cfg = `<p>モード：${v.mode === "draft" ? "ブースタードラフト" : "構築戦"}／方式：${(RM_FORMAT.find(x => x[0] === v.format) || [])[1] || ""}</p><p class="mini">弾：${esc(setTxt)}</p>`;
+  const need = v.mode === "draft" ? 3 : 2;
+  $("#lobby").dataset.rm = "1";
+  return `<h2>${v.mode === "draft" ? "ブースタードラフト" : "構築戦"}</h2>
+    <p class="mini">${ROOM.peer ? `この番号 <b>${esc(ROOM.code)}</b> を伝えて、相手にこのページで「入る」を押してもらう。` : esc(ROOM.status)} 3枚制限・禁止制限は無視。${v.mode === "draft" ? "パックを開けて1枚取り、残りを隣の人へ渡すのを5パックくり返す。取った40枚がデッキの材料。" : "20パックを開けた結果から、40枚以上で好きに組む。"}</p>
+    <h3>参加者（${n}人）</h3>${rmPlayers(v)}
+    ${host ? `<p><button onclick="ROOM.core.addCpu()" ${n >= 8 ? "disabled" : ""}>CPU を足す</button> <span class="mini">3人以上でドラフト、2人以上で構築戦。最大8人</span></p>` : ""}
+    ${cfg}
+    ${sched && n >= need ? `<p class="mini">いまの人数（${n}人）の対戦：${RM_SCHED[sched.type]}・${sched.rounds}回戦</p>` : ""}
+    ${host ? `<p><button class="main" onclick="roomStart()" ${n < need || tot !== want ? "disabled" : ""}>始める</button> ${n < need ? `<span class="mini">あと ${need - n} 人（CPU でもよい）</span>` : ""}</p>` : `<p class="mini">部屋を作った人が始めるのを待っている…</p>`}
+    ${rmLog(v)}`;
+}
+function rmLog(v) { return v.log && v.log.length ? `<details class="mini"><summary>経過</summary>${v.log.map(esc).join("<br>")}</details>` : ""; }
+function roomCfg(c) { try { ROOM.core.config(c); } catch (e) { say(e.message); } }
+async function roomCfgFmt(fmt) {
+  await loadFormat(fmt); FORMAT = fmt;
+  const core = ROOM.core; core.S.fmt = fmt;
+  const us = core.usable(), tot = core.total();
+  let sets = core.S.sets.filter(x => us.includes(x.set));
+  if (!sets.length) sets = [{set: us[0], n: tot}];
+  roomCfg({fmt, sets: rmFixSum(sets, tot)});
+}
+function rmFixSum(sets, tot) { const s = sets.map(x => Object.assign({}, x)); let d = tot - s.reduce((t, x) => t + x.n, 0); s[s.length - 1].n = Math.max(1, s[s.length - 1].n + d); return s; }
+function roomSetRow(i, k, val) {
+  const core = ROOM.core, tot = core.total(), us = core.usable(); let sets = core.S.sets.map(x => Object.assign({}, x));
+  if (k === "set") sets[i].set = val;
+  else if (k === "n") sets[i].n = Math.max(1, Math.min(tot, +val || 1));
+  else if (k === "del") sets.splice(i, 1);
+  else if (k === "add") { const next = us.find(s => !sets.some(x => x.set === s)) || us[0]; if (sets.length >= 6) return; sets.push({set: next, n: 1}); if (sets.reduce((t, x) => t + x.n, 0) > tot) sets[0].n = Math.max(1, sets[0].n - 1); }
+  else if (k === "even") { const m = sets.length; sets.forEach((x, j) => x.n = Math.floor(tot / m) + (j < tot % m ? 1 : 0)); }
+  if (k === "set" || k === "del") sets = rmFixSum(sets, tot);
+  roomCfg({sets});
+}
+async function roomStart() { try { ROOM.core.start(); } catch (e) { say(e.message); } }
+
+// ---- ドラフト
+function rmDraft(v) {
+  const d = v.draft, pk = d.pack;
+  if (ROOM.selPack !== (pk && pk.id)) { ROOM.sel = null; ROOM.selPack = pk && pk.id; ROOM.picking = ROOM.picking === (pk && pk.id) ? ROOM.picking : null; }
+  const sel = ROOM.sel != null && pk ? pk.cards[ROOM.sel] : null, f = sel ? Engine.getCard(sel).faces.A : null;
+  const mine = d.picks.slice().sort((a, b) => (Engine.getCard(a).faces.A.cost ?? 0) - (Engine.getCard(b).faces.A.cost ?? 0));
+  const cols = {}; for (const no of d.picks) for (const c of new Set(Engine.getCard(no).faces.A.attributes || "")) cols[c] = (cols[c] || 0) + 1;
+  return `<h2>ブースタードラフト　第${d.round}／${d.rounds}パック</h2>
+    <p class="mini">取ったカード ${d.picks.length}／${d.total}　取ったら残りは <b>${esc(d.nextName)}</b> に渡る　${Object.entries(cols).map(([c, n]) => `${dmDot(c)}${n}`).join(" ")}</p>
+    ${pk && ROOM.picking !== pk.id ? `<p class="mini">手元のパック（残り ${pk.cards.length} 枚）から1枚取る${d.queue > 1 ? `　（このあと ${d.queue - 1} パック待っている）` : ""}</p>
+      <div class="rmgrid">${pk.cards.map((no, i) => rmCard(no, `onclick="roomSel(${i})" ` + (ROOM.sel === i ? `data-sel="1"` : ""))).join("")}</div>
+      ${sel ? `<div class="rmdet"><b>${esc(Engine.getCard(sel).name)}</b> <span class="mini">${esc(sel)}・${esc(f.category || "")}${f.families && f.families.length ? "・" + esc(f.families.join("／")) : ""}・コスト${f.cost}${f.reduction ? "・軽減 " + esc(f.reduction) : ""}${f.levels && f.levels.length ? "<br>" + f.levels.map(([L, c, b]) => `Lv${L}(${c})${b != null ? " " + b : ""}`).join(" ／ ") : ""}</span><pre>${esc(f.effect || "（効果なし）")}</pre></div>` : ""}
+      <p><button class="main" onclick="roomPick()" ${sel ? "" : "disabled"}>これを取る</button></p>`
+    : `<p>他の人が取るのを待っている…（手元にパックが回ってきたら取れる）</p>`}
+    <h3>参加者</h3>${rmPlayers(v)}
+    <details><summary>取ったカード（${d.picks.length}）</summary><div class="rmmini">${mine.map(no => `<div class="rmrow">${dmDot(Engine.getCard(no).faces.A.attributes)}<span>${Engine.getCard(no).faces.A.cost}</span> ${esc(Engine.getCard(no).name)} <small>${esc(Engine.getCard(no).r || "")}</small></div>`).join("")}</div></details>`;
+}
+function roomSel(i) { ROOM.sel = ROOM.sel === i ? null : i; roomRender(); }
+function roomPick() {
+  const pk = ROOM.v && ROOM.v.draft && ROOM.v.draft.pack; if (!pk || ROOM.sel == null || ROOM.picking === pk.id) return;
+  ROOM.picking = pk.id; roomToHost({t: "pick", pack: pk.id, idx: ROOM.sel}); ROOM.sel = null; roomRender();
+}
+
+// ---- デッキを組む（デッキメイカーを、開けたカードだけに絞って使う）
+function rmCounts(list) { const c = {}; for (const no of list) c[no] = (c[no] || 0) + 1; return c; }
+function rmBuild(v) {
+  const packs = v.packs ? `<details><summary>開封結果（${v.packs.length}パック）</summary><div class="rmpacks">${v.packs.map((p, i) => `<div class="rmpk"><b>${i + 1}</b> ${p.cards.map(no => { const c = Engine.getCard(no); return `<span class="rar${c.r}" title="${esc(c.name)}">${c.r === "C" || c.r === "U" ? "" : `<b>${c.r}</b> `}${esc(c.name)}</span>`; }).join("")}</div>`).join("")}</div></details>` : "";
+  return `<div id="rmBuild"><h2>デッキを組む</h2>
+    <p class="mini">${v.mode === "draft" ? `ドラフトで取った ${v.pool.length} 枚から、` : `開けた ${v.pool.length} 枚から、`}40枚以上で組む（同じカードは持っている枚数まで。3枚制限・禁止制限は無し）。</p>
+    ${packs}
+    <div id="rmStat"></div>
+    <p><button onclick="rmAuto()">おまかせで組む</button> <button onclick="rmAll()">全部入れる</button> <button class="main" onclick="roomSubmitDeck()">このデッキで確定</button> <span class="mini" id="deckCount"></span></p>
+    <div class="err" id="deckErr"></div>
+    <div id="dm" data-tab="find">
+      <div class="dmtabs"><button onclick="dmTab('find')">探す</button><button onclick="dmTab('deck')">デッキ（<span id="dmTabN">0</span>）</button></div>
+      <section class="dmfind"><h3>手持ちのカード <span class="mini" id="dmHit"></span></h3><div id="dmFilters"></div><div id="dmRes"></div></section>
+      <section class="dmdeck"><h3>デッキ</h3><div id="dmDeck"></div><details><summary>テキストで見る</summary><textarea id="deckText"></textarea></details></section>
+    </div><div id="dmToast" hidden></div></div>`;
+}
+function rmBuildInit(v) {
+  DM.pool = rmCounts(v.pool); DM.idx = null; DM.f = {q: "", where: "all", fam: "", colors: [], cats: [], cmin: "", cmax: "", sym: "", sort: "costUp"}; DM.shown = 60;
+  $("#deckText").value = ""; $("#deckText").addEventListener("input", countDeck);
+  if (v.deck) dmWrite(rmCounts(v.deck), []); else if (v.mode === "draft" && v.pool.length <= 40) dmWrite(rmCounts(v.pool), []);
+  countDeck(); dmInit(); rmBuildStat(v);
+}
+function rmBuildStat(v) {
+  const el = $("#rmStat"); if (!el) return;
+  el.innerHTML = (v.deck ? `<div class="rmok">デッキを出した。ほかの人を待っている…（${v.players.filter(p => p.decked).length}／${v.players.length}人）<button onclick="roomToHost({t:'unsubmit'})">出し直す</button></div>` : `<p class="mini">出した人：${v.players.filter(p => p.decked).length}／${v.players.length}</p>`) + rmPlayers(v);
+}
+function rmAuto() {
+  const v = ROOM.v, info = no => { const f = Engine.getCard(no).faces.A; return {attr: f.attributes || "", cost: f.cost ?? 0, cat: f.category || "", r: Engine.getCard(no).r}; };
+  dmWrite(rmCounts(Booster.cpuDeck(v.pool.map(info), v.pool)), []);
+}
+function rmAll() { dmWrite(rmCounts(ROOM.v.pool), []); }
+function roomSubmitDeck() {
+  const {counts, bad} = dmRead(); if (bad.length) { $("#deckErr").textContent = "読めない行：" + bad.join("・"); return; }
+  const cards = []; for (const no of Object.keys(counts)) for (let i = 0; i < counts[no]; i++) cards.push(no);
+  const errs = Engine.checkDeck(cards, ROOM.v.fmt, true);
+  if (errs.length) { $("#deckErr").textContent = errs.join(" / "); return; }
+  $("#deckErr").textContent = ""; roomToHost({t: "deck", cards});
+}
+
+// ---- 対戦
+function rmTable(v) {
+  return `<table class="rmtab"><tr><th>順位</th><th>名前</th><th>勝</th><th>敗</th></tr>${v.standings.map(s => `<tr class="${s.seat === v.seat ? "me" : ""}"><td>${s.rank}</td><td>${esc(s.name)}${s.cpu ? " <i>CPU</i>" : ""}</td><td>${s.w}</td><td>${s.l}</td></tr>`).join("")}</table>`;
+}
+function rmPlay(v) {
+  const nm = s => esc(v.players[s].name), done = v.phase === "done", m = v.mine;
+  let mine = "";
+  if (!done) {
+    if (m) {
+      const opp = m.a === v.seat ? m.b : m.a, myReady = m.ready[m.a === v.seat ? 0 : 1];
+      mine = `<div class="rmmine"><b>あなたの対戦：${nm(opp)}${v.players[opp].cpu ? "（CPU）" : ""}</b>` +
+        (m.status === "wait" ? (myReady ? `<p class="mini">相手が準備するのを待っている…</p>` : `<p><button class="main" onclick="roomReady('${m.mid}')">対戦を始める</button></p>`)
+          : m.status === "live" ? `<p><button class="main" onclick="roomToHost({t:'resend'})">盤面へ戻る</button></p>` : `<p>この回の対戦は終わった（${m.winner === v.seat ? "勝ち" : "負け"}）。ほかの対戦が終わるのを待っている…</p>`) + `</div>`;
+    } else mine = `<div class="rmmine"><b>この回は不戦勝</b><p class="mini">ほかの対戦が終わるのを待っている…</p></div>`;
+  }
+  const others = (v.matches || []).filter(x => x !== m).map(x => `<li>${nm(x.a)} ${v.players[x.a].cpu ? "" : ""}vs ${nm(x.b)}　<span class="mini">${x.status === "done" ? nm(x.winner) + " の勝ち" : x.status === "live" ? "対戦中" : "準備中"}</span>` +
+    (v.host && x.status !== "done" ? ` <button onclick="roomForfeit('${x.mid}',${x.a})">${nm(x.a)}を負けにする</button> <button onclick="roomForfeit('${x.mid}',${x.b})">${nm(x.b)}を負けにする</button>` : "") + `</li>`).join("");
+  const champ = done ? v.standings.filter(s => s.rank === 1).map(s => esc(s.name)).join("・") : "";
+  return `<h2>${done ? "結果" : `第${v.round}／${v.rounds}回戦`}　<span class="mini">${RM_SCHED[v.sched]}</span></h2>
+    ${done ? `<p class="rmchamp">優勝：${champ}</p>` : mine}
+    ${rmTable(v)}
+    ${others ? `<h3>この回のほかの対戦</h3><ul class="rmpl">${others}</ul>` : ""}
+    ${done && v.host ? `<p><button onclick="roomLeaveAsk()">部屋を閉じる</button></p>` : ""}
+    ${rmPlayers(v)}${rmLog(v)}`;
+}
+function roomReady(mid) { roomToHost({t: "ready", mid}); }
+async function roomForfeit(mid, seat) { if (await ask("この人を負けにして、試合を進める？")) { try { ROOM.core.forfeit(mid, seat); } catch (e) { say(e.message); } } }
+
+// ---- ロビーの入り口（通常のロビーに差し込む）
+function roomEntry() {
+  if ($("#roomBox") || !$("#onlineBox")) return;
+  const s = roomSaved(), box = document.createElement("details"); box.id = "roomBox"; box.className = "online";
+  box.innerHTML = `<summary>ブースタードラフト・構築戦（3人〜・CPU も可）</summary>
+    <p class="mini">パックを開けたカードだけでデッキを組んで、部屋の全員と対戦する。3枚制限・禁止制限は無し。ドラフトは3人以上、構築戦は2人以上（CPU を足してひとりでも遊べる）。</p>
+    <div class="grid2"><span>名前</span><input id="rmName" value="${esc(store.get("batspiName") || "あなた")}"><span>モード</span><select id="rmMode"><option value="draft">ブースタードラフト</option><option value="sealed">構築戦</option></select></div>
+    <p><button class="main" onclick="roomCreate()">部屋を作る</button> <input id="rmCode" inputmode="numeric" placeholder="部屋の番号" style="width:7em"> <button onclick="roomJoin()">入る</button></p>
+    ${s ? `<p><button onclick="roomResume()">ルームに戻る（部屋 ${esc(s.code)}${s.host ? "・作った側" : ""}）</button></p>` : ""}`;
+  $("#onlineBox").before(box);
+}
+
 // ---- 保存：設定は端末に、対戦は claude.ai の保存場所（使えなければ端末）に
 const store = {
   mem: {},
@@ -2083,10 +2984,10 @@ async function getUserDoc() {
 function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 1200); }
 async function saveNow() {
   if (!G.st || saving) return;
-  const json = JSON.stringify({st: G.st, ai: G.ai, at: Date.now(), online: netOn() ? {code: NET.code, seat: NET.seat, seq: NET.seq, acts: NET.acts.slice(-80), name: NET.name} : null});
+  const json = JSON.stringify({st: G.st, ai: G.ai, at: Date.now(), online: netSaveOn() ? {code: NET.code, seat: NET.seat, seq: NET.seq, acts: NET.acts.slice(-80), name: NET.name} : null});
   if (json === lastSaved) return;
   store.set("batspiSave", json);
-  try { if (netOn()) sessionStorage.setItem("batspiNet", json); else sessionStorage.removeItem("batspiNet"); } catch (e) {}  // 2人対戦はタブごとにも（同じブラウザの2タブで遊んでも席が混ざらない）
+  try { if (netSaveOn()) sessionStorage.setItem("batspiNet", json); else sessionStorage.removeItem("batspiNet"); } catch (e) {}  // 2人対戦はタブごとにも（同じブラウザの2タブで遊んでも席が混ざらない）
   saving = true;
   try { const d = await getUserDoc(); if (d) await d.set({json}); lastSaved = json; } catch (e) { /* 端末には残っている */ }
   saving = false;
@@ -2729,9 +3630,10 @@ async function endBox() {
   const st = G.st, w = st.winner, win = w === ME;
   if (hype()) { confetti(win); await sleep(1200); }
   const r = await msgBox(`<b style="font-size:20px">${win ? "あなたの勝ち" : "相手の勝ち"}</b>\n第${st.turn}ターン・残りライフ あなた ${st.players[ME].cores.life}／相手 ${st.players[AIP].cores.life}`,
-    netOn() ? [["lobby", "ロビーへ（部屋を出る）", 1], ["board", "盤面を見る"]] : [["again", "もう一度（同じデッキ）", 1], ["board", "盤面を見る"]]);
+    roomOn() ? [["room", "ルームへ戻る", 1], ["board", "盤面を見る"]] : netOn() ? [["lobby", "ロビーへ（部屋を出る）", 1], ["board", "盤面を見る"]] : [["again", "もう一度（同じデッキ）", 1], ["board", "盤面を見る"]]);
   if (r === "again") newGame();
   if (r === "lobby") netQuit();
+  if (r === "room") roomBack();
 }
 
 // ---- ステップごとに盤面を見せる（2026-12-07 ユーザー「ドローの帯の前に手札が増えている。帯と動きを合わせて」）
@@ -3586,6 +4488,7 @@ async function newGame() { if (V.winner || await ask("今の対戦を捨てて�
 // ---------------- ロビー（デッキを出す）
 function renderLobby() {
   $("#app").hidden = true; $("#lobby").hidden = false;
+  if (roomShown()) return roomRender();
   const pl = V.players[ME], op = V.players[ME === "p1" ? "p2" : "p1"];
   if (pl.deck_ready) { $("#lobby").innerHTML = `<h2>デッキを出した</h2><p>相手（${esc(op.name)}）を待っている…</p>`; return; }
   if ($("#deckText")) return;
@@ -3623,7 +4526,7 @@ function renderLobby() {
     </div><div id="dmToast" hidden></div>`;
   $("#deckText").addEventListener("input", countDeck); countDeck(); dmInit();
   $("#aiColor").value = store.get("batspiAiColor") ?? "赤"; $("#aiMode").value = store.get("batspiAiMode") || "easy";
-  showResume(); loadMyDecks(); onlineLobby();
+  showResume(); loadMyDecks(); onlineLobby(); roomEntry();
 }
 function countDeck() {
   const n = $("#deckText").value.split("\n").map(l => l.split("#")[0].trim()).filter(Boolean)
