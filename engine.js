@@ -188,6 +188,10 @@ function braveCoreFrom(st, p) {
   for (const fc of pl.field) if (fc.cores > 0 || pl.soul === fc.uid) out.push(fc.uid);
   return out;
 }
+function braveAvail(st, p, from) {  // その場所から移せるコアの数（ソウルコア込み）
+  const pl = st.players[p], fc = from === "リザーブ" ? null : pl.field.find(x => x.uid === from);
+  return fc ? fc.cores + (pl.soul === fc.uid ? 1 : 0) : pl.cores.reserve + (pl.soul === "reserve" ? 1 : 0);
+}
 function braveTakeCore(st, p, W, from) {  // ふつうのコアを先に。無ければソウルコア
   const pl = st.players[p], fc = from === "リザーブ" ? null : pl.field.find(x => x.uid === from);
   if (fc ? fc.cores > 0 : pl.cores.reserve > 0) { if (fc) fc.cores--; else pl.cores.reserve--; W.cores++; }
@@ -545,10 +549,10 @@ function silenceF(st, p0, c0) {  // 部品 silenceF（5期 BS22-049）：常時 
 }
 function silenced(st, p, c) {
   if (c && hasFx(c, "silence")) return true;  // 部品 flag silence：このカードの効果は発揮されない（2期 ルナースラッシュ）
+  if (st && st.players && c && face(c.no, c.side || "A").kind === "spirit" && silenceF(st, p, c)) return true;  // 部品 silenceF（5期）
   if (!st || !st.turnRules || !c) return false;
   const kind = face(c.no, c.side || "A").kind;
   if (kind === "nexus" && silenceNx(st, p, c)) return true;
-  if (st.players && kind === "spirit" && silenceF(st, p, c)) return true;
   return st.turnRules.some(r => r.turn === st.turn && r.k === "silence" && ruleWho(r, p) && (!r.tapped || c.state === "tapped") && (!r.type || r.type === kind || (r.type === "spirit" && kind === "token")));  // r.tapped：疲労状態のカードだけ（3期 BS10-074）
 }
 // 部品 countAs：数を数えるとき、このカードを N 体分として数える。p＝数える効果の持ち主、q＝カードの持ち主
@@ -865,6 +869,8 @@ function view(st, viewer) {
     for (const fc of pl.field) { fc.lv = level(st, p, fc); fc.bp = face(fc.no, fc.side).kind === "nexus" && !hasFx(fc, "asSpirit") ? null : bp(st, p, fc); fc.total_cores = totalCores(st, p, fc); }
   }
   v.legal = legal(st, viewer);
+  if (v.prompt && v.prompt.burstAsk && v.prompt.player !== viewer) v.prompt = Object.assign({}, v.prompt, {reason: "相手がバーストを発動するか選んでいます", cands: [], cards: undefined});  // 発動前のバーストは相手に見せない
+  if (v.windows) v.windows = v.windows.map(w => w.auto && w.auto.burst && w.player !== viewer && !(st.burstOpened || {})[w.player] ? {player: w.player, reason: "相手のバースト（非公開）", hiddenBurst: true} : w);  // 発動前のバーストの中身は相手に見せない
   v.log = st.log.slice(-120);
   v.fx = (st.fx || []).map(e => e.k === "draw" && e.p !== viewer ? Object.assign({}, e, {cards: e.cards.map(() => ({hidden: true}))}) : e);
   delete v.seed;
@@ -1043,7 +1049,20 @@ function actOrderPick(st, p, a) {
   log(st, p, `先に処理：${face(w.auto.no, w.auto.side).name}`);
   if (!nextWindow(st)) windowsDone(st);
 }
+// 【転召】の消滅待機を外す（『召喚時』の処理がすべて終わったとき）。コアが足りないままなら、ここで消滅する
+function releaseVanishWait(st) {
+  let any = false;
+  for (const pl of Object.values(st.players)) for (const fc of pl.field) if (fc.vanishWait) { delete fc.vanishWait; any = true; }
+  if (!any) return false;
+  ruleProcess(st);
+  const P = st.pend || []; st.windows.unshift(...P); st.pend = [];
+  return st.windows.length > 0;
+}
 function nextWindow(st) {
+  do { if (nextWindow0(st)) return true; } while (releaseVanishWait(st));
+  return false;
+}
+function nextWindow0(st) {
   while (st.windows.length) {
     if (askOrder(st)) return true;
     const w = st.windows[0];
@@ -1108,6 +1127,7 @@ function ruleProcess(st) {  // 10：消滅（3-2-5-4）とライフ0
   autoSplit(st); syncNexusAs(st);
   for (const [p, pl] of Object.entries(st.players)) {
     for (const fc of pl.field.slice()) {
+      if (fc.vanishWait) continue;  // 【転召】で指定された：召喚したスピリットの『召喚時』の処理が終わるまで消滅待機（終わったら nextWindow が外して消滅させる）
       if (totalCores(st, p, fc) < lv1Cost(fc) + (face(fc.no, fc.side).kind === "nexus" ? 0 : lvCostPlus(st, p, fc))) {
         if (totalCores(st, p, fc) === 0 && fc.rmByOp === st.turn && isSpK(face(fc.no, fc.side).kind) && hasState(st, p, fc, "zeroMaxLv")) { destroyCard(st, other(p), fc.uid); continue; }  // 部品 zeroMaxLv：消滅でなく最高Lvとして破壊（3期 BS12-057・069）
         if (st.effBy && st.effBy !== p && isSpK(face(fc.no, fc.side).kind)) (st.vanishT = st.vanishT || {})[st.effBy] = st.turn;
@@ -1133,9 +1153,19 @@ function ruleProcess(st) {  // 10：消滅（3-2-5-4）とライフ0
   }
 }
 const cnameFc = fc => face(fc.no, fc.side).name;
-function coreToReserve(st, u) {  // 場のカードのふつうのコア1個をリザーブへ
+function coreToReserve(st, u) {  // 場のカードのコア1個をリザーブへ（ふつうのコアが先。無ければそのカードのソウルコア）
   const [q, , fc] = cardAt(st, u), pl = st.players[q];
   if (fc.cores > 0) { fc.cores--; pl.cores.reserve++; }
+  else if (pl.soul === fc.uid) pl.soul = "reserve";
+}
+// コストを払えるコアの数：リザーブ（ソウルコアが居れば込み）と、場のカードのコア（ソウルコア込み）。2026-12-14 ユーザー「ソウルコアを使わなければ使用出来ないタイミングで使用の可否を問われない」
+const reserveAvail = (pl) => pl.cores.reserve + (pl.soul === "reserve" ? 1 : 0);
+const fieldCoreAvail = (pl) => pl.field.reduce((a, fc) => a + (fc.cores || 0) + (pl.soul === fc.uid ? 1 : 0), 0);
+const coreHolders = (pl) => pl.field.filter(fc => fc.cores > 0 || pl.soul === fc.uid).map(fc => fc.uid);
+function payFromReserve(st, p, cost) {  // リザーブのコアでコストを払う（足りなければソウルコアも使う）→ トラッシュへ
+  const pl = st.players[p], k = Math.min(cost, pl.cores.reserve);
+  pl.cores.reserve -= k; pl.cores.trash += k;
+  if (cost > k && pl.soul === "reserve") pl.soul = "trash";
 }
 function leaveField(st, p, uid, zone, toPlayer = null) {  // 4-5-4 置かれていたコアは持ち主のリザーブへ
   const pl = st.players[p], fc = fieldCard(st, p, uid);
@@ -2226,7 +2256,7 @@ function queueAbility(st, p, src, ab, why, evUid = null) {
   st.pend = st.pend || [];
   if (ab.steps && ab.tenshou) { st.pend.unshift({player: p, ordered: true, reason: `${nm}【転召】：${ab.text}`, auto: {src: src.uid, no: src.no, side: src.side || "A", ab: ab.id, pc: 0, ctx: {sel: [], did: true, open: [], ev: evUid}}}); return st.pend[0]; }  // 積んだものを返す（fireEvent が ctx.evN を付ける）
   else if (ab.steps) st.pend.push({player: p, sumTrig: why === "召喚時", reason: `${nm}${why ? "『" + why + "』" : ""}：${ab.text}`,
-    auto: Object.assign({src: src.uid, no: src.no, side: src.side || "A", ab: ab.id, pc: 0, ctx: {sel: [], did: true, open: [], ev: evUid}}, ab.granted ? {inline: {steps: ab.steps, text: ab.text}} : {}, ab.fromBrave ? {bno: ab.fromBrave} : {})});
+    auto: Object.assign({src: src.uid, no: src.no, side: src.side || "A", ab: ab.id, pc: 0, ctx: {sel: [], did: true, open: [], ev: evUid}}, ab.granted || ab.id === undefined ? {inline: {steps: ab.steps, text: ab.text}} : {}, ab.fromBrave ? {bno: ab.fromBrave} : {})});
   else st.pend.push({player: p, reason: `${nm}：${ab.line}（自動にできない効果。手動で処理して完了）`});
   return st.pend[st.pend.length - 1];
 }
@@ -2433,7 +2463,7 @@ function fireDelayed(st, ev, uid, by) {
 // バーストの処理が終わった：発動していて、まだバーストの場所にあればトラッシュへ（召喚したものは場にある）。発動しなかったらセットしたまま
 function canPayBurst(st, p, A) {
   const pl = st.players[p], cost = payCost(st, p, A.no, A.side)[0];
-  return pl.cores.reserve + pl.field.reduce((a, fc) => a + (fc.cores || 0), 0) >= cost;
+  return reserveAvail(pl) + fieldCoreAvail(pl) >= cost;
 }
 function burstDone(st, p, uid) {
   const pl = st.players[p];
@@ -2611,7 +2641,8 @@ function perCount(st, p, c, A) {
 function runAuto0(st, w) {
   const A = w.auto, p = w.player, ab = A.inline || abilityOf(A.no, A.side, A.ab), steps = A.prefix ? A.prefix.concat(ab.steps) : ab.steps, ctx = A.ctx;
   if (!ctx.srcKind) ctx.srcKind = face(A.no, A.side).kind;
-  if (!A.logged) {
+  if (!A.logged && ab.burst && !A.inline && !(st.burstOpened || {})[p]) { /* バーストは発動を決める前は、カード名もログに出さない（非公開情報。2026-12-14 ユーザー指摘） */ }
+  else if (!A.logged) {
     log(st, p, `（自動）${A.bno ? `${face(A.bno, "A").name}（${face(A.no, A.side).name} に合体）` : face(A.no, A.side).name}：${ab.text.replace(/\n/g, " ")}`); A.logged = true;
     if ((ab.kind !== "magic" && !A.inline) || A.fxLater) A.fxPending = true;  // 画面のカットインは、実際に何かが起きたときに出す（条件が合わず不発なら出さない）
   }
@@ -2723,7 +2754,7 @@ function runAuto0(st, w) {
       return "wait";
     }
     if (s.op === "num") {  // 「コアを好きなだけ置く」：個数を選ぶ
-      const from = s.from === "self" ? st.players[p].field.find(x => x.uid === A.src) : s.from === "reserve" ? {cores: st.players[p].cores.reserve} : s.from === "mine" ? {cores: st.players[p].cores.reserve + st.players[p].field.reduce((t, x) => t + (x.cores || 0), 0)} : st.players[p].field.find(x => (ctx.sel || []).includes(x.uid));  // from mine：自分のフィールド/リザーブのコアの数（3期 BS10-103）
+      const from = s.from === "self" ? st.players[p].field.find(x => x.uid === A.src) : s.from === "reserve" ? {cores: st.players[p].cores.reserve} : s.from === "trash" ? {cores: st.players[p].cores.trash + (st.players[p].soul === "trash" ? 1 : 0)} : s.from === "mine" ? {cores: st.players[p].cores.reserve + st.players[p].field.reduce((t, x) => t + (x.cores || 0), 0)} : st.players[p].field.find(x => (ctx.sel || []).includes(x.uid));  // from mine：自分のフィールド/リザーブのコアの数（3期 BS10-103）
       const k = from ? Math.min(s.max, from.cores + (from.uid && st.players[p].soul === from.uid ? 1 : 0)) : 0, lo = s.min || 0;  // ソウルコアもコアの数に入れる
       if (!k || !(ctx.sel || []).length && (s.from === "reserve" || s.from === "mine") && !s.self) { ctx.num = 0; A.pc++; continue; }
       if (k === lo) { ctx.num = k; A.pc++; continue; }
@@ -2751,7 +2782,7 @@ function runAuto0(st, w) {
     if (s.op === "ctxReset") { ctx.sel = []; ctx.did = true; A.pc++; continue; }  // 部品 ctxReset：前置きの手順（magicTax の破棄）の選択を消して本文へ
     if (s.op === "tapDownTo") { const k = selCands(st, p, {who: s.who, type: "spirit", f: {state: "up"}}, A).length - s.n; if (k > 0) A.patch = {op: "sel", n: k}; else A.pc += 2; A.pc++; continue; }  // 部品 tapDownTo：回復状態のスピリットが n 体になるように疲労させる（次の sel の数を決める。4期 BS17-072）
     if (s.op === "pickStep") { prompt(st, p, "choose", {reason: `${face(A.no, A.side).name}：行うステップを選ぶ`, cands: ["ドローステップ", "リフレッシュステップ", "メインステップ"], n: 1, upto: false, goal: "help", what: "pick1"}); return "wait"; }  // 部品 pickStep（4期 BS15-X04）
-    if (s.op === "addcore" && s.to === "life" && s.from !== "trash" && A.seimeiNo !== A.pc && !A.inline && ruleFlags(st, p, "seimeiAlt").length && ((abilityOf(A.no, A.side, A.ab) || {}).line || "").includes("【聖命】") && (st.players[other(p)].cores.life > 0)) {  // 部品 seimeiAlt（5期 BS22-X05）：【聖命】で自分のライフが増えるかわりに、相手のライフのコア1個を相手のトラッシュに置ける
+    if (s.op === "addcore" && s.to === "life" && s.from !== "trash" && A.seimeiNo !== A.pc && !A.inline && ruleFlags(st, p, "seimeiAlt").length && !!abilityOf(A.no, A.side, A.ab) && (abilityOf(A.no, A.side, A.ab).line || "").includes("【聖命】") && (st.players[other(p)].cores.life > 0)) {  // 部品 seimeiAlt（5期 BS22-X05）：【聖命】で自分のライフが増えるかわりに、相手のライフのコア1個を相手のトラッシュに置ける
       prompt(st, p, "choose", {reason: `${face(A.no, A.side).name}：【聖命】のかわりに、相手のライフのコア1個を相手のトラッシュに置く？`, cands: ["自分のライフにコアを置く", "相手のライフのコア1個を相手のトラッシュに置く"], n: 1, upto: false, goal: "help", what: "pick1"});
       return "wait";
     }
@@ -2851,12 +2882,19 @@ function runAuto0(st, w) {
         prompt(st, p, "choose", {reason: `${face(A.no, A.side).name}：【転召】${cnameFc(fc)} を疲労させて、コアを置いたものとして扱う？`, cands: ["yes"], n: 1, upto: true, goal: "help", what: "yesno"});
         return "wait";
       }
+      if (fc) { fc.vanishWait = true; log(st, p, `${cnameFc(fc)} は【転召】の対象になり、${face(A.no, A.side).name} の『召喚時』の処理が終わるまで消滅待機`); }  // 転召の順序：コスト確定と同時に対象を選び、場では消滅待機。召喚時の処理が終わり次第消滅（2026-12-14 ユーザー指摘）
       A.pc++; continue;
     }
     if (s.op === "braveStay") {  // 合体スピリットがフィールドを離れた：ブレイヴを残すか（braveLeaves が積む）
       const W = (st.braveWait || {})[s.b]; if (!W) { A.pc++; continue; }
       const need = lv1Cost(newFieldCard(W.b, W.p)), have = W.cores + (W.soul ? 1 : 0);
       if (need === 0 || have >= need) { braveStays(st, W); A.pc++; if (st.winner) return "done"; continue; }
+      if (ctx.bsFrom && !ctx.bsStop) {  // 移すコアの個数を選ぶ（必要な数より多くても置ける。2026-12-14 ユーザー「コアをひとつしか選べない。リザーブのコアなら好きなだけ置ける」）
+        const mx = braveAvail(st, p, ctx.bsFrom), dflt = Math.max(1, Math.min(mx, need - have)), cs = [`${dflt}個`];
+        for (let i = 1; i <= mx; i++) if (i !== dflt) cs.push(`${i}個`);
+        prompt(st, p, "choose", {reason: `${braveFace(W.b).name}：${ctx.bsFrom === "リザーブ" ? "リザーブ" : cnameFc(st.players[p].field.find(x => x.uid === ctx.bsFrom))}から移すコアの数を選ぶ（${have}／${need}個。ソウルコアも移せる）`, cands: cs, n: 1, upto: false, goal: "help", what: "bsn"});
+        return "wait";
+      }
       const cands = ctx.bsStop ? [] : braveCoreFrom(st, p);
       if (!cands.length) { if (!ctx.bsStop) log(st, p, `${braveFace(W.b).name} を残すコアが無い`); braveGone(st, W); A.pc++; continue; }
       prompt(st, p, "choose", {reason: `${braveFace(W.b).name}：合体先がフィールドを離れた。残すなら、コアを移す場所を選ぶ（${have}／${need}個。選ばなければ${ZONE_JA[W.zone] || W.zone}へ）`, cands, n: 1, upto: true, goal: "help", what: "corefrom"});
@@ -2864,14 +2902,14 @@ function runAuto0(st, w) {
     }
     if (s.op === "may" && s.payCost === "self" && !canPayBurst(st, p, A)) { log(st, p, `${face(A.no, A.side).name}：コストを支払えないので、フラッシュ効果は発揮しない`); A.pc = 1e9; continue; }  // 【バースト】の「その後コストを支払うことで」
     if (s.op === "burstFlash" && !ctx.sumStop) {  // 足りなければ場のカードのコアからも払える（効果の召喚と同じ聞き方）
-      const pl = st.players[p], need = payCost(st, p, A.no, A.side)[0], cands = pl.field.filter(fc => fc.cores > 0).map(fc => fc.uid);
-      if (need > pl.cores.reserve && cands.length) {
-        prompt(st, p, "choose", {reason: `${face(A.no, A.side).name}：フラッシュ効果のコストが、リザーブにあと${need - pl.cores.reserve}個足りない。コアを1個取るカードを選ぶ（選ばなければ発揮しない）`, cands, n: 1, upto: true, goal: "help", what: "field"});
+      const pl = st.players[p], need = payCost(st, p, A.no, A.side)[0], cands = coreHolders(pl);
+      if (need > reserveAvail(pl) && cands.length) {
+        prompt(st, p, "choose", {reason: `${face(A.no, A.side).name}：フラッシュ効果のコストが、リザーブにあと${need - reserveAvail(pl)}個足りない。コアを1個取るカードを選ぶ（スピリットはコアが無くなると消滅する。ソウルコアも取れる。選ばなければ発揮しない）`, cands, n: 1, upto: true, goal: "help", what: "field"});
         return "wait";
       }
     }
     if (s.op === "may") {  // 「〜できる」：使うか聞く
-      prompt(st, p, "choose", {reason: `${face(A.no, A.side).name}：${s.what}？`, cands: ["yes"], n: 1, upto: true, goal: "help", what: "yesno"});
+      prompt(st, p, "choose", {reason: `${face(A.no, A.side).name}：${s.what}？`, cands: ["yes"], n: 1, upto: true, goal: "help", what: "yesno", burstAsk: !!s.burst});
       return "wait";
     }
     if (s.op === "tsel") {  // 自分のトラッシュのカードを選ぶ（who op：相手のトラッシュから。4期 BS14-113）
@@ -2898,7 +2936,7 @@ function runAuto0(st, w) {
       return "wait";
     }
     if (s.op === "if") { const okc = condOk(st, p, s.c, A.src, A); if (okc && s.chain) { ctx.chain = s.chain; const cc = st.players[p].field.find(x => x.uid === A.src); if (cc) fireEvent(st, "chain", {owner: p, card: cc, by: p, color: s.chain}); }  // 5期【連鎖】が発揮した（出来事 chain。s.chain＝連鎖の色。BS23-027・033）
-      A.pc += okc ? 1 : 1 + s.skip; continue; }
+      A.pc += okc ? 1 : 1 + s.skip; if (!okc && !s.chain) ctx.did = false; continue; }  // 条件を満たさないなら、その中の効果は発揮されていない（「この効果発揮後」「ifdid」用。連鎖は別）
     if (s.op === "pickcolor") {  // 「色1色を指定できる」：次の手順の対象が持つ色を、多い順に候補にする
       const nx = steps[A.pc + 1], cnt = {};
       const pool = s.who ? st.players[s.who === "op" ? other(p) : p].field.filter(fc => isSpK(face(fc.no, fc.side).kind)).map(fc => fc.uid) : nx && nx.op === "sel" ? selCands(st, p, nx, A) : [];  // who：その人のスピリットの色から（4期 BS15-008）
@@ -2999,25 +3037,42 @@ function runAuto0(st, w) {
     if (s.op === "token" && !ctx.tokStop) {  // リザーブのコアが足りなければ、自分の場のカードのコアを持ってきて出せる（2026-12-07 ユーザー指示）
       const no = Object.keys(CARDS).find(k => { const fa = face(k); return fa.kind === "token" && fa.name === s.name; });
       const lv1 = no && face(no).levels.length ? Math.min(...face(no).levels.map(x => x[1])) : 0, pl = st.players[p];
-      const cands = pl.field.filter(fc => fc.cores > 0).map(fc => fc.uid);
-      if (lv1 && pl.cores.reserve < lv1 * tokN && cands.length) {
-        prompt(st, p, "choose", {reason: `${face(A.no, A.side).name}：トークン「${s.name}」に置くコアが、リザーブにあと${lv1 * tokN - pl.cores.reserve}個足りない。コアを1個取るカードを選ぶ（選ばなければ、今あるコアの分だけ出す）`,
+      const cands = coreHolders(pl);
+      if (lv1 && reserveAvail(pl) < lv1 * tokN && cands.length) {
+        prompt(st, p, "choose", {reason: `${face(A.no, A.side).name}：トークン「${s.name}」に置くコアが、リザーブにあと${lv1 * tokN - reserveAvail(pl)}個足りない。コアを1個取るカードを選ぶ（選ばなければ、今あるコアの分だけ出す）`,
           cands, n: 1, upto: true, goal: "help", what: "field"});
         return "wait";
       }
     }
     if (s.op === "summon" && !s.fuse && !ctx.sumStop && ctx.sel && ctx.sel.length) {  // 「コストを支払わずに」でも Lv1 分のコアは要る：リザーブに無ければ場のカードのコアからも置ける（2026-12-12 ユーザー報告「マネキキャットでジュエルグΣが召喚されずトラッシュへ」）  // 効果での召喚のコスト：リザーブが足りなければ場のカードのコアからも払える（2026-12-07 ユーザー指示「操霊が不発。リザーブ以外でも払える」）
       const pl = st.players[p], souryou = !A.inline && (abilityOf(A.no, A.side, A.ab) || {}).kw === "操霊";
-      let need = 0, nm = [];
+      const info = [];  // 召喚するカード：{u, fa, lv1, cost}
       for (const u of ctx.sel) {
         let at; try { at = cardAt(st, u); } catch (e) { continue; }
         if (at[1] === "field") continue;
         const fa = face(at[2].no), lv1 = fa.kind === "nexus" || !fa.levels.length ? 0 : Math.max(1, Math.min(...fa.levels.map(x => x[1])));
-        need += (s.free ? 0 : payCost(st, p, at[2].no, "A", [], {via: souryou ? "souryou" : null})[0]) + lv1; nm.push(fa.name);
+        info.push({u, fa, lv1, cost: s.free ? 0 : payCost(st, p, at[2].no, "A", [], {via: souryou ? "souryou" : null})[0]});
       }
-      const cands = pl.field.filter(fc => fc.cores > 0 && !ctx.sel.includes(fc.uid)).map(fc => fc.uid);
-      if (need > pl.cores.reserve && cands.length) {
-        prompt(st, p, "choose", {reason: `${nm.join("・")}の${s.how || "召喚"}に払うコアが、リザーブにあと${need - pl.cores.reserve}個足りない。コアを1個取るカードを選ぶ（選ばなければ${s.how || "召喚"}しない）`,
+      // 置くコアの数：Lv1 より多く置ける（リザーブか場のカードのコアが余るなら選ぶ。2026-12-14 ユーザー「カタストロフから召喚するとき置く個数を増やしたい」）。ソウルコアも置ける
+      ctx.sumN = ctx.sumN || {}; ctx.sumSoul = ctx.sumSoul || {};
+      const holders = pl.field.filter(fc => !ctx.sel.includes(fc.uid));
+      const avail = reserveAvail(pl) + holders.reduce((a, fc) => a + (fc.cores || 0) + (pl.soul === fc.uid ? 1 : 0), 0);
+      for (const it of info) {
+        if (ctx.sumN[it.u] != null || !it.lv1 || !isSpK(it.fa.kind)) continue;
+        const others = info.filter(x => x !== it).reduce((a, x) => a + x.cost + (ctx.sumN[x.u] != null ? ctx.sumN[x.u] : x.lv1), 0);
+        const extra = Math.min(12, avail - others - it.cost - it.lv1);
+        if (extra <= 0) { ctx.sumN[it.u] = it.lv1; continue; }
+        const cands = [], soulOk = reserveAvail(pl) > pl.cores.reserve || pl.soul === "reserve";
+        for (let i = it.lv1; i <= it.lv1 + extra; i++) cands.push(`${i}個`);
+        if (soulOk) for (let i = Math.max(1, it.lv1); i <= it.lv1 + extra; i++) cands.push(`${i}個（ソウルコアを含む）`);
+        prompt(st, p, "choose", {reason: `${it.fa.name}：${s.how || "召喚"}して、置くコアの数を選ぶ（Lv1 は${it.lv1}個）`, cands, n: 1, upto: false, goal: "help", what: "sumn", sumU: it.u});
+        return "wait";
+      }
+      let need = 0; const nm = [];
+      for (const it of info) { need += it.cost + (ctx.sumN[it.u] != null ? ctx.sumN[it.u] : it.lv1); nm.push(it.fa.name); }
+      const cands = coreHolders({field: holders, soul: pl.soul});
+      if (need > reserveAvail(pl) && cands.length) {
+        prompt(st, p, "choose", {reason: `${nm.join("・")}の${s.how || "召喚"}に払うコアが、リザーブにあと${need - reserveAvail(pl)}個足りない。コアを1個取るカードを選ぶ（ソウルコアも取れる。選ばなければ${s.how || "召喚"}しない）`,
           cands, n: 1, upto: true, goal: "help", what: "field"});
         return "wait";
       }
@@ -3268,9 +3323,9 @@ function execStep(st, p, s, A) {
       const pl = st.players[p], vAdds = [];
       if (s.to === "self" || s.to === "sel") {
         for (const [who, fc] of (s.total ? tg().slice(0, 1) : tg())) {
-          let k = s.n;
+          let k = s.n === "num" ? (ctx.num || 0) : s.n;  // n "num"：直前の num で選んだ個数（トラッシュのコアを好きなだけ。4期 BS14-011）
           if (s.toLv != null) { const c2 = (levelsOf(fc).find(x => x[0] === s.toLv) || [])[1]; k = c2 == null ? 0 : Math.max(0, c2 - totalCores(st, who, fc)); }  // 部品 toLv：そのLvになる数だけ置く
-          if (s.from === "trash") { k = Math.min(k, pl.cores.trash); if (who === p) k = coreCap(st, p, A, k); pl.cores.trash -= k; }
+          if (s.from === "trash") { const soulT = s.n === "num" && who === p && pl.soul === "trash" && k > pl.cores.trash; k = Math.min(k, pl.cores.trash + (soulT ? 1 : 0)); if (who === p) k = coreCap(st, p, A, k); const kn = soulT ? Math.min(k, pl.cores.trash) : k; pl.cores.trash -= kn; if (soulT && k > kn) { pl.soul = fc.uid; log(st, p, "トラッシュのソウルコアも置く"); } k = kn; }  // ソウルコアもトラッシュにあれば置ける
           else if (k && noVoidCore(st, p, A)) k = 0;
           else if (who === p) k = coreCap(st, p, A, k);
           if (k && fc.uid !== A.src && onlyOwnCoreFace(face(fc.no, fc.side))) { log(st, who, `${cnameFc(fc)} には、このカードの効果以外でコアを置けない`); k = 0; }  // onlyOwnCore
@@ -3339,17 +3394,18 @@ function execStep(st, p, s, A) {
           cost = payCost(st, p, at[2].no, "A", [], {via: souryou ? "souryou" : null})[0];
           if (s.paidAs) cost = Math.max(0, cost - (s.paidAs === "mult" ? ctx.mult || 0 : +s.paidAs || 0));  // 部品 summon paidAs：Nコストを支払ったものとして（5期 BS22-073）
           if (cost < minPayOf(at[2].no, at[2].side)) { log(st, p, `${fa.name}：コスト${minPayOf(at[2].no, at[2].side)}以上支払わなければ召喚できない`); continue; }
-          if (st.players[p].cores.reserve < cost + lv1) { log(st, p, `${fa.name}：コスト${cost}とコア${lv1}個をリザーブから払えないので${s.how || "召喚"}できない`); continue; }
-          st.players[p].cores.reserve -= cost; st.players[p].cores.trash += cost;
+          if (reserveAvail(st.players[p]) < cost + lv1) { log(st, p, `${fa.name}：コスト${cost}とコア${lv1}個をリザーブから払えないので${s.how || "召喚"}できない`); continue; }
+          payFromReserve(st, p, cost);
         }
-        if (s.free && st.players[p].cores.reserve < lv1) { log(st, p, `${fa.name}：Lv1 のコア${lv1}個を置けないので${s.how || "召喚"}できない`); continue; }  // コア0個で出して消滅させない
-        const k = Math.min(lv1, st.players[p].cores.reserve);
-        moveCard(st, u, "field", p, {reserve: k});
+        if (s.free && reserveAvail(st.players[p]) < lv1) { log(st, p, `${fa.name}：Lv1 のコア${lv1}個を置けないので${s.how || "召喚"}できない`); continue; }  // コア0個で出して消滅させない
+        const W = Math.max(lv1, (ctx.sumN || {})[u] || 0), plx = st.players[p], wantSoul = (!!(ctx.sumSoul || {})[u] || plx.cores.reserve < W) && plx.soul === "reserve";  // ふつうのコアが足りないときはソウルコアも置く
+        const k = Math.min(W - (wantSoul ? 1 : 0), plx.cores.reserve);
+        moveCard(st, u, "field", p, {reserve: k}, wantSoul ? "reserve" : null);
         ctx.open = ctx.open.filter(x => x !== u);
         const fc = st.players[p].field.find(x => x.uid === u); if (s.via) fc.via = s.via; else if (!A.inline && (abilityOf(A.no, A.side, A.ab) || {}).burst) fc.via = "burst"; if (A.burst) (st.burstSum = st.burstSum || {})[A.burst] = true; if (isSpK(fa.kind)) summonTapCheck(st, p, fc);  // via burst：バースト効果で召喚された（4期）
         if (s.skipKw) fc.skipKw = s.skipKw;  // 部品 summon skipKw：「【転召】を発揮したものとして」その能力を出さない
         if (souryou) { fc.via = "souryou"; fc.viaTurn = st.turn; }
-        log(st, p, `（自動）${fa.name} を${s.how || "召喚"}（${s.free ? "コストを支払わずに" : "コスト" + cost + "を支払い"}・コア${k}個）`); out.push(fc); n++;
+        log(st, p, `（自動）${fa.name} を${s.how || "召喚"}（${s.free ? "コストを支払わずに" : "コスト" + cost + "を支払い"}・コア${k + (wantSoul ? 1 : 0)}個${wantSoul ? "（ソウルコア含む）" : ""}）`); out.push(fc); n++;
       }
       for (const fc of out) { if (!s.noTrig) fire(st, face(fc.no).kind === "nexus" ? "place" : "summon", p, fc); if (["spirit", "ultimate"].includes(face(fc.no).kind) && !face(fc.no).brave) fireEvent(st, "summoned", {owner: p, card: fc, by: p}); else if (face(fc.no).brave) fireEvent(st, "brave_summoned", {owner: p, card: fc, by: p, srcUid: A.src}); }
       ctx.did = n > 0; break;
@@ -3360,10 +3416,10 @@ function execStep(st, p, s, A) {
       const fa = face(no), lv1 = fa.levels.length ? Math.min(...fa.levels.map(x => x[1])) : 0;
       const nT = ctx.tokN != null ? ctx.tokN : s.n; delete ctx.tokN;
       for (let i = 0; i < nT; i++) {
-        const k = Math.min(lv1, st.players[p].cores.reserve);
-        if (lv1 && !k) { log(st, p, "リザーブのコアが無いので、トークンを出せない"); break; }
+        const k = Math.min(lv1, st.players[p].cores.reserve), useSoul = k < lv1 && st.players[p].soul === "reserve";  // ふつうのコアが足りなければソウルコアも置ける
+        if (lv1 && !k && !useSoul) { log(st, p, "リザーブのコアが無いので、トークンを出せない"); break; }
         const fc = {uid: newUid(st), no, side: "A", state: "up", cores: 0, bp_mod: 0, owner: p};
-        st.players[p].field.push(fc); placeCores(st, p, fc, {reserve: k});
+        st.players[p].field.push(fc); placeCores(st, p, fc, {reserve: k}, useSoul ? "reserve" : null);
         log(st, p, `（自動）トークン「${s.name}」を出した（コア${k}個）`); n++;  // 11-4（召喚ではない）
       }
       ctx.did = n > 0; break;
@@ -3380,14 +3436,15 @@ function execStep(st, p, s, A) {
       const pl = st.players[p];
       if (!pl.burst || pl.burst.uid !== A.src) { ctx.did = false; A.pc = 1e9; break; }
       pl.burst.open = true; (st.burstOpened = st.burstOpened || {})[p] = A.src; log(st, p, `バースト発動：${face(pl.burst.no).name}`);
+      if (!A.logged) { A.logged = true; log(st, p, `（自動）${face(A.no, A.side).name}：${(A.inline || abilityOf(A.no, A.side, A.ab)).text.replace(/\n/g, " ")}`); A.fxPending = true; }
       { const tax = ruleFlags(st, p, "burstTax").reduce((x, r) => x + (r.v || 0), 0); if (tax) { if (pl.cores.reserve < tax) { log(st, p, `相手の効果で、リザーブのコア${tax}個をトラッシュに置けないので、バーストの効果を発揮できない`); ctx.did = false; A.pc = 1e9; break; } moveCores(st, p, "reserve", "trash", tax); log(st, p, `リザーブのコア${tax}個をトラッシュに置いて、バーストの効果を発揮する（推定：置けるなら置く）`); } }  // 決まり burstTax（4期 BS17-068）
       ctx.did = true; break;
     }
     case "burstFlash": {  // 「その後コストを支払うことで、このカードのフラッシュ効果を発揮する」：コストを払い、このマジックのフラッシュ効果をすぐ処理する
       const pl = st.players[p], cost = payCost(st, p, A.no, A.side)[0];
       delete ctx.sumStop;
-      if (pl.cores.reserve < cost) { log(st, p, `${face(A.no, A.side).name}：コスト${cost}を支払えないので、フラッシュ効果は発揮しない`); ctx.did = false; break; }
-      pl.cores.reserve -= cost; pl.cores.trash += cost;
+      if (reserveAvail(pl) < cost) { log(st, p, `${face(A.no, A.side).name}：コスト${cost}を支払えないので、フラッシュ効果は発揮しない`); ctx.did = false; break; }
+      payFromReserve(st, p, cost);
       const fa = face(A.no, A.side), tm = s.timing || "flash", mab = fa.abilities.find(a => a.kind === "magic" && a.timing.includes(tm));
       log(st, p, `（自動）${fa.name}：コスト${cost}を支払い、${tm === "main" ? "メイン" : "フラッシュ"}効果を発揮`);
       if (mab && mab.steps) { queueAbility(st, p, {uid: A.src, no: A.no, side: A.side}, mab, tm === "main" ? "メイン" : "フラッシュ"); st.windows.splice(1, 0, ...st.pend); st.pend = []; }
@@ -3816,7 +3873,7 @@ function execStep(st, p, s, A) {
       const u = s.from === "self" ? A.src : (ctx.sel || [])[0]; if (!u) break;
       let at = null; try { at = cardAt(st, u); } catch (e) {} if (!at || at[0] !== p || !["hand", "trash", "field"].includes(at[1])) break;
       if (!hasBurst(face(at[2].no))) { log(st, p, `${face(at[2].no).name}：バースト効果を持たないのでセットできない`); break; }
-      moveCard(st, u, "burst", p); log(st, p, `${face(at[2].no).name} をバーストとしてセット`); fireEvent(st, "burst_set", {owner: p, by: p}); ctx.did = true; break;
+      moveCard(st, u, "burst", p); log(st, p, "カード1枚をバーストとしてセット"); fireEvent(st, "burst_set", {owner: p, by: p}); ctx.did = true; break;
     }
     case "trash2rsv": {  // 部品 trash2rsv（4期）：自分のトラッシュのコアすべてをリザーブへ（「フィールド/リザーブに好きなように置く」の推定：リザーブへ）
       const pl = st.players[p], k = pl.cores.trash; pl.cores.reserve += k; pl.cores.trash = 0; if (pl.soul === "trash") pl.soul = "reserve";
@@ -3913,7 +3970,12 @@ function actChoose(st, p, a) {
   else if (s.op === "hand") { handMove(st, s.who === "op" ? other(w.player) : w.player, pick, s.to); A.ctx.sel = pick.slice(); }
   else if (s.op === "braveStay") {  // 選ばなければ残さない。選んだら1個移して、同じ手順をもう一度（足りるまで）
     const W = (st.braveWait || {})[s.b];
-    if (W) { if (!pick.length) { A.ctx.bsStop = true; log(st, p, `${braveFace(W.b).name} を残さない`); } else braveTakeCore(st, p, W, pick[0]); }
+    if (W) {
+      if (pr.what === "bsn") { const n = parseInt((pick[0] || "1").replace(/\D/g, "")) || 1, from = A.ctx.bsFrom; delete A.ctx.bsFrom; for (let i = 0; i < n; i++) { try { braveTakeCore(st, p, W, from); } catch (e) { if (e instanceof RuleError) break; throw e; } } }
+      else if (!pick.length) { A.ctx.bsStop = true; log(st, p, `${braveFace(W.b).name} を残さない`); }
+      else if (braveAvail(st, p, pick[0]) > 1) A.ctx.bsFrom = pick[0];  // 2個以上ある場所なら、移す個数を聞く
+      else braveTakeCore(st, p, W, pick[0]);
+    }
     if (!nextWindow(st)) windowsDone(st); return;
   }
   else if (s.op === "may") { if (!pick.length) { if (s.skip != null) A.pc += s.skip; else A.pc = 1e9; log(st, p, "使わない"); } }  // may の skip：使わなければ後ろの skip 個だけ飛ばして続ける（6期：Uトリガーのヒット効果を使わなくても XUトリガーへ）
@@ -3934,6 +3996,11 @@ function actChoose(st, p, a) {
     else { coreToReserve(st, pick[0]); log(st, p, `${cnameFc(cardAt(st, pick[0])[2])} のコア1個をトークンに使う`); ruleProcess(st); }
     if (!nextWindow(st)) windowsDone(st);
     return;
+  }
+  else if (s.op === "summon" && pr.what === "sumn") {  // 置くコアの数
+    const n = parseInt((pick[0] || "").replace(/\D/g, "")) || 0, soul = /ソウル/.test(pick[0] || "");
+    A.ctx.sumN = A.ctx.sumN || {}; A.ctx.sumSoul = A.ctx.sumSoul || {}; A.ctx.sumN[pr.sumU] = n; A.ctx.sumSoul[pr.sumU] = soul;
+    log(st, p, `置くコア：${n}個${soul ? "（ソウルコアを含む）" : ""}`); if (!nextWindow(st)) windowsDone(st); return;
   }
   else if (s.op === "summon" || s.op === "burstFlash") {  // 召喚コストに使うコア：選んだカードから1個リザーブへ
     if (!pick.length) A.ctx.sumStop = true;

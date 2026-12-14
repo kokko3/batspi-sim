@@ -479,6 +479,7 @@ function sentence0(x) {
   if ((m = x.match(/^(?:そうしたなら|(?:\d+枚以上)?(?:戻した|消滅した|疲労した|破棄した|破壊した|回復した|手札に加えた|置いた|重疲労した)(?:カードが\d+枚以上ある)?なら)、(.+)$/))) { const r = sentence(m[1]); return r && [{op: "ifdid"}].concat(r); }
   if ((m = x.match(/^その後、それら?がBP(\d+)(以下)?なら破壊する$/))) return [{op: "act", what: "destroy", tgt: "sel", ifBpMax: +m[1]}];
   if ((m = x.match(/^その後、それら?がBP(\d+)(以下)?ならデッキの下に戻す$/))) return [{op: "act", what: "deck_bottom", tgt: "sel", ifBpMax: +m[1]}];
+  if ((m = x.match(/^▲発揮後▲(.+)$/))) { const r = sentence(m[1]); return r && [{op: "ifdid"}].concat(r); }  // 「この効果発揮後、」：前の効果が発揮されなかったら（条件を満たさない・対象がいない）続きも行わない（2026-12-14 ユーザー「ライフ4でヤマトがバースト召喚された」BS14-X01）
   if ((m = x.match(/^その後、(.+)$/))) return sentence(m[1]);
   if (/^自身は(同じカード名のこの効果|【[^】]+】)をターンに\d+回しか使えない$/.test(x)) return [{op: "oncename"}];
   // 「〜なら、かわりに指定するBPを6000以下にする」：前の「指定する」を差し替える（alt。body が sel の前に入れる）
@@ -1113,7 +1114,7 @@ function parseEvent(c) {
 const KEYWORD_LINE = /^(【チーム：[^】]*】|《[^》]+》|トラッシュのEXシンボルを除外し軽減できる。|自分の.シンボルがあればソウルコアだけで使用できる。|このカードはメインステップでは使用できない。|このカードはデッキに入れられない。)$/;
 
 // バーストの本文の旧い書き方：「〜とき、」は条件（「〜なら、」）・「この効果発揮後、」は「その後、」
-const burstText = t => t.replace(/この効果発揮後、/g, "その後、").replace(/(?:の)?とき、/g, "なら、").replace(/ていたら、/g, "ていたなら、");
+const burstText = t => t.replace(/この効果発揮後、/g, "▲発揮後▲").replace(/(?:の)?とき、/g, "なら、").replace(/ていたら、/g, "ていたなら、");
 // バーストの条件 → 出来事（4期。2026-12-12）。召喚時の発揮後は engine.js が自動の能力を処理し終えたときに起こす summon_trig_done
 const BURST_EV = {"自分のライフ減少後": {ev: "life_lost", subj: "me"}, "相手による自分のスピリット破壊後": {ev: "destroyed_any", subj: "mine", byOpAny: true},
   "相手の『このスピリットの召喚時』発揮後": {ev: "summon_trig_done", subj: "op"}, "相手の『召喚時』発揮後": {ev: "summon_trig_done", subj: "op"}, "相手の『このスピリットかブレイヴの召喚時』発揮後": {ev: "summon_trig_done", subj: "op", braveToo: true}, "相手のスピリットのアタック後": {ev: "attack", subj: "op"},
@@ -2738,7 +2739,7 @@ const FIX5 = {
   // @@FIX5-BEGIN
   // ===== 4期 BS14（2026-12-13）
   "BS14-010": [[/そのスピリットのBP以下の相手のスピリット1体を破壊する/, {kind: "event", trig: null, ev: {ev: "attack", subj: "mine", f: {fam: ["皇獣"]}}, text: "系統：「皇獣」を持つ自分のスピリットがアタックした時、そのスピリットのBP以下の相手のスピリット1体を破壊する", steps: [SEL1("op", "spirit", {bpLeEv: true}), DESTROY]}]],
-  "BS14-011": [[/トラッシュのコアを、好きなだけこのスピリットに置ける/, {steps: [{op: "may", what: "トラッシュのコアをこのスピリットに置く（推定：すべて）"}, {op: "addcore", from: "trash", n: 99, to: "self"}]}],
+  "BS14-011": [[/トラッシュのコアを、好きなだけこのスピリットに置ける/, {steps: [{op: "may", what: "トラッシュのコアをこのスピリットに置く"}, {op: "num", from: "trash", max: 99}, {op: "addcore", from: "trash", n: "num", to: "self"}]}],
     [/「古竜」を持つ自分のスピリットすべてに赤のシンボル1つを追加/, ST([{op: "flag", tgt: "all", who: "me", k: "sym", v: "赤", f: {fam: ["古竜"]}, dur: "static"}])]],
   "BS14-015": [[/自分のバースト1つを破棄することで▷疲労状態の相手のスピリット1体を破壊する/, {steps: BDC("疲労状態の相手のスピリット1体を破壊する").concat([SEL1("op", "spirit", {state: "tapped"}), DESTROY])}]],
   "BS14-019": [[/系統：「魔影」を持つコスト3以下のスピリットカード1枚を、コストを支払わずに召喚できる/, {steps: [{op: "may", what: "トラッシュの系統：「魔影」を持つコスト3以下のスピリットカード1枚を召喚する"}, {op: "tsel", f: {fam: ["魔影"], costMax: 3}, type: "spirit", n: 1, upto: true}, {op: "summon", tgt: "sel", how: "召喚", free: true}]}],
@@ -3142,8 +3143,8 @@ const FIX6 = {
   "BS16-072": [[/そのネクサスと同じコストの相手のスピリット1体を破壊する/, REP(/同じコストの相手のスピリット/, [{op: "sel", who: "op", type: "spirit", n: 1, upto: false, chooser: "me", f: {costIn: "$selCost"}}, DESTROY])]],
   "P058": [[/指定したスピリットと同じコストの相手のスピリット1体を破壊する/, REP(/同じコストの相手のスピリット/, [{op: "sel", who: "op", type: "spirit", n: 1, upto: false, chooser: "me", f: {costIn: "$selCost"}}, DESTROY])]],
   "BS15-073": [[/このバースト発動時に破壊された、自分のトラッシュにある系統：「覇皇」を持つスピリットカード1枚を召喚する/, REP(/このバースト発動時に破壊された/, [{op: "burstCardSel", f: {kindIs: "spirit", fam: ["覇皇"]}}, {op: "summon", tgt: "sel", noTrig: true}])]],
-  "SD06-014": [[/BP6000以下の相手のスピリット1体と、相手の合体しているスピリットのブレイヴ1つと、相手のネクサス1つを破壊する/, {steps: [SEL1("op", "spirit", {bpMax: 6000}), DESTROY, {op: "sel", who: "op", type: "spirit", n: 1, upto: false, chooser: "me", f: {fused: true}}, {op: "braveKill"}, SEL1("op", "nexus"), DESTROY]}]],
-  "SD06-017": [[/相手のスピリット\/ネクサス、どれか1つをデッキの下に戻す/, {steps: [{op: "sel", who: "op", type: "both", n: 1, upto: false, chooser: "me", f: {}}, {op: "act", what: "deck_bottom", tgt: "sel"}]}]],
+  "SD06-014": [[/BP6000以下の相手のスピリット1体と、相手の合体しているスピリットのブレイヴ1つと、相手のネクサス1つを破壊する/, {steps: [{op: "may", what: "バーストを発動する", burst: true}, {op: "burstOpen"}, SEL1("op", "spirit", {bpMax: 6000}), DESTROY, {op: "sel", who: "op", type: "spirit", n: 1, upto: false, chooser: "me", f: {fused: true}}, {op: "braveKill"}, SEL1("op", "nexus"), DESTROY, {op: "may", what: "コストを支払って、このカードのメイン効果を発揮する", payCost: "self"}, {op: "burstFlash", timing: "main"}]}]],  // バーストの前後（発動する？・表にする・コストを払ってメイン効果）を足した（2026-12-14 試験で、発動を聞かず表にもならないと分かった）
+  "SD06-017": [[/相手のスピリット\/ネクサス、どれか1つをデッキの下に戻す/, {steps: [{op: "may", what: "バーストを発動する", burst: true}, {op: "burstOpen"}, {op: "sel", who: "op", type: "both", n: 1, upto: false, chooser: "me", f: {}}, {op: "act", what: "deck_bottom", tgt: "sel"}, {op: "may", what: "コストを支払って、このカードのフラッシュ効果を発揮する", payCost: "self"}, {op: "burstFlash", timing: "flash"}]}]],  // バーストの前後を足した（同上）
   "BS17-001": [[/バトル終了時、自分のスピリット1体を指定する/, {steps: [{op: "delay", ev: "battle_end", tgt: "self", dur: "battle", steps: [SEL1("me", "spirit"), {op: "bp", tgt: "sel", d: 3000, dur: "turn"}]}]}]],
   "BS18-056": [[/この効果で相手のスピリットのコアを0個にはできない/, ab => ({steps: (ab.steps || []).filter(t => t.op !== "note").map(t => t.op === "rmcore" ? Object.assign({}, t, {floor1: true}) : t)})]],
   "BS18-064": [[/それを手札に戻すことができる/, REP(/手札に戻すことができる/, [{op: "may", what: "トラッシュのスピリットカード1枚を手札に戻す"}, BOUNCE])]],
@@ -3306,7 +3307,7 @@ const FIX8B = {
   "SD14-003": [[/白のマジックカードを使用できない/, REP8B(/白のマジックカード/, [{op: "battleRule", k: "handBanColor", colors: "白", kind: "magic", text: "相手は白のマジックカードを使用できない"}])]],
   "SD14-005": [[/ボイドからこのスピリットにコアが置かれるとき、その数を\+1個する/, ST([{op: "flag", tgt: "self", k: "corePlus", v: 1, dur: "static"}], "ボイドからこのスピリットにコアが置かれるとき、その数を+1個する")]],
   "SD14-006": [[/【神速】を持つ自分のスピリット2体に置く/, {steps: [{op: "sel", who: "me", type: "spirit", n: 2, upto: true, chooser: "me", f: {kw: "神速"}}, {op: "addcore", from: "void", n: 1, to: "sel"}]}]],
-  "SD14-X01": [[/相手はスピリット2体でないとブロックできない/, EVT({ev: "attack", subj: "selfOrMine", f: {kw: "神速"}}, [{op: "selev"}, {op: "flag", tgt: "sel", k: "blockTapTax", v: 1, dur: "turn"}], "このスピリットか、【神速】を持つ自分のスピリットがアタックした時、相手はスピリット2体でないとブロックできない（推定：ブロックするには、ほかのスピリット1体も疲労させる。バトルするのはブロックした1体）")]],
+  "SD14-X01": [[/相手はスピリット2体でないとブロックできない/, EVT({ev: "attack", subj: "selfOrMine", f: {kw: "神速"}}, [{op: "selev"}, {op: "flag", tgt: "sel", k: "blockTapTax", v: 1, dur: "battle"}, {op: "flag", tgt: "sel", k: "blockPair", v: 1, dur: "battle"}], "このスピリットか、【神速】を持つ自分のスピリットがアタックした時、相手はスピリット2体でないとブロックできない（ブロックされたらどちらか1体とバトル）")]],
   "SD15-004": [[/BPを比べずにブロックされなかったものとして扱う/, {steps: [{op: "flag", tgt: "self", k: "passThrough", v: {bpLtSelf: true}, dur: "battle"}]}]],
   "SD15-X01": [[/そのスピリットは手札に戻る/, REP8B(/そのスピリットは手札に戻る/, [{op: "evTrashToHand"}])],
     [/このスピリットの効果で相手のスピリットがBP0になった(?:とき|時)/, {steps: []}],

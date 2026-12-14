@@ -225,7 +225,7 @@ function chooseCards(st, p, pr) {
     if (pr.cands.includes("リザーブ")) return ["リザーブ"];
     const fs = pr.cands.map(u => E.cardAt(st, u)[2]).sort((a, b) => b.cores - a.cores); return fs.length && fs[0].cores > 1 ? [fs[0].uid] : [];
   }
-  if (pr.what === "open" || pr.what === "trash" || pr.what === "yesno" || pr.what === "color" || pr.what === "num" || pr.what === "order" || pr.what === "blkpair" || pr.what === "pick1") return pr.cands.slice(0, pr.n);  // 色は相手のシンボルが多い順に並んでいる
+  if (pr.what === "open" || pr.what === "trash" || pr.what === "yesno" || pr.what === "color" || pr.what === "num" || pr.what === "order" || pr.what === "blkpair" || pr.what === "pick1" || pr.what === "sumn" || pr.what === "bsn" || pr.what === "tokn") return pr.cands.slice(0, pr.n);  // 色は相手のシンボルが多い順に並んでいる
   const info = pr.cands.map(u => { const [q, , fc] = E.cardAt(st, u); return {u, mine: q === p, bp: E.bp(st, q, fc)}; });
   if (pr.rdQ) return info.sort((a, b) => a.bp - b.bp).slice(0, 1).map(x => x.u);  // 古の魔王城：相手の効果はいちばん BP の低い自分のスピリット1体だけに受けさせる
   const good = x => (pr.goal === "help" ? x.mine : !x.mine);
