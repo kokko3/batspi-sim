@@ -362,6 +362,32 @@ function sentence0(x) {
   if (SPLIT_ON && (m = x.match(/^このスピリットは、?このスピリットより低いLvの(⟦[両極]⟧)?相手の(?:⟦[両極]⟧)?スピリット(?:から|に)ブロックされない$/))) { const f = m[1] === "⟦両⟧" ? {spu: true} : m[1] ? {ult: true} : {}; return [{op: "flag", tgt: "self", k: "unblockBy", by: Object.assign({}, f, {lvLtAtk: true}), dur: "turn"}]; }  // 6期（Uトリガーのヒット時）
   if (/^このスピリットは、?相手の効果では、?フィールドから手札\/デッキに戻らない$/.test(x)) return [{op: "flag", tgt: "self", k: "noOpBounce", dur: "static"}, {op: "flag", tgt: "self", k: "noOpDeck", dur: "static"}];  // 6期
   if (SPLIT_ON && (m = x.match(/^このターン中、(.*?)自分の(.*?)スピリットすべては、?(.*?)相手のスピリットからブロックされない$/))) { const f = parseDesc(m[1] + m[2]), by = parseDesc(m[3]); return f && by && [{op: "sel", who: "me", type: "spirit", all: true, f}, {op: "flag", tgt: "sel", k: "unblockBy", by, dur: "turn"}]; }  // 6期
+  if (SPLIT_ON && (m = x.match(/^自分の手札(?:\/手元)?(?:にある|の)(系統：「[^」]+」(?:\/「[^」]+」)*を持つ)?「([^」]+)」(\d+)枚を、?コストを支払わずに召喚(?:し、(.+)|する)$/))) { const f = m[1] ? parseDesc(m[1]) : {}, r = m[4] ? sentence(m[4]) : []; return f && r && [{op: "hsel", f: Object.assign({}, f, {names: [m[2]]}), type: "spirit", n: +m[3], upto: false}, {op: "summon", tgt: "sel", how: "召喚", free: true}].concat(r); }  // 6期：「」はカード名
+  if (SPLIT_ON && (m = x.match(/^この効果で(.+?)(ブレイヴ|スピリット)が召喚された(?:とき|時)、(.+)$/))) { const f = parseDesc(m[1]), r = sentence(m[3]); return f && r && [{op: "if", c: {t: "and", a: {t: "did"}, b: {t: "sel_f", f: Object.assign({}, f, m[2] === "ブレイヴ" ? {brave: true} : {})}}, skip: r.length}].concat(r); }  // 6期：この効果で召喚したものが f なら
+  if (SPLIT_ON && (m = x.match(/^(?:その|この効果で)相手の(?:⟦[両極]⟧)?スピリットが(ターンで初めて)?BP0になった(?:とき|時)、(.+)$/))) { const r = sentence(m[2].replace(/^(このターン中、)?その(?:⟦[両極]⟧)?スピリット(?:すべて|1体)?(を|の)/, "$1それ$2")); return r && [{op: "turnTrig", ev: {ev: "bp_zero", subj: "sel", firstZero: !!m[1]}, text: x, steps: r}]; }  // 6期：この効果で選んだ相手のスピリットが BP0 になった時
+  if (SPLIT_ON && /^アタックステップを終了する$/.test(x)) return [{op: "turnRule", r: {k: "attackEnd"}, text: "アタックステップを終える"}];  // 6期：「このバトルが終了した時、〜なら、」の中身
+  if (SPLIT_ON && (m = x.match(/^このバトルが終了した(?:とき|時)、(.+)$/))) { const r = body(m[1] + "。"); return r && [{op: "delay", ev: "battle_end", tgt: "self", free: true, dur: "battle", steps: r}]; }  // 6期：条件はバトル終了時に見る
+  if (SPLIT_ON && (m = x.match(/^(?:その後、)?このマジックカードを自分のフィールドに置(ける|く)$/))) return (m[1] === "ける" ? [{op: "may", what: "このマジックカードを自分のフィールドに置く"}] : []).concat([{op: "magicField"}]);  // 6期【タイプ：歌】：場に置くだけ（6期の中に場のマジックを数える効果は無い）
+  if (SPLIT_ON && (m = x.match(/^自分の手札にある(.*?)(スピリット|マジック)カード(?:を(好きなだけ)|(\d+)枚を)オープンして手元に置く$/))) {  // 6期 手元：見せて手元に置く（手札と同じように使える）
+    const f = parseDesc(m[1]), n = m[3] ? 99 : +m[4]; return f && [{op: "hsel", f, type: m[2] === "マジック" ? "magic" : "spirit", n, upto: !!m[3], reveal: true}, {op: "temoto", act: "put"}]; }
+  if (SPLIT_ON && (m = x.match(/^オープンしたカード(\d+)枚につき、(\d+)枚ドローする$/))) return [{op: "count", what: "sel", per: +m[1]}, {op: "draw", n: +m[2], mult: true}];
+  if (SPLIT_ON && /^オープンした(?:スピリット|マジック)?カードは、ゲーム終了時まで、手札にあるときと同様に使用できる$/.test(x)) return [];  // 手元のカードはもともと手札と同じように使える（engine 手元）
+  if (SPLIT_ON && /^オープンしたカードは手札に加える$/.test(x)) return [{op: "rest", to: "hand"}];
+  if (SPLIT_ON && (m = x.match(/^その(?:⟦[両極]⟧)?スピリットは、?(.*?)相手のスピリットからブロックされない$/))) { const by = parseDesc(m[1]); return by && [{op: "flag", tgt: "evsel", k: "unblockBy", by, dur: "battle"}]; }  // 6期：選んだもの、なければ出来事のスピリット（アタックした⟦極⟧スピリット）
+  if (SPLIT_ON && /^この効果は、?メインステップで発揮しない$/.test(x)) return [{op: "noMain"}];  // body で先頭の「if メインステップでない」にする
+  if (SPLIT_ON && (m = x.match(/^この効果で(?:⟦[両極]⟧|相手の)?(?:⟦[両極]⟧)?スピリットが消滅した(?:とき|時)、(.+)$/))) { const r = sentence(m[1]); return r && [{op: "count", what: "vanishedNow", per: 1}, {op: "if", c: {t: "mult", min: 1}, skip: r.length}].concat(r); }
+  if (SPLIT_ON && (m = x.match(/^(お互い|相手|自分)は、?ボイドからライフにコアを置けない$/))) return [{op: "flag", tgt: "rule", who: m[1] === "お互い" ? "both" : WHO[m[1]], k: "noVoidLife", dur: "static"}];  // 6期
+  if (SPLIT_ON && (m = x.match(/^(.*?)(お互いの|相手の|自分の)?スピリットすべては合体できない$/))) { const f = parseDesc(m[1]); return f && [{op: "flag", tgt: "all", who: {"お互いの": "both", "相手の": "op", "自分の": "me"}[m[2]] || "both", k: "noFuse", f, dur: "static"}]; }  // 6期
+  if (SPLIT_ON && (m = x.match(/^(お互い|相手|自分)のスピリットは効果によって回復しない$/))) return [{op: "flag", tgt: "all", who: m[1] === "お互い" ? "both" : WHO[m[1]], k: "noUntapFx", f: {}, dur: "static"}];  // 6期：効果で回復させられない（回復ステップは回復する）
+  if (SPLIT_ON && (m = x.match(/^(このターン中、)?(相手|自分|お互い)のスピリットすべての『破壊時』(?:\/『相手による破壊時』)?効果は発揮されない$/))) { const who = m[2] === "お互い" ? "both" : WHO[m[2]]; return m[1] ? [{op: "turnRule", r: {k: "noDestroyTrig", who}, text: x}] : [{op: "flag", tgt: "rule", who, k: "noDestroyTrig", dur: "static"}]; }  // 6期
+  if (SPLIT_ON && (m = x.match(/^(.+?)(\d+)体までを(.+)$/))) { const r = sentence0(m[1] + m[2] + "体を" + m[3]); const i = r ? r.findIndex(t => (t.op === "sel" || t.op === "hsel") && t.n === +m[2]) : -1; if (i >= 0) { r[i] = Object.assign({}, r[i], {upto: true}); return r; } }  // 6期「N体までを」
+  if (SPLIT_ON && (m = x.match(/^(?:手札に戻した|デッキの下に戻した|破壊した)スピリット(\d+)体につき、(.+)$/))) { const r = sentence(m[2]); return r && !r.some(t => t.op === "note") ? [{op: "count", what: "selGone", per: +m[1]}].concat(r.map(t => Object.assign({mult: true}, t))) : null; }  // 6期
+  if (SPLIT_ON && (m = x.match(/^そのスピリットは、?可能なら(?:ば)?必ずアタックする$/))) return [{op: "flag", tgt: "sel", k: "mustAttack", dur: "turn"}];
+  if (SPLIT_ON && (m = x.match(/^(このターン中、|このバトル中、)?((?:(?!この(?:ターン|バトル)中)[^、])*?(?:相手|自分|自分か相手)の[^、]*?スピリット\d+体(?:まで)?)を(BP[+-]\d+する|Lv\d+として扱う)$/))) { const r = body(m[2] + "を指定する。" + (m[1] || "このターン中、") + "それを" + m[3] + "。", {noAlt: true}); if (r) return r; }  // 6期：期間の無い「〜N体をBP-Nする」はこのターン中
+  if (SPLIT_ON && /^このスピリットは破壊されない$/.test(x)) return ["noBpDestroy", "noFxDestroy"].map(k => ({op: "flag", tgt: "self", k, dur: "static"}));  // 6期
+  if (SPLIT_ON && (m = x.match(/^(.*?)自分の(.*?)スピリットすべては、?疲労状態で(?:も)?ブロックできる$/))) { const f = parseDesc(m[1] + m[2]); return f && [{op: "flag", tgt: "all", who: "me", k: "blockTapped", f, dur: "static"}]; }  // 6期
+  if (SPLIT_ON && (m = x.match(/^このターン終了時、(.+)$/))) { const r = sentence(m[1]); return r && [{op: "delay", ev: "end_step", tgt: "self", free: true, steps: r}]; }  // 6期：エンドステップで行う
+  if (SPLIT_ON && (m = x.match(/^(相手|自分|お互い)は、?(.*?)(⟦[両極]⟧)?(?:スピリット)?カードを召喚する(?:とき|時)、疲労状態で召喚する$/))) { const f = parseDesc(m[2] + (m[3] || "")); return f && [{op: "flag", tgt: "rule", who: m[1] === "お互い" ? "both" : WHO[m[1]], k: "summonTapped", f, dur: "static"}]; }  // 6期
   if (/^このターン中、それは自分のライフを減らせない$/.test(x)) return [{op: "lifeguard", tgt: "sel", max: 0, dur: "turn"}];  // 6期
   if (SPLIT_ON && (m = x.match(/^(.*?)自分の(.*?)スピリットすべてのLvを、?([12])つ上のものとして扱う$/))) { const f = parseDesc(m[1] + m[2]); return f && Array.from({length: +m[3]}, () => ({op: "flag", tgt: "all", who: "me", k: "lvAsAll", v: "up", f, dur: "static"})); }  // 6期（部品 lvAsAll up）
   if (SPLIT_ON && (m = x.match(/^このターン中、(.*?)自分の(.*?)スピリットすべてのコストを\+(\d+)する$/))) { const f = parseDesc(m[1] + m[2]); return f && [{op: "sel", who: "me", type: "spirit", all: true, f}, {op: "flag", tgt: "sel", k: "costPlus", v: +m[3], dur: "turn"}]; }  // 6期
@@ -891,7 +917,7 @@ function sentence0(x) {
 
 // 本文（複数の文）→ 手順。▶ の前はコスト
 // 読めない文は note（そこで止めて、その文だけ手動で処理してもらう）にする。読めた手順が1つも無ければ null
-const REAL = new Set(["utrig", "xu", "xuHit", "under", "burstFlash", "coreTake", "noflash", "tenshouAlt", "sel", "tsel", "hsel", "act", "bp", "bpall", "rmcore", "addcore", "draw", "life", "mill", "open", "pick", "pay", "hand",
+const REAL = new Set(["magicField", "utrig", "xu", "xuHit", "under", "burstFlash", "coreTake", "noflash", "tenshouAlt", "sel", "tsel", "hsel", "act", "bp", "bpall", "rmcore", "addcore", "draw", "life", "mill", "open", "pick", "pay", "hand",
   "stayMagic", "flag", "summon", "token", "usemagic", "delay", "movecore", "soulto", "selfmill", "rsv2life", "magicback", "selev", "runkw", "unblockEvBp", "pickcolor", "soulmove", "handall", "lifeguard", "num", "selfback", "cancelfx", "choice", "symas", "endbattle", "kouboh", "designate", "skipRefresh", "rsvmove", "deadCoreMove", "turnRule", "coreToVoid", "revive", "burstSet", "burstDiscard", "burstReveal", "skipMainNext", "battleRule", "braveKill", "fushiFree", "turnTrig"]);
 function splitText(text) {  // 。と▶で切る（“”の中は切らない）
   const out = []; let cur = "", q = 0;
@@ -960,6 +986,9 @@ function body(text, opt = {}) {
       const again = [{op: "utrig", n: 1, xu: true}].concat(xs.length ? [{op: "if", c: {t: "uhit"}, skip: xs.length}] : [], xs);
       steps.splice(k, h > k ? h + 1 + steps[h].n - k : 1, ...(x.c ? [{op: "if", c: x.c, skip: again.length}] : []), ...again); } }
   { const wi = steps.findIndex(t => t.op === "if" && t.c && t.c.whole); if (wi >= 0) steps.forEach((t, j) => { if ((t.op === "if" || t.op === "ask") && j <= wi && j + t.skip >= wi) t.skip = steps.length - 1 - j; }); }  // 「相手によって破壊された時」：効果全体の条件（4期）
+  for (let i = 1; i < steps.length; i++) { const t = steps[i], b = steps[i - 1];  // 6期「BP-N する。そのスピリットがBP0になった時、〜」：BP を下げる前に見張りを置く（下げた瞬間の BP0 を拾う）
+    if (t.op === "turnTrig" && t.ev.ev === "bp_zero" && t.ev.subj === "sel" && b.op === "bp" && b.tgt === "sel") { steps[i - 1] = t; steps[i] = b; } }
+  { const i = steps.findIndex(t => t.op === "noMain"); if (i >= 0) { steps.splice(i, 1); steps.unshift({op: "if", c: {t: "step_not_main"}, skip: steps.length}); } }  // 6期「この効果は、メインステップで発揮しない」
   if (nPre && !costLen) costLen = steps.length;
   for (let i = 0; i < costLen; i++) {  // コストの手順に印。選ぶ手順には、次の処理（疲労など）を持たせて候補を絞る
     const t = steps[i]; t.cost = true; t.pre = true;
@@ -1591,6 +1620,8 @@ function era6Tail(t) {
 
 // 6期：joinHeads・OLD_* の後に直す言い回し（意味は同じ。読める形に分けるだけ）
 const ERA6_POST = [
+  [/を好きな順番でデッキの下に戻す/g, "をデッキの下に戻す"],
+  [/自分のライフのコアが(\d+)個以下/g, "自分のライフが$1以下"],
   [/(このスピリット|それ)のシンボルを([赤紫緑白黄青])のシンボル(\d+)つにする/g, "$1を$2シンボル$3つにする"],
   [/(お互い|自分)のデッキは破棄されず、/g, "$1のデッキは破棄されない。"],
   [/この効果はターンに1回しか発揮しない/g, "この効果はターンに1回しか使えない"],
@@ -1607,6 +1638,7 @@ const ERA6_POST = [
   [/BPを比べ(相手の(?:⟦[両極]⟧)?スピリットだけを破壊した)/g, "BP比べで$1"],
   [/(スピリットがいる|ネクサスがある|スピリットが\d+体以上いる)とき、/g, "$1なら、"],
   [/相手の(⟦[両極]⟧)スピリット(?:から|に)ブロックされない/g, "$1相手のスピリットからブロックされない"],
+  [/『自分のアタックステップ』このスピリットを、アタックするかわりに(.+?)ことで▷/g, "【起動：アタック】このスピリットを$1ことで▷"],
   [/このスピリットよりLvの低い/g, "このスピリットより低いLvの"],
   [/Uトリガーがヒットした(?:とき|時)、このスピリットは(?!、?このスピリットより)、?/g, "Uトリガーがヒットした時、このターン中、このスピリットは、"],
   [/Uトリガーがヒットした(?:とき|時)、BP比べで相手の(?:⟦[両極]⟧)?スピリットだけを破壊したら、/g, "Uトリガーがヒットした時、このバトル中、このスピリットがBP比べで相手のスピリットだけを破壊した時、"],

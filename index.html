@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.14</title>
+<title>バトスピシミュ v5.15</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -2603,7 +2603,7 @@ function toggleChoose(u) {
 }
 function activateButtons(u, fa, k, z = "field") {
   let abs = fa.abilities || []; if (z === "field") try { if (G.st) abs = Engine.fieldAbilities(G.st, u); } catch (e) {}  // 与えられた起動効果も
-  return abs.filter(ab => ab.kind === "activated" && ((z === "hand") === (ab.zone === "hand")) && (k === "main" || ab.act.includes("フラッシュ"))).map(ab => {  // 4期：手札から使う起動効果は手札のカードにだけ
+  return abs.filter(ab => ab.kind === "activated" && ((z === "hand") === (ab.zone === "hand")) && (k === "attack" ? ab.act.includes("アタック") : k === "main" ? !(ab.act.length === 1 && ab.act[0] === "アタック") : ab.act.includes("フラッシュ"))).map(ab => {  // 4期：手札から使う起動効果は手札のカードにだけ
     const t = (ab.text.split("▶")[1] || ab.text).replace(/\n/g, " ");
     return `<button onclick="act({type:'activate',card:'${u}',ability:${ab.id}})">起動：${esc(t.slice(0, 16))}${t.length > 16 ? "…" : ""}</button>`;
   }).join("");
@@ -3266,7 +3266,7 @@ function cardActions(p, z, c, fa) {
   }
   if (k === "attack" && mine && z === "field") b += `<button class="main" onclick="act({type:'attack',card:'${u}'})">アタック</button>`;
   if (k === "block" && mine && z === "field") b += `<button class="main" onclick="act({type:'block',card:'${u}'})">ブロック</button>`;
-  if ((k === "main" || k === "flash") && mine && (z === "field" || z === "hand")) b += activateButtons(u, fa, k, z);
+  if ((k === "main" || k === "flash" || k === "attack") && mine && (z === "field" || z === "hand")) b += activateButtons(u, fa, k, z);
   if (k === "choose" && pr.cands.includes(u)) b += `<button class="main" onclick="toggleChoose('${u}')">${chosen.includes(u) ? "選ぶのをやめる" : "これを選ぶ"}</button>`;
   if (k === "window") {
     if (z === "field") b += `<button onclick="op({op:'destroy',card:'${u}'})">破壊</button>

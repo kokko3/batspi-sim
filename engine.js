@@ -857,7 +857,7 @@ function legal(st, p) {
     main: ["summon", "place", "magic", "core", "fuse", "split", "burst_set", "mirage_set", "effect", "end_step"],
     attack: ["attack", "effect", "end_step"], flash: ["magic", "summon", "effect", "pass"],
     block: ["block", "no_block"], window: ["op", "done"], choose: ["choose"]}[pr.kind];
-  if (pr.kind === "main" || pr.kind === "flash") base.push("activate");
+  if (pr.kind === "main" || pr.kind === "flash" || pr.kind === "attack") base.push("activate");  // attack：【起動：アタック】（6期【オンステージ】「アタックするかわりに」）
   return base.concat(["resign"]);
 }
 
@@ -1527,7 +1527,7 @@ function flashSummonAb(st, p, c) {
 }
 function finishMagic(st) {
   const r = st.resolving;
-  if (r) { st.resolving = null; if (r.stay) { (st.players[r.player].stay = st.players[r.player].stay || []).push(r.card); log(st, r.player, `${face(r.card.no, r.card.side || "A").name} は自分のフィールドに置かれたまま、効果を発揮し続ける`); return; }  // 部品 stayMagic（5期）
+  if (r) { st.resolving = null; if (r.stay) { (st.players[r.player].stay = st.players[r.player].stay || []).push(r.card); log(st, r.player, `${face(r.card.no, r.card.side || "A").name} は自分のフィールドに置かれたまま` + (r.stay === "field" ? "" : "、効果を発揮し続ける")); return; }  // 部品 stayMagic（5期）
     st.players[r.player][r.toHand ? "hand" : "trash"].push(r.card);  // 4-4-1
     if (st.battle) { const m = st.battle.magics = st.battle.magics || {}; (m[r.player] = m[r.player] || []).push(r.card.uid); } }
 }
@@ -2056,7 +2056,7 @@ function condOk0(st, p, c, srcUid, A = null) {
   if (c.t === "turn_of") return c.who === "me" ? st.active === p : st.active !== p;
   if (c.t === "attacker_f") { const b = st.battle, r = b && cardAt(st, b.attacker); return !!(r && r[2] && cardOk(st, r[0], r[1] === "field" ? r[2] : null, face(r[2].no, r[2].side || "A"), c.f)); }
   if (c.t === "sel_f" || c.t === "sel_kind" || c.t === "sel_ge") {
-    const sel = (A && A.ctx && A.ctx.open && A.ctx.open.length && c.t === "sel_f" ? A.ctx.open : (A && A.ctx && A.ctx.sel)) || [];  // オープンしたカードがあれば「それ」はそのカード
+    const sel = (A && A.ctx && A.ctx.open && A.ctx.open.length && (c.t === "sel_f" || (c.t === "sel_kind" && !(A.ctx.sel || []).length)) ? A.ctx.open : (A && A.ctx && A.ctx.sel)) || [];  // オープンしたカードがあれば「それ」はそのカード
     if (c.t === "sel_ge") return sel.length >= c.n;
     return sel.length > 0 && sel.every(u => { let r; try { r = cardAt(st, u); } catch (e) { return false; } const fa = face(r[2].no, r[2].side || "A");
       return c.t === "sel_kind" ? fa.kind === c.kind : cardOk(st, r[0], null, fa, c.f, true); });
@@ -2198,6 +2198,7 @@ function fireTurnTrigs(st, ev, info) {
     else if (e.subj === "any") ok = !!info.card && isSpK(fa.kind) && cardOk(st, info.owner, info.card, fa, f, true);
     else if (e.subj === "me") ok = info.owner === q && (!info.face || !Object.keys(f).length || cardOk(st, q, null, info.face, f));  // f：マジックの絞り（5期）
     else if (e.subj === "opp") ok = info.owner !== q;
+    else if (e.subj === "sel") ok = !!info.card && (r.sel || []).includes(info.card.uid) && (!e.firstZero || !!info.firstZero);  // この効果で選んだもの（「そのスピリットがBP0になった時」6期）
     else if (e.subj === "self") ok = !!info.card && info.card.uid === r.src && (!e.loserUlt || (!!info.loser && face(info.loser.no, info.loser.side).kind === "ultimate"));  // このスピリットが（「このターン中、BP比べで〜だけを破壊した時」）
     else if (e.subj === "src") ok = !!info.card && info.card.uid === r.src;  // この効果のカード（3期 色を指定して、その色にブロックされたとき）
     if (ok && e.byF) ok = !!info.blocker && cardOk(st, other(q), info.blocker, face(info.blocker.no, info.blocker.side), e.byF, false);
@@ -2205,7 +2206,7 @@ function fireTurnTrigs(st, ev, info) {
     if (!ok) continue;
     const nm = face(r.no, r.side).name;
     (st.pend = st.pend || []).push({player: q, reason: `${nm}：${r.text || "このターン中の効果"}`,
-      auto: {src: r.src, no: r.no, side: r.side, inline: {steps: r.steps, text: r.text || ""}, pc: 0, ctx: {sel: [], did: true, open: [], ev: info.card && info.card.uid}}});
+      auto: {src: r.src, no: r.no, side: r.side, inline: {steps: r.steps, text: r.text || ""}, pc: 0, ctx: {sel: e.subj === "sel" && info.card ? [info.card.uid] : [], did: true, open: [], ev: info.card && info.card.uid}}});
   }
 }
 // 「自分の〜スピリットが破壊された時」はスピリットだけ（ネクサスの破壊では起きない）。ネクサスを含む書き方（orNexus・origNexus・kindIs）はその絞りに任せる（3期 発見されし世界樹で見つけた）
@@ -3075,7 +3076,7 @@ const attackEnded = st => (st.turnRules || []).some(r => r.turn === st.turn && r
 function execStep(st, p, s, A) {
   const ctx = A.ctx, q = other(p);
   if (s.mult) { const k = ctx.mult || 0; s = Object.assign({}, s, {n: s.n != null ? s.n * k : s.n, d: s.d != null ? s.d * k : s.d}, s.op === "flag" && typeof s.v === "number" ? {v: s.v * k} : {}); }  // flag の v も掛ける（2期 オリハルコン・ゴレム）
-  const tg = () => (s.tgt === "self" || s.to === "self" ? [A.src] : s.tgt === "sel0" ? (ctx.sel0 || []) : ctx.sel).map(u => { try { const [who, z, c] = cardAt(st, u); return z === "field" ? [who, c] : null; } catch (e) { return null; } }).filter(Boolean);
+  const tg = () => (s.tgt === "self" || s.to === "self" ? [A.src] : s.tgt === "sel0" ? (ctx.sel0 || []) : s.tgt === "evsel" ? ((ctx.sel || []).length ? ctx.sel : ctx.ev ? [ctx.ev] : []) : ctx.sel).map(u => { try { const [who, z, c] = cardAt(st, u); return z === "field" ? [who, c] : null; } catch (e) { return null; } }).filter(Boolean);
   let n = 0;
   if (s.op === "act" && ["bounce", "deck_bottom", "deck_top", "remove", "discard"].includes(s.what)) {  // トラッシュなど場の外のカード（破壊時の「このスピリットを手札に戻す」も）
     for (const u of s.tgt === "self" ? [A.src] : ctx.sel) {
@@ -3110,6 +3111,7 @@ function execStep(st, p, s, A) {
         } else if (s.what === "discard") { /* 場のカードには無い */ } else {
           const to = s.what === "tapOrHeavy" ? (fc.state === "up" ? "tapped" : "heavy") : {tap: "tapped", heavy: "heavy", untap: "up"}[s.what];
           if (s.cost && fc.state !== "up") continue;
+          if (to === "up" && hasState(st, who, fc, "noUntapFx")) { log(st, who, `${nm} は効果で回復しない`); continue; }  // 部品 noUntapFx（6期）：効果では回復しない
           if (to === "up" && untapBlocked(st, fc)) { log(st, who, `${nm} は効果で回復できない`); continue; }
           if (to === "up" && ruleFlags(st, who, "noFxUntap").some(r => (r.kinds || []).includes(A.inline ? "spirit" : face(A.no, A.side).kind))) { log(st, who, `${nm} はネクサス/マジックの効果では回復しない`); continue; }  // 部品 noFxUntap（2期 鮫人サンゴジョー）
           if (to === "tapped" && !s.cost && ruleFlags(st, who, "noFxTap").some(r => (!r.byOp || who !== p) && (!r.f || cardOk(st, who, fc, face(fc.no, fc.side), r.f, true)))) { log(st, who, `${nm} は効果では疲労しない`); continue; }  // 決まり noFxTap（5期）
@@ -3474,7 +3476,7 @@ function execStep(st, p, s, A) {
     }
     case "fushiFree": (st.fushiFree = st.fushiFree && st.fushiFree.turn === st.turn ? st.fushiFree : {turn: st.turn})[p] = true; log(st, p, "このターン最初に【不死】で召喚するスピリットはコストを支払わずに召喚する"); ctx.did = true; break;  // 部品 fushiFree：このターン最初の【不死】の召喚をコストなしに（4期 BS14-098）
     case "turnTrig": if (JSON.stringify(s.ev).includes('"$color"')) { if (!ctx.color) { ctx.did = false; break; } s = Object.assign({}, s, {ev: JSON.parse(JSON.stringify(s.ev).replace(/"\$color"/g, JSON.stringify(ctx.color)))}); }
-      (st.turnRules = (st.turnRules || []).filter(r => r.turn === st.turn)).push({k: "trig", ev: s.ev, steps: s.steps, text: s.text, p, turn: st.turn, src: A.src, no: A.no, side: A.side}); log(st, p, `このターン中：${s.text || "誘発を足した"}`); ctx.did = true; break;
+      (st.turnRules = (st.turnRules || []).filter(r => r.turn === st.turn)).push({k: "trig", ev: s.ev, steps: s.steps, text: s.text, p, turn: st.turn, src: A.src, no: A.no, side: A.side, sel: s.ev.subj === "sel" ? (ctx.sel || []).slice() : undefined}); log(st, p, `このターン中：${s.text || "誘発を足した"}`); ctx.did = true; break;
     case "turnRule": if (JSON.stringify(s.r).includes('"$color"')) { if (!ctx.color) { ctx.did = false; break; } s = Object.assign({}, s, {r: JSON.parse(JSON.stringify(s.r).replace(/"\$color"/g, JSON.stringify(ctx.color)))}); }  // "$color"：直前の pickcolor で選んだ色（2期 サマーソルトターン）
       if (Object.values(s.r).includes("$num")) s = Object.assign({}, s, {r: Object.fromEntries(Object.entries(s.r).map(([k, v]) => [k, v === "$num" ? (ctx.num || 0) : v])), text: (s.text || "").replace("$num", ctx.num || 0)});  // "$num"：直前の pickCost で選んだ数（4期 BS17-084）
       if (Object.values(s.r).includes("$burstColors")) { const be = st.burstEv && st.burstEv[p], cs = be && be.card ? [...(face(be.card.no, be.card.side || "A").attributes || "")].filter(ch => COLORS.includes(ch)) : []; s = Object.assign({}, s, {r: Object.fromEntries(Object.entries(s.r).map(([k, v]) => [k, v === "$burstColors" ? cs : v]))}); }  // "$burstColors"：バーストの出来事のカード（召喚時効果を発揮したスピリット）の色（4期 BS17-083）
@@ -3745,6 +3747,10 @@ function execStep(st, p, s, A) {
       if (st.battle) { const b = st.battle; b.kouboh = b.kouboh || []; if (!b.kouboh.includes(p)) b.kouboh.push(p); log(st, p, "【光芒】このバトル終了時、このバトルで使ったマジックを手札に戻す"); ctx.did = true; } else ctx.did = false;
       break;
     }
+    case "magicField": {  // 部品 magicField（6期【タイプ：歌】）：このマジックカードを解決後に自分のフィールドに置く（効果は無く置かれているだけ）
+      const r = st.resolving; if (!r || r.player !== p || !r.card) { ctx.did = false; break; }
+      r.stay = "field"; ctx.did = true; break;
+    }
     case "stayMagic": {  // 部品 stayMagic（5期）：このマジックカードをフィールドに置いたままにして、`steps`（決まり）を、`until`（出来事）が起きるまで効かせる
       const r = st.resolving; if (!r || r.player !== p || !r.card) { ctx.did = false; break; }
       r.stay = true; const uid = r.card.uid;
@@ -3855,6 +3861,8 @@ function actActivate(st, p, a) {
   if (inHand && handTrashMuted(st, p, fc, "hand")) err("効果で、手札にあるスピリットカードの効果は発揮されない");
   const k = st.prompt.kind;
   if (k === "main" && !(ab.act.includes("メイン") || ab.act.includes("フラッシュ"))) err("メインステップで使える起動効果ではない");
+  if (k === "attack" && !ab.act.includes("アタック")) err("アタックするかわりに使える起動効果ではない");
+  if (k === "attack" && ab.steps && ab.steps.some(s => s.op === "act" && s.tgt === "self" && s.pre) && !canAttack(st, p, fc)) err("アタックできるスピリットだけ（アタックするかわりに使う）");
   if (k === "flash" && !ab.act.includes("フラッシュ")) err("フラッシュタイミングで使えるのは【起動：フラッシュ】だけ");
   if (k === "flash" && flashBanned(st, p, "act")) err("このバトル中は、相手の効果でフラッシュタイミングの効果を使えない");
   if (!inHand && !lvOk(ab, level(st, p, fc))) err(`Lv${ab.lv.join("/")}のときだけ使える`);
