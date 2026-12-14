@@ -270,6 +270,7 @@ function sentence0(x) {
   if (/^下のカードはその(?:⟦[両極]⟧)?スピリットがフィールドを離れる(?:とき|時)破棄する$/.test(x)) return [];  // engine.js leaveField
   if ((m = x.match(/^このブレイヴをコスト(\d+)として扱う$/))) return [{op: "flag", tgt: "self", k: "braveCostAs", v: +m[1], dur: "static"}];  // 部品 braveCostAs（engine.js braveCost）
   if ((m = x.match(/^(このターン中|このバトル中)、このスピリットは破壊されない$/))) return ["noBpDestroy", "noFxDestroy"].map(k => ({op: "flag", tgt: "self", k, dur: m[1] === "このターン中" ? "turn" : "battle"}));
+  if ((m = x.match(/^XUトリガーがヒットした(?:とき|時)、(.+)$/))) { const r = sentence(m[1]); return r && [{op: "xuHit", n: r.length}].concat(r); }  // body が XUトリガーの後ろに置く
   if ((m = x.match(/^Uトリガー後、(?:(.+?)なら、)?XUトリガーを行う$/))) { const c = m[1] ? parseCond(m[1]) : null; return (!m[1] || c) && [{op: "xu", c}]; }  // body が前の Uトリガーの後ろに広げる
   if ((m = x.match(/^このスピリットを破壊することで、(.+)$/))) { const r = sentence(m[1]); return r && [{op: "may", what: "このスピリットを破壊する"}, {op: "act", what: "destroy", tgt: "self"}, {op: "ifdid"}].concat(r); }
   if ((m = x.match(/^このスピリットは、?相手の((?:⟦[両極]⟧)?スピリット|ネクサス|マジック|ブレイヴ)((?:\/(?:スピリット|ネクサス|マジック|ブレイヴ))*)の効果を受けない$/))) {  // 6期：種類で弾く【装甲】（全色）
@@ -843,7 +844,7 @@ function sentence0(x) {
 
 // 本文（複数の文）→ 手順。▶ の前はコスト
 // 読めない文は note（そこで止めて、その文だけ手動で処理してもらう）にする。読めた手順が1つも無ければ null
-const REAL = new Set(["utrig", "xu", "under", "burstFlash", "coreTake", "noflash", "tenshouAlt", "sel", "tsel", "hsel", "act", "bp", "bpall", "rmcore", "addcore", "draw", "life", "mill", "open", "pick", "pay", "hand",
+const REAL = new Set(["utrig", "xu", "xuHit", "under", "burstFlash", "coreTake", "noflash", "tenshouAlt", "sel", "tsel", "hsel", "act", "bp", "bpall", "rmcore", "addcore", "draw", "life", "mill", "open", "pick", "pay", "hand",
   "stayMagic", "flag", "summon", "token", "usemagic", "delay", "movecore", "soulto", "selfmill", "rsv2life", "magicback", "selev", "runkw", "unblockEvBp", "pickcolor", "soulmove", "handall", "lifeguard", "num", "selfback", "cancelfx", "choice", "symas", "endbattle", "kouboh", "designate", "skipRefresh", "rsvmove", "deadCoreMove", "turnRule", "coreToVoid", "revive", "burstSet", "burstDiscard", "burstReveal", "skipMainNext", "battleRule", "braveKill", "fushiFree", "turnTrig"]);
 function splitText(text) {  // 。と▶で切る（“”の中は切らない）
   const out = []; let cur = "", q = 0;
@@ -897,9 +898,13 @@ function body(text, opt = {}) {
     steps.push(...r);
   }
   if (!steps.some(t => REAL.has(t.op))) return null;
-  { const k = steps.findIndex(t => t.op === "xu"), i = steps.findIndex(t => t.op === "utrig");  // 6期「Uトリガー後、〜なら、XUトリガーを行う」：もう1回 Uトリガーを行い、ヒットしたら同じヒット効果（推定）
-    if (k > i && i >= 0) { const hit = steps.slice(i + 1, k), x = steps[k]; if (hit[0] && hit[0].op === "if") { hit[0].c = Object.assign({}, hit[0].c); delete hit[0].c.whole; hit[0].skip = hit.length - 1; }
-      const again = [{op: "utrig", n: 1, xu: true}].concat(JSON.parse(JSON.stringify(hit))); steps.splice(k, 1, ...(x.c ? [{op: "if", c: x.c, skip: again.length}] : []), ...again); } }
+  { const k = steps.findIndex(t => t.op === "xu"), i = steps.findIndex(t => t.op === "utrig");  // 6期「Uトリガー後、〜なら、XUトリガーを行う」：もう1つ別の Uトリガー（XUトリガー）を行い、ヒットしたら【XUトリガー】の効果（2026-12-14 ユーザー「もうひとつ別のトリガーを追加発動させるイメージ」）
+    if (k > i && i >= 0) { const hit = steps.slice(i + 1, k), x = steps[k], h = steps.findIndex(t => t.op === "xuHit");
+      if (hit[0] && hit[0].op === "if") { hit[0].c = Object.assign({}, hit[0].c); delete hit[0].c.whole; hit[0].skip = hit.length - 1; }  // Uトリガーのヒット効果は、外れても XUトリガーまで飛ぶ
+      hit.forEach((t, j) => { const rest = hit.length - 1 - j; if (t.op === "may" && t.skip == null) t.skip = rest; if (t.op === "ifdid") steps[i + 1 + j] = {op: "if", c: {t: "did"}, skip: rest}; });  // ヒット効果を使わない・できなくても、能力の終わりでなく XUトリガーへ
+      const xs = h > k ? steps.slice(h + 1, h + 1 + steps[h].n) : [];
+      const again = [{op: "utrig", n: 1, xu: true}].concat(xs.length ? [{op: "if", c: {t: "uhit"}, skip: xs.length}] : [], xs);
+      steps.splice(k, h > k ? h + 1 + steps[h].n - k : 1, ...(x.c ? [{op: "if", c: x.c, skip: again.length}] : []), ...again); } }
   { const wi = steps.findIndex(t => t.op === "if" && t.c && t.c.whole); if (wi >= 0) steps.forEach((t, j) => { if ((t.op === "if" || t.op === "ask") && j <= wi && j + t.skip >= wi) t.skip = steps.length - 1 - j; }); }  // 「相手によって破壊された時」：効果全体の条件（4期）
   if (nPre && !costLen) costLen = steps.length;
   for (let i = 0; i < costLen; i++) {  // コストの手順に印。選ぶ手順には、次の処理（疲労など）を持たせて候補を絞る
@@ -1511,6 +1516,9 @@ function era6Tail(t) {
     if (/^[\[『【《〔]/.test(ln) || /^[赤紫緑白黄青]+[:：]/.test(ln) || last < 0) { last = i; continue; }
     L[last] = L[last].replace(/\s+$/, "") + ln; L[i] = "";
   }
+  // 【XUトリガー】の行（XUトリガーがヒットしたときの効果）は、「XUトリガーを行う。」の行の後ろにつなぐ（XUトリガー＝もう1つ別の Uトリガー。2026-12-14 ユーザー「xuトリガーは、もうひとつ別のトリガーを追加発動させるイメージ」）
+  const xi = L.findIndex(x => /XUトリガーを行う。?\s*$/.test(x)), hi = L.findIndex(x => /^【XUトリガー】\s*XUトリガーがヒットした/.test(x.trim()));
+  if (xi >= 0 && hi > xi) { L[xi] = L[xi].replace(/\s+$/, "").replace(/。?$/, "。") + L[hi].trim().replace(/^【XUトリガー】\s*/, ""); L[hi] = ""; }
   return L.join("\n").replace(/【呪撃】『アタック時』バトル解決時にブロックしていた相手のスピリット1体をバトル終了時に破壊する。?/g, "【呪撃】このスピリットがブロックされた時、このスピリットをブロックしている相手のスピリット1体を指定する。このバトル終了時、それを破壊する。");
 }
 

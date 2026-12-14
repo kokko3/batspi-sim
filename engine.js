@@ -3593,7 +3593,7 @@ function execStep(st, p, s, A) {
       let total = 0;
       if (s.need) {  // 部品 coreTake need：「〜のコアN個を置くことで」N個そろわないなら置かず、効果はここまで（2期 マインドブレイク）
         const q0 = s.who === "op" ? other(p) : p, pl0 = st.players[q0];
-        const have = s.from.reduce((t, z) => t + (z === "reserve" || z === "trash" ? pl0.cores[z] : pl0.field.filter(x => (z === "nexus" ? ["nexus"] : z === "fieldAll" ? ["spirit", "token", "nexus"] : ["spirit", "token"]).includes(face(x.no, x.side).kind)).reduce((u, x) => u + (s.keepSoul === false ? totalCores(st, q0, x) : x.cores), 0)), 0);
+        const have = s.from.reduce((t, z) => t + (z === "reserve" || z === "trash" ? pl0.cores[z] : pl0.field.filter(x => (z === "nexus" ? ["nexus"] : z === "fieldAll" ? ["spirit", "token", "nexus", "ultimate"] : ["spirit", "token"]).includes(face(x.no, x.side).kind)).reduce((u, x) => u + (s.keepSoul === false ? totalCores(st, q0, x) : x.cores), 0)), 0);
         if (have < s.n) { log(st, p, `コア${s.n}個を置けない：効果はここまで`); A.pc = 1e9; ctx.did = false; break; }
       }
       for (const q of s.who === "both" ? [p, other(p)] : [s.who === "op" ? other(p) : p]) {
@@ -3602,7 +3602,7 @@ function execStep(st, p, s, A) {
           if (left <= 0) break;
           if (z === "reserve" || z === "trash") { const t = Math.min(left, pl.cores[z]); pl.cores[z] -= t; if (s.to !== "void" && s.to !== z) pl.cores[s.to] += t; left -= t; got += t;
             if (t) log(st, q, `${{reserve: "リザーブ", trash: "トラッシュ"}[z]}のコア${t}個を${{reserve: "リザーブ", trash: "トラッシュ", void: "ボイド"}[s.to]}へ`); continue; }
-          const kinds = z === "nexus" ? ["nexus"] : z === "fieldAll" ? ["spirit", "token", "nexus"] : ["spirit", "token"];
+          const kinds = z === "nexus" ? ["nexus"] : z === "fieldAll" ? ["spirit", "token", "nexus", "ultimate"] : ["spirit", "token"];
           while (left > 0) {
             const keepSoul = s.keepSoul != null ? s.keepSoul : q === p;
             const cand = pl.field.filter(x => kinds.includes(face(x.no, x.side).kind) && (keepSoul ? x.cores : totalCores(st, q, x)) > 0 && !(q !== p && hasState(st, q, x, "noOpCoreMove")) && !hasState(st, q, x, "coreLock") && !(s.notBlocker && st.battle && st.battle.blocker === x.uid));  // notBlocker：ブロックしていないスピリットから
@@ -3769,7 +3769,7 @@ function actChoose(st, p, a) {
     if (W) { if (!pick.length) { A.ctx.bsStop = true; log(st, p, `${braveFace(W.b).name} を残さない`); } else braveTakeCore(st, p, W, pick[0]); }
     if (!nextWindow(st)) windowsDone(st); return;
   }
-  else if (s.op === "may") { if (!pick.length) { A.pc = 1e9; log(st, p, "使わない"); } }
+  else if (s.op === "may") { if (!pick.length) { if (s.skip != null) A.pc += s.skip; else A.pc = 1e9; log(st, p, "使わない"); } }  // may の skip：使わなければ後ろの skip 個だけ飛ばして続ける（6期：Uトリガーのヒット効果を使わなくても XUトリガーへ）
   else if (s.op === "fuseTo") { const sc = st.players[p].field.find(x => x.uid === A.fuseSrc); if (pick.length && sc) fuseMove(st, p, sc, pick[0]); else log(st, p, "合体させない"); A.ctx.did = !!pick.length && !!sc; delete A.fuseSrc; }
   else if (s.op === "tenshouAlt" && A.tenshouNx && !A.tenshouNxDone) { A.tenshouNxDone = true; const nx = st.players[p].field.find(x => x.uid === A.tenshouNx); if (pick.length && nx) { nx.state = "tapped"; log(st, p, `${cnameFc(nx)} を疲労させ、コアを置いたものとして扱った`); A.pc++; } else A.pc--; }  // 使わないときは、もう一度 tenshouAlt で【転召】先の疲労（tenshouTap）を聞く
   else if (s.op === "tenshouAlt") { const fc = st.players[p].field.find(x => x.uid === (A.ctx.sel || [])[0]); if (pick.length && fc) { fc.state = "tapped"; log(st, p, `${cnameFc(fc)} を疲労させ、コアを置いたものとして扱った`); A.pc++; } }
