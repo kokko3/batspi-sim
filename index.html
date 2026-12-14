@@ -3375,7 +3375,7 @@ async function acctLogin() {
     : `ユーザー名「${acct.id}」で入った（保存済みのデッキを読めなかった。通信を確かめて、もう一度入って）`);
 }
 async function acctLogout() {
-  if (!await ask("やめる？（この端末のマイデッキは消える。ユーザー名のほうには残っている）")) return;
+  if (!await ask("ログアウトする？（この端末のマイデッキは消える。ユーザー名のほうには残っている）")) return;
   acct = null; store.set("batspiAcct", "null"); MY = {}; store.set("batspiMyDecks", "{}");
   refreshDeckLists();
 }
@@ -3386,11 +3386,10 @@ function acctRender() {
   if (box.dataset.k === key && box.innerHTML) return;  // 入力中の欄を消さない
   box.dataset.k = key;
   box.innerHTML = acct
-    ? `<p class="mini">ユーザー名：<b>${esc(acct.id)}</b>（マイデッキはこの名前で保存。ほかの端末でも同じ名前で入れば使える） <button onclick="acctLogout()">やめる</button></p>`
-    : `<details class="online"><summary>ユーザー名で入る（マイデッキをスマホと PC で共有）</summary>
-        <p class="mini">ユーザー名を入れると、マイデッキがその名前で保存され、ほかの端末でも使える。パスワードは無い。同じ名前を打てば誰でも見える・書き換えられるので、他人と被りにくい名前にして。いまこの端末のマイデッキは、入るときに名前で照合して登録する（同じ名前で中身が違うものは、1つずつ上書きするか聞く）。</p>
-        <p><input id="acctId" placeholder="ユーザー名（英数字 3〜20文字）" style="width:14em"> <button onclick="acctLogin()">入る</button></p>
-        <p class="mini" id="acctMsg"></p></details>`;
+    ? `<p class="mini">ユーザー名：<b>${esc(acct.id)}</b>（マイデッキはこの名前で保存。ほかの端末でも同じ名前で入れば使える） <button onclick="acctLogout()">ログアウト</button></p>`
+    : `<p style="margin:8px 0 2px"><b>マイデッキをスマホと PC で共有</b>：<input id="acctId" placeholder="ユーザー名（英数字 3〜20文字）" style="width:14em"> <button class="main" onclick="acctLogin()">ログイン</button></p>
+        <p class="mini" style="margin-top:0">パスワードは無い。同じ名前を打てば誰でも見える・書き換えられるので、被りにくい名前にして。初めての名前はそのまま登録になる。</p>
+        <p class="mini" id="acctMsg"></p>`;
 }
 
 let myDecksDoc = null;
@@ -4567,6 +4566,7 @@ function renderLobby() {
   const saved = store.get("batspiDeck") || Object.values(DECKS)[0];
   $("#lobby").innerHTML = `<h2>バトスピ対戦（${V.format === "standard" ? "スタンダード" : "エターナル"}）</h2>
     <p class="mini">1行に「枚数 カード番号」か「枚数 カード名」。40枚以上・同名3枚まで・禁止制限はページが確かめる。入っているのはスタンダードのカードだけ。</p>
+    <div id="acctBox"></div>
     <div id="resume"></div>
     <details id="onlineBox" class="online"><summary>2人で対戦する（このページを開いている人と）</summary>
       <p class="mini">片方が「部屋を作る」、もう片方がその番号で「入る」。それぞれデッキを選んで「このデッキで始める」を押すと始まる。離れた相手とも、このページの URL と部屋の番号を伝えれば遊べる（ブラウザどうしを直接つなぐ。つなぎ役に PeerJS の無料サーバーを使う）。</p>
@@ -4587,7 +4587,6 @@ function renderLobby() {
     <p class="mini" style="margin-bottom:2px">デッキを入れる（押すと今のデッキと入れ替わる）</p>
     <p id="presetBtns">${deckButtons()}</p>
     <p><button onclick="sampleDeck()">ほかの色のスターターを入れる</button> <button onclick="registerDeck()">今のデッキをマイデッキに登録</button></p>
-    <div id="acctBox"></div>
     <div class="grid2"><span>名前</span><input id="pname" value="${esc(store.get("batspiName") || "あなた")}"></div>
     <p><button class="main" onclick="submitDeck()">このデッキで始める</button> <span class="mini" id="deckCount"></span></p>
     <div class="err" id="deckErr"></div>
