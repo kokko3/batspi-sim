@@ -1849,8 +1849,10 @@ function battleNext(st, stage) {
   if (stage !== "end" && !battleAlive(st)) { log(st, null, "アタックしているスピリットがいなくなった：バトル終了"); stage = "end"; }
   if (stage === "flash1" && b.designated) {  // 指定アタック：ブロック前のフラッシュを挟まず、指定したスピリットとバトル（2026-12-08 ユーザー指示）
     const t = st.players[q].field.find(x => x.uid === b.designated);
-    if (t && fights(t)) { log(st, p, `指定アタック：${cnameFc(t)} とバトル`); return blockDo(st, q, t, face(t.no, t.side)); }  // 指定されたスピリットは「ブロックした」扱い（『ブロック時』「ブロックされたとき」が働く）
-    log(st, p, "指定したスピリットがいないので、ふつうのアタックとして続ける");
+    const atkFc = st.players[p].field.find(x => x.uid === b.attacker), bcs = atkFc ? blockCost(st, p, atkFc, q, t || {}) : {};
+    if (t && (bcs.pay || bcs.tap || bcs.magic || bcs.hand || bcs.kill)) { b.designated = null; log(st, p, "ブロックに制約がかかる効果があるので、指定アタックにならず、ふつうのアタックとして続ける（2026-12-15 ユーザー指示：キャンサード・ザンデミリオンなど）"); }
+    else if (t && fights(t)) { log(st, p, `指定アタック：${cnameFc(t)} とバトル`); return blockDo(st, q, t, face(t.no, t.side)); }  // 指定されたスピリットは「ブロックした」扱い（『ブロック時』「ブロックされたとき」が働く）
+    else if (!b.designated) {} else log(st, p, "指定したスピリットがいないので、ふつうのアタックとして続ける");
   }
   if (stage === "flash1") { st.flash = {passes: 0, next: "block"}; prompt(st, q, "flash"); }  // 8-1-2
   else if (stage === "block") {  // 8-1-3
@@ -4260,7 +4262,7 @@ const ACTIONS = {order: actOrder, mulligan: actMulligan, summon: actPlay, place:
   core: actCore, burst_set: actBurstSet, mirage_set: actMirageSet, effect: actEffect, end_step: actEndStep,
   fuse: actFuse, split: actSplit, attack: actAttack, block: actBlock, no_block: actNoBlock, pass: actPass, op: actOp, done: actDone, choose: actChoose, activate: actActivate, kourin: actKourin};
 
-root.Engine = {RuleError, isEternal, FORMAT_NAME, hasKeishou, STEPS, STEP_JA, ZONE_JA, other, loadCards, getCard, face, lookup, parseDeck, checkDeck, limitOf, hasEraLimits, ERA_LIMITS,
+root.Engine = {__battleNext: battleNext, RuleError, isEternal, FORMAT_NAME, hasKeishou, STEPS, STEP_JA, ZONE_JA, other, loadCards, getCard, face, lookup, parseDeck, checkDeck, limitOf, hasEraLimits, ERA_LIMITS,
   newGame, apply, view, legal, runInline, payCost, mirageCost, soulMagicOk, lv1Cost, level, bp, totalCores, fieldSymbols, symsOf,
   fieldAbilities: (st, uid) => { const [q, z, fc] = cardAt(st, uid); return z === "field" ? abilitiesOf(fc, st, q) : face(fc.no, fc.side || "A").abilities; },
   fuseBlock, fieldAbs, kourinOpts, hasBurst, cardAt, tapHelpers, maxMatch, handPayOk, cards: () => CARDS, cardOk, selCands, blockers, mustBlock, forcedBlockers, abKw, canAttack, flashSummonAb, mustAttackers, magicOk, summonCapped, famsOf, ruleFlags, trashNameOf};
