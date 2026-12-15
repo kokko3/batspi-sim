@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.28</title>
+<title>バトスピシミュ v5.33</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -3663,7 +3663,8 @@ function decorate() {
     for (const el of document.querySelectorAll("[data-hand]")) {
       const c = pl.hand.find(x => x.uid === el.dataset.hand); if (!c) continue;
       let ok = false;
-      try { const f = Engine.face(c.no); if (pr.kind === "main" || (f.kind === "magic" && f.flash) || (f.kind === "spirit" && Engine.flashSummonAb(st, ME, c))) { const [cost] = Engine.payCost(st, ME, c.no); ok = cost + (f.kind === "spirit" ? Engine.lv1Cost({no: c.no, side: "A"}) : 0) <= have;
+      try { const f = Engine.face(c.no); if (pr.kind === "flash" && f.kind !== "magic" && Engine.kourinOpts(st, ME, c) && !Engine.kourinOpts(st, ME, c).why) ok = true;  // 煌臨できる手札も光らせる（7期〜）
+        else if (pr.kind === "main" || (f.kind === "magic" && f.flash) || (f.kind === "spirit" && Engine.flashSummonAb(st, ME, c))) { const [cost] = Engine.payCost(st, ME, c.no); ok = cost + (f.kind === "spirit" ? Engine.lv1Cost({no: c.no, side: "A"}) : 0) <= have;
         // ソウルマジック：指定の色のシンボルがあり、ソウルコアがリザーブか場にあれば、コストに足りなくても使える（2026-12-07）
         if (!ok && f.kind === "magic" && Engine.soulMagicOk(st, ME, f) && (pl.soul === "reserve" || pl.field.some(x => x.uid === pl.soul))) ok = true; } } catch (e) {}
       el.classList.add(ok ? "canpay" : "cantpay");
@@ -3770,7 +3771,7 @@ function render() {
   const op = ME === "p1" ? "p2" : "p1";
   morphHTML($("#board"), handRow(op, false) + area(op, false) + `<div class="battlebar">${battleInfo()}</div>` + area(ME, true) + handRow(ME, true));
   fitCards();
-  renderPrompt(); renderLog();
+  renderPrompt(); renderLog(); try { spSync(); } catch (e) {}
   if (window.pdInfo) pdCheck();
   const hand = (V.players[ME].hand || []).filter(c => !c.hidden).map(c => c.uid);  // 手札に新しく入ったカード（オープンから加えた・ドロー）を右に出す
   if (render.hand && V.turn > 0) { const nw = hand.filter(u => !render.hand.includes(u)); if (nw.length) sel = nw[nw.length - 1]; }
@@ -3987,17 +3988,24 @@ let dragSrc = null, dragHand = null, dragPeek = null, dragBrv = false;
 // ・合体スピリットのブレイヴ（左上の小さい絵）をほかの自分のスピリットへ落とす：交換（付け替え）。リザーブへ落とす：分離
 async function faceOfField(uid) { const fc = V.players[ME].field.find(x => x.uid === uid); if (!fc) return null; try { return (await card(fc.no)).faces[fc.side || "A"] || (await card(fc.no)).faces.A; } catch (e) { return null; } }
 const isHostFace = fa => fa && !isBraveFace(fa) && (fa.kind === "spirit" || /スピリット/.test(fa.category || ""));
+// スピリット状態のブレイヴを、ブレイヴの付いた合体スピリットに落とす：ブレイヴの交換になる（合体中のブレイヴはスピリット状態になり、コアを引き継ぐ）
+function fuseWhyX(host, bf, fieldBrave) {
+  let w = Engine.fuseBlock(G.st, ME, host, bf) || "";
+  if (w && fieldBrave && host.brv && /さらに|2つまで/.test(w)) w = Engine.fuseBlock(G.st, ME, Object.assign({}, host, {brv: host.brv2 ? host.brv : null, brv2: null}), bf) || "";
+  return w;
+}
 function fuseWhy(braveUid, hostUid) {
   try { if (typeof Engine === "undefined" || !Engine.fuseBlock || typeof G === "undefined" || !G.st) return "";
     const pl = G.st.players[ME], host = pl.field.find(x => x.uid === hostUid), b = pl.field.find(x => x.uid === braveUid) || pl.hand.find(x => x.uid === braveUid); if (!host || !b) return "";
-    const bv = b.brv || b; return Engine.fuseBlock(G.st, ME, host, Engine.face(bv.no, bv.side || "A")) || ""; } catch (e) { return ""; }
+    const bv = b.brv || b; return fuseWhyX(host, Engine.face(bv.no, bv.side || "A"), !b.brv && pl.field.includes(b)); } catch (e) { return ""; }
 }
 // 手札のブレイヴを自分のスピリットへ落とす：直接合体して召喚（公式ルール「召喚と直接合体」。コアはブレイヴに置かず、コストだけ払う）
 const handBrave = uid => { const c = V.players[ME].hand.find(x => x.uid === uid); const fa = c && cardCache[c.no]?.faces?.A; return !!(fa && isBraveFace(fa)); };
 const myHostEl = t => { const el = t && t.closest && t.closest("[data-cloc]"); if (!el) return null; const [p, l] = el.dataset.cloc.split("|"); if (p !== ME) return null;
   const fc = V.players[ME].field.find(x => x.uid === l); const fa = fc && cardCache[fc.no]?.faces?.[fc.side || "A"]; return fa && isHostFace(fa) ? el : null; };
 async function braveHandDrop(uid, hostUid) {
-  if (!V.prompt || V.prompt.player !== ME || V.prompt.kind !== "main") return say("直接合体して召喚できるのはメインステップだけ");
+  const hk = V.prompt && V.prompt.kind, hfa = cardCache[findCard(uid)?.c?.no]?.faces?.A;
+  if (!V.prompt || V.prompt.player !== ME || !(hk === "main" || (hk === "flash" && hfa && flashSummonable(uid, hfa)))) return say("直接合体して召喚できるのはメインステップか、【神速】などで召喚できるとき");
   const why = fuseWhy(uid, hostUid); if (why) return say("直接合体できない：\n" + why);
   return playDialog(uid, "summon", hostUid);
 }
@@ -4080,7 +4088,7 @@ async function handDrop(uid, where) {
   if (where === "field") {
     if (fa.kind === "magic") { if (k !== "main" && k !== "flash") return say("マジックはメインステップかフラッシュタイミングで"); return playDialog(uid, "magic"); }
     if (k !== "main" && !(k === "flash" && fa.kind === "spirit" && flashSummonable(uid, fa))) return say("召喚・配置はメインステップだけ（フラッシュでは【神速】など、今召喚できる効果を持つスピリットだけ）");
-    if (isBraveFace(fa) && k === "main") return braveFieldChoice(uid);
+    if (isBraveFace(fa) && (k === "main" || k === "flash")) return braveFieldChoice(uid);
     if (fa.kind === "spirit") return playDialog(uid, "summon");
     if (fa.kind === "nexus") return playDialog(uid, "place");
     return say("このカードはフィールドに出せない");
@@ -4261,6 +4269,7 @@ async function showDetail(uid, box) {
   let h = `<img src="${imgSrc(c.no)}" alt=""><b>${esc(fa.name)}</b> <span class="mini">${c.no} ${esc(fa.category)} ${esc(fa.attributes)}</span>
     <div class="mini">コスト${fa.cost} 軽減[${fa.reduction.join("")}] シンボル[${fa.symbols.join("") || "なし"}] ${lv}</div>
     ${c.cores !== undefined ? `<div class="mini">今：Lv${c.lv}${c.bp != null ? " BP" + c.bp : ""} コア${c.total_cores}個 ${STATE_JA[c.state]}</div>` : ""}
+    ${(c.kou || []).length ? `<div class="mini">煌臨元：${c.kou.map(k => esc(cardCache[k.no]?.name || k.no)).join("、")}</div>` : ""}
     <pre>${esc(fa.effect)}</pre>`;
   if (c.brv) { const bd = await card(c.brv.no), bf = bd.faces.A;  // 合体スピリット：合体しているブレイヴ
     h += `<div class="mini" style="margin-top:6px">合体しているブレイヴ：<b>${esc(bf.name)}</b>（コスト${bf.cost} ${esc(bf.attributes)} シンボル[${bf.symbols.join("") || "なし"}]）</div><pre>${esc(bf.effect)}</pre>`; }
@@ -4273,13 +4282,14 @@ function cardActions(p, z, c, fa) {
   let b = "";
   if (k === "main" && mine && z === "hand") {
     if (fa.kind === "spirit") b += `<button class="main" onclick="playDialog('${u}','summon')">召喚</button>`;
-    if (isBraveFace(fa)) b += `<button onclick="fuseHostDialog('${u}','summon')">直接合体して召喚</button>`;
     if (fa.kind === "nexus") b += `<button class="main" onclick="playDialog('${u}','place')">配置</button>`;
     if (fa.kind === "magic") b += `<button class="main" onclick="playDialog('${u}','magic')">使用</button>`;
     if (hasBurst(fa)) b += `<button onclick="act({type:'burst_set',card:'${u}'})">バーストセット</button>`;
     if (hasMirage(fa)) b += `<button onclick="playDialog('${u}','mirage_set')">ミラージュセット</button>`;
   }
+  if (mine && z === "hand" && isBraveFace(fa) && (k === "main" || (k === "flash" && flashSummonable(u, fa)))) b += `<button onclick="fuseHostDialog('${u}','summon')">直接合体して召喚</button>`;  // 【神速】などのフラッシュ召喚でも直接合体できる
   if (k === "flash" && mine && z === "hand" && fa.kind === "magic") b += `<button class="main" onclick="playDialog('${u}','magic')">使用</button>`;
+  if (k === "flash" && mine && z === "hand" && /《煌臨[:：]/.test(fa.effect || "")) b += `<button class="main" onclick="kourinDialog('${u}')">煌臨</button>`;  // 煌臨（7期〜）：手札から自分のスピリットに重ねる
   if (k === "main" && mine && z === "field") b += `<button onclick="coreMoveDialog('${u}')">コア移動</button>`;
   if (k === "main" && mine && z === "field" && isBraveFace(fa)) b += `<button onclick="fuseHostDialog('${u}','fuse')">合体</button>`;
   if (k === "main" && mine && z === "field" && c.brv) {  // 分離：ブレイヴを Lv1 にするコアはリザーブから（足りなければトラッシュへ）。交換：ブレイヴをほかのスピリットへ
@@ -4307,12 +4317,23 @@ async function op(o) { return act({type:"op", ...o}); }
 function isBraveFace(fa) { return !!fa && /ブレイヴ/.test(fa.category || ""); }
 function braveLv1(no) { const f = cardCache[no]?.faces?.A; return f && f.levels && f.levels.length ? Math.min(...f.levels.map(l => l[1])) : 1; }
 // 合体先を選ぶ：mode summon＝直接合体して召喚、fuse＝場のブレイヴ（スピリット状態）を合体／合体スピリットのブレイヴを交換
+// 煌臨（7期〜）：重ねる相手（煌臨元）を選ぶ。ブラウザ版はエンジンに聞いて、重ねられる相手だけを出す
+async function kourinDialog(uid) {
+  const me = V.players[ME], f = findCard(uid), kf = (await card(f.c.no)).faces.A;
+  let opts = null; try { const c = typeof Engine !== "undefined" && typeof G !== "undefined" && G.st && G.st.players[ME].hand.find(x => x.uid === uid); if (c) opts = Engine.kourinOpts(G.st, ME, c); } catch (e) {}
+  const ok = opts ? new Set(opts.targets.map(x => x.uid)) : null;
+  const hosts = []; for (const fc of me.field) { const fa = (await card(fc.no)).faces[fc.side || "A"]; if (!/スピリット|アルティメット/.test(fa.category || "") || /ブレイヴ/.test(fa.category || "")) continue; hosts.push({fc, fa, no: ok && !ok.has(fc.uid)}); }
+  const cond = ((kf.effect || "").match(/《煌臨[:：]([^》]*)》/) || [])[1] || "";
+  dlg(`<h3>${esc(kf.name)} の煌臨元${cond ? `（煌臨：${esc(cond)}）` : ""}</h3>` + (opts && opts.why ? `<p class="mini">${esc(opts.why)}</p>` : "") +
+    (hosts.length ? hosts.map(h => `<button ${h.no ? "disabled" : ""} onclick="act({type:'kourin',card:'${uid}',target:'${h.fc.uid}'}).then(ok=>{if(ok)closeDlg()})">${esc(h.fa.name)}（コスト${h.fa.cost}${(h.fc.kou || []).length ? "・煌臨元" + h.fc.kou.length : ""}）</button>`).join(" ") : `<p class="mini">重ねられる自分のスピリットがいない</p>`) +
+    `<p class="mini">ソウルコア1個をトラッシュに置いて、選んだスピリットに重ねる（コアと状態はそのまま）。</p><p><button onclick="closeDlg()">やめる</button></p>`);
+}
 async function fuseHostDialog(uid, mode) {
   const me = V.players[ME], f = findCard(uid), bno = f.c.brv ? f.c.brv.no : f.c.no;
   const bf = (await card(bno)).faces.A, cond = ((bf.effect || "").match(/《合体条件[：:]([^》]+)》/) || [])[1] || "";
   const hosts = []; for (const fc of me.field) { if (fc.uid === uid) continue; const fa = (await card(fc.no)).faces[fc.side || "A"];
     if (isBraveFace(fa) || fa.kind !== "spirit" && !/スピリット/.test(fa.category || "")) continue;
-    let why = ""; try { if (typeof Engine !== "undefined" && Engine.fuseBlock && typeof G !== "undefined" && G.st) { const real = G.st.players[ME].field.find(x => x.uid === fc.uid); why = real ? Engine.fuseBlock(G.st, ME, real, Engine.face(bno, "A")) || "" : ""; } } catch (e) {}
+    let why = ""; try { if (typeof Engine !== "undefined" && Engine.fuseBlock && typeof G !== "undefined" && G.st) { const real = G.st.players[ME].field.find(x => x.uid === fc.uid); why = real ? fuseWhyX(real, Engine.face(bno, "A"), mode === "fuse" && !f.c.brv) : ""; } } catch (e) {}  // 合体先がいっぱいなら、合体中のブレイヴと交換（Lv1 のコアが無ければ外したブレイヴはトラッシュへ）
     hosts.push({fc, fa, why}); }
   const go = h => mode === "summon" ? `closeDlg();playDialog('${uid}','summon','${h.fc.uid}')` : `act({type:'fuse',brave:'${uid}',target:'${h.fc.uid}'}).then(ok=>{if(ok)closeDlg()})`;
   dlg(`<h3>${esc(bf.name)} の合体先${cond ? `（合体条件：${esc(cond)}）` : ""}</h3>` +
@@ -4404,6 +4425,44 @@ document.addEventListener("click", e => {
   e.stopPropagation(); e.preventDefault();
   pdTap(loc, el);
 }, true);
+// 効果で召喚するときの置くコア選び：普通の召喚の「このカードに置く」と同じ帯。リザーブ・場のスピリットをタップして置くコアを選ぶ（払う側は無し）
+function spSync() {
+  const pr = V && V.prompt, want = !!(pr && pr.kind === "choose" && pr.what === "sumn" && pr.place && pr.player === ME && V.step !== "lobby");
+  const I = window.pdInfo;
+  if (I && I.sp && (!want || I.key !== pr.sumU)) { pdClose(); }
+  else if (I && I.sp) return;
+  if (want && !window.pdInfo) spOpen(pr);
+}
+async function spOpen(pr) {
+  const pl = V.players[ME]; for (const fc of pl.field) await card(fc.no);
+  if (window.pdInfo) return;
+  const srcs = ["reserve"].concat(pl.field.map(fc => fc.uid)), soulAt = pl.soul, L = pr.place.lv1, M = L + pr.place.extra;
+  closeDlg(); if (typeof closeSheet === "function") closeSheet();
+  const bar = document.createElement("div"); bar.id = "payBar";
+  bar.innerHTML = `<div class="pbHead"><b>${esc(pr.reason)}</b><span class="mini">　置くコア ${L}〜${M}個</span><span id="pdCost" hidden>0</span><span id="pdRed" hidden>0</span></div>
+    ${pr.place.soulOk && (soulAt === "reserve" || pl.field.some(fc => fc.uid === soulAt)) ? `<button id="pdSoulBtn" class="pdSoul" onclick="spSoul()">ソウルコアを置く</button>` : ""}
+    <div class="pdMode"><button id="pdMpay" hidden></button><button id="pdMput" class="on">このカードに置く</button></div>
+    <div id="pdTally" class="mini"></div>
+    <div class="pbBtns"><button onclick="pdUndo()">1つ戻す</button><button onclick="pdAuto()">おまかせ</button><button onclick="pdClear()">0から</button>
+      <button class="main" id="pdOk" onclick="spOk()">決定</button></div>
+    <div hidden>${srcs.map(v => `<input class="pay" data-loc="${v}" value="0"><input class="put" data-loc="${v}" value="0">`).join("")}<input type="checkbox" id="pdPS"><input type="checkbox" id="pdST"></div>`;
+  document.body.appendChild(bar); document.body.classList.add("paying");
+  window.pdInfo = {sp: true, key: pr.sumU, uid: pr.sumU, lv1: L, max: M, noCores: false, soulAt, mode: "put", hist: []};
+  bar.querySelectorAll("input[type=checkbox]").forEach(i => i.addEventListener("change", pdCheck));
+  pdAuto(); window.pdInfo.mode = "put"; pdCheck();
+}
+function spSoul() {
+  const I = window.pdInfo, st = $("#pdST"); if (!I || !st) return;
+  if (st.checked) { st.checked = false; I.hist = I.hist.filter(h => h[0] !== "soul"); } else { st.checked = true; I.hist.push(["soul", "put"]); }
+  pdCheck();
+}
+async function spOk() {
+  const I = window.pdInfo, pr = V.prompt; if (!I || !pr) return;
+  const place = {cores: {}, soul: null};
+  document.querySelectorAll("#payBar .put").forEach(i => { if (+i.value) place.cores[i.dataset.loc] = +i.value; });
+  if ($("#pdST").checked) place.soul = I.soulAt;
+  await act({type: "choose", cards: [pr.cands[0]], place});
+}
 function pdIn(loc, m) { return document.querySelector(`#payBar .${m}[data-loc="${loc}"]`); }
 function pdMode(m) { window.pdInfo.mode = m; pdCheck(); }
 function pdTap(loc, el) {
@@ -4462,6 +4521,7 @@ function pdCheck() {
   const msg = [];
   if (!sm && pay !== cost) msg.push(pay < cost ? `支払いあと ${cost - pay}` : `支払いが ${pay - cost} 多い`);
   if (lv1 && put < lv1) msg.push(`置くのあと ${lv1 - put}`);
+  if (I.max && put > I.max) msg.push(`置くのが ${put - I.max} 多い`);
   const have = pl.cores.reserve + (pl.soul === "reserve" ? 1 : 0) + pl.field.reduce((n, x) => n + x.cores + (pl.soul === x.uid ? 1 : 0), 0);
   if (!sm && cost + lv1 > have) msg.unshift(`コアが足りない（要る ${cost + lv1}・ある ${have}）`);
   $("#pdTally").innerHTML = (msg.length ? `<span style="color:#ff8a8a">${msg.join("／")}</span>` : "OK") + `　<span class="mini">${pdIn("reserve", "pay") ? "リザーブ・スピリットをタップしてコアを取る" : ""}</span>`;

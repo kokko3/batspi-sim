@@ -221,6 +221,9 @@ function chooseCards(st, p, pr) {
   if (pr.what === "hand") {  // デッキの下に戻す手札：コストの高いものから
     const P = st.players[p].hand.concat(st.players[p].trash); return pr.cands.slice().sort((a, b) => E.face(P.find(c => c.uid === b).no).cost - E.face(P.find(c => c.uid === a).no).cost).slice(0, pr.n);  // trash：hsel alsoTrash（4期 BS16-X05）
   }
+  if (pr.what === "fusehost") {  // 効果で召喚するブレイヴの合体先：ブレイヴの付いていないスピリットのうち BP の高いもの。無ければ単体で召喚
+    const hs = pr.cands.map(u => E.cardAt(st, u)[2]).filter(fc => !fc.brv).sort((x, y) => E.bp(st, p, y) - E.bp(st, p, x)); return hs.length ? [hs[0].uid] : [];
+  }
   if (pr.what === "corefrom") {  // ブレイヴを残すコア：リザーブから。無ければコアのいちばん多い自分のカードから（消滅しにくい）
     if (pr.cands.includes("リザーブ")) return ["リザーブ"];
     const fs = pr.cands.map(u => E.cardAt(st, u)[2]).sort((a, b) => b.cores - a.cores); return fs.length && fs[0].cores > 1 ? [fs[0].uid] : [];
