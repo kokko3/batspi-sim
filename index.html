@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.39</title>
+<title>バトスピシミュ v5.40</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -472,6 +472,10 @@ body.paying .prompt, body.paying #prompt { visibility:hidden; }
 .ciBg .speed { inset:-20%; opacity:0; mix-blend-mode:screen;
   background:repeating-conic-gradient(from 3deg at 50% 50%, rgba(255,255,255,.95) 0 .35deg, transparent .35deg 2.3deg, rgba(255,255,255,.7) 2.3deg 2.5deg, transparent 2.5deg 5.1deg);
   -webkit-mask:radial-gradient(ellipse 34% 40% at 50% 50%, transparent 55%, #000 100%); mask:radial-gradient(ellipse 34% 40% at 50% 50%, transparent 55%, #000 100%); }
+/* 焼いた版（2026-12-16・build/cutin_bg_bake.py）：質感と線画の2枚を transform・opacity だけで動かす */
+.ciBg.baked { background:#000; }
+.ciBg .tex, .ciBg .art { inset:-3%; background:center/cover no-repeat; will-change:transform; }
+.ciBg .art { opacity:0; }
 .ciStage { position:absolute; }
 .ciCard { position:absolute; left:50%; top:50%; height:84%; width:auto; aspect-ratio:675/983; object-fit:contain; transform:translate(-50%,-50%); opacity:0; border-radius:1.2vmin;
   box-shadow:0 0 0 3px rgba(255,255,255,.6), 0 0 40px 12px var(--g), 0 18px 40px rgba(0,0,0,.6); }
@@ -1184,6 +1188,15 @@ const CUTIN_COL = {
   青: {f: "#1a6aff", e: "#ffffff", o: "#00081e", g: "#4aa8ff", bg: ["#d6f2ff", "#56b6ff", "#1050c0", "#061a50", "#020616"], ray: "200,235,255"},
 };
 const CUTIN_MS = 3300;  // 全体の長さ（入り .3 → 着弾 .42 → 引き 2.4 → 着地 2.85）
+// 背景を前もって焼いた版（2026-12-16 ユーザー「今のやつちょいダサい」「見本を作る」）：build/cutin_bg_bake.py が
+// cutin/tex-<色>.webp（星雲・炎の質感）と cutin/art-<id>.webp（カードの絵の光る線画）を焼き、ぼかし無しで transform だけで動かす。
+// 焼いてあるカードの id は mkweb が入れる。見比べ用に ?ciart=new / old で切り替える（既定はユーザーが決めるまで old）
+const CI_ART = ["alexander", "byakugarou", "granwarden", "isfiel", "meteovurm", "orichalcum", "ragnarock", "siegwurm", "siegwurm-nova", "valharans", "yggdrasil"];
+const CI_ART_DEFAULT = "old";
+const CI_ROMA = {赤: "red", 紫: "purple", 緑: "green", 白: "white", 黄: "yellow", 青: "blue"};
+function ciArtMode() { try { const q = new URLSearchParams(location.search).get("ciart"); if (q === "new" || q === "old") return q; } catch (e) {} return CI_ART_DEFAULT; }
+function ciArt(cd, ck) { return ciArtMode() === "new" && CI_ART.includes(cd.id) ? {tex: `cutin/tex-${CI_ROMA[ck]}.webp`, art: `cutin/art-${cd.id}.webp`} : null; }
+function ciLoad(u) { return new Promise(r => { const im = new Image(); im.onload = im.onerror = () => r(); im.src = u; }); }
 const cutinFor = name => CUTIN.cards.find(c => (c.names || []).includes(name));
 function cutinColor(fa) {
   const k = ((fa ? String(fa.attributes || "") + (fa.symbols || []).join("") : "").match(/[赤紫緑白黄青]/) || ["赤"])[0];
@@ -1209,6 +1222,27 @@ function cutinText(cd, ck, col) {  // 白の型 → 色を塗って縁・細い�
     im.src = cd.mask;
   });
 }
+// 見本：?cutin=<カード番号>（&ciart=new / old）で読み込みの後に1回流す。?cutin=all は登録したカードを順に
+async function cutinDemo(no) {
+  let d, back = false;
+  try { d = await card(no); } catch (e) { await loadFormat("eternal6"); back = true; d = await card(no); }
+  const fa = d.faces.A, cd = cutinFor(fa.name);
+  if (back && !ciAllRun) setTimeout(() => { LOADED = null; loadFormat(FORMAT).catch(() => {}); }, CUTIN_MS + 500);
+  if (!cd || !cd.mask) return false;
+  const [ck, col] = cutinColor(fa), art = ciArt(cd, ck);
+  const [url] = await Promise.all([cutinText(cd, ck, col), art && ciLoad(art.tex), art && ciLoad(art.art)]);
+  for (let t = 0; t < 40 && imgSrc(no) === BLANK; t++) await new Promise(r => setTimeout(r, 100));
+  cutinPlay(null, {x: innerWidth / 2, y: innerHeight * .6, w: 80, h: 112}, {c: {no, side: "A"}}, col, url, art);
+  return true;
+}
+let ciAllRun = false;
+const CI_ALL = ["BS09-X35", "SD01-008", "SD01-026", "BS06-X24", "BS08-X32", "BS09-X37", "BS07-X27", "BS07-X28", "BS08-X34", "BS07-X26", "BS07-X25"];
+async function cutinDemoAll() {
+  ciAllRun = true;
+  for (const no of CI_ALL) { try { await cutinDemo(no); } catch (e) { console.warn("cutin", no, e); } await new Promise(r => setTimeout(r, CUTIN_MS + 900)); }
+  ciAllRun = false; LOADED = null; loadFormat(FORMAT).catch(() => {});
+}
+setTimeout(() => { try { const no = new URLSearchParams(location.search).get("cutin"); if (no === "all") cutinDemoAll(); else if (no) cutinDemo(no).catch(e => console.warn("cutin", e)); } catch (e) {} }, 1500);
 // 場に出たカードの要素 el・位置 n（boxOf）・待ち時間 delay・findCard の結果 f。出したら演出の長さ（ms）を返す
 function cutinSummon(el, n, delay, f) {
   const fa = f && f.c && cardCache[f.c.no] ? (cardCache[f.c.no].faces[f.c.side || "A"] || cardCache[f.c.no].faces.A) : null;
@@ -1217,12 +1251,13 @@ function cutinSummon(el, n, delay, f) {
   try { if (matchMedia("(prefers-reduced-motion: reduce)").matches) return 0; } catch (e) {}
   const [ck, col] = cutinColor(fa);
   const T0 = delay + AD;  // 手札から場へ動き終わってから
-  const prep = cutinText(cd, ck, col);
-  setTimeout(() => prep.then(url => cutinPlay(el, n, f, col, url)), T0);
+  const art = ciArt(cd, ck);
+  const prep = Promise.all([cutinText(cd, ck, col), art && ciLoad(art.tex), art && ciLoad(art.art)]);
+  setTimeout(() => prep.then(([url]) => cutinPlay(el, n, f, col, url, art)), T0);
   return T0 + CUTIN_MS;
 }
-function cutinPlay(el, n0, f, col, txtUrl) {
-  const n = el.isConnected ? boxOf(el) : n0;
+function cutinPlay(el, n0, f, col, txtUrl, art) {
+  const n = el && el.isConnected ? boxOf(el) : n0;
   const app = $("#app") || document.body, Wv = innerWidth, Hv = innerHeight;
   const ox = n.x / Wv * 100, oy = n.y / Hv * 100;   // 寄る先・丸く開く中心（画面の%）
   const box = document.createElement("div"); box.className = "ciWrap";
@@ -1230,14 +1265,17 @@ function cutinPlay(el, n0, f, col, txtUrl) {
   box.style.setProperty("--ray", col.ray); box.style.setProperty("--g", col.g);
   // 16:9 の舞台を画面に収める（縦長の画面では横幅いっぱい）
   const sw = Math.min(Wv, Hv * 16 / 9), sh = sw * 9 / 16;
-  box.innerHTML = `<div class="ciBg"><i class="bg"></i><i class="rays"></i><i class="speed"></i></div>
+  const bgIn = art ? `<i class="tex" style="background-image:url(${art.tex})"></i><i class="art" style="background-image:url(${art.art})"></i><i class="speed"></i>`
+    : `<i class="bg"></i><i class="rays"></i><i class="speed"></i>`;
+  box.innerHTML = `<div class="ciBg${art ? " baked" : ""}">${bgIn}</div>
     <div class="ciStage" style="width:${sw}px;height:${sh}px;left:${(Wv - sw) / 2}px;top:${(Hv - sh) / 2}px">
       <img class="ciCard" src="${imgSrc(f.c.no)}"><div class="ciTxt" style="background-image:url(${txtUrl})"></div></div>
     <i class="ciWave"></i><i class="ciFlash"></i><i class="ciBurst" style="--x:${ox}%;--y:${oy}%"></i>`;
   document.body.appendChild(box);
   // 窓（<dialog> のモーダル）より上に出す：popover で最上層へ（使えないブラウザは z-index のまま）
   try { box.popover = "manual"; box.showPopover(); } catch (e) {}
-  const q = s => box.querySelector(s), A = (e, k, o) => e.animate(k, {fill: "both", ...o});
+  // 焼いた版はぼかし・明るさのフィルターを全部外す（重さのもと）。動きは transform と opacity だけ
+  const q = s => box.querySelector(s), A = (e, k, o) => e.animate(art ? k.map(({filter, ...r}) => r) : k, {fill: "both", ...o});
   const bg = q(".ciBg"), card = q(".ciCard"), txt = q(".ciTxt"), stg = q(".ciStage");
   const C = r => `circle(${r} at ${ox}% ${oy}%)`;
   // 入り：対戦画面がカードへ寄って白く飛ぶ → カードの位置から背景が丸く開く
@@ -1256,6 +1294,11 @@ function cutinPlay(el, n0, f, col, txtUrl) {
     {transform: "scale(1.25) rotate(.5deg)", filter: "blur(2px)", offset: .08, easing: ez2}, {filter: "blur(0px)", offset: .22},
     {opacity: 1, transform: "scale(1) rotate(0deg)", filter: "blur(0px)"}], {duration: D, delay: T});
   const hit = T + 120;
+  if (art) {  // 質感はゆっくり回りながら引き、線画は着弾で光って浮かび、奥へ寄り続ける
+    A(q(".tex"), [{transform: "scale(1.3) rotate(-4deg)"}, {transform: "scale(1.04) rotate(1deg)"}], {duration: 2600, delay: 150, easing: "cubic-bezier(.2,.7,.4,1)"});
+    A(q(".art"), [{opacity: 0, transform: "scale(1.45)"}, {opacity: 1, transform: "scale(1.22)", offset: .05}, {opacity: .55, transform: "scale(1.14)", offset: .3}, {opacity: .8, transform: "scale(1.02)"}],
+      {duration: 2300, delay: hit - 20, easing: "cubic-bezier(.15,.8,.3,1)"});
+  }
   A(q(".ciFlash"), [{opacity: 0}, {opacity: .9, offset: .15}, {opacity: 0}], {duration: 240, delay: hit - 10});
   A(q(".ciWave"), [{opacity: 1, transform: "translate(-50%,-50%) scale(.15)", borderWidth: "3vw"}, {opacity: 0, transform: "translate(-50%,-50%) scale(2.4)", borderWidth: ".2vw"}], {duration: 600, delay: hit, fill: "forwards"});
   A(q(".speed"), [{opacity: 0, transform: "scale(1.6)"}, {opacity: 1, transform: "scale(1)", offset: .12}, {opacity: 0, transform: "scale(.9)"}], {duration: 1000, delay: hit - 20});
@@ -1275,7 +1318,7 @@ function cutinPlay(el, n0, f, col, txtUrl) {
   setTimeout(() => {
     const w = document.createElement("i"); w.className = "ciLand"; Object.assign(w.style, {left: n.x + "px", top: n.y + "px"}); document.body.appendChild(w);
     w.animate([{opacity: 1, transform: "translate(-50%,-50%) scale(.15)", borderWidth: "24px"}, {opacity: 0, transform: "translate(-50%,-50%) scale(2.4)", borderWidth: "2px"}], {duration: 500, easing: "ease-out", fill: "both"}).onfinish = () => w.remove();
-    if (el.isConnected) el.animate([{filter: `brightness(2) drop-shadow(0 0 18px ${col.g})`}, {filter: `brightness(1.3) drop-shadow(0 0 10px ${col.g})`, offset: .5}, {filter: "none"}], {duration: 800});
+    if (el && el.isConnected) el.animate([{filter: `brightness(2) drop-shadow(0 0 18px ${col.g})`}, {filter: `brightness(1.3) drop-shadow(0 0 10px ${col.g})`, offset: .5}, {filter: "none"}], {duration: 800});
     shake(10, 0);
     box.remove(); app.style.transformOrigin = "";
   }, LAND);
