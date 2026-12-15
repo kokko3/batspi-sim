@@ -2969,6 +2969,7 @@ function runAuto0(st, w) {
       else if (s.what === "funsaiKind") { const L = st.funsaiLast; k = L && L.turn === st.turn && L.src === A.src ? L.nos.filter(no => face(no).kind === s.kind).length : 0; }  // アムブローズ
       else if (s.what === "funsaiN") { const me = st.players[p].field.find(x => x.uid === A.src); k = me ? level(st, p, me) + staticActive(st, p, me).filter(([x]) => x.op === "flag" && x.k === "funsaiPlus" && x.tgt === "self").reduce((a, [x]) => a + x.v, 0) + ruleFlags(st, p, "funsaiPlus").reduce((a, x) => a + x.v, 0) : 0; }  // ランドルフ
       else if (s.what === "uCost") k = ctx.uCost || 0;  // 部品 count uCost：【Uトリガー】でトラッシュに置いたカードのコストの合計（6期）
+      else if (s.what === "kouN") { const me = st.players[p].field.find(x => x.uid === A.src); k = me ? (me.kou || []).length : 0; }  // 部品 count kouN：このスピリットの煌臨元カードの数
       else if (s.what === "myCount") k = st.players[p].count || 0;  // 部品 count myCount：自分のカウント（「カウントNにつき」。7期〜）
       else if (s.what === "uhit") k = ctx.uhit || 0;  // 部品 count uhit：ヒットしたUトリガーの回数（6期【WUトリガー】）
       else if (s.what === "tiredDiff") { const t = q => st.players[q].field.filter(x => isSpK(face(x.no, x.side).kind) && x.state !== "up").length; k = Math.max(0, t(p) - t(other(p))); }  // セイムタイアード
@@ -3669,7 +3670,7 @@ function execStep(st, p, s, A) {
         if (isSpK(fa.kind) && !A.inline && (abilityOf(A.no, A.side, A.ab) || {}).burst && ruleFlags(st, p, "noBurstSummon").length) { log(st, p, `${fa.name}：このターン、バースト効果ではスピリットを召喚できない`); continue; }  // 決まり noBurstSummon（4期 BS16-058）
         let cost = 0;
         if (!s.free) {  // 「コストを支払わずに」と書いていない召喚・配置はコストを払う（リザーブから）
-          cost = payCost(st, p, at[2].no, "A", [], {via: souryou ? "souryou" : null})[0];
+          cost = s.fixCost != null ? s.fixCost : payCost(st, p, at[2].no, "A", [], {via: souryou ? "souryou" : null})[0];
           if (s.paidAs) cost = Math.max(0, cost - (s.paidAs === "mult" ? ctx.mult || 0 : +s.paidAs || 0));  // 部品 summon paidAs：Nコストを支払ったものとして（5期 BS22-073）
           if (cost < minPayOf(at[2].no, at[2].side)) { log(st, p, `${fa.name}：コスト${minPayOf(at[2].no, at[2].side)}以上支払わなければ召喚できない`); continue; }
           if (reserveAvail(st.players[p]) < cost + lv1) { log(st, p, `${fa.name}：コスト${cost}とコア${lv1}個をリザーブから払えないので${s.how || "召喚"}できない`); continue; }
@@ -3843,6 +3844,17 @@ function execStep(st, p, s, A) {
     case "cnt": {  // 部品 cnt（7期〜）：カウント±d（ボイドからカウントエリアへコアを置く／ボイドへ戻す。0未満にはならない）。who op＝相手のカウント
       const q = s.who === "op" ? other(p) : p, pl = st.players[q], n0 = pl.count || 0;
       pl.count = Math.max(0, n0 + (s.d || 0)); if (pl.count !== n0) { log(st, q, `カウント ${n0} → ${pl.count}`); if (pl.count > n0) fireEvent(st, "count_up", {owner: q, by: p, n: pl.count - n0}); } ctx.did = pl.count !== n0; break;
+    }
+    case "kouPick": {  // 部品 kouPick：このスピリットの煌臨元カード1枚（古い方）をトラッシュ経由で選ぶ（次の summon の対象）。なければ ctx.did を偽に
+      const pl = st.players[p], fc = pl.field.find(x => x.uid === A.src);
+      if (fc && (fc.kou || []).length) { const k = fc.kou.shift(); pl.trash.push(k); ctx.sel = [k.uid]; ctx.kouTmp = {uid: k.uid, host: fc.uid}; } else { ctx.sel = []; ctx.did = false; }
+      break;
+    }
+    case "kouBack": {  // 部品 kouBack：召喚されなかった煌臨元カードを煌臨元に戻す
+      const t = ctx.kouTmp; delete ctx.kouTmp; if (!t) break;
+      const pl = st.players[p], i = pl.trash.findIndex(x => x.uid === t.uid), fc = pl.field.find(x => x.uid === t.host);
+      if (i >= 0) { const c = pl.trash.splice(i, 1)[0]; if (fc) fc.kou.unshift(c); else pl.trash.push(c); }
+      break;
     }
     case "kouDiscard": {  // 部品 kouDiscard（7期〜）：このスピリットの煌臨元カード n 枚を破棄する（古い方から・推定。足りなければ did=false）。破棄した数を ctx.mult に
       const fc = st.players[p].field.find(x => x.uid === A.src), k = s.n || 1;

@@ -141,6 +141,20 @@ function flashKourin(st, p, mem) {
   return null;
 }
 
+// 創界神の【神技】【契約技】（コアをボイドに置く起動効果）：メインで使える・コアが足りるものを、同じ効果は1ターンに1回まで試す
+const godTried = new WeakMap();
+function godAction(st, p) {
+  const tried = godTried.get(st) || (godTried.set(st, new Set()), godTried.get(st));
+  for (const fc of st.players[p].field) {
+    let abs; try { abs = E.fieldAbilities(st, fc.uid); } catch (e) { continue; }
+    for (const ab of abs) {
+      if (ab.kind !== "activated" || ab.godPay == null || fc.cores < ab.godPay || !(ab.act || "").includes("メイン")) continue;
+      const key = `${st.turn}|${fc.uid}|${ab.id}`; if (tried.has(key)) continue; tried.add(key);
+      return {type: "activate", card: fc.uid, ability: ab.id};
+    }
+  }
+  return null;
+}
 // 余ったリザーブのコアで Lv を上げる（いちばん BP が伸びるところへ1個ずつ）
 function levelUpAction(st, p) {
   const pl = st.players[p];
@@ -189,6 +203,8 @@ function easyMain(st, p, plan) {
   }
   const fu = st.step === "main" && fuseAction(st, p);
   if (fu) return fu;
+  const gd = st.step === "main" && godAction(st, p);
+  if (gd) return gd;
   const lu = levelUpAction(st, p);
   if (lu) return lu;
   return {type: "end_step"};
