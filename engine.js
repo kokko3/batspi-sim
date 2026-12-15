@@ -753,7 +753,7 @@ function symsOf(fc, st) {
     for (const [s, k] of staticActive(st, p, fc)) if (s.op === "flag" && s.k === "sym" && s.tgt === "self") for (let i = 0; i < k; i++) out.push(...s.v);
     for (const s of groupFlags(st, p, fc, "sym")) out.push(...s.v);
     for (const [s] of staticActive(st, p, fc)) if (s.op === "flag" && s.k === "symColorAs" && s.tgt === "self") for (let i = 0; i < out.length; i++) if (!/^[極神]/.test(out[i])) out[i] += s.v;  // 部品 symColorAs：このスピリットのシンボルは v としても扱う（6期「色とシンボルは赤としても扱う」）
-    const ua = ruleFlags(st, p, "ultSymAs").map(s => s.v).join(""); if (ua) for (let i = 0; i < out.length; i++) if (out[i].startsWith("極")) out[i] += ua;  // 部品 ultSymAs：自分の究極シンボルすべてを v のシンボルとしても扱う（6期）
+    const ua = ruleFlags(st, p, "ultSymAs").filter(s => !s.f || cardOk(st, p, fc, f, s.f, true)).map(s => s.v).join(""); if (ua) for (let i = 0; i < out.length; i++) if (out[i].startsWith("極")) out[i] += ua;  // 部品 ultSymAs：自分の究極シンボルすべてを v のシンボルとしても扱う（6期）
     for (const [s] of staticActive(st, p, fc)) if (s.op === "flag" && s.k === "symSet" && s.tgt === "self") { out.length = 0; out.push(...s.v); }  // 常時の symSet（2期 超時空重力炉「シンボルを白のシンボル3つにする」）
     if (groupFlags(st, p, fc, "symDup").length && out.length) out.push(out[0].replace("EX", ""));  // 「〜すべてのシンボルを、同じ色のシンボル2つにする」（2期 海底に眠りし古代都市・炎皇帝アグニフォン）
   } finally { symDepth--; } }
@@ -1321,6 +1321,8 @@ function magicRules(st, p, c, f, a) {
   for (const ab of f.abilities) if (ab.kind === "magic" && ab.notWhen) {  // 部品 notWhen（4期）：「この効果は、『自分のターン』で使えない」myTurn・「メインステップで使えない」main（この1枚の効果すべて）
     if (ab.notWhen === "myTurn" && st.active === p) err(`${f.name}：自分のターンには使えない`);
     if (ab.notWhen === "main" && st.prompt && st.prompt.kind === "main") err(`${f.name}：メインステップには使えない`);
+    if (ab.notWhen === "opAttackOnly" && !(st.active !== p && st.step === "attack")) err(`${f.name}：相手のアタックステップでしか使えない`);  // 6期
+    if (ab.notWhen === "ultAtkOnly" && !(st.active === p && st.battle && !st.battle.ended && (() => { const a = st.players[p].field.find(x => x.uid === st.battle.attacker); return a && face(a.no, a.side).kind === "ultimate"; })())) err(`${f.name}：自分のアルティメットがアタックしている間しか使えない`);  // 6期
     if (ab.notWhen === "opPreBlock" && !(st.active !== p && st.step === "attack" && st.battle && !st.battle.blocker && st.prompt && st.prompt.kind === "flash")) err(`${f.name}：相手のアタックステップのブロック前のフラッシュタイミングでしか使えない`);  // opPreBlock（4期 BS18-082）
   }
   { const fl = st.prompt && st.prompt.kind === "flash", ab = f.abilities.find(x => x.kind === "magic" && (x.timing || []).includes(fl ? "flash" : "main"));  // 部品 once（5期）：この効果はターンに1回しか使えない
@@ -3246,6 +3248,7 @@ function payMeisai(st, p, A, uids) {
 }
 function pickMove(st, p, uids, to, ctx) {
   const pl = st.players[p];
+  ctx.lastPicked = uids.slice();
   if (to === "sel") { ctx.sel = uids.slice(); ctx.did = uids.length > 0; return; }  // このあと召喚・配置する
   if (to !== "trash" && noFxHand(st, p, ctx.srcKind)) { log(st, p, "効果で、手札を増やせないので破棄する"); to = "trash"; }
   if (to === "trash") ctx.picked = uids.slice();
@@ -3675,6 +3678,11 @@ function execStep(st, p, s, A) {
       if (me) for (const u of ctx.sel || []) { const c = pl.hand.find(x => x.uid === u); if (!c) continue; pl.hand = pl.hand.filter(x => x !== c); (me.under = me.under || []).push(c); n++; }
       if (n) log(st, p, `${cnameFc(me)} の下に、手札${n}枚を裏向きで置いた`); ctx.did = n > 0; break;
     }
+    case "kouDiscard": {  // 部品 kouDiscard（7期〜）：このスピリットの煌臨元カード n 枚を破棄する（古い方から・推定。足りなければ did=false）。破棄した数を ctx.mult に
+      const fc = st.players[p].field.find(x => x.uid === A.src), k = s.n || 1;
+      if (fc && (fc.kou || []).length >= k) { const got = fc.kou.splice(0, k); st.players[p].trash.push(...got); log(st, p, `${cnameFc(fc)} の煌臨元カード${k}枚を破棄した`); fx(st, "discard", p, got); ctx.did = true; ctx.mult = k; } else ctx.did = false;
+      break;
+    }
     case "underDiscard": {  // 部品 underDiscard（5期 BS19-X02）：このスピリットの下のカード n 枚を破棄する（できなければ ctx.did を偽に）
       const pl = st.players[p], me = pl.field.find(x => x.uid === A.src), k = Math.min(s.n || 1, me && me.under ? me.under.length : 0);
       if (k) { pl.trash.push(...me.under.splice(0, k)); log(st, p, `${cnameFc(me)} の下のカード${k}枚を破棄した`); } ctx.did = k > 0; break;
@@ -4009,6 +4017,7 @@ function execStep(st, p, s, A) {
     }
     case "temoto": {  // 部品：手元（act put：選んだ手札を見せたまま手元に置く／discard：who の手元のカードすべてを破棄し、枚数を mult に）
       st.temoto = st.temoto || {};
+      if (s.act === "put" && s.from === "picked") ctx.sel = (ctx.lastPicked || []).filter(u => st.players[p].hand.some(c => c.uid === u));  // from picked：直前にオープンから手札に加えたカード（6期）
       if (s.act === "put") { st.temoto[p] = (st.temoto[p] || []).concat(ctx.sel || []); if ((ctx.sel || []).length) log(st, p, "手元に置いた（手札と同じように使える）：" + ctx.sel.map(u => cname(st, u)).join("・")); ctx.did = (ctx.sel || []).length > 0; break; }
       const q2 = s.who === "op" ? other(p) : p, pl = st.players[q2], ids = (st.temoto[q2] || []).filter(u => pl.hand.some(c => c.uid === u));
       if (ids.length) { handMove(st, q2, ids, "trash"); st.temoto[q2] = []; } else log(st, p, "手元にカードが無い");
