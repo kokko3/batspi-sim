@@ -115,6 +115,32 @@ function flashMagic(st, p, mem) {
   return null;
 }
 
+
+// フラッシュで煌臨・顕現（7期〜）：バトル中の自分のスピリットがあればそれに、なければ BP の高いものへ。ターン・バトルごとに1回まで
+function flashKourin(st, p, mem) {
+  const pl = st.players[p]; if (!pl.hand.length) return null;
+  const key = `${st.turn}|${st.battle ? st.battle.attacker + "|" + st.battle.blocker : ""}`;
+  mem.kou = mem.kou && mem.kou.key === key ? mem.kou : {key, n: 0};
+  if (mem.kou.n >= 1) return null;
+  const inB = st.battle ? [st.battle.attacker, st.battle.blocker] : [];
+  for (const c of pl.hand) {
+    const f = E.face(c.no, c.side || "A");
+    if ((f.abilities || []).some(a => a.kind === "kourin")) {
+      const o = E.kourinOpts(st, p, c); if (!o || o.why || !o.targets.length) continue;
+      const ts = o.targets.filter(t => !t.soul).sort((a, b) => (inB.includes(b.uid) - inB.includes(a.uid)) || E.bp(st, p, b) - E.bp(st, p, a));
+      if (!ts.length) continue;
+      mem.kou.n++; return {type: "kourin", card: c.uid, target: ts[0].uid};
+    }
+    if ((f.abilities || []).some(a => a.kind === "kengen")) {
+      const o = E.kengenOpts(st, p, c); if (!o || o.why || !o.targets.length) continue;
+      const lv1 = Math.max(1, minLv1(f));
+      if (pl.cores.reserve < lv1) continue;
+      mem.kou.n++; return {type: "kengen", card: c.uid, target: o.targets[0].uid, cores: {reserve: lv1}};
+    }
+  }
+  return null;
+}
+
 // 余ったリザーブのコアで Lv を上げる（いちばん BP が伸びるところへ1個ずつ）
 function levelUpAction(st, p) {
   const pl = st.players[p];
@@ -310,7 +336,7 @@ async function next(st, p, mode, sample, mem, tier) {
   if (k === "attack") return easyAttack(st, p, plan);
   if (k === "block") return easyBlock(st, p, plan);
   if (k === "choose") return {type: "choose", cards: chooseCards(st, p, pr)};
-  if (k === "flash") { try { const a = flashMagic(st, p, mem); if (a) return a; } catch (e) { /* 飛ばす */ } return {type: "pass"}; }
+  if (k === "flash") { try { const a = flashMagic(st, p, mem) || flashKourin(st, p, mem); if (a) return a; } catch (e) { /* 飛ばす */ } return {type: "pass"}; }
   return {type: "done"};
 }
 

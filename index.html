@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.35</title>
+<title>バトスピシミュ v5.36</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -2611,7 +2611,7 @@ const ROOM = {on: false, host: false, code: "", tok: "", name: "", core: null, p
 const roomOn = () => ROOM.on;
 const roomShown = () => ROOM.on && ROOM.show;
 const netSaveOn = () => netOn() && !ROOM.on;  // 部屋の対戦は「続きから」に出さない（部屋の続きから、は別）
-const RM_FMTS = ["eternal", "eternal2", "eternal3", "eternal4", "eternal5", "eternal6"];
+const RM_FMTS = ["eternal", "eternal2", "eternal3", "eternal4", "eternal5", "eternal6", "eternal7"];
 const RM_FORMAT = [["auto", "おまかせ（3人は総当たり・4人以上の偶数はトーナメント・奇数は総当たり）"], ["rr", "総当たり"], ["swiss", "スイスドロー"], ["tour", "トーナメント"]];
 const RM_SCHED = {rr: "総当たり", swiss: "スイスドロー", tour: "トーナメント"};
 const rmJ = x => JSON.parse(JSON.stringify(x));
@@ -3869,7 +3869,7 @@ function area(p, mine) {
       <span class="chip life" ${dz(p, "life")} onclick="coreDialog('${p}','life')">ライフ<b>${cnt("life")}</b>${sm("life")}</span>
       <span class="chip" ${dz(p, "reserve")} onclick="coreDialog('${p}','reserve')">リザーブ<b>${cnt("reserve")}</b>${sm("reserve")}</span>
       <span class="chip" ${dz(p, "trash")} onclick="pile('${p}','trash')">トラッシュ<b>${pl.trash.length}</b>・コア<b>${cnt("trash")}</b>${sm("trash")}</span>
-      <span class="chip" data-anc="${p}|deck">デッキ<b>${pl.deck_count}</b></span>
+      <span class="chip" data-anc="${p}|deck">デッキ<b>${pl.deck_count}</b></span>${pl.count ? `<span class="chip">カウント<b>${pl.count}</b></span>` : ""}${(pl.souls || []).length ? `<span class="chip">魂状態<b>${pl.souls.map(c => esc(cardCache[c.no]?.name || c.no)).join("・")}</b></span>` : ""}
       ${mine ? "" : `<span class="chip" data-anc="${p}|hand">手札<b>${pl.hand.length}</b></span>`}
       ${pl.removed.length ? `<span class="chip" onclick="pile('${p}','removed')">除外<b>${pl.removed.length}</b></span>` : ""}
     </div>`;
@@ -4289,6 +4289,7 @@ function cardActions(p, z, c, fa) {
   }
   if (mine && z === "hand" && isBraveFace(fa) && (k === "main" || (k === "flash" && flashSummonable(u, fa)))) b += `<button onclick="fuseHostDialog('${u}','summon')">直接合体して召喚</button>`;  // 【神速】などのフラッシュ召喚でも直接合体できる
   if (k === "flash" && mine && z === "hand" && fa.kind === "magic") b += `<button class="main" onclick="playDialog('${u}','magic')">使用</button>`;
+  if (k === "flash" && mine && z === "hand" && /《顕現[:：]/.test(fa.effect || "")) b += `<button class="main" onclick="kengenGo('${u}')">顕現</button>`;  // 顕現（7期〜）
   if (k === "flash" && mine && z === "hand" && /《煌臨[:：]/.test(fa.effect || "")) b += `<button class="main" onclick="kourinDialog('${u}')">煌臨</button>`;  // 煌臨（7期〜）：手札から自分のスピリットに重ねる
   if (k === "main" && mine && z === "field") b += `<button onclick="coreMoveDialog('${u}')">コア移動</button>`;
   if (k === "main" && mine && z === "field" && isBraveFace(fa)) b += `<button onclick="fuseHostDialog('${u}','fuse')">合体</button>`;
@@ -4318,14 +4319,25 @@ function isBraveFace(fa) { return !!fa && /ブレイヴ/.test(fa.category || "")
 function braveLv1(no) { const f = cardCache[no]?.faces?.A; return f && f.levels && f.levels.length ? Math.min(...f.levels.map(l => l[1])) : 1; }
 // 合体先を選ぶ：mode summon＝直接合体して召喚、fuse＝場のブレイヴ（スピリット状態）を合体／合体スピリットのブレイヴを交換
 // 煌臨（7期〜）：重ねる相手（煌臨元）を選ぶ。ブラウザ版はエンジンに聞いて、重ねられる相手だけを出す
+function kengenGo(uid) {
+  let tg = null; try { const c = G.st.players[ME].hand.find(x => x.uid === uid), o = Engine.kengenOpts(G.st, ME, c); if (o && o.why) return say(o.why); tg = o.targets[0].uid; } catch (e) {}
+  const n = parseInt(prompt("召喚するスピリットに置く、リザーブのコアの数", "2") || "0", 10);
+  act({type: "kengen", card: uid, target: tg, cores: n > 0 ? {reserve: n} : {}});
+}
+function kourinGo(uid, tg, soul) {
+  const a = {type: "kourin", card: uid, target: tg};
+  if (soul) { const n = parseInt(prompt("煌臨するカードに置く、リザーブのコアの数", "2") || "0", 10); a.cores = n > 0 ? {reserve: n} : {}; }  // 魂状態に重ねるときだけ。フィールドのコアも置けるが、画面はリザーブだけ
+  act(a).then(ok => { if (ok) closeDlg(); });
+}
 async function kourinDialog(uid) {
   const me = V.players[ME], f = findCard(uid), kf = (await card(f.c.no)).faces.A;
   let opts = null; try { const c = typeof Engine !== "undefined" && typeof G !== "undefined" && G.st && G.st.players[ME].hand.find(x => x.uid === uid); if (c) opts = Engine.kourinOpts(G.st, ME, c); } catch (e) {}
   const ok = opts ? new Set(opts.targets.map(x => x.uid)) : null;
   const hosts = []; for (const fc of me.field) { const fa = (await card(fc.no)).faces[fc.side || "A"]; if (!/スピリット|アルティメット/.test(fa.category || "") || /ブレイヴ/.test(fa.category || "")) continue; hosts.push({fc, fa, no: ok && !ok.has(fc.uid)}); }
-  const cond = ((kf.effect || "").match(/《煌臨[:：]([^》]*)》/) || [])[1] || "";
+  for (const sc of (me.souls || [])) { const fa = (await card(sc.no)).faces.A; hosts.push({fc: {uid: sc.uid}, fa, no: ok && !ok.has(sc.uid), soul: true}); }  // 魂状態のカード（契約煌臨）
+  const cond = ((kf.effect || "").match(/《(?:契約)?煌臨[:：]([^》]*)》/) || [])[1] || "";
   dlg(`<h3>${esc(kf.name)} の煌臨元${cond ? `（煌臨：${esc(cond)}）` : ""}</h3>` + (opts && opts.why ? `<p class="mini">${esc(opts.why)}</p>` : "") +
-    (hosts.length ? hosts.map(h => `<button ${h.no ? "disabled" : ""} onclick="act({type:'kourin',card:'${uid}',target:'${h.fc.uid}'}).then(ok=>{if(ok)closeDlg()})">${esc(h.fa.name)}（コスト${h.fa.cost}${(h.fc.kou || []).length ? "・煌臨元" + h.fc.kou.length : ""}）</button>`).join(" ") : `<p class="mini">重ねられる自分のスピリットがいない</p>`) +
+    (hosts.length ? hosts.map(h => `<button ${h.no ? "disabled" : ""} onclick="kourinGo('${uid}','${h.fc.uid}',${!!h.soul})">${h.soul ? "魂状態：" : ""}${esc(h.fa.name)}（コスト${h.fa.cost}${(h.fc.kou || []).length ? "・煌臨元" + h.fc.kou.length : ""}）</button>`).join(" ") : `<p class="mini">重ねられる自分のスピリットがいない</p>`) +
     `<p class="mini">ソウルコア1個をトラッシュに置いて、選んだスピリットに重ねる（コアと状態はそのまま）。</p><p><button onclick="closeDlg()">やめる</button></p>`);
 }
 async function fuseHostDialog(uid, mode) {
@@ -4641,7 +4653,7 @@ function renderLobby() {
         <button onclick="clearImages()">覚えた画像を消す</button></p>
       <p class="mini" id="imgStatus"></p>
     </details>
-    <div class="grid2" style="margin:8px 0"><span>フォーマット</span><select id="fmtSel" onchange="setFormat(this.value)"><option value="standard"${V.format === "standard" ? " selected" : ""}>スタンダード</option><option value="eternal"${V.format === "eternal" ? " selected" : ""}>エターナル1期（BS01〜05・P001〜016）</option><option value="eternal2"${V.format === "eternal2" ? " selected" : ""}>エターナル2期（BS01〜BS09【超星】・SD01〜02・P001〜027・PX01〜07）</option><option value="eternal3"${V.format === "eternal3" ? " selected" : ""}>エターナル3期（BS01〜BS13【星空の王者】・SD01〜03・BSC05・P001〜047・PX01〜13）</option><option value="eternal4"${V.format === "eternal4" ? " selected" : ""}>エターナル4期（BS01〜BS18【覇王大決戦】・SD01〜03・SD06・BSC05・P001〜084・PX01〜19）</option><option value="eternal5"${V.format === "eternal5" ? " selected" : ""}>エターナル5期（BS01〜BS23・SD10〜17・P13-01〜28）</option><option value="eternal6"${V.format === "eternal6" ? " selected" : ""}>エターナル6期（〜BS30・SD19〜28・BSC15〜19・P14）</option></select>
+    <div class="grid2" style="margin:8px 0"><span>フォーマット</span><select id="fmtSel" onchange="setFormat(this.value)"><option value="standard"${V.format === "standard" ? " selected" : ""}>スタンダード</option><option value="eternal"${V.format === "eternal" ? " selected" : ""}>エターナル1期（BS01〜05・P001〜016）</option><option value="eternal2"${V.format === "eternal2" ? " selected" : ""}>エターナル2期（BS01〜BS09【超星】・SD01〜02・P001〜027・PX01〜07）</option><option value="eternal3"${V.format === "eternal3" ? " selected" : ""}>エターナル3期（BS01〜BS13【星空の王者】・SD01〜03・BSC05・P001〜047・PX01〜13）</option><option value="eternal4"${V.format === "eternal4" ? " selected" : ""}>エターナル4期（BS01〜BS18【覇王大決戦】・SD01〜03・SD06・BSC05・P001〜084・PX01〜19）</option><option value="eternal5"${V.format === "eternal5" ? " selected" : ""}>エターナル5期（BS01〜BS23・SD10〜17・P13-01〜28）</option><option value="eternal6"${V.format === "eternal6" ? " selected" : ""}>エターナル6期（〜BS30・SD19〜28・BSC15〜19・P14）</option><option value="eternal7"${V.format === "eternal7" ? " selected" : ""}>エターナル7期（BS31〜・弾ごとに公開）</option></select>
       <span>相手（CPU）のデッキ</span><select id="aiColor">${aiOptions()}</select>
       <span>CPU の考え方</span><select id="aiMode"><option value="easy">かんたん（速い）</option></select></div>
     <p class="mini" style="margin-bottom:2px">デッキを入れる（押すと今のデッキと入れ替わる）</p>
