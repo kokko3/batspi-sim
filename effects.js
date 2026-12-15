@@ -240,6 +240,7 @@ function perCnt(x) {
   if ((m = x.match(/^(.*?)(相手|自分|お互い)の(.*?)(スピリット\/ネクサス|スピリット|ネクサス)1(?:体|つ)につき$/))) { const f = parseDesc(m[1] + m[3]); return f && {k: "field", who: WHO[m[2]], type: TYPE[m[4]], f}; }
   if (/^破壊したスピリット1体につき$/.test(x)) return {k: "sel"};
   if ((m = x.match(/^(自分|相手)の(リザーブ|トラッシュ)のコア1個につき$/))) return {k: "corezone", who: WHO[m[1]], zone: ZONE[m[2]]};
+  if ((m = x.match(/^(自分|相手)のリザーブ\/トラッシュのコア1個につき$/))) return {k: "corezone", who: WHO[m[1]], zones: ["reserve", "trash"]};  // 6期：二か所の合計
   if (/^相手のトラッシュのマジックカード1色につき$/.test(x)) return {k: "trashColors", who: "op", type: "magic"};
   if ((m = x.match(/^(?:(相手|自分)のフィールドの(スピリット\/ネクサス|スピリット)の)?色1色につき$/))) return {k: "fieldColors", who: WHO[m[1] || "相手"], sp: m[2] === "スピリット"};  // 4期「相手のフィールドのスピリット/ネクサスの色1色につき」
   if ((m = x.match(/^自分の([赤紫緑白黄青])のシンボル1つにつき$/))) return {k: "sym", c: m[1]};
@@ -1407,6 +1408,7 @@ const OLD4 = [
   [/『破壊時』このスピリットは手札に戻る/g, "『破壊時』このスピリットを手札に戻す"],
   [/自分はデッキから、このスピリットのLvと同じ枚数ドローする/g, "このスピリットのLvと同じ枚数ドローする"],
   [/『自分のバースト発動後』/g, "自分のバースト発動後時、"],  // 部品 ev burst_done
+  [/Uトリガーがヒットするたび、/g, "Uトリガーがヒットした時、"],  // 6期：「ヒットするたび」は「ヒットした時」と同じ（ヒットごとに起きる）
   [/(^|。|』|\]|\n)相手のバースト発動後、/g, "$1相手のバースト発動後時、"],  // 6期 BS24-095：出来事として読む（parseEvent6）
   [/(自分|相手)のバーストがあるなら、手札にあるこのスピリットカードをコスト(\d+)にする/g, "手札のこのカードは、$1のバーストがあるなら、コスト$2にする"],  // costmod
   [/(自分|相手)がバーストをセットしたとき、/g, "$1がバーストをセットした時、"],
@@ -1837,6 +1839,10 @@ function era6Tail(t) {
 // 6期：joinHeads・OLD_* の後に直す言い回し（意味は同じ。読める形に分けるだけ）
 const ERA6_POST = [
   [/(?:相手の)?⟦極⟧相手のスピリット/g, "相手の⟦両⟧スピリット"],
+  [/(相手|自分)のスピリットと⟦極⟧スピリットすべて/g, "$1の⟦両⟧スピリットすべて"],  // 6期
+  [/(.*?)を持つ自分と相手のスピリット(\d+)体につき/g, "$1を持つお互いのスピリット$2体につき"],  // 6期
+  [/(相手|自分)のスピリットと\1の⟦両⟧スピリットすべて/g, "$1の⟦両⟧スピリットすべて"],  // 6期（上の ⟦極⟧ の読み替えのあと）
+  [/(^|。)スピリットと(相手|自分)の⟦両⟧スピリットすべてを指定する/g, "$1$2の⟦両⟧スピリットすべてを指定する"],  // 6期：「相手のスピリットとアルティメットすべてのコアN個ずつ」の分けたあと
   [/相手の⟦極⟧スピリット\/相手のスピリット/g, "相手の⟦両⟧スピリット"],
   [/(^|。|、)合体しているスピリットすべてを(破壊する|疲労させる|手札に戻す)/g, "$1お互いの合体しているスピリットすべてを$2"],
   [/その(?:⟦[両極]⟧)スピリットが持つ最高Lv/g, "そのスピリットが持つ最高Lv"],
@@ -3997,6 +4003,15 @@ function era6Sentence(x) {
   if (/^相手の効果で自分のデッキは破棄されない$/.test(x)) return [{op: "flag", tgt: "rule", who: "me", k: "noMill", opOnly: true, dur: "static"}];
   if ((m = x.match(/^(相手|お互い)はコスト((?:\d+\/)*\d+)のマジック(?:カード)?を使用できない$/))) return [{op: "flag", tgt: "rule", who: m[1] === "相手" ? "op" : "both", k: "magicRule", v: {costIn: m[2].split("/").map(Number)}, dur: "static"}];
   if ((m = x.match(/^このスピリットに系統[:：]「([^」]+)」を与える$/))) return [{op: "flag", tgt: "self", k: "famAs", v: m[1], dur: "static"}];
+  if ((m = x.match(/^スピリットと(相手|自分)の⟦両⟧スピリットすべてを指定する$/))) return sentence(m[1] + "の⟦両⟧スピリットすべてを指定する");  // 6期：「相手のスピリットとアルティメットすべてのコアN個ずつ」を分けたとき前の「相手の」が落ちる
+  if ((m = x.match(/^自分のトラッシュにある(.*?)((?:スピリット|ブレイヴ|マジック|ネクサス|アルティメット)カード(?:\/(?:スピリット|ブレイヴ|マジック|ネクサス|アルティメット)カード)+)(\d+)枚を手札に戻す$/))) {  // 部品 tsel types（6期）：「黄のスピリットカード/ブレイヴカードN枚」
+    const f = m[1] ? parseDesc(m[1]) : {}; if (!f) return null; const K = {スピリット: "spirit", ブレイヴ: "brave", マジック: "magic", ネクサス: "nexus", アルティメット: "ultimate"};
+    return [{op: "tsel", f, type: null, types: m[2].split("/").map(t => K[t.replace("カード", "")]), n: +m[3], upto: false}, {op: "act", what: "bounce", tgt: "sel"}]; }
+  if ((m = x.match(/^(このターン中、|このバトル中、)?(.*?)自分の(.*?)(⟦極⟧|⟦両⟧)?(スピリット)?(すべて|\d+体)に、?([赤紫緑白黄青]+)のシンボル(\d+)つを追加する$/))) {  // 部品 sym（6期）：〜自分のスピリットすべて／N体にシンボルを追加
+    if (!m[5] && !/\]$/.test(m[3])) return null;  // 「スピリット」と書かないのは [名前]すべて だけ
+    const f = parseDesc(m[2] + m[3]); if (!f) return null; if (m[4] === "⟦極⟧") f.ult = true; else if (m[4] === "⟦両⟧") f.spu = true;
+    const v = m[7].split("").map(c => c.repeat(+m[8])).join(""), dur = m[1] ? (m[1] === "このバトル中、" ? "battle" : "turn") : "static";
+    return m[6] === "すべて" && !m[1] ? [{op: "flag", tgt: "all", who: "me", k: "sym", v, f, dur}] : [m[6] === "すべて" ? {op: "sel", who: "me", type: "spirit", all: true, f} : {op: "sel", who: "me", type: "spirit", n: +m[6].replace("体", ""), upto: false, chooser: "me", f}, {op: "flag", tgt: "sel", k: "sym", v, dur}]; }
   if ((m = x.match(/^(このターン中、)?(.*?)自分の(.*?)(⟦極⟧|⟦両⟧)?スピリット(すべて|\d+体)をコスト(\d+)として扱う$/))) { const f = parseDesc(m[2] + m[3]); if (!f) return null; if (m[4] === "⟦極⟧") f.ult = true; else if (m[4] === "⟦両⟧") f.spu = true;  // 部品 costAs
     return m[5] === "すべて" && !m[1] ? [{op: "flag", tgt: "all", who: "me", k: "costAs", v: +m[6], f, dur: "static"}] : [m[5] === "すべて" ? {op: "sel", who: "me", type: "spirit", all: true, f} : {op: "sel", who: "me", type: "spirit", n: +m[5].replace("体", ""), upto: false, chooser: "me", f}, {op: "flag", tgt: "sel", k: "costAs", v: +m[6], dur: m[1] ? "turn" : "static"}]; }
   if ((m = x.match(/^(.*?)自分の(.*?)(?:(⟦極⟧|⟦両⟧)?スピリット)が(バトル|アタック)している間、相手はバーストを発動できない$/))) { const f = parseDesc(m[1] + m[2]); if (!f) return null; if (m[3] === "⟦極⟧") f.ult = true; else if (m[3] === "⟦両⟧") f.spu = true; return [{op: "if", c: {t: "battling_f", f, atk: m[4] === "アタック"}, skip: 1}, {op: "flag", tgt: "rule", who: "op", k: "noBurst", dur: "static", text: "相手はバーストを発動できない"}]; }  // 部品 cond battling_f
@@ -4041,6 +4056,7 @@ function era6Sentence(x) {
   return null;
 }
 function parseEvent6(c) {
+  { const mg = c.match(/^(.*?)自分の(.*?)(⟦極⟧|⟦両⟧)スピリットのUトリガーがガードされた$/); if (mg) { const f = parseDesc(mg[1] + mg[2]); if (f) { if (mg[3] === "⟦極⟧") f.ult = true; else f.spu = true; return {ev: "utrig", subj: "uGuardMe", f}; } } }  // 6期：〜自分のアルティメットのUトリガーがガードされた時
   if (/^相手のバースト発動後$/.test(c)) return {ev: "burst_done", subj: "opp"};  // 6期（1138行の「相手のバーストが発動した」と同じ）
   if (/^自分がドローした$/.test(c)) return {ev: "drew", subj: "me"};  // 6期
   { const mm = c.match(/^([^自相お]*?)スピリットが破壊された$/); if (mm && !/[自相]/.test(mm[1] || "")) { const f = parseDesc(mm[1]); if (f) return {ev: "destroyed_any", subj: "anyF", f}; } }  // 6期：持ち主を書かない「コストN以上のスピリットが破壊された時」はお互いのスピリット

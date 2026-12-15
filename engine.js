@@ -515,7 +515,7 @@ function staticActive1(st, p, c) {
         let s = steps[i];
         if (s.op === "if") { if (!condOk(st, p, s.c, c.uid)) i += s.skip; continue; }
         if (s.op === "alt") { if (condOk(st, p, s.c, c.uid)) patch = s.patch; continue; }
-        if (s.op === "count" && s.what === "per" && s.cnt.k === "corezone") { mult = Math.floor((st.players[s.cnt.who === "op" ? other(p) : p].cores[s.cnt.zone] || 0) / (s.per || 1)); continue; }
+        if (s.op === "count" && s.what === "per" && s.cnt.k === "corezone") { { const cz = st.players[s.cnt.who === "op" ? other(p) : p].cores; mult = Math.floor((s.cnt.zones || [s.cnt.zone]).reduce((a, z) => a + (cz[z] || 0), 0) / (s.per || 1)); } continue; }  // zones：二か所の合計（6期）
         if (s.op === "count") { mult = Math.floor((s.what === "selfcore" ? totalCores(st, p, c) : s.what === "selfsym" ? symsOf(c, st).length : s.what === "hand" ? st.players[p].hand.length : countUids(st, p, selCands(st, p, {who: s.who, type: s.type, f: s.f}))) / s.per); continue; }
         if (patch && patch.op === s.op) { s = Object.assign({}, s, patch); patch = null; }
         out.push([s, s.mult ? mult : 1]);
@@ -2571,7 +2571,7 @@ function fireEvent(st, ev, info) {
       else if (e.subj === "mine") ok = info.owner === q && info.card && !(f.notSelf && info.card.uid === c.uid) &&
         cardOk(st, q, info.card, face(info.card.no, info.card.side), f, !st.players[q].field.includes(info.card)) && destroyedKindOk(ev, info, f);
       else if (e.subj === "op") ok = info.owner !== q && (!e.f ? !(info.card && face(info.card.no, info.card.side).kind === "ultimate") : (!!info.card && cardOk(st, info.owner, info.card, face(info.card.no, info.card.side), e.f, true)));  // 「相手の…スピリット」にアルティメットは入らない（6期）
-      else if (e.subj === "uGuardMe") ok = info.by === q && !info.hit;  // 自分のUトリガーがガードされた（6期）
+      else if (e.subj === "uGuardMe") ok = info.by === q && !info.hit && (!e.f || (!!info.card && cardOk(st, q, info.card, face(info.card.no, info.card.side), e.f, true)));  // 自分のUトリガーがガードされた（6期）。f：どのアルティメットのUトリガーか
       else if (e.subj === "uHitMe") ok = info.by === q && !!info.hit && (!e.f || (!!info.card && cardOk(st, q, info.card, face(info.card.no, info.card.side), e.f, true)));  // 部品 uHitMe：自分の（f に合う）アルティメットの Uトリガーがヒットした（6期）
       else if (e.subj === "myNexus") ok = !e.selfOnly && info.owner === q && !!info.card && face(info.card.no, info.card.side).kind === "nexus" && (!e.byOpFx || (info.by !== q && info.how === "effect"));  // 部品：自分のネクサスが（相手の効果で）破壊された（2期）
       else if (e.subj === "anyNexus") ok = !!info.card && face(info.card.no, info.card.side).kind === "nexus";
@@ -2875,7 +2875,7 @@ function perCount(st, p, c, A) {
   if (c.k === "trashColors") { const cols = new Set(); for (const x of st.players[c.who === "op" ? other(p) : p].trash) { const fa = face(x.no); if (fa.kind === c.type) for (const ch of fa.attributes || "") cols.add(ch); } return cols.size; }
   if (c.k === "sym") return fieldSymbols(st, p).filter(x => x[0].includes(c.c)).length;
   if (c.k === "fieldColors") return fieldColors(st, c.who === "op" ? other(p) : p, c.sp);  // 部品 perCnt fieldColors（4期）
-  if (c.k === "corezone") { const pl = st.players[c.who === "op" ? other(p) : p]; return pl.cores[c.zone] || 0; }
+  if (c.k === "corezone") { const pl = st.players[c.who === "op" ? other(p) : p]; return (c.zones || [c.zone]).reduce((a, z) => a + (pl.cores[z] || 0), 0); }  // zones：二か所の合計（6期）
   if (c.k === "trash") return st.players[p].trash.filter(x => { const fa = face(x.no); return (!c.type || fa.kind === c.type) && cardOk(st, p, null, fa, c.f); }).length;
   if (c.k === "field") return selCands(st, p, {who: c.who, type: c.type, f: c.f}, A).filter(u => !(c.f.notSelf && u === A.src)).length;
   if (c.k === "sel") return (A.ctx.sel || []).length;
