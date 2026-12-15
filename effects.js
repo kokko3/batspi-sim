@@ -1407,6 +1407,7 @@ const OLD4 = [
   [/『破壊時』このスピリットは手札に戻る/g, "『破壊時』このスピリットを手札に戻す"],
   [/自分はデッキから、このスピリットのLvと同じ枚数ドローする/g, "このスピリットのLvと同じ枚数ドローする"],
   [/『自分のバースト発動後』/g, "自分のバースト発動後時、"],  // 部品 ev burst_done
+  [/(^|。|』|\]|\n)相手のバースト発動後、/g, "$1相手のバースト発動後時、"],  // 6期 BS24-095：出来事として読む（parseEvent6）
   [/(自分|相手)のバーストがあるなら、手札にあるこのスピリットカードをコスト(\d+)にする/g, "手札のこのカードは、$1のバーストがあるなら、コスト$2にする"],  // costmod
   [/(自分|相手)がバーストをセットしたとき、/g, "$1がバーストをセットした時、"],
   [/(自分|相手)のバーストをセットしたとき、/g, "$1のバーストをセットした時、"],
@@ -3774,7 +3775,7 @@ function parseEvent7(c) {
   return null;
 }
 // 手動扱い：自動で処理しない効果（読めない文の代わりに、ここだけ手動で処理してもらう note を置く。理由は why）。カード番号 → [[行に合う正規表現, 理由], …]
-const MANUAL7 = {
+const MANUAL7 = (typeof process !== "undefined" && process.env && process.env.NOMANUAL) ? {} : {
   "BS31-004": [[/真・激突/, "【真・激突】【連刃】のブロッカー指定（相手がブロックするスピリットを自分が指定する）の仕組みが無い"]],
   "BS31-008": [[/【覚醒】でこのスピリットにソウルコアが置かれ/, "【覚醒】でソウルコアが置かれた出来事が無い"]],
   "BS31-010": [[/このスピリットのBP以下/, "「このスピリットのBP以下」の指定と、BP7000以上を破壊したときの追加効果が無い"]],
@@ -4040,6 +4041,9 @@ function era6Sentence(x) {
   return null;
 }
 function parseEvent6(c) {
+  if (/^相手のバースト発動後$/.test(c)) return {ev: "burst_done", subj: "opp"};  // 6期（1138行の「相手のバーストが発動した」と同じ）
+  if (/^自分がドローした$/.test(c)) return {ev: "drew", subj: "me"};  // 6期
+  { const mm = c.match(/^([^自相お]*?)スピリットが破壊された$/); if (mm && !/[自相]/.test(mm[1] || "")) { const f = parseDesc(mm[1]); if (f) return {ev: "destroyed_any", subj: "anyF", f}; } }  // 6期：持ち主を書かない「コストN以上のスピリットが破壊された時」はお互いのスピリット
   let m;
   if ((m = c.match(/^(.*?)自分の(.*?)(⟦極⟧|⟦両⟧)スピリットのUトリガーがヒットした$/))) { const f = parseDesc(m[1] + m[2]); if (!f) return null; if (m[3] === "⟦極⟧") f.ult = true; else f.spu = true; return {ev: "utrig", subj: "uHitMe", f}; }  // 部品 uHitMe
   if ((m = c.match(/^(.*?)自分の(.*?)ブレイヴが召喚された$/))) { const f = parseDesc(m[1] + m[2]); return f && {ev: "brave_summoned", subj: "mine", f: Object.assign(f, {brave: true})}; }

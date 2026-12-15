@@ -398,6 +398,7 @@ function level(st, p, fc) {
     return lvs.find(x => x > cur) ?? cur; }
   const f = face(fc.no, fc.side); let n = totalCores(st, p, fc);
   if (fc.coresAs) { const t = st.players[p].field.find(x => x.uid === fc.coresAs); if (t) n = Math.max(n, totalCores(st, p, t)); else delete fc.coresAs; }  // 1期 クロスシザース
+  if (isContract(f) && isGod(f)) n = st.players[p].count || 0;  // 契約創界神ネクサスの Lv は、置いたコアでなく自分のカウントで決まる（Lv2コスト＝C数。QA Q19529）。Lv1だけのカードはいつも Lv1
   let lv = 0; const lvp = lvCostPlus(st, p, fc);
   for (const [L, cost] of levelsOf(fc)) if (n >= cost + lvp) lv = Math.max(lv, L);
   if (f.shinkaiho && st.players[p].soul === fc.uid) lv = Math.max(lv, f.soulLv);  // 12-2-1-1-2 真界放
