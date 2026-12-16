@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.43</title>
+<title>バトスピシミュ v5.44</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -1732,13 +1732,14 @@ async function api(path, body) {
     if (q.mode === "mirage") { const [cost, red, base] = E.mirageCost(st, who, c.no); return {cost, red, base, lv1: 0, soul_magic: false, keishou_candidates: []}; }
     const ks = (q.keishou || "").split(",").filter(Boolean);
     const hp = (q.handpay || "").split(",").filter(Boolean);  // 2期 ビクティム：手札を破棄して払う分
-    let [cost, red] = E.payCost(st, who, c.no, "A", ks, {handPay: hp});
+    const altOn = q.alt === "1";
+    let [cost, red] = E.payCost(st, who, c.no, "A", ks, {handPay: hp, via: altOn ? "alt" : null});
     const ths = E.tapHelpers ? E.tapHelpers(st, who, c) : [], th = (q.taphelp || "").split(",").filter(Boolean);  // 4期：カードを疲労させて2コストまで払ったものとする
     cost = Math.max(0, cost - ths.filter(x => th.includes(x.uid)).reduce((t, x) => t + x.v, 0));
     const hpc = E.handPayOk(st, who, f) ? st.players[who].hand.filter(t => t.uid !== c.uid).map(t => t.uid) : [];
     const lv1 = f.kind !== "nexus" && f.levels.length ? Math.min(...f.levels.map(x => x[1])) : 0;
     const ex = !E.hasKeishou(f) ? [] : st.players[who].trash.filter(t => E.face(t.no).symbols.some(s => s.endsWith("EX"))).map(t => t.uid);
-    return {cost, red, base: f.cost, lv1, soul_magic: f.kind === "magic" ? E.soulMagicOk(st, who, f) : false, keishou_candidates: ex, hand_pay_candidates: hpc, tap_help_candidates: ths.map(x => ({uid: x.uid, v: x.v}))};
+    return {cost, red, base: f.cost, lv1, soul_magic: f.kind === "magic" ? E.soulMagicOk(st, who, f) : false, keishou_candidates: ex, alt_cost: (f.abilities || []).some(x => x.kind === "static" && (x.steps || []).some(t => t.op === "costmod" && t.onlyVia === "alt")) ? f.abilities.flatMap(x => x.steps || []).find(t => t.op === "costmod" && t.onlyVia === "alt").set : null, hand_pay_candidates: hpc, tap_help_candidates: ths.map(x => ({uid: x.uid, v: x.v}))};
   });
   if (p === "/api/search") {
     const kw = (q.q || "").trim();
