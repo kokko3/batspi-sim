@@ -453,6 +453,7 @@ function sentence0(x) {
   if (SPLIT_ON && (m = x.match(/^(このターン中、)?(相手|自分|お互い)のスピリットすべての『破壊時』(?:\/『相手による破壊時』)?効果は発揮されない$/))) { const who = m[2] === "お互い" ? "both" : WHO[m[2]]; return m[1] ? [{op: "turnRule", r: {k: "noDestroyTrig", who}, text: x}] : [{op: "flag", tgt: "rule", who, k: "noDestroyTrig", dur: "static"}]; }  // 6期
   if (SPLIT_ON && (m = x.match(/^(.+?)(\d+)体までを(.+)$/))) { const r = sentence0(m[1] + m[2] + "体を" + m[3]); const i = r ? r.findIndex(t => (t.op === "sel" || t.op === "hsel") && t.n === +m[2]) : -1; if (i >= 0) { r[i] = Object.assign({}, r[i], {upto: true}); return r; } }  // 6期「N体までを」
   if (SPLIT_ON && (m = x.match(/^(?:手札に戻した|デッキの下に戻した|破壊した)スピリット(\d+)体につき、(.+)$/))) { const r = sentence(m[2]); return r && !r.some(t => t.op === "note") ? [{op: "count", what: "selGone", per: +m[1]}].concat(r.map(t => Object.assign({mult: true}, t))) : null; }  // 6期
+  if (SPLIT_ON && (m = x.match(/^この効果で回復したスピリット(\d+)体につき、(.+)$/))) { const r = sentence(m[2]); return r && !r.some(t => t.op === "note") ? [{op: "count", what: "actChg", per: +m[1]}].concat(r.map(t => Object.assign({mult: true}, t))) : null; }  // 6期 BS24-108：実際に回復した数
   if (SPLIT_ON && (m = x.match(/^この効果で(?:相手の)?(?:疲労|破壊|手札に戻)した(?:相手の)?スピリット(\d+)体につき、(.+)$/))) { const r = sentence(m[2]); return r && !r.some(t => t.op === "note") ? [{op: "count", what: "actN", per: +m[1]}].concat(r.map(t => Object.assign({mult: true}, t))) : null; }  // 5期：この効果で疲労した／破壊した相手のスピリット1体につき（count actN）
   if (SPLIT_ON && (m = x.match(/^この効果で(?:相手の)?(?:スピリット|ネクサス|ブレイヴ)(?:が(\d+)体以上|を)(?:疲労|破壊)した(?:とき|時)、(.+)$/))) { const r = sentence(m[2]); return r && !r.some(t => t.op === "note") ? [{op: "count", what: "actN", per: 1}, {op: "if", c: {t: "mult", min: +m[1] || 1}, skip: r.length}].concat(r) : null; }  // 5期：この効果で〜を破壊した／N体以上疲労した時、〜
   if (SPLIT_ON && (m = x.match(/^そのスピリットは、?可能なら(?:ば)?必ずアタックする$/))) return [{op: "flag", tgt: "sel", k: "mustAttack", dur: "turn"}];
@@ -552,7 +553,8 @@ function sentence0(x) {
     if (rest && !rest.some(t => t.op === "note")) return [{op: "count", what: "field", who: WHO[m[2]], type: TYPE[m[4]], f, per: +m[5]}].concat(rest.map(t => Object.assign({mult: true}, t)));
   }
   if ((m = x.match(/^ボイドから、?このスピリットのシンボルと同じ数のコアを(.+)$/))) { const rest = sentence("ボイドからコア1個を" + m[1]); return rest && [{op: "count", what: "selfsym", per: 1}].concat(rest.map(t => Object.assign({mult: true}, t))); }  // 部品 count selfsym
-  if ((m = x.match(/^このスピリットのコア(\d+)個につき、(.+)$/))) { const rest = sentence(m[2]); return rest && [{op: "count", what: "selfcore", per: +m[1]}].concat(rest.map(t => Object.assign({mult: true}, t))); }
+  if ((m = x.match(/^このスピリットのシンボル(\d+)つにつき、(.+)$/))) { const rest = sentence(m[2]); if (rest && !rest.some(t => t.op === "note")) return [{op: "count", what: "selfsym", per: +m[1]}].concat(rest.map(t => Object.assign({mult: true}, t))); }  // 6期 BS27-016
+  if ((m = x.match(/^この(?:スピリット|ネクサス|アルティメット)のコア(\d+)個につき、(.+)$/))) { const rest = sentence(m[2]); return rest && [{op: "count", what: "selfcore", per: +m[1]}].concat(rest.map(t => Object.assign({mult: true}, t))); }
   if ((m = x.match(/^ソウルコアが置かれていないこのスピリットは(.+)$/))) { const r = sentence("このスピリットは" + m[1]); return r && [{op: "if", c: {t: "self_nosoul"}, skip: r.length}].concat(r); }
   if ((m = x.match(/^(.+?)なら、かわりに(.+)$/))) {
     const c = parseCond(m[1]), y = m[2]; let patch = null, mm;
@@ -613,6 +615,12 @@ function sentence0(x) {
   if ((m = x.match(/^指定した(スピリット|ネクサス)と同じカード名の相手の(スピリット|ネクサス)すべてを破壊する$/))) return [{op: "sel", who: "op", type: m[2] === "ネクサス" ? "nexus" : "spirit", all: true, f: {nameEqSel: true}}, {op: "act", what: "destroy", tgt: "sel"}];  // 部品 nameEqSel（4期 殲剣火炎陣）
   if ((m = x.match(/^(?:破壊された|その)スピリット(?:1体)?を(回復|疲労)状態で自分のフィールドに残す$/))) return [{op: "revive", tgt: "ev", tapped: m[1] === "疲労"}];
   if ((m = x.match(/^破壊されたスピリットを(回復|疲労)状態で自分のフィールドに残(?:せる|すことができる)$/))) return [{op: "may", what: m[1] + "状態でフィールドに残す"}, {op: "revive", tgt: "ev", tapped: m[1] === "疲労"}];  // 6期
+  if ((m = x.match(/^(相手の|自分の|)合体(?:している)?(⟦[両極]⟧)?スピリット(1体|すべて)?のブレイヴ(1つずつ|1つ|すべて)を(破壊する|手札に戻す|デッキの上に戻す|デッキの下に戻す)(ことができる)?$/)) && !(m[1] === "相手の" && !m[3] && m[4] === "1つ" && m[5] === "破壊する" && !m[6])) {  // 6期：ブレイヴを手札・デッキへ／すべて（BS24-039・BS25-016）
+    const who = m[1] === "相手の" ? "op" : m[1] === "自分の" ? "me" : "both", all = m[3] === "すべて" || m[4] === "すべて" || m[4] === "1つずつ";
+    const f = Object.assign({fused: true}, m[2] === "⟦両⟧" ? {spu: true} : m[2] ? {ult: true} : {});
+    const bk = Object.assign({op: "braveKill"}, m[4] === "すべて" ? {allBraves: true} : {}, {手札に戻す: {to: "hand"}, デッキの上に戻す: {to: "deck_top"}, デッキの下に戻す: {to: "deck_bottom"}}[m[5]] || {});
+    const out = [all ? {op: "sel", who, type: "spirit", all: true, chooser: "me", f} : {op: "sel", who, type: "spirit", n: 1, upto: false, chooser: "me", f}, bk];
+    return m[6] ? [{op: "may", what: x.replace(/ことができる$/, "")}, ...out] : out; }
   if ((m = x.match(/^相手の合体している(⟦[両極]⟧)?スピリット(?:1体)?のブレイヴ1つを破壊する$/))) return [{op: "sel", who: "op", type: "spirit", n: 1, upto: false, chooser: "me", f: Object.assign({fused: true}, m[1] === "⟦両⟧" ? {spu: true} : m[1] ? {ult: true} : {})}, {op: "braveKill"}];  // 6期：⟦両⟧（合体アルティメットも）
   if ((m = x.match(/^ボイドからコア(\d+)個を自分のスピリットに置く$/))) return [{op: "sel", who: "me", type: "spirit", n: 1, upto: false, chooser: "me", f: {}}, {op: "addcore", from: "void", n: +m[1], to: "sel"}];
   if (/^自分のデッキは破棄されない$/.test(x)) return [{op: "flag", tgt: "rule", who: "me", k: "noMill", dur: "static"}];
@@ -1448,6 +1456,7 @@ const OLD4 = [
   [/。(\[フラッシュ\]|\[メイン\])/g, "。\n$1"],  // バーストの本文の後ろに次の能力が続く（BS14-X03）
   [/相手の『このスピリット\/ブレイヴの召喚時』発揮後/g, "相手の『このスピリットかブレイヴの召喚時』発揮後"],  // OLD3 の「スピリット/ブレイヴ」の読み替えより先に
   [/BPを比べ(て)?破壊され/g, "BP比べで破壊され"],  // 6期 BS25-022「BPを比べ破壊された時」
+  [/を好きな順番でデッキの(上|下)に戻す/g, "をデッキの$1に戻す"],  // 6期 BS24-047：戻す順は選べる（推定：選んだ順で戻す）
   [/ことで、/g, "ことで▷"],  // 「〜することで、〜」：払えるなら払うか聞き、払ったら本文（sentence0）
   [/(自分|相手)(?:の|が)バーストをセットしている(?:間|とき)、/g, "$1のバーストがあるなら、"],  // 部品 burst_set
   [/(自分|相手)(?:の|が)バーストをセットしていない(?:間|とき)、/g, "$1のバーストがないなら、"],
@@ -1958,8 +1967,9 @@ function era5Words(t) {
 // ・【WUトリガー】の行の「Uトリガーがヒットしたとき」は「WUトリガーがヒットしたとき」（2枚めくる）
 function era6Words(t) {
   t = t.replace(/Ｕ/g, "U").replace(/Ｗ/g, "W").replace(/Ｘ/g, "X");
-  t = t.replace(/このスピリット\/アルティメット/g, "このスピリット").replace(/『相手によるこの(?:スピリット|アルティメット)の破壊時』/g, "『相手による破壊時』");
+  t = t.replace(/このスピリット\/アルティメット/g, "このスピリット").replace(/『相手によるこの(?:スピリット|アルティメット)の(?:消滅\/)?破壊時』/g, "『相手による破壊時』").replace(/『この(?:スピリット|アルティメット)の消滅\/破壊時』/g, "『破壊時』");  // 消滅も破壊と同じに読む（推定・6期 BS24-047）
   t = t.replace(/(その後、)?自分は、?手札(\d+)枚を破棄する/g, "$1自分の手札$2枚を破棄する");  // その後、は残す（【連鎖】の中の「その後」を条件の中に入れるため。5期 BS19-X03）
+  t = t.replace(/^([^。\n]*?がいる)間、手札にあるこの(?:スピリット|ブレイヴ)?カードをコスト(\d+)にする/gm, "手札のこのカードは、$1なら、コスト$2にする");  // 「系統：「〜」を持つ自分のスピリットがいる間、〜コストNにする」（「」をまたぐので先に・6期 BS27-016）
   t = t.split("\n").map(ln => /【WUトリガー】/.test(ln) ? ln.replace(/(?<!W)Uトリガーがヒットした(とき|時)/g, "WUトリガーがヒットした$1") : ln).join("\n");
   return t.split(/(「[^」\n]*」)/).map((x, i) => i % 2 ? x : x
     .replace(/このアルティメット(?!カード)/g, "このスピリット").replace(/このアルティメットカード/g, "このカード")
@@ -1967,6 +1977,7 @@ function era6Words(t) {
     .replace(/(?<!⟦両⟧スピリット\/)合体アルティメット/g, "⟦極⟧合体スピリット").replace(/アルティメットカード/g, "⟦極⟧スピリットカード")
     .replace(/(?<![・ァ-ヶー])アルティメット(?![・ァ-ヶー])/g, "⟦極⟧スピリット")).join("")
     .replace(/このスピリットに([赤紫緑白黄青])（\1のシンボル(\d+)つ）を追加する/g, "このスピリットに$1シンボル$2つを追加する")  // 【スピリットソウル】
+    .replace(/このスピリットに([赤紫緑白黄青神])のシンボル(\d+)つを追加し、/g, "このスピリットに$1シンボル$2つを追加する。")  // 6期 BS24-010
     .replace(/このスピリットに([赤紫緑白黄青神])のシンボル(\d+)つを追加する/g, "このスピリットに$1シンボル$2つを追加する")
     .replace(/召喚するとき、/g, "召喚する時、")
     .replace(/(このターン中|このバトル中)、(?:その|指定された)(?:⟦[両極]⟧)?スピリットは/g, "$1、それは")
@@ -3011,6 +3022,7 @@ const FIX5 = {
   "BS14-064": [[/自分のネクサス1つを疲労させることで▷破壊されたスピリット1体を疲労状態/, {steps: [{op: "may", what: "自分のネクサス1つを疲労させて、破壊されたスピリットを疲労状態で残す"}, SEL1("me", "nexus", {state: "up"}), TAP, {op: "ifdid"}, {op: "revive", tgt: "ev", tapped: true}]}]],
   "BS14-066": [[/このスピリットの【強襲】は、『ブロック時』に発揮される/, ST([{op: "flag", tgt: "rule", who: "me", k: "kwOnBlock", v: "強襲", dur: "static"}], "自分の【強襲】は『ブロック時』にも発揮される（推定：このスピリットに限らず自分のスピリットの【強襲】）")]],
   "BS14-070": [[/このブレイヴはスピリット状態のときアタックできない/, ST([{op: "flag", tgt: "self", k: "noAttack", dur: "static"}])]],
+  "BS24-033": [[/回復状態で破壊された時、疲労状態でフィールドに残る/, {kind: "trigger", trig: ["destroyed"], text: "回復状態で破壊された時、疲労状態でフィールドに残る", steps: [{op: "if", c: {t: "self_died_up"}, skip: 1}, {op: "revive", tapped: true}]}]],  // 6期：条件 self_died_up
   "BS14-071": [[/相手のスピリットの効果で破壊された時、このスピリットは疲労状態で/, {kind: "trigger", trig: ["destroyed"], text: "相手のスピリットの効果で破壊された時、疲労状態でフィールドに残る", steps: [{op: "if", c: {t: "died_opfx", srcKind: "spirit"}, skip: 1}, {op: "revive", tapped: true}]}]],
   "BS14-073": [[/そのスピリットのコアすべては相手のトラッシュに置かれる/, {steps: [{op: "killCoresVoid", to: "trash"}]}]],
   "BS14-076": [[/相手のリザーブのコアすべてを、相手のトラッシュに置く/, {steps: [{op: "coreTake", who: "op", from: ["reserve"], n: 99, to: "trash"}]}],

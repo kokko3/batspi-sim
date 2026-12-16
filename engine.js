@@ -2485,6 +2485,7 @@ function condOk0(st, p, c, srcUid, A = null) {
   if (c.t === "nameKinds") { const ns = new Set(selCands(st, p, {who: c.who || "me", type: c.type || null, f: c.f || {}}).map(u => { try { return face(cardAt(st, u)[2].no).name; } catch (e) { return ""; } })); return ns.size >= c.min; }  // 部品 nameKinds：f に合うカードが何種類（カード名）あるか（3期「古代戦艦」が4種類）
   if (c.t === "self_f") {  const fc = pl.field.find(x => x.uid === srcUid); return !!fc && cardOk(st, p, fc, face(fc.no, fc.side), c.f || {}, true); }  // 部品 self_f：このスピリットが f に合う（「このスピリットが系統：「剣使」を持つとき」。5期 BS23-062）
   if (c.t === "brave_fused") return pl.field.some(x => (x.brv && x.brv.uid === srcUid) || (x.brv2 && x.brv2.uid === srcUid));  // 部品 brave_fused：このブレイヴが（直接）合体している（5期 BS23-055「直接合体するように召喚した時」）
+  if (c.t === "self_died_up") return ((st.deadCores || {})[srcUid] || {}).state === "up";  // 部品 self_died_up：このスピリットは回復状態で破壊された（6期 BS24-033）
   if (c.t === "self_brave_named") { const fc = pl.field.find(x => x.uid === srcUid); return !!fc && [fc.brv, fc.brv2].filter(Boolean).some(b => (c.names || []).includes(braveFace(b).name)); }  // 部品 self_brave_named：このスピリットに名前が names のブレイヴが合体している（5期 BS23-056）
   if (c.t === "blocks_eq") return !!(st.blk && st.blk.turn === st.turn && (st.blk[p] || 0) === c.n);  // 部品 blocks_eq：このターンの自分のブロックがちょうど n 回目（5期 BS23-035「このターンの最初のブロック」）
   if (c.t === "attacks_eq") return !!(st.atk && st.atk.turn === st.turn && (st.atk[p] || 0) === c.n);  // 部品 attacks_eq：このターンの自分のアタックがちょうど n 回目（3期 ガンナー・ハンゾウ「最初のアタック」）
@@ -3033,7 +3034,8 @@ function runAuto0(st, w) {
       else if (s.what === "temoto") k = st.players[p].hand.filter(c => c.temoto && cardOk(st, p, null, face(c.no, c.side || "A"), Object.assign({}, s.f, {temoto: undefined}), true)).length;  // 部品 count temoto：手元のカード（【アクセル】を持つ）の数（7期）
       else if (s.what === "openF") k = (ctx.open || []).filter(u => { const c = st.players[p].deck.find(x => x.uid === u); if (!c) return false; const fa = face(c.no); return (!s.type || fa.kind === s.type) && cardOk(st, p, null, fa, s.f || {}, true); }).length;  // 部品 count openF：オープンしたカードのうち f（type）に合う枚数（5期 BS20-036）
       else if (s.what === "num") k = ctx.num || 0;  // 部品 count num：直前の num で選んだ個数（5期 BS23-059「置いたコア1個につき」）
-      else if (s.what === "actN") k = ctx.actN || 0;  // 部品 count actN：直前の act（疲労・破壊・手札に戻すなど）でできた数（5期）
+      else if (s.what === "actN") k = ctx.actN || 0;
+      else if (s.what === "actChg") k = ctx.actChg || 0;  // 部品 count actChg：直前の act で実際に状態が変わった数（「この効果で回復したスピリット1体につき」6期 BS24-108）  // 部品 count actN：直前の act（疲労・破壊・手札に戻すなど）でできた数（5期）
       else if (s.what === "blockerCost") { const b = st.battle; let fc = null; try { fc = b && b.blocker && cardAt(st, b.blocker)[2]; } catch (e) {} k = fc ? face(fc.no, fc.side).cost || 0 : 0; }  // 部品 count blockerCost：ブロックしたスピリットのコスト（3期 冥府魔神オブシディオン）
       else if (s.what === "famShare") { let fa0 = null; try { const at = cardAt(st, (ctx.sel || [])[0]); fa0 = face(at[2].no, at[2].side || "A"); } catch (e) {} k = fa0 ? st.players[p].field.filter(x => isSpK(face(x.no, x.side).kind) && (face(x.no, x.side).families || []).some(y => (fa0.families || []).includes(y))).length : 0; }  // 選んだスピリットと同じ系統を持つ自分のスピリットの数（そのスピリットも数える・推定。2期 フレンドリーパワー）
       else if (s.what === "funsaiGot") { const L = st.funsaiLast; k = L && L.turn === st.turn && L.src === A.src ? L.nos.length : 0; }  // この【粉砕】で破棄した枚数（2期 鍛冶王サイク・ブロス）
@@ -3342,15 +3344,16 @@ function runAuto0(st, w) {
     }
     if (s.op === "braveKill" || s.op === "braveSplit") {  // 部品 braveKill：対象の合体スピリットのブレイヴを破壊（トラッシュへ）／braveSplit：分離させる（コアは持ち主がリザーブから・推定）（3期）
       let n = 0;
-      for (const u of ctx.sel || []) { let at = null; try { at = cardAt(st, u); } catch (e) {} const fc = at && at[1] === "field" ? at[2] : null; if (fc && !fc.brv && s.orSpirit && face(fc.no, fc.side).brave) { ctx.bkCost = face(fc.no, fc.side).cost || 0; if (destroyCard(st, p, fc.uid)) n++; continue; } if (!fc || !fc.brv) continue;  // orSpirit：スピリット状態のブレイヴなら破壊（3期 巨人勇者ペルセウス）
+      for (const u of ctx.sel || []) { let at = null; try { at = cardAt(st, u); } catch (e) {} const fc = at && at[1] === "field" ? at[2] : null; if (fc && !fc.brv && s.orSpirit && face(fc.no, fc.side).brave) { ctx.bkCost = face(fc.no, fc.side).cost || 0; if (destroyCard(st, p, fc.uid)) n++; continue; } if (!fc || !fc.brv) continue; const nB = s.allBraves && fc.brv2 ? 2 : 1; let rep = 0; do {  // allBraves：ブレイヴすべて（2つ合体も）（6期 BS25-016）  // orSpirit：スピリット状態のブレイヴなら破壊（3期 巨人勇者ペルセウス）
         if (s.op === "braveSplit") { if (hasState(st, at[0], fc, "noSplit")) { log(st, at[0], `${cnameFc(fc)} は分離できない`); continue; } splitBrave(st, at[0], fc); n++; continue; }
         if (s.op === "braveKill" && hasState(st, at[0], fc, "braveNoDestroy")) { log(st, at[0], `${cnameFc(fc)} のブレイヴは破壊されない`); continue; }  // 部品 braveNoDestroy（5期 BS19-040）
         if (braveProtected(st, at[0], fc, p)) { log(st, at[0], `${cnameFc(fc)} のブレイヴは相手によって破壊されない`); continue; }  // 部品 braveNoKill
         const take = () => { if (fc.brv2 && (ctx.bkPick || {})[fc.uid] === 2) { const b2 = fc.brv2; delete fc.brv2; return b2; } const b1 = fc.brv; delete fc.brv; bravePromote(fc); return b1; };  // 選んだほう（選ばなければ1つ目）
         if (s.to === "hand") { const b = take(); st.players[b.owner || at[0]].hand.push({uid: b.uid, no: b.no, side: b.side || "A"}); log(st, at[0], `${braveFace(b).name} を手札に戻した`); autoSplit(st); n++; continue; }  // braveKill to hand：合体スピリットのブレイヴを手札に戻す（3期 マウンテン・セイカイ）
+        if (s.to === "deck_top" || s.to === "deck_bottom") { const b = take(), o = st.players[b.owner || at[0]], c = {uid: b.uid, no: b.no, side: b.side || "A"}; if (s.to === "deck_top") o.deck.unshift(c); else o.deck.push(c); log(st, at[0], `${braveFace(b).name} を${s.to === "deck_top" ? "デッキの上" : "デッキの下"}に戻した`); autoSplit(st); n++; continue; }  // braveKill to deck_top/deck_bottom：合体スピリットのブレイヴをデッキへ（6期 BS24-039）
         const b = take(); ctx.bkCost = braveCost(b); st.players[b.owner || at[0]].trash.push({uid: b.uid, no: b.no, side: b.side || "A"}); n++;
         log(st, at[0], `${cnameFc(fc)} のブレイヴ ${braveFace(b).name} は破壊された`); fx(st, "destroy", at[0], [{uid: b.uid, no: b.no, side: b.side || "A"}], {zone: "trash"});
-        fireEvent(st, "brave_destroyed", {owner: at[0], card: {uid: b.uid, no: b.no, side: b.side || "A"}, host: fc, by: p}); }  // 出来事 brave_destroyed：合体スピリットのブレイヴだけが破壊された（5期 BS19-093）
+        fireEvent(st, "brave_destroyed", {owner: at[0], card: {uid: b.uid, no: b.no, side: b.side || "A"}, host: fc, by: p}); } while (++rep < nB && fc.brv); }  // 出来事 brave_destroyed：合体スピリットのブレイヴだけが破壊された（5期 BS19-093）
       delete ctx.bkPick; delete ctx.bkAsked; ctx.did = n > 0; A.pc++; ruleProcess(st); if (st.winner) return "done"; continue;
     }
     if (s.op === "voidUndo") { let n = 0; for (const ad of ctx.evAdds || []) { if (ad.zone === "field") { try { const at = cardAt(st, ad.uid); if (at[1] === "field") { const k = Math.min(ad.n, at[2].cores); at[2].cores -= k; n += k; } } catch (e) {} } else { const pl = st.players[ad.who], k = Math.min(ad.n, pl.cores[ad.zone] || 0); pl.cores[ad.zone] -= k; n += k; } }  // 部品 voidUndo：その出来事で増えたコアすべてをボイドに置く（4期 BS18-013）
@@ -3615,13 +3618,13 @@ function execStep(st, p, s, A) {
           if (to !== "up" && fc.state === "up" && who !== p && ["spirit", "brave"].includes(A.inline ? "spirit" : face(A.no, A.side).kind) && st.players[who].deck.length >= 2 && ruleFlags(st, who, "tapMillGuard").some(r => cardOk(st, who, fc, face(fc.no, fc.side), r.f || {}, true))) {  // 部品 tapMillGuard：相手のスピリット/ブレイヴの効果で疲労するとき、デッキの上から1枚をトラッシュに置いて疲労しない（4期 冥司書ダンタリアン。推定：デッキが2枚以上なら必ず使う）
             const pw = st.players[who], got = pw.deck.splice(0, 1); pw.trash.push(...got); fx(st, "mill", who, got); log(st, who, `デッキの上から1枚（${got.map(c => face(c.no).name).join("・")}）をトラッシュに置いて、${nm} は疲労しない`); continue; }
           if (to !== "up" && who !== p && hasState(st, who, fc, "noOpTap")) { log(st, who, `${nm} は相手の効果では疲労しない`); continue; }  // 初年度
-          const was = fc.state; fc.state = to; log(st, who, `${nm} を${{tapped: "疲労", heavy: "重疲労", up: "回復"}[to]}させた`); n++;
+          const was = fc.state; fc.state = to; log(st, who, `${nm} を${{tapped: "疲労", heavy: "重疲労", up: "回復"}[to]}させた`); n++; if (was !== to) ctx.actChgW = (ctx.actChgW || 0) + 1;
           if (to === "up" && was !== "up") fireEvent(st, "untapped", {owner: who, card: fc, by: p, srcKind: A.inline ? "spirit" : face(A.no, A.side).kind});  // srcKind：回復させた効果の種類（4期 BS14-085）
           if (to !== "up" && was === "up") fireEvent(st, "tapped", {owner: who, card: fc, by: p, effect: true, src: st.effSrc});
           if (to === "heavy" && was !== "heavy") fireEvent(st, "heavied", {owner: who, card: fc, by: p, effect: true});
         }
       }
-      ctx.did = n > 0; ctx.actN = n; break;  // actN：この効果で疲労/破壊/手札に戻した数（count what actN。5期 BS22-027・SD13-X01）
+      ctx.did = n > 0; ctx.actN = n; ctx.actChg = ctx.actChgW || 0; delete ctx.actChgW; break;  // actN：この効果で疲労/破壊/手札に戻した数（count what actN。5期 BS22-027・SD13-X01）
     case "bp":
       for (const [who, fc] of tg()) {
         const d = s.dbl ? Math.max(0, bp(st, who, fc)) : s.dBpOf ? bpSum(st, s.dBpOf === "sel0" ? ctx.sel0 : ctx.sel) : s.each ? s.d * measureOf(st, who, fc, s.each) : s.d;  // 部品 each：カードごとに数えて掛ける／dBpOf：控えた（選んだ）カードの BP の合計
