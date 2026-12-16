@@ -922,7 +922,7 @@ function view(st, viewer) {
   v.legal = legal(st, viewer);
   if (v.prompt && v.prompt.burstAsk && v.prompt.player !== viewer) v.prompt = Object.assign({}, v.prompt, {reason: "相手がバーストを発動するか選んでいます", cands: [], cards: undefined});  // 発動前のバーストは相手に見せない
   if (v.windows) v.windows = v.windows.map(w => w.auto && w.auto.burst && w.player !== viewer && !(st.burstOpened || {})[w.player] ? {player: w.player, reason: "相手のバースト（非公開）", hiddenBurst: true} : w);  // 発動前のバーストの中身は相手に見せない
-  v.log = st.log.slice(-120);
+  v.log = st.log.slice(-120).filter(l => !l.priv || l.priv === viewer);  // priv：見た本人にだけ出すログ（deckPeek）
   v.fx = (st.fx || []).map(e => e.k === "draw" && e.p !== viewer ? Object.assign({}, e, {cards: e.cards.map(() => ({hidden: true}))}) : e);
   delete v.seed;
   return v;
@@ -1501,8 +1501,8 @@ const trashNameOf = fa => { for (const ab of fa.abilities || []) for (const t of
 // 部品 noVoidCore（決まり）：コアステップ以外でボイドからフィールド／リザーブにコアを置けない（3期 蒼天大聖モンゴクウ）
 function noVoidCore(st, p, A) { const sk = A && A.no ? face(A.no, A.side).kind : null; if (st.step === "core" || !ruleFlags(st, p, "noVoidCore").filter(f => !f.kinds || (sk && f.kinds.includes(isSpK(sk) ? "spirit" : sk))).length) return false;  /* kinds：その種類の効果だけ（4期 BS18-063） */ log(st, p, "ボイドからコアを置けない（効果）"); return true; }
 // 初年度「ネクサスは破壊されない／相手の効果では破壊されない」
-function noFxDestroy(st, q, fc, by) {  // 部品 noFxDestroy：このスピリットは（相手の）効果で破壊されない（6期）
-  const ok = s => s.op === "flag" && s.k === "noFxDestroy" && (!s.opOnly || by !== q);
+function noFxDestroy(st, q, fc, by, kind) {  // 部品 noFxDestroy：このスピリットは（相手の）効果で破壊されない（6期）
+  const ok = s => s.op === "flag" && s.k === "noFxDestroy" && (!s.opOnly || by !== q) && (!s.kinds || s.kinds.includes(kind));  // kinds：その種類の効果でだけ（6期「相手のスピリット/マジックの効果では破壊されない」）
   if (!(hasFx(fc, "noFxDestroy") || staticActive(st, q, fc).some(([s]) => ok(s) && s.tgt !== "all") || groupFlags(st, q, fc, ok).length)) return false;
   log(st, q, `${cnameFc(fc)} は効果で破壊されない`); return true;
 }
@@ -2459,7 +2459,7 @@ function condOk0(st, p, c, srcUid, A = null) {
   if (c.t === "op_vanished_any") return !!(st.vanishAnyT && st.vanishAnyT[other(p)] === st.turn);
   if (c.t === "destroyed_by_src") { const d = ldOf(st, srcUid); return !!d && d.by === p && !!d.src && cardOk(st, p, null, face(d.src.no, d.src.side), c.f); }
   if (c.t === "trash_all_color") return pl.trash.length > 0 && pl.trash.every(x => (face(x.no, x.side || "A").attributes || "").includes(c.c));
-  if (c.t === "self_state") { const fc = pl.field.find(x => x.uid === srcUid); return !!fc && (fc.state === "up") === c.up; }
+  if (c.t === "self_state") { const fc = pl.field.find(x => x.uid === srcUid); if (!fc || (c.up != null && (fc.state === "up") !== c.up)) return false; if (c.noBattle) { const b = st.battle; if (b && !b.ended && (b.attacker === srcUid || b.blocker === srcUid)) return false; } return true; }  // noBattle：このスピリットがバトルしていない（6期 BS25-026）
   if (c.t === "atk_state") { const b = st.battle, fc = b && st.players[b.player].field.find(x => x.uid === b.attacker); return !!fc && b.player !== p && (fc.state === "up") === c.up; }
   if (c.t === "only_color") { const fs = pl.field.filter(x => !x.under && (!c.sp || isSpK(face(x.no, x.side || "A").kind))); return fs.length > 0 && fs.every(x => attrOf(st, p, x, face(x.no, x.side || "A")).includes(c.c)); }  // 部品 only_color：自分のフィールドのカードがすべて c 色（4期「赤のスピリット/ネクサスしかない」）
   if (c.t === "field_colors") return fieldColors(st, c.who === "op" ? other(p) : p, c.sp) >= c.min;  // 部品 field_colors：who のフィールドのカードの色の数
@@ -3135,7 +3135,7 @@ function runAuto0(st, w) {
       let k = 0;
       for (const q of [p, other(p)]) for (const fc of st.players[q].field.slice()) { const fa = face(fc.no, fc.side);
         if (fa.kind !== s.kind || (kc[q] && attrOf(st, q, fc, fa).includes(kc[q]))) continue;
-        if ((fa.kind === "nexus" && nexusSafe(st, q, fc, p)) || noFxDestroy(st, q, fc, p)) continue; if (destroyCard(st, p, fc.uid)) k++; }
+        if ((fa.kind === "nexus" && nexusSafe(st, q, fc, p)) || noFxDestroy(st, q, fc, p, ctx.srcKind)) continue; if (destroyCard(st, p, fc.uid)) k++; }
       ctx.did = k > 0; A.pc++; flushPend(st); ruleProcess(st); if (st.winner) return "done"; continue;
     }
     if (s.op === "pickfam") {  // 1期 音鳥クルーク：好きな系統1つ（自分のカードの効果に書かれた系統を先に）
@@ -3595,7 +3595,7 @@ function execStep(st, p, s, A) {
       }
       for (const [who, fc] of tg()) {
         const nm = cnameFc(fc);
-        if (s.what === "destroy") { if (s.ifBpMax != null && bp(st, who, fc) > s.ifBpMax) continue; if (nexusSafe(st, who, fc, p) || noFxDestroy(st, who, fc, p)) continue;
+        if (s.what === "destroy") { if (s.ifBpMax != null && bp(st, who, fc) > s.ifBpMax) continue; if (nexusSafe(st, who, fc, p) || noFxDestroy(st, who, fc, p, ctx.srcKind)) continue;
           const copy = Object.assign({}, fc); st.noDtrig = !!s.noTrig; let okD = false; try { okD = destroyCard(st, p, fc.uid); } finally { st.noDtrig = false; } if (okD) { n++; if ((A.fxLater && A.fxLater.kw === "呪撃") || (!A.inline && abKw(abilityOf(A.no, A.side, A.ab)) === "呪撃")) fireEvent(st, "cursed_kill", {owner: who, card: copy, by: p}); } }  // 1期 魔影街「【呪撃】によって破壊された」
         else if (["bounce", "deck_bottom", "deck_top", "remove"].includes(s.what)) {
           if (s.ifBpMax != null && bp(st, who, fc) > s.ifBpMax) continue;
@@ -4250,6 +4250,7 @@ function execStep(st, p, s, A) {
       ctx.mult = Math.max(0, d); ctx.did = d > 0;  // 続く life（mult）で減らす
       break; }
     case "skipMainNext": st.skipMainP = {p: other(p), turn: st.turn + 1}; log(st, p, "相手は次のターンのメインステップを行えない"); ctx.did = true; break;  // 部品 skipMainNext（4期 BS18-054）
+    case "deckPeek": { const q2 = s.who === "op" ? other(p) : p; const dk = st.players[q2].deck; const c = dk[(s.n || 1) - 1]; if (c) { st.log.push({turn: st.turn, p, priv: p, msg: `${s.who === "op" ? "相手" : "自分"}のデッキの上から${s.n || 1}枚目を見た：${face(c.no, c.side || "A").name}`}); if (st.log.length > 400) st.log.splice(0, st.log.length - 400); } ctx.did = !!c; break; }  // 部品 deckPeek：デッキの上からn枚目を見る（見た本人のログにだけ出す。6期 BS26-021）
     case "skipRefresh": { let n = 0; for (const u of ctx.sel || []) { try { const [q2, z, fc] = cardAt(st, u); if (z !== "field") continue; fc.skipRefresh = true; log(st, p, `${cnameFc(fc)} は次の持ち主のリフレッシュステップで回復できない`); n++; } catch (e) {} } ctx.did = n > 0; break; }  // 部品 skipRefresh：次の（持ち主の）リフレッシュステップで回復できない（3期 ジャノメ・シールダー）  // 部品：いまの対象を控える（「別の〜」・あとで使う）
     case "link":  // 部品：対象に、この効果の元のカードとの結び付きを付ける（noUntapBy：元が疲労中は回復しない／coresAs：元のコアの数として扱う）
       for (const [who, fc] of tg()) { fc[s.k] = A.src; log(st, who, `${cnameFc(fc)}：${s.text || s.k}`); n++; }
