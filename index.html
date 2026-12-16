@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.41</title>
+<title>バトスピシミュ v5.42</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -1190,9 +1190,9 @@ const CUTIN_COL = {
 const CUTIN_MS = 3300;  // 全体の長さ（入り .3 → 着弾 .42 → 引き 2.4 → 着地 2.85）
 // 背景を前もって焼いた版（2026-12-16 ユーザー「今のやつちょいダサい」「見本を作る」）：build/cutin_bg_bake.py が
 // cutin/tex-<色>.webp（星雲・炎の質感）と cutin/art-<id>.webp（カードの絵の光る線画）を焼き、ぼかし無しで transform だけで動かす。
-// 焼いてあるカードの id は mkweb が入れる。見比べ用に ?ciart=new / old で切り替える（既定はユーザーが決めるまで old）
+// 焼いてあるカードの id は mkweb が入れる。見比べ用に ?ciart=new / old で切り替える（2026-12-16 ユーザー「新しい版を標準に」で既定は new。?ciart=old で前の版）
 const CI_ART = ["alexander", "byakugarou", "granwarden", "isfiel", "meteovurm", "orichalcum", "ragnarock", "siegwurm", "siegwurm-nova", "valharans", "yggdrasil"];
-const CI_ART_DEFAULT = "old";
+const CI_ART_DEFAULT = "new";
 const CI_ROMA = {赤: "red", 紫: "purple", 緑: "green", 白: "white", 黄: "yellow", 青: "blue"};
 function ciArtMode() { try { const q = new URLSearchParams(location.search).get("ciart"); if (q === "new" || q === "old") return q; } catch (e) {} return CI_ART_DEFAULT; }
 function ciArt(cd, ck) { return ciArtMode() === "new" && CI_ART.includes(cd.id) ? {tex: `cutin/tex-${CI_ROMA[ck]}.webp`, art: `cutin/art-${cd.id}.webp`} : null; }
