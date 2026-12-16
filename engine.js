@@ -2822,6 +2822,33 @@ function targetsOf(st, A) {
   if (A.tgtSelf) return [A.src];
   return A.ctx.sel;
 }
+// 「Xすることで、Y」の may（both）：X（may の後ろから ifdid まで）と Y（その後ろ）を両方行えるか。
+// 分かるものだけ見る：選ぶ相手がいるか・手札の枚数・リザーブのコア・このスピリットを回復／疲労させられるか。分からないものは行えるとみなす
+function mayBothOk(st, p, A, steps) {
+  const pl = st.players[p], src = pl.field.find(x => x.uid === A.src);
+  let j = A.pc + 1; while (j < steps.length && steps[j].op !== "ifdid") j++;
+  const selfOk = t => {
+    if (!src) return false;
+    if (t.what === "untap") return src.state !== "up";
+    if (t.what === "tap") return src.state === "up";
+    return true;
+  };
+  const isSelf = t => t && t.op === "act" && t.tgt === "self";
+  const selOk = t => { if (t.all || typeof t.n !== "number" || t.nMult || t.nSpDiff || t.nPlus) return true; return selCands(st, p, t, A).length >= (t.upto ? 1 : t.n); };
+  for (let i = A.pc + 1; i < j; i++) {  // X：コストにあたる部分
+    const t = steps[i];
+    if (t.op === "ifdid" || t.op === "if") break;
+    if (isSelf(t) && !selfOk(t)) return false;
+    if (t.op === "sel" && t.who !== "op" && !selOk(t)) return false;
+    if (t.op === "hand" && t.who !== "op" && typeof t.n === "number" && pl.hand.filter(c => typeOk(face(c.no, c.side || "A").kind, t.type, t.f)).length < (t.upto ? 1 : t.n)) return false;
+    if (t.op === "pay" && t.cost && typeof t.n === "number" && reserveAvail(pl) < t.n) return false;
+  }
+  const b = steps.slice(j + 1).filter(t => t.op !== "ifdid");  // Y：本文
+  if (!b.length) return true;
+  if (b.every(isSelf) && !b.some(selfOk)) return false;
+  if (b[0].op === "sel" && !b[0].upto && !selOk(b[0])) return false;
+  return true;
+}
 function selCands(st, p, s, A) {
   if (s.f && s.f.tenshouOf === "self" && A) s = Object.assign({}, s, {f: Object.assign({}, s.f, {tenshouOf: [A.no, A.side || "A"]})});
   const isMagic = A && !A.inline && (abilityOf(A.no, A.side, A.ab) || {}).kind === "magic";
@@ -3210,6 +3237,7 @@ function runAuto0(st, w) {
         return "wait";
       }
     }
+    if (s.op === "may" && s.both && !mayBothOk(st, p, A, steps)) { log(st, p, `${face(A.no, A.side).name}：「〜することで」の両方を行えないので、使えない`); A.pc += 1 + (s.skip != null ? s.skip : 1e9); continue; }  // 総合ルール：「Xすることで、Y」は X と Y の両方を行えるときだけ宣言できる（BS13-019 コロコーン）
     if (s.op === "may") {  // 「〜できる」：使うか聞く
       prompt(st, p, "choose", {reason: `${face(A.no, A.side).name}：${s.what}？`, cands: ["yes"], n: 1, upto: true, goal: "help", what: "yesno", burstAsk: !!s.burst});
       return "wait";

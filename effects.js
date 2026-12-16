@@ -3735,7 +3735,23 @@ function fixAbs(no, abs) {
 let SPLIT_ON = false;  // splitRenyo は 6期のカードを読むときだけ（ほかの期の結果を変えない）
 function parseFace(f) {
   SPLIT_ON = !!f.no && (isEra7(f.no) || isEra6(f.no) || isEra5(f.no) || /カウント|煌臨|魂状態|顕現|ミラージュ/.test(f.effect || ""));  // 連用形で分ける読み方は5期・6期だけ
-  try { return parseFace0(f); } finally { SPLIT_ON = false; }
+  try { return markBoth(parseFace0(f)); } finally { SPLIT_ON = false; }
+}
+// 「Xすることで、Y」：X と Y の両方を行えるときだけ宣言できる（総合ルール）。may の直後から ifdid までが X、その後ろが Y。
+// 文に「ことで」がある能力の、そういう形の may に both を付ける（engine の mayBothOk が使う前に確かめる）
+function markBoth(abs) {
+  const walk = steps => {
+    if (!Array.isArray(steps)) return;
+    for (let i = 0; i < steps.length; i++) {
+      const s = steps[i];
+      if (s && s.steps) walk(s.steps);
+      if (!s || s.op !== "may" || s.payCost || s.burst || s.both === false) continue;
+      let j = i + 1; while (j < steps.length && steps[j].op !== "ifdid" && steps[j].op !== "may") j++;
+      if (j > i + 1 && j < steps.length && steps[j].op === "ifdid") s.both = true;
+    }
+  };
+  for (const a of abs || []) if (/ことで/.test((a.text || "") + (a.line || ""))) walk(a.steps);
+  return abs;
 }
 function parseFace0(f) {
   const unmark = abs => { for (const a of abs) for (const k of ["line", "text"]) if (typeof a[k] === "string") a[k] = a[k].replace(/⟦与:[^⟧]+⟧/g, "").replace(/系統：「\$self」を持つ/g, "このスピリットと同じ系統を持つ").replace(/⟦両⟧スピリットカード/g, "スピリットカード/アルティメットカード").replace(/⟦両⟧スピリット/g, "スピリット/アルティメット").replace(/⟦極⟧合体スピリット/g, "合体アルティメット").replace(/⟦極⟧スピリット(カード)?/g, "アルティメット$1"); return abs; };  // 6期の印（era6Words）も元の言葉に戻す  // 与えるキーワードの目印（normalize が入れる）は画面に出さない
