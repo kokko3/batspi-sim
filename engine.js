@@ -2251,7 +2251,7 @@ const pl = st.players[q], noL = hasState(st, p, att, "noLife"); let hit = noL ? 
     ruleProcess(st);
     if (st.winner) return;
     if (hit) { if (st.battle) st.battle.lifeHit = att.uid; st.lastLifeHit = {uid: att.uid, turn: st.turn};  // lifeHitMe 用
-      fireEvent(st, "life_hit", {owner: p, card: att, by: p}); fireDelayed(st, "life_hit", att.uid); fireEvent(st, "life_lost", {owner: q, by: p, atk: true, atkCard: att}); flushPend(st); }
+      fireEvent(st, "life_hit", {owner: p, card: att, by: p}); fireDelayed(st, "life_hit", att.uid); fireEvent(st, "life_lost", {owner: q, by: p, atk: true, atkCard: att, n: hit}); flushPend(st); }
     openWindow(st, q, "ライフが減ったときの効果", {keys: ["ライフが減", "ライフ減少"], burst: true});
     openWindow(st, p, "ライフを減らしたときの効果", {keys: ["ライフを減らした"]});
   }
@@ -2710,7 +2710,7 @@ function fireBurst(st, ev, info) {
       if (ok && ev === "summon_trig_done") ok = !!info.card && (e.braveToo || (face(info.card.no, info.card.side || "A").kind === "spirit" && !face(info.card.no, info.card.side || "A").brave));  // 『このスピリットの召喚時』：ブレイヴの召喚時は含めない（推定）
       if (!ok) continue;
       const w = queueAbility(st, q, c, ab, "バースト", info.card && info.card.uid);
-      if (w && w.auto) { w.auto.burst = c.uid; w.burstLast = true; c.queued = true; (st.burstEv = st.burstEv || {})[q] = {ev, card: info.card ? {uid: info.card.uid, no: info.card.no, side: info.card.side || "A", bp: info.bp != null ? info.bp : null} : null}; }
+      if (w && w.auto) { w.auto.burst = c.uid; w.burstLast = true; c.queued = true; if (info.n != null && w.auto.ctx) w.auto.ctx.evN = info.n; (st.burstEv = st.burstEv || {})[q] = {ev, card: info.card ? {uid: info.card.uid, no: info.card.no, side: info.card.side || "A", bp: info.bp != null ? info.bp : null} : null}; }
       break;
     }
   }
@@ -3436,7 +3436,7 @@ function runAuto0(st, w) {
   }
   if (ctx.open.length) restToBottom(st, p, ctx);
   st.players[p].peek = [];
-  if (st.players[p].hand.length > ctx.h0) fireEvent(st, "hand_up", {owner: p, by: p});
+  if (st.players[p].hand.length > ctx.h0) fireEvent(st, "hand_up", {owner: p, by: p, n: st.players[p].hand.length - ctx.h0});
   return "done";
 }
 // 「【グリーンウェーブ】を持つ自分の効果でコストを支払う時、このネクサスを疲労できる」：使えるネクサス
@@ -3676,8 +3676,8 @@ function execStep(st, p, s, A) {
       const pl = st.players[p], vAdds = [];
       if (s.from !== "trash" && ruleFlags(st, p, "voidFromLife").length) {  // 部品 voidFromLife（7期 BS32-011）：ボイドからコアを増やすとき、かわりに持ち主のライフから置く（ライフが減ってもバーストは発動しない）
         const sv = Object.assign({}, s, {from: "life"}), lf = st.players[p].cores.life; let k0 = s.n; if (typeof k0 !== "number") k0 = 0;
-        if (s.to === "self" || s.to === "sel") { const take = Math.min(k0 * Math.max(1, tg().length), lf); st.players[p].cores.life -= take; if (take) { log(st, p, `ライフのコア${take}個を、かわりに置く（ボイドではなくライフから）`); fireEvent(st, "life_lost", {owner: p, by: p}); } s = Object.assign({}, s, {from: "trash", viaLife: true}); st.players[p].cores.trash += take; }
-        else if (s.to !== "life") { const take = Math.min(k0, lf); st.players[p].cores.life -= take; st.players[p].cores.trash += take; if (take) { log(st, p, `ライフのコア${take}個を、かわりに置く（ボイドではなくライフから）`); fireEvent(st, "life_lost", {owner: p, by: p}); } s = Object.assign({}, s, {from: "trash", n: take, viaLife: true}); }
+        if (s.to === "self" || s.to === "sel") { const take = Math.min(k0 * Math.max(1, tg().length), lf); st.players[p].cores.life -= take; if (take) { log(st, p, `ライフのコア${take}個を、かわりに置く（ボイドではなくライフから）`); fireEvent(st, "life_lost", {owner: p, by: p, n: take}); } s = Object.assign({}, s, {from: "trash", viaLife: true}); st.players[p].cores.trash += take; }
+        else if (s.to !== "life") { const take = Math.min(k0, lf); st.players[p].cores.life -= take; st.players[p].cores.trash += take; if (take) { log(st, p, `ライフのコア${take}個を、かわりに置く（ボイドではなくライフから）`); fireEvent(st, "life_lost", {owner: p, by: p, n: take}); } s = Object.assign({}, s, {from: "trash", n: take, viaLife: true}); }
       }
       if (s.from === "trash" && s.to !== "trash" && (ruleFlags(st, p, "noTrashCoreOut").length || ruleFlags(st, other(p), "noTrashCoreOut").length)) { log(st, p, "効果で、トラッシュのコアをフィールド/リザーブに置けない"); ctx.did = false; break; }  // 決まり noTrashCoreOut（5期 BS21-013）
       if (s.to === "self" || s.to === "sel") {
@@ -3907,7 +3907,7 @@ function execStep(st, p, s, A) {
       const to2 = s.to === "reserve" && lq !== p && ruleFlags(st, lq, "rsvToTrash").length ? "trash" : s.to;
       pl.cores.life -= hit; if (to2 !== "void") pl.cores[to2] += hit;
       log(st, lq, `ライフ -${hit}（効果。残り ${pl.cores.life + (pl.soul === "life" ? 1 : 0)}）`); ctx.did = hit > 0;
-      if (hit) fireEvent(st, "life_lost", {owner: lq, by: p});
+      if (hit) fireEvent(st, "life_lost", {owner: lq, by: p, n: hit});
       break;
     }
     case "underHand": {  // 部品 underHand（5期 BS19-X02）：選んだ自分の手札を裏向きでこのスピリットの下に置く（フィールドを離れるとき破棄）
@@ -3963,7 +3963,7 @@ function execStep(st, p, s, A) {
     }
     case "lifeToSpirit": {  // 部品 lifeToSpirit（5期 BS21-082）：自分のライフのコア n 個を、対象（self）のスピリットに置く
       const pl = st.players[p];
-      for (const [who, fc] of tg()) { if (who !== p) continue; const k = Math.min(s.n || 1, pl.cores.life); if (!k) continue; pl.cores.life -= k; fc.cores += k; log(st, p, `ライフのコア${k}個を ${cnameFc(fc)} に置いた`); n++; fireEvent(st, "life_lost", {owner: p, by: p}); }
+      for (const [who, fc] of tg()) { if (who !== p) continue; const k = Math.min(s.n || 1, pl.cores.life); if (!k) continue; pl.cores.life -= k; fc.cores += k; log(st, p, `ライフのコア${k}個を ${cnameFc(fc)} に置いた`); n++; fireEvent(st, "life_lost", {owner: p, by: p, n: k}); }
       ctx.did = n > 0; break;
     }
     case "xu": break;
@@ -4497,7 +4497,7 @@ function actChoose(st, p, a) {
   else if (s.op === "keepColor") { A.ctx.kc[p] = pick[0]; log(st, p, `残す色：${pick[0]}`); if (!nextWindow(st)) windowsDone(st); return; }
   else if (pr.burstNegQ) { if (pick.length) { const u = pick[0]; if (destroyCard(st, pr.burstNegQ, u)) { A.ctx.burstNeg = true; log(st, pr.burstNegQ, "自分のスピリットを破壊して、相手のバーストの発動を無効にした"); } } if (!nextWindow(st)) windowsDone(st); return; }
   else if (pr.millTaxQ) { const pl = st.players[pr.millTaxQ]; if (pick.length && pl.cores.reserve >= pr.millTaxN) { pl.cores.reserve -= pr.millTaxN; pl.cores.trash += pr.millTaxN; log(st, pr.millTaxQ, `リザーブのコア${pr.millTaxN}個をトラッシュに置いた`); } else { A.ctx.millNeg = true; log(st, pr.millTaxQ, "コアを置かないので、デッキを破棄できない"); } if (!nextWindow(st)) windowsDone(st); return; }
-  else if (pr.millNegQ) { const pl = st.players[pr.millNegQ]; if (pick.length && pl.cores.life > 0) { pl.cores.life--; pl.cores.reserve++; A.ctx.millNeg = true; log(st, pr.millNegQ, "ライフのコア1個をリザーブに置いて、デッキを破棄する効果を無効にした"); fireEvent(st, "life_lost", {owner: pr.millNegQ, by: pr.millNegQ}); } if (!nextWindow(st)) windowsDone(st); return; }
+  else if (pr.millNegQ) { const pl = st.players[pr.millNegQ]; if (pick.length && pl.cores.life > 0) { pl.cores.life--; pl.cores.reserve++; A.ctx.millNeg = true; log(st, pr.millNegQ, "ライフのコア1個をリザーブに置いて、デッキを破棄する効果を無効にした"); fireEvent(st, "life_lost", {owner: pr.millNegQ, by: pr.millNegQ, n: 1}); } if (!nextWindow(st)) windowsDone(st); return; }
   else if (pr.sideQ) { A.ctx.side = {X: pr.sideQ, v: pick[0]}; log(st, p, `封印された魔導書：対象は${pick[0]}`); if (!nextWindow(st)) windowsDone(st); return; }
   else if (s.op === "pickfam") { if (!pick.length) { A.pc = 1e9; log(st, p, "系統を与えない"); } else { A.ctx.fam = pick[0]; log(st, p, `系統：${pick[0]}`); } }
   else if (s.op === "opDeckPeek") { const pl2 = st.players[other(p)], got = pl2.deck.filter(c => pick.includes(c.uid)); pl2.deck = pl2.deck.filter(c => !pick.includes(c.uid)).concat(got); log(st, p, `${got.map(c => face(c.no).name).join("・")} を相手のデッキの下に戻した`); A.ctx.did = got.length > 0; }
