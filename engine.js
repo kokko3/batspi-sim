@@ -4339,7 +4339,7 @@ function execStep(st, p, s, A) {
     case "burstDiscard": {  // 部品（4期）：`who`（me/op）のセットしているバースト1つを破棄する（「自分のバースト1つを破棄することで」のコストにも）
       const q2 = s.who === "op" ? other(p) : p, pl = st.players[q2], b = pl.burst;
       if (!b || b.open || b.queued) { ctx.did = false; break; }
-      const c = pl.burst; moveCard(st, c.uid, "trash"); log(st, p, `${q2 === p ? "自分" : "相手"}のバースト ${face(c.no).name} を破棄`); fx(st, "move", q2, [c], {from: "burst", to: "trash"}); ctx.did = true; break;
+      const c = pl.burst, z = s.to === "hand" ? "hand" : "trash"; moveCard(st, c.uid, z); log(st, p, `${q2 === p ? "自分" : "相手"}のバースト ${face(c.no).name} を${z === "hand" ? "手札に戻した" : "破棄"}`); fx(st, "move", q2, [c], {from: "burst", to: z}); ctx.did = true; break;  // to hand：バーストを手札に戻す（6期 BSC15-007）
     }
     case "burstSet": {  // 部品（4期）：バーストが無いとき、カードをバーストとしてセットする。`from`：sel（選んだ手札）・self（このカード。破壊時はトラッシュから）・sel（フィールドの選んだスピリットも）。`needBurst`：バースト効果を持つものだけ
       const pl = st.players[p]; ctx.did = false;
