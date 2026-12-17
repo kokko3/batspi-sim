@@ -278,7 +278,8 @@ function checkDeck(cards, fmt, free) {  // 6-1。free：ブースタードラフ
   if (cards.length < 40) errs.push(`デッキは40枚以上（今 ${cards.length} 枚）[6-1-1]`);
   const byName = {}, byNo = {};
   for (const no of cards) { const c = getCard(no); byName[c.name] = (byName[c.name] || 0) + 1; byNo[no] = (byNo[no] || 0) + 1; }
-  if (!free) for (const [nm, n] of Object.entries(byName)) if (n > 3) errs.push(`同じ名前は3枚まで：${nm} が ${n} 枚 [6-1-1-2]`);
+  const anyN = nm => cards.some(no2 => Object.values((getCard(no2) || {}).faces || {}).some(f => (f.effect || "").includes(`[${nm}]はデッキに何枚でも入れることができる`)));  // 「[X]はデッキに何枚でも入れることができる」（BSC19-001）
+  if (!free) for (const [nm, n] of Object.entries(byName)) if (n > 3 && !anyN(nm)) errs.push(`同じ名前は3枚まで：${nm} が ${n} 枚 [6-1-1-2]`);
   for (const [no, n] of Object.entries(byNo)) {
     const c = getCard(no);
     const lim = limitOf(no, fmt);
@@ -3906,7 +3907,7 @@ function execStep(st, p, s, A) {
       if (hit && ruleFlags(st, lq, "lifeNoZero").some(r => r.v && (r.v.all || (r.v.fxKinds || []).includes(face(A.no, A.side).kind)) && lq !== p)) { const tot = pl.cores.life + (pl.soul === "life" ? 1 : 0); if (hit >= tot) { hit = Math.max(0, tot - 1); log(st, lq, "効果で、ライフは0にならない"); } }  // who me：自分のライフのコアを置く（2期 太陽石の神殿）
       if (hit && lq !== p) hit = lifeSaveNexus(st, lq, hit);
       if (hit && lq !== p && (st.lifeGuard || []).some(g => g.turn === st.turn && g.p === lq && g.fx && g.uids && g.uids.includes(A.src))) { hit = 0; log(st, lq, "指定されたスピリットの効果では、ライフは減らされない"); }  // lifeguard の fx（5期 BS19-106）：指定したスピリットの効果でも減らない
-      if (hit && lq !== p && ruleFlags(st, lq, "lifeGuardFx").some(r => (r.kinds || ["spirit"]).includes(A.inline ? "spirit" : face(A.no, A.side).kind))) { hit = 0; log(st, lq, "効果で、ライフは減らされない"); }  // 部品 lifeGuardFx：相手の（kinds の）効果ではライフは減らされない（3期 ムーンショウウオ）
+      if (hit && lq !== p && ruleFlags(st, lq, "lifeGuardFx").some(r => (r.kinds || ["spirit"]).includes(A.inline ? "spirit" : face(A.no, A.side).kind) && (!r.f || (() => { try { const at = cardAt(st, A.src); return !!at && at[1] === "field" && cardOk(st, at[0], at[2], face(at[2].no, at[2].side), r.f); } catch (e) { return false; } })()))) { hit = 0; log(st, lq, "効果で、ライフは減らされない"); }  // 部品 lifeGuardFx：相手の（kinds の）効果ではライフは減らされない（3期 ムーンショウウオ）
       const to2 = s.to === "reserve" && lq !== p && ruleFlags(st, lq, "rsvToTrash").length ? "trash" : s.to;
       pl.cores.life -= hit; if (to2 !== "void") pl.cores[to2] += hit;
       log(st, lq, `ライフ -${hit}（効果。残り ${pl.cores.life + (pl.soul === "life" ? 1 : 0)}）`); ctx.did = hit > 0;
