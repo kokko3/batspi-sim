@@ -418,7 +418,7 @@ function level(st, p, fc) {
     levelDepth++;
     try {
       const lvs = levelsOf(fc).map(x => x[0]), max = lvs.length ? Math.max(...lvs) : lv;
-      if (["spirit", "token"].includes(f.kind)) {
+      if (["spirit", "token", "ultimate"].includes(f.kind)) {
         for (const s of groupFlags(st, p, fc, "lvAsAll")) {
           if (s.v === "max" || (s.v === "maxSummoned" && fc.summonTurn === st.turn)) lv = max;
           else if (s.v === "cores") lv = n >= 3 ? max : lvs.includes(n) ? n : lv;
@@ -1040,6 +1040,7 @@ function endTurn(st) {
   st.longRules = (st.longRules || []).filter(r => { if (r.p === p) r.left--; if (r.left <= 0) log(st, r.p, `${r.name || "効果"}：決まりが終わった`); else if (r.p === p) log(st, r.p, `${r.name || "効果"}：あと${r.left}回`); return r.left > 0; });
   if (st.extraSteps && st.extraSteps.turn === st.turn && st.extraSteps.p === p) { delete st.extraSteps; log(st, p, "効果で、アタックステップとエンドステップをもう1回ずつ行う"); return runSteps(st, "attack"); }  // 部品 extraSteps（3期 火星神龍アレス・ドラグーン）
   log(st, p, "エンドステップ：ターン終了");
+  if (st.extraTurn && st.extraTurn.turn === st.turn && st.extraTurn.p === p) { delete st.extraTurn; log(st, p, "効果で、続けて自分のターンを行う"); return beginTurn(st, p); }  // 部品 extraTurn（6期 BS24-X01）
   beginTurn(st, other(p));
 }
 function finish(st, winner, why) {
@@ -1478,6 +1479,7 @@ function resolveF(st, p, A, f0) {
   if (f.costEqSel0) { delete f.costEqSel0; const c = cardOf((A.ctx.sel0 || [])[0]); f.cost = c ? face(c.no, c.side).cost : -1; }
   if (f.costEqMilled) { delete f.costEqMilled; f.costIn = (st.lastMilled || []).slice(0, 1).map(no => face(no).cost); if (!f.costIn.length) f.costIn = [-1]; }
   if (f.costLeSelf) { delete f.costLeSelf; const c = cardOf(A.src); f.costMax = c ? face(c.no, c.side).cost : -1; }
+  if (f.costLeMine) { const g = f.costLeMine; delete f.costLeMine; f.costMax = st.players[p].field.filter(x => isSpK(face(x.no, x.side).kind) && cardOk(st, p, x, face(x.no, x.side), g)).length; }  // 部品 costLeMine：「〜を持つ自分のスピリットの体数以下のコスト」（6期 BS26-042）
   if (f.costLeMyNexus) { delete f.costLeMyNexus; f.costMax = st.players[p].field.filter(x => face(x.no, x.side).kind === "nexus").length; }  // 部品 costLeMyNexus：自分のネクサスの数以下のコスト（5期 BS21-083）
   if (f.costLtSelf) { delete f.costLtSelf; const c = cardOf(A.src); f.costMax = c ? (face(c.no, c.side).cost || 0) - 1 : -1; }  // 部品 costLtSelf：このスピリットよりコストの低い（5期 BS20-061）
   // 部品 bpLeSelf・bpTopOp・costLowOp・costEqFam：「このスピリットのBP以下」（破壊時は破壊されたときのBP）「相手のフィールドで最もBPの高い／コストが低い」「系統：○を持つ自分のスピリットと同じコスト」（3期）
@@ -1973,7 +1975,7 @@ function actAttack(st, p, a) {
   if (fc.state !== "up") err("回復状態のスピリットでアタックする [8-1-1-1]");
   if (noAttackNow(st, p, fc)) err("このスピリットは効果でアタックできない");
   if (atkLimited(st, p, fc)) err("効果で、このターンはもうアタックできない（合計回数の制限）");
-  if (groupFlags(st, p, fc, "atkLimit").length) { if (!st.atkLim || st.atkLim.turn !== st.turn) st.atkLim = {turn: st.turn}; st.atkLim[p] = (st.atkLim[p] || 0) + 1; }
+  if (groupFlags(st, p, fc, "atkLimit").length) { if (!st.atkLim || st.atkLim.turn !== st.turn) st.atkLim = {turn: st.turn}; st.atkLim[p] = (st.atkLim[p] || 0) + 1; st.atkLim["u" + fc.uid] = (st.atkLim["u" + fc.uid] || 0) + 1; }  // each：1体ごとの回数も数える
   const tax = stateVal(st, p, fc, "atkTax");
   if (tax) { if (st.players[p].cores.reserve < tax) err(`アタックするには${tax}コスト要る（相手の効果）`); st.players[p].cores.reserve -= tax; st.players[p].cores.trash += tax; log(st, p, `相手の効果で、アタックするのに${tax}コスト支払った`); }
   fc.state = "tapped";
@@ -2108,8 +2110,8 @@ function actNoBlock(st, p) {  // 8-1-3-1
 }
 function atkLimited(st, p, fc) {
   const lim = groupFlags(st, p, fc, "atkLimit"); if (!lim.length) return false;
-  const used = st.atkLim && st.atkLim.turn === st.turn ? st.atkLim[p] || 0 : 0;
-  return used >= Math.min(...lim.map(s => s.v));
+  const cur = st.atkLim && st.atkLim.turn === st.turn ? st.atkLim : {};
+  return lim.some(s => (s.each ? cur["u" + fc.uid] || 0 : cur[p] || 0) >= s.v);  // 部品 atkLimit each：1体ごとに数える（「〜スピリットは、ターンに1回しかアタックできない」）
 }
 // 「ブロック時効果すべてはアタック時にも発揮する」（常時）／「『アタック時』このスピリットのブロック時効果1つを発揮する」（与えられた効果）
 function blockAtAttack(st, p, fc) {
@@ -3007,7 +3009,7 @@ function runAuto0(st, w) {
     if (s.op === "sel" && s.who === "op" && s.n === 1 && !s.all && ctx.srcKind === "magic" && s.f && (s.f.spu || s.f.ult)) { const v = Math.max(0, ...ruleFlags(st, p, "magicTgtN").map(r => r.v || 0)); if (v > 1) s = Object.assign({}, s, {n: v}); }  // 決まり magicTgtN（6期）：相手のスピリット/アルティメット1体を対象としたマジックの対象を v 体にする
     if (s.op === "tsel" && s.mult && s.n <= 0) { ctx.sel = []; ctx.did = false; A.pc++; continue; }
     if (s.f && JSON.stringify(s.f).includes('"$color')) s = Object.assign({}, s, {f: JSON.parse(JSON.stringify(s.f).replace(/"\$(color2?)"/g, (m, k) => JSON.stringify(ctx[k] || "?")))});  // 絞りの "$color"／"$color2"：pickcolor で指定した色（4期）
-    if (s.f && (s.f.costLeEv || s.f.bpLeEvLv1 || s.f.costEqSel0 || s.f.costLeSel0 || s.f.costLtEv || s.f.costLeSelf || s.f.costLtSelf || s.f.costLeMyNexus || s.f.costEqMilled || s.f.bpLeSelf || s.f.bpTopOp || s.f.lvTopOp || s.f.costLowOp || s.f.costTopOp || s.f.bpLowOp || s.f.costEqFam || s.f.bpLeEv || s.f.lvEqSelf || s.f.costLeSyms || s.f.famShareEv || s.f.nameEqSel || s.f.colorKwEv)) s = Object.assign({}, s, {f: resolveF(st, p, A, s.f)});
+    if (s.f && (s.f.costLeEv || s.f.bpLeEvLv1 || s.f.costEqSel0 || s.f.costLeSel0 || s.f.costLtEv || s.f.costLeSelf || s.f.costLtSelf || s.f.costLeMyNexus || s.f.costLeMine || s.f.costEqMilled || s.f.bpLeSelf || s.f.bpTopOp || s.f.lvTopOp || s.f.costLowOp || s.f.costTopOp || s.f.bpLowOp || s.f.costEqFam || s.f.bpLeEv || s.f.lvEqSelf || s.f.costLeSyms || s.f.famShareEv || s.f.nameEqSel || s.f.colorKwEv)) s = Object.assign({}, s, {f: resolveF(st, p, A, s.f)});
     if (s.op === "jump") { A.pc += 1 + s.n; continue; }
     if (s.op === "count") {  // 「〜N体につき」
       let k = 0;
@@ -4175,8 +4177,13 @@ function execStep(st, p, s, A) {
           if (ab) { queueAbility(st, at[0], at[2], Object.assign({}, ab, {once: false}), s.kw ? "【" + s.kw + "】" : "召喚時効果"); st.windows.splice(1, 0, ...st.pend); st.pend = []; n++; } }
         ctx.did = n > 0; break;
       }
-      for (const ab of face(A.no, A.side).abilities) if (ab.kw === s.kw && ab.steps) {
-        queueAbility(st, p, {uid: A.src, no: A.no, side: A.side}, Object.assign({}, ab, {once: false}), "【" + s.kw + "】");
+      let kwAbs = face(A.no, A.side).abilities, kwCard = {uid: A.src, no: A.no, side: A.side};
+      if (!kwAbs.some(ab => ab.kw === s.kw && ab.steps)) { try { const at = cardAt(st, A.src); if (at[1] === "field") { kwAbs = face(at[2].no, at[2].side).abilities; kwCard = at[2]; } } catch (e) {} }  // ブレイヴの《合体時》：合体しているスピリットのキーワード（6期 BS26-062）
+      for (const ab of kwAbs) if (ab.kw === s.kw && ab.steps) {
+        let steps = ab.steps;  // unwrap：「バトル終了時、〜」の中身を今行う／noCost：先頭の「このスピリットを破壊することで」を飛ばす（6期【招雷】BS26-039・BS26-062）
+        if (s.unwrap && steps.length === 1 && steps[0].op === "delay") steps = steps[0].steps;
+        if (s.noCost && steps[0] && steps[0].op === "may" && steps[1] && steps[1].op === "act" && steps[1].tgt === "self" && steps[2] && steps[2].op === "ifdid") steps = steps.slice(3);
+        queueAbility(st, p, kwCard, Object.assign({}, ab, {once: false, steps}), "【" + s.kw + "】");
         st.windows.splice(1, 0, ...st.pend); st.pend = []; n++;
       }
       ctx.did = n > 0; break;
@@ -4252,6 +4259,7 @@ function execStep(st, p, s, A) {
       break; }
     case "skipMainNext": st.skipMainP = {p: other(p), turn: st.turn + 1}; log(st, p, "相手は次のターンのメインステップを行えない"); ctx.did = true; break;  // 部品 skipMainNext（4期 BS18-054）
     case "deckPeek": { const q2 = s.who === "op" ? other(p) : p; const dk = st.players[q2].deck; const c = dk[(s.n || 1) - 1]; if (c) { st.log.push({turn: st.turn, p, priv: p, msg: `${s.who === "op" ? "相手" : "自分"}のデッキの上から${s.n || 1}枚目を見た：${face(c.no, c.side || "A").name}`}); if (st.log.length > 400) st.log.splice(0, st.log.length - 400); } ctx.did = !!c; break; }  // 部品 deckPeek：デッキの上からn枚目を見る（見た本人のログにだけ出す。6期 BS26-021）
+    case "extraTurn": { st.extraTurn = {turn: st.turn, p}; log(st, p, "このターン終了後、自分のターンを行う"); ctx.did = true; break; }  // 部品（6期 BS24-X01）：このターンの後にもう1ターン
     case "skipRefresh": { let n = 0; for (const u of ctx.sel || []) { try { const [q2, z, fc] = cardAt(st, u); if (z !== "field") continue; fc.skipRefresh = true; log(st, p, `${cnameFc(fc)} は次の持ち主のリフレッシュステップで回復できない`); n++; } catch (e) {} } ctx.did = n > 0; break; }  // 部品 skipRefresh：次の（持ち主の）リフレッシュステップで回復できない（3期 ジャノメ・シールダー）  // 部品：いまの対象を控える（「別の〜」・あとで使う）
     case "link":  // 部品：対象に、この効果の元のカードとの結び付きを付ける（noUntapBy：元が疲労中は回復しない／coresAs：元のコアの数として扱う）
       for (const [who, fc] of tg()) { fc[s.k] = A.src; log(st, who, `${cnameFc(fc)}：${s.text || s.k}`); n++; }
