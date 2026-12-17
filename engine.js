@@ -969,7 +969,8 @@ function draw(st, p, n = 1, quiet = false, xi = null, bottom = false) {
   const pl = st.players[p];
   let got = 0;
   if (!quiet && st.step && ruleFlags(st, p, "noDraw").length) { log(st, p, "効果で、ドローできない"); return 0; }  // 部品 noDraw：ドローできない（3期 ディスティニー・ホイール「お互いのメインステップ」）
-  if (!quiet && st.step && st.step !== "draw" && ruleFlags(st, p, "noExtraDraw").length) { log(st, p, "効果で、ドローステップ以外ではドローできない"); return 0; }  // 部品 noExtraDraw（2期 豚人チョウハッカイ）
+  if (!quiet && st.step && st.step !== "draw" && ruleFlags(st, p, "noExtraDraw").length) { log(st, p, "効果で、ドローステップ以外ではドローできない"); return 0; }
+  if (!quiet && st.step && st.step !== "draw" && n > 1 && ruleFlags(st, p, "drawMax1").length) { log(st, p, `効果で、${n}枚ではなく1枚しかドローできない`); n = 1; }  // 部品 drawMax1（6期 BS29-068）：効果でドローするとき1枚だけ  // 部品 noExtraDraw（2期 豚人チョウハッカイ）
   for (let i = 0; i < n; i++) { if (!pl.deck.length) break; pl.hand.push(bottom ? pl.deck.pop() : pl.deck.shift()); got++; }  // 1-4-2（bottom：デッキの下から。7期）
   if (!quiet) log(st, p, `${got} 枚ドロー`);
   if (got) fx(st, "draw", p, pl.hand.slice(-got));
@@ -2431,7 +2432,7 @@ function condOk0(st, p, c, srcUid, A = null) {
   if (c.t === "tenshou_from" && c.f) { const fc = pl.field.find(x => x.uid === srcUid); return !!fc && !!fc.tenshouFromNo && cardOk(st, p, null, face(...fc.tenshouFromNo), c.f); }  // f：【転召】で指定したスピリットの条件（2期「系統：「竜人」を持つスピリットで【転召】したとき」）
   if (c.t === "tenshou_from") { const fc = pl.field.find(x => x.uid === srcUid); return !!fc && !!fc.tenshouFrom && (c.has ? fc.tenshouFrom.includes(c.has) : c.names.some(n => fc.tenshouFrom.includes(n))); }  // has：名前に含む  // 部品：【転召】で指定したスピリットの名前
   if (c.t === "sym_ge") { if (c.n === 1 && srcUid) { let fc0 = null; try { fc0 = cardAt(st, srcUid)[2]; } catch (e) {} if (fc0 && hasState(st, p, fc0, "chainIgnore")) return true; }  // 部品 chainIgnore（5期 SD11-X02）：このスピリットの【連鎖】（シンボル1つの条件）は条件を無視して発揮する
-    return fieldSymbols(st, p).filter(x => x[0].includes(c.c)).length >= c.n; }
+    return fieldSymbols(st, p).filter(x => (c.anyOf || [c.c]).some(k => x[0].includes(k))).length >= c.n; }  // anyOf：どれかの色（6期「赤・究極」）
   if (c.t === "step_attack") return st.step === "attack" && (c.who === "both" || (c.who === "me" ? st.active === p : st.active !== p));  // who both：お互いのアタックステップ（4期）
   if (c.t === "last_burst_ev") { if (!st.lastBurst || st.lastBurst.p !== p || st.lastBurst.turn !== st.turn) return false; const b = face(st.lastBurst.no).abilities.find(a => a.zone === "burst" && a.ev); return !!b && b.ev.ev === c.v; }  // 直前に発動した自分のバーストのカードのバースト条件（4期 P060）
   if (c.t === "last_burst_summoned") return !!st.lastBurst && st.lastBurst.p === p && !!(st.burstSum || {})[st.lastBurst.uid];  // 直前に発動した自分のバーストの効果で自分のスピリットが召喚された（4期 P072）
