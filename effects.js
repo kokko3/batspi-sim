@@ -573,7 +573,7 @@ function sentence0(x) {
   }
   if ((m = x.match(/^ボイドから、?このスピリットのシンボルと同じ数のコアを(.+)$/))) { const rest = sentence("ボイドからコア1個を" + m[1]); return rest && [{op: "count", what: "selfsym", per: 1}].concat(rest.map(t => Object.assign({mult: true}, t))); }  // 部品 count selfsym
   if ((m = x.match(/^合体している(スピリット|⟦両⟧スピリット)すべてを(破壊する|手札に戻す|デッキの下に戻す)$/))) { const r = sentence("相手の合体している" + m[1] + "すべてを" + m[2]); if (r && r[0].op === "sel") return [Object.assign({}, r[0], {who: "both"}), ...r.slice(1)]; }  // 6期 BS28-073：お互いの
-  if ((m = x.match(/^(.+?(?:\d+体|\d+つ))と、(相手の.+?(?:\d+体|\d+つ))を(破壊する|手札に戻す|デッキの下に戻す|デッキの上に戻す)$/))) { const a = sentence(m[1] + "を" + m[3]), b = sentence(m[2] + "を" + m[3]); if (a && b && !a.concat(b).some(t => t.op === "note")) return a.concat(b); }  // 6期 BS28-072「AとBを破壊する」
+  if ((m = x.match(/^(.+?(?:\d+体|\d+つ))と、((?:(?:BP|コスト)\d+以下の)?相手の.+?(?:\d+体|\d+つ))を(破壊する|手札に戻す|デッキの下に戻す|デッキの上に戻す)$/))) { const a = sentence(m[1] + "を" + m[3]), b = sentence(m[2] + "を" + m[3]); if (a && b && !a.concat(b).some(t => t.op === "note")) return a.concat(b); }  // 6期 BS28-072「AとBを破壊する」
   if (/^(?:このターン中、)?その(?:⟦[両極]⟧)?スピリットは(?:、)?効果すべてを失い、新たに得ることもない$/.test(x)) return [{op: "flag", tgt: "sel", k: "silence", dur: "turn"}, {op: "flag", tgt: "sel", k: "vanillaAs", dur: "turn"}];  // 6期 P14-27（BS12-081 と同じ部品）
   if (/^(?:指定した|その)(?:⟦[両極]⟧)?スピリット(?:すべて)?は、?次の『(?:相手|自分)のリフレッシュステップ』で回復できない$/.test(x)) return [{op: "skipRefresh"}];  // 6期 BSC19-024（推定：持ち主の次のリフレッシュ）
   if ((m = x.match(/^【オンステージ】で(?:このスピリットが)?召喚された(?:時|とき)、(さらに、)?(.+)$/))) { const r = sentence(m[2]); if (r && !r.some(t => t.op === "note")) return [{op: "if", c: {t: "via", how: "onstage"}, skip: r.length}].concat(r); }  // 6期 BSC16-002 ほか（『召喚時』の中）
@@ -711,6 +711,11 @@ function sentence0(x) {
     const r = sentence(m[1] + m[2] + "スピリットカード" + m[4]); if (r && r[0] && (r[0].op === "hsel" || r[0].op === "tsel")) return [Object.assign({}, r[0], {f: Object.assign({}, r[0].f, {braveOk: true}, m[3] ? {spu: true} : {})})].concat(r.slice(1)); }
   if (SPLIT_ON && (m = x.match(/^(自分の(?:手札|トラッシュ)にある)、(.+)$/))) { const r = sentence(m[1] + m[2]); if (r) return r; }  // 「手札にある、〜」の読点
   if (SPLIT_ON && (m = x.match(/^自分の手札(かトラッシュ)?にある((?:\[[^\]\[]+\]と?)+)1枚ずつを、?コストを支払わずに召喚(する|できる)$/))) return [].concat(...m[2].match(/\[[^\]]+\]/g).map(y => [{op: "hsel", f: {names: [y.slice(1, -1)]}, type: null, n: 1, upto: m[3] === "できる", alsoTrash: !!m[1]}, {op: "summon", tgt: "sel", how: "召喚", free: true}]));  // 6期 SJ14-12：名前ごとに1枚ずつ
+  if (SPLIT_ON && (m = x.match(/^自分の手札にある([赤紫緑白黄青])のカードがバースト条件を満たした時、そのバーストを手札から発動できる$/))) return [{op: "flag", tgt: "rule", who: "me", k: "burstFromHand", v: m[1], dur: "static"}];  // 6期 BS28-054 ほか
+  if (SPLIT_ON && (m = x.match(/^自分の(手札\/)?手元(?:の|にある)、?(.+)$/))) { const r = sentence("自分の手札にある" + m[2]); if (r && r[0] && r[0].op === "hsel") { if (!m[1]) r[0] = Object.assign({}, r[0], {f: Object.assign({}, r[0].f, {temoto: true})}); return r; } }  // 6期 BSC16-X03：手元（手札/手元は手札のカードすべて）
+  if (SPLIT_ON && (m = x.match(/^自分の((?:\[[^\]\[]+\]\/?)+)すべてをLv(\d)として扱う$/))) return [{op: "flag", tgt: "rule", who: "me", k: "nexusLvAs", v: +m[2], f: {names: m[1].match(/\[[^\]]+\]/g).map(y => y.slice(1, -1))}, dur: "static"}];  // 6期 BSC19-X02（名前を指定したネクサス）
+  if ((m = x.match(/^この効果で(.*?)(?:スピリット\/アルティメット|⟦両⟧スピリット|スピリット)が消滅した(?:時|とき)、(.+)$/))) { const f = parseDesc(m[1]), r = sentence(m[2]); if (f && r && !r.some(t => t.op === "note")) { if (/アルティメット|⟦両⟧/.test(x)) f.spu = true; return [{op: "if", c: {t: "sel_gone", f}, skip: r.length}].concat(r); } }  // 部品 sel_gone（6期 BS26-074）：この効果で（コアを外した）f に合うものが場を離れていたら
+  if ((m = x.match(/^このマジックカードを(自分|相手)のターンで使用した(?:時|とき)、(?:さらに、?)?(.+)$/))) { const r = sentence(m[2]); if (r && !r.some(t => t.op === "note")) return [{op: "if", c: {t: "turn_of", who: WHO[m[1]]}, skip: r.length}].concat(r); }  // 6期 SD23-012
   if ((m = x.match(/^ターンで最初のバトルの間、(.+)$/))) { const r = sentence("このバトル中、" + m[1]); return r && !r.some(t => t.op === "note") ? [{op: "if", c: {t: "first_battle"}, skip: r.length}].concat(r) : null; }  // 6期 BS24-007
   if (/^相手が効果でドローするとき、1枚しかドローできない$/.test(x)) return [{op: "flag", tgt: "rule", who: "op", k: "drawMax1", dur: "static"}];  // 6期 BS29-068
   if (/^自分はゲームに勝利する$/.test(x)) return [{op: "winGame"}];  // 6期 BSC16-034
@@ -731,6 +736,7 @@ function sentence0(x) {
   if (/^(?:その後、)?このスピリットは手札に戻る$/.test(x)) return [{op: "act", what: "bounce", tgt: "self"}];  // 4期（破壊時は トラッシュから）
   if (/^お互いのデッキは破棄されない$/.test(x)) return [{op: "flag", tgt: "rule", who: "both", k: "noMill", dur: "static"}];  // 4期
   if ((m = x.match(/^(自分|お互い)のライフは、ターンごとに、?(.*?)(?:相手の)?スピリット1体から(?:は)?1までしか減らされない$/)) && m[2]) { const f = parseDesc(m[2]); if (f) return [{op: "flag", tgt: "rule", who: m[1] === "自分" ? "me" : "both", k: "lifePerSpirit", f, dur: "static"}]; }  // 5期：シンボル2つ以上のスピリット1体から1まで
+  if (/^お互いのライフは、アタックごとにスピリット1体から1までしか減らない$/.test(x)) return [{op: "flag", tgt: "rule", who: "both", k: "lifePerAtk", dur: "static"}];  // 6期 SD24-012
   if (/^お互いのライフは、ターンごとにスピリット1体から1までしか減らされない$/.test(x)) return [{op: "flag", tgt: "rule", who: "both", k: "lifePerSpirit", dur: "static"}];  // 4期
   if ((m = x.match(/^(?:(このターン中|このバトル中)、)?(.*?)(相手|自分|お互い)の(.*?)(スピリット\/ネクサス|スピリット|ネクサス)すべてを(.+)$/))) {
     const f = parseDesc(m[2] + m[4]);
@@ -1155,7 +1161,9 @@ function body(text, opt = {}) {
     if (r.length === 1 && r[0].op === "modhand" && r[0].hsel) { const t = [...steps].reverse().find(t => t.op === "hsel" || t.op === "hand"); if (t) { t.reduceIf = r[0]; continue; } }  // 7期：「破棄する自分の手札の枚数を-N枚する」（hsel も）
     if (r.length === 1 && r[0].op === "moddraw") { const t = [...steps].reverse().find(t => t.op === "draw"); if (t) { t.plusIf = r[0]; continue; } }  // 7期：「ドローする枚数を+N枚する」
     if (r.length === 1 && r[0].op === "alt" && r[0].patch.op === "_replace") {  // 「〜なら、かわりにN枚ドローする」：前の手順全体の代わり
-      const prev = steps.splice(0); steps.push({op: r[0].c ? "if" : "ask", c: r[0].c, q: r[0].q, skip: r[0].patch.steps.length + 1}, ...r[0].patch.steps, {op: "jump", n: prev.length}, ...prev); continue;
+      const k = steps.map(t => t.op === "if" && t.c && t.c.t === "uhit").lastIndexOf(true), head = k >= 0 ? steps.splice(0, k + 1) : [];  // Uトリガーのヒット判定より後ろだけを差し替える（6期 SD26-X01）
+      const prev = steps.splice(0); steps.push(...head, {op: r[0].c ? "if" : "ask", c: r[0].c, q: r[0].q, skip: r[0].patch.steps.length + 1}, ...r[0].patch.steps, {op: "jump", n: prev.length}, ...prev);
+      if (k >= 0) head[k].skip = steps.length - k - 1; continue;
     }
     if (r.length === 1 && (r[0].op === "alt" || r[0].op === "permod")) {  // 直前の同じ種類の手順の前に入れる
       let want = r[0].op === "alt" ? r[0].patch.op : r[0].tgt;
@@ -2084,6 +2092,12 @@ function era6Words(t) {
   t = t.replace(/(『[^』]*(?:バトル|アタック|ブロック)時』)\n?BPを比べ相手の(スピリット\/アルティメット|スピリット)を破壊した(?:とき|時)、/g, "$1このバトル中、このスピリットがBP比べで相手の$2だけを破壊した時、");  // 6期 SJ14-16（両方破壊は拾わない：推定）
   t = t.replace(/破壊された自分のアルティメット1体を手札に戻し、この(?:アルティメット|スピリット)(?:を回復させる|は回復する)/g, "破壊されたそのスピリットを手札に戻す。このスピリットを回復させる");  // 6期 BS25-030
   t = t.replace(/合体条件[:：]\n([^\n《［【（]+)\n([^\n《［【（]+)(?=\n|$)/g, "合体条件：$1/$2");  // 6期 SD27-006：2行の合体条件（engine.js fuseCondOf は元の文を読む）
+  t = t.replace(/(^|\n)([^\n。]*?)自分の([^\n。]*?)スピリットすべては、相手(によって|の効果で)破壊され(?:た時|たとき)、?([^\n]+)/g, (all, a, b, c, d, rest) => {  // 6期 P14-34・BS26-020・BS26-009・BS30-035・BSC16-029：「自分の〜スピリットすべては、破壊された時、（そのスピリットが）〜」
+    if (/コア1個を自分のトラッシュに置く/.test(rest)) return all;  // BS28-025（破壊されたスピリットのコア）は未対応
+    const r = rest.replace(/^手札に戻り、/, "そのスピリットを手札に戻す。").replace(/^手札に戻すことができる/, "そのスピリットを手札に戻すことができる")
+      .replace(/(回復|疲労)状態で(?:自分の)?フィールドに残(る|ることができる)/, (_, x, y) => `破壊されたスピリットを${x}状態で自分のフィールドに残${y === "る" ? "す" : "すことができる"}`);
+    return r === rest ? all : `${a}${b}自分の${c}スピリットが相手${d}破壊された時、${r}`; });
+  t = t.replace(/この(?:スピリット|アルティメット)の合体時、かわりに、/g, "このスピリットがブレイヴと合体しているなら、かわりに、");  // 6期 SD26-X01：合体していたら前の手順の代わり
   t = t.replace(/『相手による自分のスピリットの破壊時』/g, "相手によって自分のスピリットが破壊された時、");  // 6期 BS30-X05（【Uトリガー】の起動条件）
   t = t.replace(/を持つ自分のアルティメットカード(\d+)枚を/g, "を持つアルティメットカード$1枚を");  // 6期 BS28-062
   t = t.split("\n").map(ln => /【WUトリガー】/.test(ln) ? ln.replace(/(?<!W)Uトリガーがヒットした(とき|時)/g, "WUトリガーがヒットした$1") : ln).join("\n");
