@@ -2679,6 +2679,7 @@ function fireEvent(st, ev, info) {
       if (ok && e.af) ok = !!info.atkCard && cardOk(st, other(q), info.atkCard, face(info.atkCard.no, info.atkCard.side), e.af, true);  // af：アタックしたスピリットの条件（5期）  // byAtk：スピリットのアタックによって（3期 蛇教徒の宮殿・生命司る大樹）
       if (ok && e.fxDraw) ok = !info.drawStep && info.by != null && st.step !== "draw";  // fxDraw：効果でドローした（3期 光導く巨塔）
       if (ok && ev === "battle_resolve") ok = !!info.card && face(info.card.no, info.card.side).kind !== "ultimate";  // バトル解決時：相手のスピリット（アルティメットは別。6期 SD23）
+      if (ok && e.selfU) ok = !!info.card && info.card.uid === c.uid;  // このスピリットの Uトリガー（6期 BS30-056）
       if (ok && e.kw) ok = info.kw === e.kw;  // 部品 ev.kw：そのキーワード効果で起きた（2期 天駆ける方舟）
       let nOver = null; if (ok && e.nosF) { nOver = (info.nos || []).filter(no => cardOk(st, q, null, face(no), e.nosF, true)).length; ok = nOver > 0; }  // 部品 ev.nosF：破棄したカードの中に f に合うものがあった（evN はその枚数。4期【粉砕】）
       if (ok) { const w = queueAbility(st, q, c, ab, EV_JA[ev], (info.card || info.atkCard) && (info.card || info.atkCard).uid); if (w && w.auto && info.srcUid) w.auto.ctx.evSrc = info.srcUid; if (w && w.auto && info.adds) w.auto.ctx.evAdds = info.adds; if (w && w.auto && (nOver ?? info.n) != null) w.auto.ctx.evN = nOver ?? info.n; if (w && w.auto && info.face) w.auto.ctx.evCost = info.face.cost; if (w && w.auto && ev === "milled" && info.cards) w.auto.ctx.milled = info.cards.slice(); }  // milled：破棄されたカード（tsel fromMilled 用。4期 BS16-039）  // evCost：使用したマジックのコスト  // 積まなかったとき（pre が整わない・ターン1回）は何もしない（2期 天使長ファニムが回復状態のとき相手の召喚で落ちていた）
@@ -3040,7 +3041,8 @@ function runAuto0(st, w) {
       else if (s.what === "vanishedNow") { ruleProcess(st); k = (ctx.sel || []).filter(u => { try { return cardAt(st, u)[1] !== "field"; } catch (e) { return true; } }).length; }  // 部品：この効果で消滅した数（3期 双魚賊神ピスケガレオン）
       else if (s.what === "evKwN") { let c0 = null; try { c0 = cardAt(st, ctx.ev)[2]; } catch (e) {} const m = c0 && (face(c0.no, c0.side).effect || "").replace(/[０-９]/g, z => String.fromCharCode(z.charCodeAt(0) - 0xFEE0)).match(new RegExp("【" + s.kw + "[:：](\\d+)】")); k = m ? +m[1] : 0; }  // 出来事のカードの【X：N】の N（2期 颶風高原）
       else if (s.what === "ophand") k = st.players[other(p)].hand.length;
-      else if (s.what === "myhand") k = st.players[p].hand.length;  // 部品 count myhand：自分の手札の枚数（6期 BSC19-X02）
+      else if (s.what === "myhand") k = st.players[p].hand.length;
+      else if (s.what === "selfBraves") { const fc = st.players[p].field.find(x => x.uid === A.src); k = bravesOf(fc).length; }  // 部品 count selfBraves：このスピリットと合体しているブレイヴの数（6期 BS29-X03）  // 部品 count myhand：自分の手札の枚数（6期 BSC19-X02）
       else if (s.what === "symColors") k = symColors(st, s.who === "op" ? other(p) : p).size;  // 部品 count symColors：シンボルの色の数（7期）
       else if (s.what === "fieldColors") k = fieldColors(st, s.who === "op" ? other(p) : p, s.sp);  // 部品 count fieldColors：フィールドの色の数（4期）
       else if (s.what === "bursts") k = [p, other(p)].filter(q => { const b = st.players[q].burst; return b && !b.open && (s.who !== "op" || q !== p); }).length;  // 部品 count bursts：自分と相手のセットしているバーストの数（4期。who op は相手だけ）
