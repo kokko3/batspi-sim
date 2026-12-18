@@ -588,7 +588,9 @@ function silenceNx(st, p0, c0) {  // 部品 silenceNx：ネクサスすべての
 function silenceF(st, p0, c0) {  // 部品 silenceF（5期 BS22-049）：常時 tgt rule の決まり「f に合うカードの効果は発揮しない」
   if (silenceF.busy) return false; silenceF.busy = true;
   try { for (const q of Object.keys(st.players)) for (const c of st.players[q].field) { const fa = face(c.no, c.side || "A"); for (const ab of fa.abilities || []) { if (ab.kind !== "static") continue; const t = (ab.steps || []).find(t => t.op === "flag" && t.k === "silenceF");
-    if (!t || !lvOk(ab, level(st, q, c)) || (ab.period && !periodOk(st, q, c, ab.period))) continue; if (cardOk(st, p0, c0, face(c0.no, c0.side || "A"), t.f || {}, true)) return true; } } } finally { silenceF.busy = false; }
+    if (!t || !lvOk(ab, level(st, q, c)) || (ab.period && !periodOk(st, q, c, ab.period))) continue; if ((t.who === "op" && p0 === q) || (t.who === "me" && p0 !== q)) continue;  // who：相手（自分）のカードだけ（7期 BS36-070 で直した）
+    if (ab.steps.slice(0, ab.steps.indexOf(t)).some(x => x.op === "if" && !condOk(st, q, x.c, c.uid))) continue;  // 前の「〜なら」（このネクサスにソウルコアが置かれているなら など）
+    if (cardOk(st, p0, c0, face(c0.no, c0.side || "A"), t.f || {}, true)) return true; } } } finally { silenceF.busy = false; }
   return false;
 }
 function silenced(st, p, c) {
@@ -3088,6 +3090,7 @@ function runAuto0(st, w) {
       else if (s.what === "blockerCost") { const b = st.battle; let fc = null; try { fc = b && b.blocker && cardAt(st, b.blocker)[2]; } catch (e) {} k = fc ? face(fc.no, fc.side).cost || 0 : 0; }  // 部品 count blockerCost：ブロックしたスピリットのコスト（3期 冥府魔神オブシディオン）
       else if (s.what === "famShare") { let fa0 = null; try { const at = cardAt(st, (ctx.sel || [])[0]); fa0 = face(at[2].no, at[2].side || "A"); } catch (e) {} k = fa0 ? st.players[p].field.filter(x => isSpK(face(x.no, x.side).kind) && (face(x.no, x.side).families || []).some(y => (fa0.families || []).includes(y))).length : 0; }  // 選んだスピリットと同じ系統を持つ自分のスピリットの数（そのスピリットも数える・推定。2期 フレンドリーパワー）
       else if (s.what === "funsaiGot") { const L = st.funsaiLast; k = L && L.turn === st.turn && L.src === A.src ? L.nos.length : 0; }  // この【粉砕】で破棄した枚数（2期 鍛冶王サイク・ブロス）
+      else if (s.what === "milledKind") { k = (ctx.milled || []).filter(u => { try { const kd = face(cardAt(st, u)[2].no).kind; return s.kind === "spirit" ? isSpK(kd) : kd === s.kind; } catch (e) { return false; } }).length; }  // この効果で破棄した〜カードの数（7期 BS36-051）
       else if (s.what === "funsaiKind") { const L = st.funsaiLast; k = L && L.turn === st.turn && L.src === A.src ? L.nos.filter(no => face(no).kind === s.kind).length : 0; }  // アムブローズ
       else if (s.what === "funsaiN") { const me = st.players[p].field.find(x => x.uid === A.src); k = me ? level(st, p, me) + staticActive(st, p, me).filter(([x]) => x.op === "flag" && x.k === "funsaiPlus" && x.tgt === "self").reduce((a, [x]) => a + x.v, 0) + ruleFlags(st, p, "funsaiPlus").reduce((a, x) => a + x.v, 0) : 0; }  // ランドルフ
       else if (s.what === "uCost") k = ctx.uCost || 0;  // 部品 count uCost：【Uトリガー】でトラッシュに置いたカードのコストの合計（6期）
@@ -3245,7 +3248,8 @@ function runAuto0(st, w) {
       return "wait";
     }
     if (s.op === "pick") {
-      const cands = pickCands(st, p, s, ctx, A);
+      let cands = pickCands(st, p, s, ctx, A);
+      if (s.distinct) { const seen = new Set(); cands = cands.filter(u => { const c0 = st.players[p].deck.find(x => x.uid === u), nm = c0 ? face(c0.no).name : u; if (seen.has(nm)) return false; seen.add(nm); return true; }); }  // distinct：カード名の異なるカードだけ（同名は1枚だけ候補にする。7期 BS36-055）
       if (s.auto) { const top = ctx.open[0]; if (top && cands.includes(top)) pickMove(st, p, [top], s.to, ctx); A.pc++; continue; }
       if (!cands.length) { ctx.did = false; A.pc++; continue; }
       if (cands.length <= s.n) { pickMove(st, p, cands, s.to, ctx); A.pc++; continue; }
@@ -4407,6 +4411,7 @@ function execStep(st, p, s, A) {
     case "burstDiscard": {  // 部品（4期）：`who`（me/op）のセットしているバースト1つを破棄する（「自分のバースト1つを破棄することで」のコストにも）
       const q2 = s.who === "op" ? other(p) : p, pl = st.players[q2], b = pl.burst;
       if (!b || b.open || b.queued) { ctx.did = false; break; }
+      if (s.notColor) { const fb = face(b.no, b.side || "A"); log(st, p, `相手のバーストを見る：${fb.name}`); if ((fb.attributes || "").includes(s.notColor)) { ctx.did = false; break; } }  // notColor：見て、その色以外のときだけ破棄（7期 BS36-054）
       if (s.to !== "hand" && ruleFlags(st, q2, "burstKeep").length) { log(st, q2, "効果で、バーストは破棄されない"); ctx.did = false; break; }
       const c = pl.burst, z = s.to === "hand" ? "hand" : "trash"; moveCard(st, c.uid, z); log(st, p, `${q2 === p ? "自分" : "相手"}のバースト ${face(c.no).name} を${z === "hand" ? "手札に戻した" : "破棄"}`); fx(st, "move", q2, [c], {from: "burst", to: z}); ctx.did = true; break;  // to hand：バーストを手札に戻す（6期 BSC15-007）
     }
