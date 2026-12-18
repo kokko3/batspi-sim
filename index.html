@@ -3,9 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ vv5.63</title>
-<meta name="robots" content="noindex,nofollow">
-<meta name="googlebot" content="noindex,nofollow">
+<title>バトスピシミュ vv5.64</title>
+<meta name="claude:search" content="バトルスピリッツのカードで遊べる対戦シミュレーター。デッキを組み、ルールどおりに召喚・アタック・効果の処理をして、相手役の CPU と1戦できる。盤面のカードやコアをドラッグして操作する。カードゲームの対戦ツール。">
 <style>
 :root { --bg:#14161b; --panel:#1e2129; --line:#323745; --text:#e6e8ee; --sub:#9aa1b2; --acc:#e0a33a; --me:#2b5d8a; --op:#7a2f3a; }
 * { box-sizing: border-box; }
@@ -530,9 +529,6 @@ body.paying .prompt, body.paying #prompt { visibility:hidden; }
 .rmmine { background:#1b2433; border:1px solid #35507a; border-radius:8px; padding:8px 10px; margin:8px 0; }
 .rmtab { border-collapse:collapse; margin:6px 0; } .rmtab th, .rmtab td { padding:3px 10px; border-bottom:1px solid #2a2f3a; text-align:left; } .rmtab tr.me td { color:#7fd0ff; font-weight:bold; }
 .rmok { background:#1d3326; border:1px solid #2f7a4a; border-radius:6px; padding:6px 10px; margin:6px 0; } .rmchamp { font-size:20px; font-weight:bold; color:#ffd24a; }
-#netBadge{position:fixed;right:8px;bottom:8px;z-index:50;font-size:12px;padding:3px 8px;border-radius:10px;background:#244;color:#cfe;pointer-events:none}
-#netBadge.ng{background:#622;color:#fdd}
-.btnlike{display:inline-block;padding:4px 10px;border:1px solid #888;border-radius:6px;cursor:pointer;background:#2a2f3a;color:#eee}
 </style>
 </head>
 <body>
@@ -550,7 +546,6 @@ body.paying .prompt, body.paying #prompt { visibility:hidden; }
 <div id="sheet" hidden><div class="sh-top"><button onclick="closeSheet()">閉じる ✕</button></div><div id="sheetBody"></div></div>
 <div id="aiBar" hidden></div>
 
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="effects.js"></script>
 <script src="engine.js"></script>
 <script src="ai.js"></script>
@@ -1915,16 +1910,18 @@ function dmRender() { if (!$("#dmDeck")) return; dmRenderDeck(); dmRenderRes(); 
 function dmTab(t) { const r = $("#dm"); if (r) r.dataset.tab = t; }
 function dmInit() { if (!$("#dm")) return; dmRenderFilters(); dmRender(); }
 
-// ---- 2人で対戦（GitHub Pages 版・PeerJS）
-// 2026-12-07 方針 A「GitHub Pages ＋ PeerJS に移す」。claude.ai の room の代わりに、PeerJS（ブラウザどうしを直接つなぐ WebRTC。
-// つなぐまでの仲立ちは PeerJS の無料サーバー）で手を送り合う。部屋を作る側（p1）の Peer の名前を "bspi-<番号>" にし、入る側がそこへつなぐ。
-// 盤面は今までと同じく、両方のページで同じエンジンを動かして作る（同じ種・同じデッキ・同じ順の手なら同じ盤面になる）。
-// 送るもの：{t:"hello", seat, name, fmt, seed, deck, seq}（入った・デッキを出した・つなぎ直した）
-//           {t:"act", n, a, h, p}（通った手。p は打った側。n は両者通しの番号、h は手のあとの盤面の要約＝ずれの検出用）
-//           {t:"sync", seq}（こちらは seq 手目まで持っている。足りない手を送って）
-// 外から使う名前は room 版（online.js）と同じ：NET.room・netOn・netSend・netPresence・netPeers・onlineCreate/Join/Leave・onlineLobby・netResume・netQuit
-const PEER_PREFIX = "bspi-v1-";
-const NET = {room: null, conn: null, code: null, seat: null, started: false, seq: 0, acts: [], deck: null, name: "", fmt: "standard", seed: 0, warned: false, opp: null, retry: null, closing: false};
+// ---- 2人で対戦（2026-12-07 ユーザー指示「このアーティファクトにアクセスすると2人で対戦出来るように」）
+// claude.ai の room（いまページを開いている人どうしの通信）の「部屋」に2人が入り、presence（自分の状態）で手を送り合う。
+// 盤面は両方のページで同じエンジンを動かして作る（同じ種・同じデッキ・同じ順の手なら同じ盤面になる）。
+// presence に載せるもの：{g, seat, name, fmt, seed, deck, acts:[{n, a, h}]}。acts は直近の手（両者通しの番号 n）。
+// 届かなかった手を取り戻せるよう、直近の手を何手か持ち続ける。h は手を打った後の盤面の要約（ずれの検出用）。
+const NET = {room: null, sub: null, code: null, seat: null, started: false, seq: 0, acts: [], deck: null, name: "", fmt: "standard", seed: 0, warned: false};
+let ROOMNS = null;
+async function roomNs() {
+  if (ROOMNS !== null) return ROOMNS;
+  try { ROOMNS = (typeof claude !== "undefined" && claude.use) ? await claude.use("room") : null; } catch (e) { ROOMNS = null; }
+  return ROOMNS;
+}
 const netOn = () => !!(NET.room && NET.started);
 function netStatus(t) { const el = $("#onlineStatus"); if (el) el.textContent = t; }
 function netHash(st) {  // 盤面の要約：ターン・手番・ライフ・リザーブ・手札とデッキの枚数・場のカード
@@ -1933,143 +1930,69 @@ function netHash(st) {  // 盤面の要約：ターン・手番・ライフ・�
   let h = 0; for (const ch of s.join("|")) h = (h * 31 + ch.charCodeAt(0)) | 0;
   return h;
 }
-function netSendRaw(m) { try { if (NET.conn && NET.conn.open) NET.conn.send(m); } catch (e) {} }
-function netHello() { netSendRaw({t: "hello", seat: NET.seat, name: NET.name, fmt: NET.fmt, seed: NET.seed, deck: NET.started ? null : NET.deck, seq: NET.seq, started: NET.started}); }
-const netPresence = netHello;  // デッキを出したとき（room 版の名前のまま呼ばれる）
-function netOpp() { return NET.opp && NET.conn && NET.conn.open ? {presence: NET.opp} : null; }
-function peerOk() { return typeof Peer !== "undefined"; }
-function newPeer(id) {
-  return new Promise((res, rej) => {
-    const p = id ? new Peer(id, {debug: 0}) : new Peer({debug: 0});
-    const t = setTimeout(() => { try { p.destroy(); } catch (e) {} rej({type: "timeout"}); }, 15000);
-    p.on("open", () => { clearTimeout(t); res(p); });
-    p.on("error", e => { clearTimeout(t); rej(e); });
-  });
-}
-// 受けたつながり（部屋を作った側）／つないだつながり（入った側）を NET.conn にして、やり取りを始める
-function netAttach(c) {
-  if (NET.conn && NET.conn !== c) { try { NET.conn.close(); } catch (e) {} }
-  NET.conn = c;
-  c.on("open", () => { netHello(); if (NET.started) netSendRaw({t: "sync", seq: NET.seq}); netLobbyOrStatus(); });
-  c.on("data", m => netRecv(m));
-  c.on("close", () => { if (NET.conn !== c) return; NET.conn = null; netLobbyOrStatus(); if (!NET.closing) netRedial(); });
-  c.on("error", () => {});
-  if (c.open) { netHello(); if (NET.started) netSendRaw({t: "sync", seq: NET.seq}); }
-}
-function netLobbyOrStatus() {
-  if (!NET.started) return onlineLobby();
-  let b = $("#netBadge");
-  if (!b) { b = document.createElement("div"); b.id = "netBadge"; document.body.appendChild(b); }
-  { const ok = NET.conn && NET.conn.open; b.textContent = ok ? "相手とつながっている" : "相手とのつながりが切れた（つなぎ直している…）"; b.className = ok ? "ok" : "ng"; }
-}
-// 入った側（p2）はつながりが切れたら、部屋を作った側へつなぎ直す
-function netRedial() {
-  if (NET.seat !== "p2" || !NET.room || NET.closing) return;
-  clearTimeout(NET.retry);
-  NET.retry = setTimeout(() => {
-    if (!NET.room || NET.closing || (NET.conn && NET.conn.open)) return;
-    try { if (NET.room.disconnected) NET.room.reconnect(); } catch (e) {}
-    try { netAttach(NET.room.connect(PEER_PREFIX + NET.code, {reliable: true})); } catch (e) {}
-    netRedial();
-  }, 3000);
-}
-function netWirePeer(p) {
-  p.on("connection", c => {
-    if (NET.seat !== "p1") { c.close(); return; }
-    if (NET.conn && NET.conn.open && NET.started) { c.on("open", () => { c.send({t: "full"}); setTimeout(() => c.close(), 300); }); return; }  // 3人目は断る
-    netAttach(c);
-  });
-  p.on("disconnected", () => { if (!NET.closing) setTimeout(() => { try { if (NET.room === p && p.disconnected && !p.destroyed) p.reconnect(); } catch (e) {} }, 2000); });
-  p.on("error", e => { if (e && e.type === "peer-unavailable") { netStatus("その番号の部屋が見つからない（作った側がページを閉じていない？）"); netLobbyOrStatus(); } });
-}
-function netRecv(m) {
-  if (!m || typeof m !== "object") return;
-  if (m.t === "full") return say("その部屋はもう2人で対戦中");
-  if (m.t === "hello") {
-    if (m.seat === NET.seat) { netStatus("相手と同じ席になった。部屋を作り直して"); return; }
-    NET.opp = m;
-    if (!NET.started) { onlineLobby(); if (NET.deck && m.deck) netStart({presence: m}); }
-    else netLobbyOrStatus();
-    return;
+function netPresence() {
+  if (!NET.room) return;
+  // 4KB に収まるよう、直近の手から入るだけ載せる
+  let acts = NET.acts.filter(x => !x.peer).slice(-16), body;
+  for (;;) {
+    body = {g: "bspi", seat: NET.seat, name: NET.name, fmt: NET.fmt, seed: NET.seed, deck: NET.started ? null : NET.deck, acts, code: NET.code};
+    if (JSON.stringify(body).length < 3600 || acts.length <= 1) break;
+    acts = acts.slice(1);
   }
-  if (m.t === "sync") {  // 相手が持っていない手を送り直す
-    for (const x of NET.acts) if (x.n > m.seq) netSendRaw({t: "act", n: x.n, a: x.a, h: x.h, p: x.p});
-    return;
-  }
-  if (m.t === "act") return netTake(m);
+  NET.room.presence(body).catch(() => {});
 }
-let netQ = [], netBusy = false;
-async function netTake(x) {
-  netQ.push(x);
-  if (netBusy || !NET.started) return;
-  netBusy = true;
-  try {
-    let moved = false;
-    netQ.sort((a, b) => a.n - b.n);
-    while (netQ.length) {
-      const y = netQ[0];
-      if (y.n <= NET.seq) { netQ.shift(); continue; }
-      if (y.n !== NET.seq + 1) { netSendRaw({t: "sync", seq: NET.seq}); break; }  // 抜けがある：取り寄せる
-      netQ.shift();
-      const who = y.p || (NET.seat === "p1" ? "p2" : "p1");
-      try { Engine.apply(G.st, who, y.a); }
-      catch (e) { netWarn("相手の手がこちらの盤面では通らなかった（" + e.message + "）"); netQ = []; break; }
-      NET.seq += 1; NET.acts.push({n: y.n, a: y.a, h: y.h, p: who, peer: true}); moved = true;
-      if (y.h !== netHash(G.st)) netWarn("盤面が相手とずれた");
-    }
-    if (moved) { V = Engine.view(G.st, ME); ver += 1; await preload(); render(); saveSoon(); }
-  } finally { netBusy = false; }
+function netOpp() {
+  if (!NET.room) return null;
+  const ps = NET.room.peers().filter(x => !x.sameTab && x.presence && x.presence.g === "bspi" && x.presence.code === NET.code);
+  return ps.find(x => x.presence.seat && x.presence.seat !== NET.seat) || null;
 }
 async function onlineEnter(code, want) {
-  if (!peerOk()) return say("通信の部品（PeerJS）が読めなかった。ネットにつながっているか確かめて、開き直して");
+  const ns = await roomNs();
+  if (!ns) return say("2人対戦はここでは使えない（招待された人どうしで claude.ai に入っているときだけ使える。公開リンクで開いたページや、サインインしていないときは使えない）");
   code = String(code || "").replace(/\D/g, "").slice(0, 6);
-  if (want === "p2" && code.length < 4) return say("部屋の番号を入れて");
-  await onlineLeave(true);
-  NET.closing = false;
-  Object.assign(NET, {code, seat: want, started: false, seq: 0, acts: [], deck: null, warned: false, opp: null,
-    name: $("#pname") ? ($("#pname").value || "あなた") : "あなた", fmt: FORMAT, seed: want === "p1" ? Math.floor(Math.random() * 2 ** 30) : 0});
-  netStatus(want === "p1" ? "部屋を作っている…" : "部屋につないでいる…");
-  try {
-    if (want === "p1") {
-      for (let i = 0; ; i++) {  // 番号がほかの人と重なったら作り直す
-        try { NET.room = await newPeer(PEER_PREFIX + NET.code); break; }
-        catch (e) { if (e && e.type === "unavailable-id" && i < 5) { NET.code = String(Math.floor(100000 + Math.random() * 900000)); continue; } throw e; }
-      }
-    } else {
-      NET.room = await newPeer();
-    }
-  } catch (e) { NET.room = null; netStatus(""); return say("つなぎ役のサーバーに入れなかった（" + (e && e.type || "通信") + "）。少しして試して"); }
-  netWirePeer(NET.room);
-  if (want === "p2") {
-    const c = NET.room.connect(PEER_PREFIX + NET.code, {reliable: true});
-    netAttach(c);
-    setTimeout(() => { if (NET.room && !(NET.conn && NET.conn.open) && !NET.started) netStatus("まだつながらない。番号が合っているか、相手が部屋を作ったままか確かめて"); }, 8000);
+  if (code.length < 4) return say("部屋の番号（4けた）を入れて");
+  if (NET.room) { try { await NET.room.leave(); } catch (e) {} }
+  let r; try { r = await ns.join("bspi-" + code); } catch (e) { return say("部屋に入れなかった（" + (e && e.code || "通信") + "）。少しして試して"); }
+  Object.assign(NET, {room: r, code, started: false, seq: 0, acts: [], deck: null, warned: false, name: $("#pname") ? ($("#pname").value || "あなた") : "あなた", fmt: FORMAT, seed: 0});
+  NET.seat = want;
+  if (want === "p2") {  // 入る側：先にいる人が p2 なら p1 に回る
+    await sleep(800);
+    const o = netOpp() || r.peers().find(x => !x.sameTab && x.presence && x.presence.g === "bspi");
+    if (o && o.presence.seat === "p2") NET.seat = "p1";
   }
-  onlineLobby();
+  if (NET.seat === "p1") NET.seed = Math.floor(Math.random() * 2 ** 30);
+  if (NET.sub) NET.sub();
+  NET.sub = r.onPeers(netPeers, () => netStatus("部屋とのつながりが切れた。入り直して"));
+  netPresence(); onlineLobby();
 }
-async function onlineCreate() { await onlineEnter(String(Math.floor(100000 + Math.random() * 900000)), "p1"); }
+async function onlineCreate() { await onlineEnter(String(Math.floor(1000 + Math.random() * 9000)), "p1"); }
 async function onlineJoin() { await onlineEnter($("#roomCode").value, "p2"); }
-async function onlineLeave(quiet) {
-  NET.closing = true; clearTimeout(NET.retry);
-  try { if (NET.conn) NET.conn.close(); } catch (e) {}
-  try { if (NET.room) NET.room.destroy(); } catch (e) {}
-  NET.conn = null; NET.room = null; NET.started = false; NET.opp = null; netQ = [];
-  const b = $("#netBadge"); if (b) b.remove();
-  if (!quiet) onlineLobby();
+async function onlineLeave() {
+  if (NET.sub) NET.sub(); NET.sub = null;
+  if (NET.room) { try { await NET.room.leave(); } catch (e) {} }
+  NET.room = null; NET.started = false; onlineLobby();
 }
 function onlineLobby() {
   const el = $("#onlineStatus"); if (!el) return;
   const box = $("#onlineBox");
-  if (!NET.room) { if ($("#onlineIn")) $("#onlineIn").hidden = false; if ($("#onlineOut")) $("#onlineOut").hidden = true; return; }
+  if (!NET.room) { el.textContent = ""; if ($("#onlineIn")) $("#onlineIn").hidden = false; if ($("#onlineOut")) $("#onlineOut").hidden = true; return; }
   if (box) box.open = true;
   $("#onlineIn").hidden = true; $("#onlineOut").hidden = false;
   const o = netOpp();
   $("#roomNo").textContent = NET.code;
-  el.textContent = !o ? (NET.seat === "p1" ? "相手を待っている（この番号を伝えて、相手に「入る」を押してもらう）" : "部屋につないでいる…")
+  el.textContent = !o ? "相手を待っている（この番号を伝えて、相手に「入る」を押してもらう）"
     : `相手：${o.presence.name || "相手"} が入った。` + (NET.deck ? (o.presence.deck ? "始める…" : "相手のデッキを待っている") : "デッキを選んで「このデッキで始める」を押す") + (o.presence.deck && !NET.deck ? "（相手は準備できた）" : "");
 }
-// デッキを出したとき（ロビーから呼ばれる）
-function netPeers() { const o = netOpp(); onlineLobby(); if (o && NET.deck && o.presence.deck && !NET.started) netStart(o); }
+// 部屋の様子が変わった：相手が入った・デッキを出した・手を打った
+function netPeers() {
+  const o = netOpp();
+  if (!NET.started) {
+    onlineLobby();
+    if (o && NET.deck && o.presence.deck) netStart(o);
+    return;
+  }
+  if (o) netCatchUp(o);
+}
 async function netStart(o) {
   if (NET.started) return;
   NET.started = true;
@@ -2082,19 +2005,36 @@ async function netStart(o) {
     Engine.apply(G.st, "p1", {type: "deck", cards: P.p1.deck, name: P.p1.name});
     Engine.apply(G.st, "p2", {type: "deck", cards: P.p2.deck, name: P.p2.name});
   } catch (e) { NET.started = false; return say("デッキを出せなかった：" + e.message); }
-  NET.seq = 0; NET.acts = []; NET.warned = false;
-  netHello();
+  NET.seq = 0; NET.acts = []; netPresence();
   V = await api("/api/state?as=" + ME); ver = V.ver; $("#lobby").innerHTML = ""; scrollTo(0, 0); await preload(); render(); saveSoon();
-  if (netQ.length) netTake({n: -1});
+  netWarned0();
 }
 // 自分の手を送る（api の /api/action から呼ばれる。エンジンで通った手だけ）
 function netSend(a) {
   NET.seq += 1;
-  const x = {n: NET.seq, a, h: netHash(G.st), p: ME};
-  NET.acts.push(x);
-  netSendRaw({t: "act", n: x.n, a: x.a, h: x.h, p: x.p});
+  NET.acts.push({n: NET.seq, a, h: netHash(G.st)});
+  if (NET.acts.length > 40) NET.acts = NET.acts.slice(-40);
+  netPresence();
+}
+let netBusy = false;
+async function netCatchUp(o) {
+  if (netBusy) return; netBusy = true;
+  try {
+    const acts = (o.presence.acts || []).slice().sort((x, y) => x.n - y.n);
+    let moved = false;
+    for (const x of acts) {
+      if (x.n <= NET.seq) continue;
+      if (x.n !== NET.seq + 1) { netWarn("相手の手がいくつか届かなかった"); break; }
+      try { Engine.apply(G.st, o.presence.seat, x.a); }
+      catch (e) { netWarn("相手の手がこちらの盤面では通らなかった（" + e.message + "）"); break; }
+      NET.seq += 1; moved = true;
+      if (x.h !== netHash(G.st)) netWarn("盤面が相手とずれた");
+    }
+    if (moved) { V = Engine.view(G.st, ME); ver += 1; await preload(); render(); saveSoon(); }
+  } finally { netBusy = false; }
 }
 function netWarn(t) { if (NET.warned) return; NET.warned = true; say(t + "。この対戦は続けにくいので、ロビーから新しく始めて"); }
+function netWarned0() { NET.warned = false; }
 // 対戦を終えて部屋を出る（ロビーへ）
 async function netQuit() {
   await onlineLeave();
@@ -2102,29 +2042,18 @@ async function netQuit() {
   G.st = Engine.newGame(FORMAT, undefined, [store.get("batspiName") || "あなた", "CPU"]); aiMem = {};
   V = await api("/api/state?as=" + ME); ver = V.ver; render();
 }
-// 前の2人対戦に戻る（再読み込みのあと）。つなぎ直して、足りない手をお互いに取り寄せる
+// 前の2人対戦に戻る（再読み込みのあと）。相手のページに残っている手で追いつく
 async function netResume(s) {
-  if (!peerOk()) return say("通信の部品（PeerJS）が読めなかった。ネットにつながっているか確かめて、開き直して");
-  const o = s.online;
-  await onlineLeave(true); NET.closing = false;
+  const o = s.online, ns = await roomNs();
+  if (!ns) return say("2人対戦はここでは使えない");
+  let r; try { r = await ns.join("bspi-" + o.code); } catch (e) { return say("部屋に入れなかった。少しして試して"); }
   await loadFormat(s.st.format || "standard"); FORMAT = s.st.format || "standard";
-  Object.assign(NET, {code: o.code, seat: o.seat, started: true, seq: o.seq, acts: o.acts || [], deck: null, name: o.name, fmt: FORMAT, seed: s.st.seed, warned: false, opp: null});
+  Object.assign(NET, {room: r, code: o.code, seat: o.seat, started: true, seq: o.seq, acts: o.acts || [], deck: null, name: o.name, fmt: FORMAT, seed: s.st.seed, warned: false});
   ME = o.seat; AIP = ME === "p1" ? "p2" : "p1";
   G.st = s.st; aiMem = {};
+  if (NET.sub) NET.sub(); NET.sub = r.onPeers(netPeers, () => {});
+  netPresence();
   V = await api("/api/state?as=" + ME); ver = V.ver; await preload(); $("#lobby").innerHTML = ""; render();
-  try {
-    if (o.seat === "p1") {  // 部屋の名前を取り直す（前のつながりがサーバーに残っている間は取れないので、少し待ってくり返す）
-      for (let i = 0; ; i++) {
-        try { NET.room = await newPeer(PEER_PREFIX + o.code); break; }
-        catch (e) { if (e && e.type === "unavailable-id" && i < 20) { netLobbyOrStatus(); await sleep(3000); continue; } throw e; }
-      }
-      netWirePeer(NET.room);
-    } else {
-      NET.room = await newPeer(); netWirePeer(NET.room);
-      netAttach(NET.room.connect(PEER_PREFIX + o.code, {reliable: true})); netRedial();
-    }
-  } catch (e) { say("つなぎ役のサーバーに入れなかった（" + (e && e.type || "通信") + "）。少しして「続きから」をもう一度"); }
-  netLobbyOrStatus();
 }
 // 2人対戦の決着のあとの「新しく始める」は、部屋を出てロビーへ
 { const _ng = newGame; newGame = async function () { if (netOn()) return netQuit(); return _ng(); }; }
@@ -3368,74 +3297,6 @@ function presetDeck(name) { const t = allDecks()[name]; if (t != null) { $("#dec
 let MY = {};
 try { MY = JSON.parse(store.get("batspiMyDecks") || "{}") || {}; } catch (e) { MY = {}; }
 const allDecks = () => Object.assign({}, DECKS, MY);
-// ---- ログイン（Pages 版だけ・2026-12-14 ユーザー指示「ログイン機能。デッキがスマホと PC で共有されなくて不便。ID とパスワードで雑に」）
-// 2026-12-14 ユーザー指示で、パスワード無し・ユーザー名だけに簡素化。保存先は Firestore の decks/<ユーザー名> にマイデッキ全体を json 1本。REST で呼ぶ。
-// ログインしたとき、ゲストの端末にあるマイデッキは名前で照合して登録する。同じ名前で中身が違うものは、1つずつ上書きするか聞く。
-const ACCT = {apiKey: "", project: "battlespirits-66263"};
-const acctOn = () => /^[a-z][a-z0-9-]{3,}$/.test(ACCT.project);
-let acct = null;  // {id}
-try { acct = JSON.parse(store.get("batspiAcct") || "null"); } catch (e) { acct = null; }
-const acctSave = () => store.set("batspiAcct", JSON.stringify(acct));
-const acctDocUrl = () => `https://firestore.googleapis.com/v1/projects/${ACCT.project}/databases/(default)/documents/decks/${encodeURIComponent(acct.id.toLowerCase())}` + (ACCT.apiKey && !/^__/.test(ACCT.apiKey) ? "?key=" + ACCT.apiKey : "");
-async function acctPull() {  // ユーザー名のマイデッキ（無ければ {}）
-  const r = await fetch(acctDocUrl());
-  if (r.status === 404) return {};
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error((j.error && j.error.message) || "HTTP " + r.status);
-  const s = j.fields && j.fields.json && j.fields.json.stringValue;
-  return s ? JSON.parse(s) || {} : {};
-}
-async function acctPush(decks) {
-  const u = acctDocUrl(), r = await fetch(u + (u.includes("?") ? "&" : "?") + "updateMask.fieldPaths=json", {method: "PATCH", headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({fields: {json: {stringValue: JSON.stringify(decks)}}})});
-  if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error((j.error && j.error.message) || "HTTP " + r.status); }
-}
-const deckNorm = t => String(t).replace(/^#.*\n?/, "").split("\n").map(s => s.trim()).filter(Boolean).join("\n");
-const deckN = t => { try { return Engine.parseDeck(t).length + "枚"; } catch (e) { return "?枚"; } };
-// この端末のマイデッキ（ゲスト）をアカウントへ：名前が無ければ登録、同じなら何もしない、中身が違えば1つずつ聞く
-async function acctMerge() {
-  const cloud = await acctPull(), local = MY, merged = Object.assign({}, cloud);
-  let add = 0, over = 0, keep = 0;
-  for (const [name, text] of Object.entries(local)) {
-    if (!(name in cloud)) { merged[name] = text; add++; continue; }
-    if (deckNorm(cloud[name]) === deckNorm(text)) continue;
-    if (await ask(`マイデッキ「${name}」は、このユーザー名にも同じ名前で中身の違うデッキがある（この端末 ${deckN(text)}／保存済み ${deckN(cloud[name])}）。この端末のデッキで上書きする？（「いいえ」なら保存済みのまま）`)) { merged[name] = text; over++; } else keep++;
-  }
-  MY = merged; store.set("batspiMyDecks", JSON.stringify(MY));
-  if (add || over) await acctPush(MY);
-  return {add, over, keep};
-}
-async function acctLoad() {  // 起動時：ユーザー名のデッキを正とする。読めなければ端末のままで進む
-  try { MY = await acctPull(); store.set("batspiMyDecks", JSON.stringify(MY)); } catch (e) {}
-  refreshDeckLists();
-}
-async function acctLogin() {
-  const id = ($("#acctId").value || "").trim(), st = $("#acctMsg");
-  if (!/^[A-Za-z0-9_.-]{3,20}$/.test(id)) { st.textContent = "ユーザー名は半角の英数字と _ . - で3〜20文字"; return; }
-  acct = {id}; acctSave();
-  let r; try { r = await acctMerge(); } catch (e) { r = null; }
-  refreshDeckLists();
-  await say(r ? `ユーザー名「${acct.id}」で入った。` + (r.add || r.over || r.keep ? `この端末のデッキ：新しく登録 ${r.add}・上書き ${r.over}・保存済みのまま ${r.keep}。` : "") + "ほかの端末も同じユーザー名で入れば、同じマイデッキが使える。"
-    : `ユーザー名「${acct.id}」で入った（保存済みのデッキを読めなかった。通信を確かめて、もう一度入って）`);
-}
-async function acctLogout() {
-  if (!await ask("ログアウトする？（この端末のマイデッキは消える。ユーザー名のほうには残っている）")) return;
-  acct = null; store.set("batspiAcct", "null"); MY = {}; store.set("batspiMyDecks", "{}");
-  refreshDeckLists();
-}
-function acctRender() {
-  const box = $("#acctBox"); if (!box) return;
-  if (!acctOn()) { box.innerHTML = ""; return; }
-  const key = acct ? acct.id : "";
-  if (box.dataset.k === key && box.innerHTML) return;  // 入力中の欄を消さない
-  box.dataset.k = key;
-  box.innerHTML = acct
-    ? `<p class="mini">ユーザー名：<b>${esc(acct.id)}</b>（マイデッキはこの名前で保存。ほかの端末でも同じ名前で入れば使える） <button onclick="acctLogout()">ログアウト</button></p>`
-    : `<p style="margin:8px 0 2px"><b>マイデッキをスマホと PC で共有</b>：<input id="acctId" placeholder="ユーザー名（英数字 3〜20文字）" style="width:14em"> <button class="main" onclick="acctLogin()">ログイン</button></p>
-        <p class="mini" style="margin-top:0">パスワードは無い。同じ名前を打てば誰でも見える・書き換えられるので、被りにくい名前にして。初めての名前はそのまま登録になる。</p>
-        <p class="mini" id="acctMsg"></p>`;
-}
-
 let myDecksDoc = null;
 async function getMyDecksDoc() {
   if (myDecksDoc !== null) return myDecksDoc;
@@ -3449,7 +3310,6 @@ async function getMyDecksDoc() {
 }
 let myLoaded = false;
 async function loadMyDecks() {
-  if (acctOn() && acct) { await acctLoad(); return; }
   if (!myLoaded) {
     myLoaded = true;
     try { const d = await getMyDecksDoc(); if (d) { const s = await d.get(); if (s.exists) { MY = JSON.parse(s.data().json || "{}") || {}; store.set("batspiMyDecks", JSON.stringify(MY)); } } } catch (e) {}
@@ -3458,7 +3318,6 @@ async function loadMyDecks() {
 }
 async function saveMyDecks() {
   store.set("batspiMyDecks", JSON.stringify(MY));
-  if (acctOn() && acct) { try { await acctPush(MY); } catch (e) { say("ユーザー名への保存に失敗した（この端末には残っている）。通信を確かめて、もう一度登録して"); } return; }
   try { const d = await getMyDecksDoc(); if (d) await d.set({json: JSON.stringify(MY)}); } catch (e) { /* 端末には残っている */ }
 }
 // いまのフォーマットで使えるデッキか（エターナルは整備済みのカードしか読まないので、スタンダードの登録デッキは出さない）
@@ -3473,7 +3332,6 @@ function aiOptions() {
     Object.keys(MY).map(k => `<option value="deck:${esc(k)}">マイデッキ ${esc(k)}</option>`).join("") + `<option value="">おまかせ</option>`;
 }
 function refreshDeckLists() {
-  acctRender();
   if ($("#presetBtns")) $("#presetBtns").innerHTML = deckButtons();
   const sel = $("#aiColor"); if (!sel) return;
   const v = sel.value; sel.innerHTML = aiOptions(); sel.value = v; if (sel.value !== v) sel.value = "赤";
@@ -3513,30 +3371,14 @@ async function showResume() {
 // ---- カード画像：img/s0.json〜s11.json（{名前: base64 の webp}）に束ねてある。要る束だけ読む
 const IMG = {}, SHARDS = 12, shardState = {}, BLANK = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 function shardOf(no) { let h = 0; for (const ch of no) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h % SHARDS; }
-// GitHub Pages 版のカード画像（2026-12-08 ユーザー指示「画像が見つからない場合、公式サイトの画像でフォールバック」）
-// 手元から取り込んだ画像 → 公式サイトのカードリストの画像（直接表示。置き場所はカードごとに cards.json の im、無ければ <番号>.webp / <番号>_b.webp）→ 文字の札
-const OFFICIAL = "https://www.battlespirits.com/images/cardlist/", OFF_NG = new Set(), OFF_REV = {};
-function officialSrc(no, back) {
-  let c; try { c = Engine.getCard(no); } catch (e) { return null; }
-  const side = back && c.faces.B ? "B" : "A", stem = (c.im && c.im[side]) || (side === "B" ? no + "_b" : no);
-  const u = OFFICIAL + encodeURIComponent(stem) + ".webp";
-  if (OFF_NG.has(u)) return null;
-  OFF_REV[u] = [no, side === "B"];
-  return u;
-}
 function imgSrc(no, back) {
   if (back && IMG[no + "_b"]) return IMG[no + "_b"];
   if (IMG[no]) return IMG[no];
   const i = shardOf(no);
-  if (!shardState[i]) loadShard(i);  // 手元の画像があれば、読めたところで描き直す
-  return officialSrc(no, back) || textCard(no, back);
+  if (shardState[i] === "done") return textCard(no, back);  // 画像が無いカード（エターナルの古いカードなど）は文字の札
+  loadShard(i);
+  return BLANK;
 }
-// 公式サイトの画像が出せなかった（無い・通信できない）ら、その画像は文字の札に替え、以後は公式サイトに取りに行かない
-document.addEventListener("error", e => {
-  const el = e.target; if (!el || el.tagName !== "IMG") return;
-  const hit = OFF_REV[el.src]; if (!hit) return;
-  OFF_NG.add(el.src); el.src = textCard(hit[0], hit[1]);
-}, true);
 // 画像の無いカードを、名前・コスト・Lv/BP を書いた札（SVG）で出す
 const TEXT_CARD = {};
 function textCard(no, back) {
@@ -3572,66 +3414,18 @@ async function setFormat(fmt) {
 }
 let reRenderT = null;
 async function loadShard(i) {
-  // GitHub Pages 版：画像は公開の場所に置かない。手元の画像を選ぶと、この端末（IndexedDB）に覚えておき、ここで読む。無ければ文字の札
   if (shardState[i]) return;
   shardState[i] = "loading";
-  try { const obj = await idbGet("s" + i); if (obj) addImgs(obj); } catch (e) {}
-  shardState[i] = "done";
-  clearTimeout(reRenderT); reRenderT = setTimeout(() => { if (V && V.step !== "lobby") render(); else if ($("#dm")) dmRender(); }, 60);
-}
-function addImgs(obj) {
-  for (const [name, v] of Object.entries(obj)) {
-    if (IMG[name]) URL.revokeObjectURL(IMG[name]);
-    if (v instanceof Blob) { IMG[name] = URL.createObjectURL(v); continue; }
-    const bin = atob(v), u = new Uint8Array(bin.length);
-    for (let k = 0; k < bin.length; k++) u[k] = bin.charCodeAt(k);
-    IMG[name] = URL.createObjectURL(new Blob([u], {type: "image/webp"}));
-  }
-}
-let idbP = null;
-function idb() {
-  if (!idbP) idbP = new Promise((res, rej) => { const r = indexedDB.open("batspiImg", 1); r.onupgradeneeded = () => r.result.createObjectStore("s"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
-  return idbP;
-}
-async function idbGet(k) { const d = await idb(); return new Promise((res, rej) => { const r = d.transaction("s").objectStore("s").get(k); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
-async function idbPut(k, v) { const d = await idb(); return new Promise((res, rej) => { const t = d.transaction("s", "readwrite"); t.objectStore("s").put(v, k); t.oncomplete = () => res(); t.onerror = () => rej(t.error); }); }
-async function idbClear() { const d = await idb(); return new Promise((res, rej) => { const t = d.transaction("s", "readwrite"); t.objectStore("s").clear(); t.oncomplete = () => res(); t.onerror = () => rej(t.error); }); }
-// 手元の画像を取り込む：画像の束（s0.json〜s11.json）か、カードの画像（<カード番号>.webp・裏面は <番号>_b.webp）
-async function importImages(files) {
-  files = [...files]; if (!files.length) return;
-  const st = $("#imgStatus"); if (st) st.textContent = "読み込み中…";
-  const add = Array.from({length: SHARDS}, () => ({}));
-  let n = 0;
-  for (const f of files) {
-    const m = f.name.match(/^s(\d+)\.json$/i);
-    if (m && +m[1] < SHARDS) { try { Object.assign(add[+m[1]], JSON.parse(await f.text())); n += 1; } catch (e) {} continue; }
-    const w = f.name.match(/^(.+)\.webp$/i);
-    if (w) {
-      let name = w[1];
-      if (name.includes("_") && !name.endsWith("_b")) name = name.split("_")[0];  // 再録の番号付きは元の番号で
-      const no = name.endsWith("_b") ? name.slice(0, -2) : name;
-      add[shardOf(no)][name] = f; n += 1;
+  try {
+    const obj = await (await fetch(`img/s${i}.json`)).json();
+    for (const [name, b64] of Object.entries(obj)) {
+      const bin = atob(b64), u = new Uint8Array(bin.length);
+      for (let k = 0; k < bin.length; k++) u[k] = bin.charCodeAt(k);
+      IMG[name] = URL.createObjectURL(new Blob([u], {type: "image/webp"}));
     }
-  }
-  if (!n) { if (st) st.textContent = "読める画像が無かった（s0〜s11.json か <カード番号>.webp を選んで）"; return; }
-  let cnt = 0;
-  for (let i = 0; i < SHARDS; i++) {
-    if (!Object.keys(add[i]).length) continue;
-    const old = (await idbGet("s" + i)) || {};
-    await idbPut("s" + i, Object.assign(old, add[i]));
-    addImgs(add[i]); cnt += Object.keys(add[i]).length;
-  }
-  for (const k of Object.keys(shardState)) if (shardState[k] === "done") delete shardState[k];
-  if (st) st.textContent = `${cnt} 枚を取り込んだ（この端末に覚えた）`;
-  store.set("batspiImgCount", String(+(store.get("batspiImgCount") || 0) + cnt));
-  if (V && V.step !== "lobby") render(); else if ($("#dm")) dmRender();
-}
-async function clearImages() {
-  if (!await ask("この端末に覚えたカード画像を消す？")) return;
-  await idbClear(); for (const k of Object.keys(IMG)) { URL.revokeObjectURL(IMG[k]); delete IMG[k]; }
-  for (const k of Object.keys(shardState)) delete shardState[k];
-  store.set("batspiImgCount", "0"); if ($("#imgStatus")) $("#imgStatus").textContent = "消した";
-  if ($("#dm")) dmRender();
+    shardState[i] = "done";
+    clearTimeout(reRenderT); reRenderT = setTimeout(() => { if (V && V.step !== "lobby") render(); else if ($("#dm")) dmRender(); }, 60);
+  } catch (e) { shardState[i] = null; }
 }
 
 // ---- 効果の対象を選ぶ（prompt.kind === "choose"）
@@ -4682,24 +4476,16 @@ function renderLobby() {
   const saved = store.get("batspiDeck") || Object.values(DECKS)[0];
   $("#lobby").innerHTML = `<h2>バトスピ対戦（${V.format === "standard" ? "スタンダード" : "エターナル"}）</h2>
     <p class="mini">1行に「枚数 カード番号」か「枚数 カード名」。40枚以上・同名3枚まで・禁止制限はページが確かめる。入っているのはスタンダードのカードだけ。</p>
-    <div id="acctBox"></div>
     <div id="resume"></div>
     <details id="onlineBox" class="online"><summary>2人で対戦する（このページを開いている人と）</summary>
-      <p class="mini">片方が「部屋を作る」、もう片方がその番号で「入る」。それぞれデッキを選んで「このデッキで始める」を押すと始まる。離れた相手とも、このページの URL と部屋の番号を伝えれば遊べる（ブラウザどうしを直接つなぐ。つなぎ役に PeerJS の無料サーバーを使う）。</p>
+      <p class="mini">片方が「部屋を作る」、もう片方がその番号で「入る」。それぞれデッキを選んで「このデッキで始める」を押すと始まる。claude.ai でこのページに招待された人どうしで使える（公開リンクで開いたときやサインインしていないときは使えない）。</p>
       <div id="onlineIn"><p><button onclick="onlineCreate()">部屋を作る</button> <input id="roomCode" inputmode="numeric" placeholder="部屋の番号" style="width:7em"> <button onclick="onlineJoin()">入る</button></p></div>
       <div id="onlineOut" hidden><p>部屋 <b id="roomNo"></b> <button onclick="onlineLeave()">部屋を出る</button></p></div>
       <p class="mini" id="onlineStatus"></p>
     </details>
-    <details class="online" id="imgBox"><summary>カード画像（ふだんは公式サイトから・手元のファイルも使える）</summary>
-      <p class="mini">このページにはカード画像を置いていない。ふだんは公式サイトのカードリストの画像をそのまま表示する（出せないカードは名前・コスト・BP の札）。手元に画像があれば選ぶと、この端末に覚えてそちらを先に使う（通信が少なく速い）。画像の束（s0.json〜s11.json）か、カードの画像（&lt;カード番号&gt;.webp）。</p>
-      <p><label class="btnlike"><input type="file" multiple accept=".json,.webp" hidden onchange="importImages(this.files);this.value=''">ファイルを選ぶ</label>
-        <label class="btnlike"><input type="file" webkitdirectory hidden onchange="importImages(this.files);this.value=''">フォルダを選ぶ</label>
-        <button onclick="clearImages()">覚えた画像を消す</button></p>
-      <p class="mini" id="imgStatus"></p>
-    </details>
     <div class="grid2" style="margin:8px 0"><span>フォーマット</span><select id="fmtSel" onchange="setFormat(this.value)"><option value="standard"${V.format === "standard" ? " selected" : ""}>スタンダード</option><option value="eternal"${V.format === "eternal" ? " selected" : ""}>エターナル1期（BS01〜05・P001〜016）</option><option value="eternal2"${V.format === "eternal2" ? " selected" : ""}>エターナル2期（BS01〜BS09【超星】・SD01〜02・P001〜027・PX01〜07）</option><option value="eternal3"${V.format === "eternal3" ? " selected" : ""}>エターナル3期（BS01〜BS13【星空の王者】・SD01〜03・BSC05・P001〜047・PX01〜13）</option><option value="eternal4"${V.format === "eternal4" ? " selected" : ""}>エターナル4期（BS01〜BS18【覇王大決戦】・SD01〜03・SD06・BSC05・P001〜084・PX01〜19）</option><option value="eternal5"${V.format === "eternal5" ? " selected" : ""}>エターナル5期（BS01〜BS23・SD10〜17・P13-01〜28）</option><option value="eternal6"${V.format === "eternal6" ? " selected" : ""}>エターナル6期（〜BS30・SD19〜28・BSC15〜19・P14）</option><option value="eternal7"${V.format === "eternal7" ? " selected" : ""}>エターナル7期（BS31〜・弾ごとに公開）</option></select>
       <span>相手（CPU）のデッキ</span><select id="aiColor">${aiOptions()}</select>
-      <span>CPU の考え方</span><select id="aiMode"><option value="easy">かんたん（速い）</option></select></div>
+      <span>CPU の考え方</span><select id="aiMode"><option value="easy">かんたん（速い）</option><option value="claude">Claude（賢い・1手数秒）</option></select></div>
     <p class="mini" style="margin-bottom:2px">デッキを入れる（押すと今のデッキと入れ替わる）</p>
     <p id="presetBtns">${deckButtons()}</p>
     <p><button onclick="sampleDeck()">ほかの色のスターターを入れる</button> <button onclick="registerDeck()">今のデッキをマイデッキに登録</button></p>
