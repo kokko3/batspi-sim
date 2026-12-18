@@ -2464,6 +2464,7 @@ function condOk0(st, p, c, srcUid, A = null) {
   if (c.t === "self_cores_ge") { const fc = pl.field.find(x => x.uid === srcUid); return !!fc && Math.max(totalCores(st, p, fc), ...groupFlags(st, p, fc, "coresAtLeast").map(x => x.v || 0)) >= c.n; }  // coresAtLeast：コアが v 個置かれているものとして扱う（5期 BS23-053）  // 部品：このカードのコアが N 個以上（3期「このネクサス上のコア3個を置くことで」）
   if (c.t === "burst_card") { const be = st.burstEv && st.burstEv[p], bc = be && be.card; if (!bc || !cardOk(st, p, null, face(bc.no, bc.side || "A"), c.f || {}, true)) return false; if (c.bpMin != null) { let b = bc.bp; if (b == null) { try { const r = cardAt(st, bc.uid); b = bp(st, r[0], r[2]); } catch (e) { b = 0; } } return b >= c.bpMin; } return true; }  // bpMin：そのカードの BP（破壊されたときの BP／アタックしたスピリットの今の BP）が N 以上（4期 BS15-034・X01）  // 部品：このバースト発動時に破壊された（バーストの出来事のカードが f に合う）。4期 BS14-061
   if (c.t === "cores_total_ge") return pl.cores.reserve + pl.cores.trash + pl.field.reduce((t, x) => t + totalCores(st, p, x), 0) >= c.n;  // 部品：自分のフィールド/リザーブ/トラッシュのコアが合計 n 個以上（4期 BS14-X03）
+  if (c.t === "song_on") return !!songCard(st, c.who === "op" ? other(p) : p, false);  // 6期【歌】を持つマジックカードがフィールドにある
   if (c.t === "colors_ge") { const q = c.who === "op" ? other(p) : p, set = new Set(); for (const x of st.players[q].field) { if (x.under === true) continue; const k = face(x.no, x.side || "A").kind; if (k === "spirit" || k === "token" || (c.nexus && k === "nexus")) for (const ch of (face(x.no, x.side || "A").attributes || "")) if ("赤紫緑白黄青".includes(ch)) set.add(ch); } return set.size >= c.n; }  // 部品：相手（who op）のフィールドのスピリット（nexus:true ならネクサスも）の色が n 色以上（4期 BS15-041・082）
   if (c.t === "tapped_ge") return Object.values(st.players).reduce((t, pl2) => t + pl2.field.filter(x => x.under !== true && x.state === "tapped" && ["spirit", "token"].includes(face(x.no, x.side || "A").kind)).length, 0) >= c.n;  // 部品：お互いのフィールドの疲労状態のスピリットが合計 n 体以上（4期 BS15-026）
   if (c.t === "step_main_op") return st.step === "main" && st.active !== p;  // 部品：相手のメインステップ中（4期 BS17-032）
@@ -2888,6 +2889,8 @@ function targetsOf(st, A) {
 }
 // 「Xすることで、Y」の may（both）：X（may の後ろから ifdid まで）と Y（その後ろ）を両方行えるか。
 // 分かるものだけ見る：選ぶ相手がいるか・手札の枚数・リザーブのコア・このスピリットを回復／疲労させられるか。分からないものは行えるとみなす
+const isSongFc = c => /タイプ：歌/.test(face(c.no, c.side || "A").effect || "");  // 6期【タイプ：歌】のマジックカード
+function songCard(st, q, trash) { const pl = st.players[q], c = (pl.stay || []).find(isSongFc); if (c) return {c, from: "stay"}; const t = trash && pl.trash.find(x => isSongFc(x) && face(x.no, x.side || "A").kind === "magic"); return t ? {c: t, from: "trash"} : null; }
 function mayBothOk(st, p, A, steps) {
   const pl = st.players[p], src = pl.field.find(x => x.uid === A.src);
   let j = A.pc + 1; while (j < steps.length && steps[j].op !== "ifdid") j++;
@@ -2906,6 +2909,7 @@ function mayBothOk(st, p, A, steps) {
     if (t.op === "sel" && t.who !== "op" && !selOk(t)) return false;
     if (t.op === "hand" && t.who !== "op" && typeof t.n === "number" && pl.hand.filter(c => typeOk(face(c.no, c.side || "A").kind, t.type, t.f)).length < (t.upto ? 1 : t.n)) return false;
     if (t.op === "pay" && t.cost && typeof t.n === "number" && reserveAvail(pl) < t.n) return false;
+    if (t.op === "song" && !songCard(st, t.who === "op" ? other(p) : p, t.trash)) return false;  // 6期【歌】：破棄・手札に戻す【歌】のマジックカードが無い
   }
   const b = steps.slice(j + 1).filter(t => t.op !== "ifdid");  // Y：本文
   if (!b.length) return true;
@@ -4314,7 +4318,7 @@ function execStep(st, p, s, A) {
     }
     case "designate": {
       const u = ctx.sel[0];
-      if (st.battle && st.battle.attacker === A.src && u && !st.battle.blocker) { st.battle.designated = u; log(st, p, `指定アタック：${cname(st, u)} にアタックする`); ctx.did = true; } else ctx.did = false;
+      if (st.battle && (st.battle.attacker === A.src || (s.atk && st.battle.player === p)) && u && !st.battle.blocker) { st.battle.designated = u; log(st, p, `指定アタック：${cname(st, u)} にアタックする`); ctx.did = true; } else ctx.did = false;  // atk：アタックしている自分のスピリットの指定アタック（6期 BSC18-006）
       break;
     }
     case "rsvmove": {
@@ -4322,6 +4326,35 @@ function execStep(st, p, s, A) {
       if (pl.cores.reserve < k) { ctx.did = false; break; }
       pl.cores.reserve -= k; pl.cores[s.to] += k; if (pl.soul === "reserve" && s.to === "trash") pl.soul = "trash";
       log(st, s.who === "op" ? other(p) : p, `リザーブのコア${k}個を${{void: "ボイド", life: "ライフ"}[s.to] || "トラッシュ"}へ`); ctx.did = k > 0; break;
+    }
+    case "myunit": {  // 部品 myunit（6期 BSC18【マイユニット】）：選んだスピリット（ctx.sel）をこのスピリットの隣に並べる。盤面の並びは持たないので記録だけ。疲労はさせない（未確認）
+      const pl = st.players[p], me = pl.field.find(x => x.uid === A.src), lined = (ctx.sel || []).map(u => pl.field.find(x => x.uid === u)).filter(Boolean);
+      if (!me || !lined.length) { ctx.did = false; break; }
+      st.myunit = {turn: st.turn, p, src: A.src, atk: st.battle ? st.battle.attacker : null, lined: lined.map(x => x.uid)};
+      log(st, p, `【マイユニット】：${cnameFc(me)} の隣に ${lined.map(x => cnameFc(x)).join("・")} を並べた`);
+      for (const w of (st.myunitWait || []).slice()) { if (w.src !== A.src || w.turn !== st.turn) continue; st.myunitWait = st.myunitWait.filter(x => x !== w);
+        if (lined.some(x => cardOk(st, p, x, face(x.no, x.side), w.f || {}, true))) (st.pend = st.pend || []).push({player: p, reason: `${face(w.no, w.side).name}：【マイユニット】で並べた時`, auto: {src: A.src, no: w.no, side: w.side, inline: {steps: w.steps, text: "（【マイユニット】で並べた時）"}, pc: 0, ctx: {sel: [], did: true, open: []}}}); }
+      for (const x of lined) fireEvent(st, "myunit", {owner: p, card: x, by: p});
+      fireEvent(st, "myunit_use", {owner: p, card: me, by: p});
+      ctx.did = true; break;
+    }
+    case "myunitWhen": {  // 部品 myunitWhen（6期 BSC18）：このアタックの【マイユニット】で f に合うスピリットを並べた時、steps。先に並べていれば今、まだなら並べたときに
+      const mu = st.myunit, pl = st.players[p];
+      if (mu && mu.turn === st.turn && mu.src === A.src && (!st.battle || mu.atk === st.battle.attacker)) {
+        const ok = mu.lined.some(u => { const x = pl.field.find(y => y.uid === u); return x && cardOk(st, p, x, face(x.no, x.side), s.f || {}, true); });
+        if (ok) { ctx.did = true; (st.pend = st.pend || []).push({player: p, reason: `${face(A.no, A.side).name}：【マイユニット】で並べた時`, auto: {src: A.src, no: A.no, side: A.side, inline: {steps: s.steps, text: "（【マイユニット】で並べた時）"}, pc: 0, ctx: {sel: [], did: true, open: []}}}); }
+        else ctx.did = false;
+        break;
+      }
+      (st.myunitWait = st.myunitWait || []).push({src: A.src, turn: st.turn, f: s.f, steps: s.steps, no: A.no, side: A.side}); ctx.did = false; break;
+    }
+    case "song": {  // 部品 song（6期【タイプ：歌】）：フィールドに置いた【歌】のマジックカード（pl.stay）を act discard：破棄／hand：手札に戻す（trash：トラッシュからも）
+      const q = s.who === "op" ? other(p) : p, pl = st.players[q], hit = songCard(st, q, s.trash), c = hit && hit.c, from = hit && hit.from;
+      if (!c) { ctx.did = false; log(st, p, "【歌】を持つマジックカードが無い"); break; }
+      if (from === "stay") pl.stay = pl.stay.filter(x => x !== c); else pl.trash = pl.trash.filter(x => x !== c);
+      if (s.act === "hand") { pl.hand.push({uid: c.uid, no: c.no, side: c.side || "A"}); log(st, q, `${face(c.no, c.side || "A").name} を手札に戻した`); }
+      else { pl.trash.push(c); log(st, q, `フィールドの ${face(c.no, c.side || "A").name} を破棄した`); }
+      ctx.did = true; break;
     }
     case "braveOff": {  // 部品 braveOff（5期 X13-11 ソードディスティニー）：選んだブレイヴ（ctx.sel）を合体先から外して破壊する。単体でフィールドにあれば破壊
       let n = 0;
@@ -4703,7 +4736,7 @@ const ACTIONS = {order: actOrder, mulligan: actMulligan, summon: actPlay, place:
   fuse: actFuse, split: actSplit, attack: actAttack, block: actBlock, no_block: actNoBlock, pass: actPass, op: actOp, done: actDone, choose: actChoose, activate: actActivate, kourin: actKourin, kengen: actKengen};
 
 root.Engine = {__battleNext: battleNext, RuleError, isEternal, FORMAT_NAME, hasKeishou, STEPS, STEP_JA, ZONE_JA, other, loadCards, getCard, face, lookup, parseDeck, checkDeck, limitOf, hasEraLimits, ERA_LIMITS,
-  newGame, apply, view, legal, runInline, payCost, mirageCost, soulMagicOk, lv1Cost, level, bp, totalCores, fieldSymbols, symsOf,
+  newGame, apply, view, legal, runInline, condOk, payCost, mirageCost, soulMagicOk, lv1Cost, level, bp, totalCores, fieldSymbols, symsOf,
   fieldAbilities: (st, uid) => { const [q, z, fc] = cardAt(st, uid); return z === "field" ? abilitiesOf(fc, st, q) : face(fc.no, fc.side || "A").abilities; },
   fuseBlock, fieldAbs, kourinOpts, kengenOpts, hasBurst, cardAt, tapHelpers, maxMatch, handPayOk, cards: () => CARDS, cardOk, selCands, blockers, mustBlock, forcedBlockers, abKw, canAttack, flashSummonAb, mustAttackers, magicOk, summonCapped, famsOf, ruleFlags, trashNameOf, curCost};
 })(typeof window !== "undefined" ? window : globalThis);

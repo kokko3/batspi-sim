@@ -204,6 +204,7 @@ function parseCond(c) {
   if (/^相手によって破壊された$/.test(c)) return {t: "died_byop", whole: true};
   if (/^相手の効果で破壊された$/.test(c)) return {t: "died_opfx", whole: true};  // 6期（『破壊時』の中）  // 4期（『破壊時』の中）
   if ((m = c.match(/^(自分|相手)のフィールドのスピリット\/ネクサスの色が(\d+)色以上$/))) return {t: "field_colors", who: WHO[m[1]], min: +m[2]};  // 4期
+  if ((m = c.match(/^【歌】を持つマジックカードが(自分|相手)のフィールドにある$/))) return {t: "song_on", who: WHO[m[1]]};  // 6期 BSC18
   if ((m = c.match(/^(自分|相手)のスピリットの色が(\d+)色以上$/))) return {t: "colors_ge", who: WHO[m[1]], n: +m[2]};  // 5期 X13-16
   if ((m = c.match(/^このスピリットのコアが(\d+)個$/))) return {t: "self_cores", n: +m[1]};  // 4期
   if ((m = c.match(/^(.*?)(自分|相手)の(.*?)(スピリット|ネクサス)が(\d+)(?:体|つ)$/))) { const f = parseDesc(m[1] + m[3]); return f && {t: "count", who: WHO[m[2]], type: TYPE[m[4]], f, min: +m[5], max: +m[5]}; }  // 4期「自分のスピリットが1体の間」
@@ -346,7 +347,8 @@ function sentence0(x) {
   if ((m = x.match(/^(.*?)(?:召喚された|アタックした|ブロックした)(?:⟦[両極]⟧)?(?:スピリット|アルティメット)のBP以下の(.+)$/))) { const r = sentence(m[1] + m[2]), sl = r && r.find(t => t.op === "sel"); if (sl) { sl.f = Object.assign({}, sl.f, {bpLeEv: true}); return r; } }
   { const rA = sentenceA(x); if (rA) return rA; }  // 5期 実装A（BS19〜BS21）
   { const r7 = sentence7(x); if (r7) return r7; }  // 7期（BS31〜）
-  { const r5x = sentence5x(x); if (r5x) return r5x; }  // 5期 2013年の年つき番号の商品（X13・EX13・SJ13・CP13・PX13）
+  { const r5x = sentence5x(x); if (r5x) return r5x; }
+  { const r6u = sentence6u(x); if (r6u) return r6u; }  // 6期 BSC18：【マイユニット】・【歌】  // 5期 2013年の年つき番号の商品（X13・EX13・SJ13・CP13・PX13）
   { const r37 = sentence37(x); if (r37) return r37; }  // 7期 BS37（【アクセル】の弾）
   { const r36 = sentence36(x); if (r36) return r36; }  // 7期 BS36
   // ===== 6期（2026-12-14）
@@ -1166,7 +1168,7 @@ function sentence0(x) {
 
 // 本文（複数の文）→ 手順。▶ の前はコスト
 // 読めない文は note（そこで止めて、その文だけ手動で処理してもらう）にする。読めた手順が1つも無ければ null
-const REAL = new Set(["extraTurn", "scry", "duel", "braveOff", "winGame", "deckPeek", "kouPick", "kouBack", "mirageDiscard", "godPay", "cnt", "kouDiscard", "magicField", "utrig", "xu", "xuHit", "under", "burstFlash", "coreTake", "noflash", "tenshouAlt", "sel", "tsel", "hsel", "act", "bp", "bpall", "rmcore", "addcore", "draw", "life", "mill", "open", "pick", "pay", "hand",
+const REAL = new Set(["extraTurn", "scry", "duel", "braveOff", "myunit", "myunitWhen", "song", "winGame", "deckPeek", "kouPick", "kouBack", "mirageDiscard", "godPay", "cnt", "kouDiscard", "magicField", "utrig", "xu", "xuHit", "under", "burstFlash", "coreTake", "noflash", "tenshouAlt", "sel", "tsel", "hsel", "act", "bp", "bpall", "rmcore", "addcore", "draw", "life", "mill", "open", "pick", "pay", "hand",
   "stayMagic", "flag", "summon", "token", "usemagic", "delay", "movecore", "soulto", "selfmill", "rsv2life", "magicback", "selev", "runkw", "unblockEvBp", "pickcolor", "soulmove", "handall", "lifeguard", "num", "selfback", "cancelfx", "choice", "symas", "endbattle", "kouboh", "designate", "skipRefresh", "rsvmove", "deadCoreMove", "turnRule", "coreToVoid", "revive", "burstSet", "burstDiscard", "burstReveal", "skipMainNext", "battleRule", "braveKill", "fushiFree", "turnTrig", "bunshin", "temoto"]);
 function splitText(text) {  // 。と▶で切る（“”の中は切らない）
   const out = []; let cur = "", q = 0;
@@ -1200,6 +1202,7 @@ function body(text, opt = {}) {
   // ▶ の前はコスト（全部払えなければ使えない）。▶ が無ければ nPre=0
   let nPre = 0; { let q = 0, i = 0; for (const ch of text) { if (ch === "“") q++; else if (ch === "”") q = Math.max(0, q - 1); if (!q && ch === "▶") { nPre = splitText(text.slice(0, i)).length; break; } i++; } }
   text = text.replace(/見ることができる。そのカードを好きなだけ自分のデッキの下に置ける。残ったカードは好きな順番でデッキの上に戻す/g, "見て、好きなだけ自分のデッキの下に置き、残りを上に戻す");
+  text = text.replace(/。(系統：「[^」]+」を持つスピリット)を並べた(?:とき|時)、/g, "。【マイユニット】で$1を並べた時、");  // 6期 BSC18-X03 の2文目
   text = text.replace(/([^。▷]+?)を破壊することで▷([^。]+)。ただし、『破壊時』効果は発揮されない/g, "$1を破壊時効果なしで破壊することで▷$2");  // 5期 X13-14
   text = text.replace(/(を疲労させることで▷このスピリットをBP\+)（疲労させたスピリットのBP）する/g, "$1疲労させたBPする");  // 5期 X13-04（sentence0 が（）を消すため）
   text = text.replace(/バトルしている(系統：「[^」]+」を持つ)自分のスピリット1体の合体可能なブレイヴ数を1つ増やし、自分の手札にあるブレイヴカード1枚を、直接合体するように、コストを支払わずに召喚する。ただし、『(?:このブレイヴの)?召喚時』効果は発揮しない。この効果で召喚したブレイヴは、フィールドに残せず、バトル終了時に破壊される(?:。この効果はターンに[1１]回しか使えない)?/g, "【剣運命】$1");  // 5期 X13-11 ソードディスティニー  // 部品 scry（BS33-064）
@@ -1284,6 +1287,8 @@ function parseEvent(c) {
   { const rA = parseEventA(c); if (rA) return rA; }  // 5期 実装A（BS19〜BS21）
   { const r7 = parseEvent7(c); if (r7) return r7; }  // 7期（BS31〜）
   if (SPLIT_ON) { const r6 = parseEvent6(c); if (r6) return r6; }  // 6期 v5.35〜
+  if (/^このスピリットを【マイユニット】で並べた$/.test(c)) return {ev: "myunit", subj: "self"};  // 6期 BSC18：このスピリットが【マイユニット】で並べられた
+  if (/^自分のスピリットが【マイユニット】を発揮した$/.test(c)) return {ev: "myunit_use", subj: "me"};  // 6期 BSC18-040
   { const mb = c.match(/^BPを比べ(.*?)自分の(.*?)スピリットが破壊された$/); if (mb) return parseEvent(`${mb[1]}自分の${mb[2]}スピリットがBP比べで破壊された`); }  // 5期 SJ13-22
   { const mc = c.match(/^相手がコスト(\d+)のマジックカードを使用した$/); if (mc) return {ev: "magic", subj: "opMagic", costIn: [+mc[1]]}; }  // 5期 SJ13-20（推定：「その効果発揮後」は使用した時として扱う）
   if (/^自分の(?:W)?Uトリガーがガードされた$/.test(c)) return {ev: "utrig", subj: "uGuardMe"};  // 6期
@@ -4242,6 +4247,31 @@ function sentence5x(x) {
   return null;
 }
 // @@ERA5-2013-END
+// @@ERA6-UNIT-BEGIN 6期 BSC18（2026-12-18）：【マイユニット】と【歌】を持つマジックカード（フィールドに置いたもの）
+function sentence6u(x) {
+  let m;
+  // 【マイユニット】のコスト：「系統：「詩姫」を持つ回復状態の自分のスピリットN体をこのスピリットの右隣/両隣に並べる」（部品 myunit。盤面の並びは持たないので、選ぶだけ。疲労はさせない（未確認））
+  if ((m = x.match(/^(.*?)回復状態の自分のスピリット(\d+)体をこのスピリットの(?:右隣|両隣)に並べる$/))) { const f = parseDesc(m[1]); if (!f) return null; return [{op: "sel", who: "me", type: "spirit", n: +m[2], upto: false, chooser: "me", f: Object.assign(f, {state: "up", notSelf: true})}, {op: "myunit"}]; }
+  // 「【マイユニット】で「X」/系統：「Y」を持つスピリットを並べた時、Z」（部品 myunitWhen：このアタックの【マイユニット】で並べたスピリットに合うものがあれば Z）
+  if ((m = x.match(/^【マイユニット】で(.+?)を並べた(?:時|とき)、(.+)$/))) { const d = m[1].replace(/スピリット$/, ""), f = parseDesc(d) || (/^「[^」]+」$/.test(d) ? {names: [d.slice(1, -1)]} : null); const r = f && sentence(m[2]); if (!r) return null; return [{op: "myunitWhen", f, steps: r.map(t => t.op === "flag" && t.tgt === "self" && t.dur === "static" ? Object.assign({}, t, {dur: "battle"}) : t)}]; }  // アタック時に起きる効果なので、このバトルの間
+  // 「（このバトル中、）アタックしている自分のスピリットは/に/を、Y」（【マイユニット】で並べたスピリットの効果。アタックしているスピリットを選んで Y）
+  if ((m = x.match(/^(?:(このバトル中|このターン中)、)?アタックしている自分のスピリット(は、?|に|を、?)(.+)$/))) {
+    const dur = m[1] === "このターン中" ? "turn" : "battle", ATK = {op: "sel", who: "me", type: "spirit", all: true, chooser: "me", f: {battle: "アタック"}};
+    let r = null, mm;
+    if (m[2] === "に" && (mm = m[3].match(/^([赤紫緑白黄青])のシンボル1つを追加する$/))) return [ATK, {op: "flag", tgt: "sel", k: "sym", v: mm[1], dur}];
+    if (m[2].startsWith("を") && /^相手は可能なら(?:(?:⟦両⟧)?スピリット(?:\/アルティメット)?で)?ブロックする$/.test(m[3])) return [ATK, {op: "flag", tgt: "sel", k: "forceBlock", v: {bf: {}}, dur}];
+    if (m[2].startsWith("は") && (mm = m[3].match(/^(.*?)相手の(.*?)スピリット1体を指定し、そのスピリットにアタックできる$/))) { r = sentence(`${mm[1]}相手の${mm[2]}スピリット1体を指定し、そのスピリットにアタックできる`); if (!r) return null; return r.map(t => t.op === "designate" ? Object.assign({}, t, {atk: true}) : t); }
+    if (m[2].startsWith("は")) { r = sentence("このスピリットは" + m[3]); if (!r || !r.length || !r.every(t => t.op === "flag" && t.tgt === "self")) return null; return [ATK].concat(r.map(t => Object.assign({}, t, {tgt: "sel", dur: t.dur === "static" ? dur : t.dur}))); }
+    return null;
+  }
+  // 【歌】を持つマジックカード（フィールドに置いたもの＝pl.stay）
+  if ((m = x.match(/^(自分|相手)のフィールドにある【歌】を持つマジックカード1枚を破棄する$/))) return [{op: "song", act: "discard", who: WHO[m[1]]}];
+  if ((m = x.match(/^自分のフィールド\/トラッシュにある【歌】を持つマジックカード1枚を手札に戻す$/))) return [{op: "song", act: "hand", who: "me", trash: true}];
+  if ((m = x.match(/^【歌】を持つマジックカードが自分のフィールドにある(?:とき|なら)、(?:さらに、)?(.+)$/))) { const r = sentence(m[1]); if (!r) return null; return [{op: "if", c: {t: "song_on", who: "me"}, skip: r.length}].concat(r); }
+  if ((m = x.match(/^【歌】を持つマジックカードが自分のフィールドにある間、(.+)$/))) { const r = sentence(m[1]); if (!r || !r.every(t => t.op === "flag")) return null; return [{op: "if", c: {t: "song_on", who: "me"}, skip: r.length}].concat(r); }  // 常在の効果は staticActive が if を見る
+  return null;
+}
+// @@ERA6-UNIT-END
 // @@BS37-BEGIN（7期 BS37：2026-12-16。PARTS.md 21章）
 function sentence37(x) {
   let m;
