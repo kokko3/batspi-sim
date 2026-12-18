@@ -2968,6 +2968,7 @@ function pickCands(st, p, s, ctx, A = null) {
     const fa = face(c.no); if (!typeOk(fa.kind, s.type, s.f)) return false;
     if (s.types && !s.types.includes(fa.kind)) return false;
     if (s.f && s.f.diffNameSelf && fa.name === srcName) return false;
+    if (s.f && s.f.notNameOnField && st.players[p].field.some(x => face(x.no, x.side).name === fa.name)) return false;  // notNameOnField：同じカード名の自分のスピリット/アルティメットがいるなら選べない（6期 BS27-006）
     return cardOk(st, p, null, fa, s.f || {});
   });
 }
@@ -3074,6 +3075,8 @@ function runAuto0(st, w) {
       if (add) s = Object.assign({}, s, {[key]: s[key] + add});
     }
     if (s.op === "oncename") { A.pc++; continue; }
+    if (s.op === "pickMod") { A.pc++; continue; }  // 部品 pickMod（6期 BS27-006）：同じ効果の pick の f に足す（下）
+    if (s.op === "pick") { const pm = steps.find(t => t.op === "pickMod"); if (pm) s = Object.assign({}, s, {f: Object.assign({}, s.f, pm.f)}); }
     if (s.op === "permod") { (A.adds = A.adds || []).push({op: s.tgt, key: s.key, add: s.add * perCount(st, p, s.cnt, A)}); A.pc++; continue; }
     if (s.f && s.f.costLeBk) { const g = Object.assign({}, s.f, {costMax: ctx.bkCost || 0}); delete g.costLeBk; s = Object.assign({}, s, {f: g}); }  // 絞り costLeBk：直前に braveKill で破壊したブレイヴ以下のコスト（5期 BS23-075）
     if (s.f && s.f.bpEqSel) { let b0 = -1; try { const r0 = cardAt(st, (ctx.sel || [])[0]); b0 = bp(st, r0[0], r0[2]); } catch (e) {} const g = Object.assign({}, s.f, {bpMax: b0, bpMin: b0}); delete g.bpEqSel; s = Object.assign({}, s, {f: g}); }  // 部品：f.bpEqSel＝選んだカードと同じBP（5期 BS19-080）
@@ -3360,6 +3363,9 @@ function runAuto0(st, w) {
         what: "hand", cards: pl.hand.map(c => ({uid: c.uid, no: c.no}))});
       return "wait";
     }
+    if (s.op === "hitOnceGame") { A.pc++; continue; }  // 部品 hitOnceGame（6期 BS28-065）：「このヒット効果はゲーム中に1回しか発揮しない」（下の if uhit で数える）
+    if (s.op === "if" && s.c && s.c.t === "uhit" && steps.some(t => t.op === "hitOnceGame") && condOk(st, p, s.c, A.src, A)) { const U = st.usesT = st.usesT || {}, k = `${A.src}#hitOnceGame`;
+      if (U[k]) { log(st, p, `${face(A.no, A.side).name}：このヒット効果はゲーム中に1回しか発揮しない（使用済み）`); A.pc += 1 + s.skip; continue; } U[k] = {turn: st.turn, n: 1}; }
     if (s.op === "if") { const okc = condOk(st, p, s.c, A.src, A); if (okc && s.chain) { ctx.chain = s.chain; const cc = st.players[p].field.find(x => x.uid === A.src); if (cc) fireEvent(st, "chain", {owner: p, card: cc, by: p, color: s.chain}); }  // 5期【連鎖】が発揮した（出来事 chain。s.chain＝連鎖の色。BS23-027・033）
       A.pc += okc ? 1 : 1 + s.skip; if (!okc && !s.chain) ctx.did = false; continue; }  // 条件を満たさないなら、その中の効果は発揮されていない（「この効果発揮後」「ifdid」用。連鎖は別）
     if (s.op === "pickcolor") {  // 「色1色を指定できる」：次の手順の対象が持つ色を、多い順に候補にする
