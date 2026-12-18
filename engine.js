@@ -1148,7 +1148,7 @@ function nextWindow0(st) {
     if (askOrder(st)) return true;
     const w = st.windows[0];
     if (!w.auto) { prompt(st, w.player, "window", {reason: w.reason}); return true; }
-    if (runAuto(st, w) === "wait") return true;
+    const r0 = runAuto(st, w); if (r0 === "wait") return true; if (r0 === "yield") continue;  // yield：前に置いた効果を先に処理して、あとでこの効果の続きへ
     st.windows.shift();
     if (w.auto && w.auto.burst) burstDone(st, w.player, w.auto.burst);
     if (w.auto && w.sumTrig) fireEvent(st, "summon_trig_done", {owner: w.player, card: {uid: w.auto.src, no: w.auto.no, side: w.auto.side}, by: w.player});
@@ -2698,7 +2698,7 @@ function fireEvent(st, ev, info) {
       if (ok && e.sole) ok = !!info.sole && info.how === "battle";  // 部品 ev sole：BP比べで相手のスピリットだけに破壊された（相手は破壊されていない。5期 BS19-091）
       if (ok && e.killerF) ok = !!info.killer && cardOk(st, q, info.killer, face(info.killer.no, info.killer.side), e.killerF, false);  // 部品 ev killerF：破壊したカード（自分の）が f に合う（5期 BS19-079）
       if (ok && e.srcF) ok = !!info.src && info.src.kind === e.srcKind && cardOk(st, q, null, face(info.src.no, info.src.side), e.srcF);
-      if (ok && e.byF) ok = !!info.blocker && cardOk(st, other(q), info.blocker, face(info.blocker.no, info.blocker.side), e.byF.bpLeSelf ? Object.assign({}, e.byF, {bpLeSelf: undefined, bpMax: bp(st, q, info.card && st.players[q].field.includes(info.card) ? info.card : c)}) : e.byF, false);  // ブロックしたスピリットの条件（bpLeSelf：ブロックされたスピリットのBP以下。5期）
+      if (ok && e.byF) ok = !!info.blocker && cardOk(st, other(q), info.blocker, face(info.blocker.no, info.blocker.side), e.byF.bpLeSelf ? Object.assign({}, e.byF, {bpLeSelf: undefined, bpLt: undefined, bpMax: bp(st, q, info.card && st.players[q].field.includes(info.card) ? info.card : c) - (e.byF.bpLt ? 1 : 0)}) : e.byF, false);  // ブロックしたスピリットの条件（bpLeSelf：ブロックされたスピリットのBP以下。5期）
       if (ok && e.paid) ok = !!info.paid;  // コストを支払って使用した（3期 神星の大神殿系）
       if (ok && ev === "bp_up") ok = e.magic ? info.by === q && !!info.magicFace && cardOk(st, q, null, info.magicFace, e.mf || {}) && (!e.atkOnly || (!!st.battle && st.battle.attacker === c.uid)) : info.by === q && !!info.flash;
       if (ok && ev === "jinari") ok = (!e.ex || info.ex) && (!e.notSelfSrc || info.srcUid !== c.uid);
@@ -2738,7 +2738,7 @@ function fireEvent(st, ev, info) {
       if (ok && e.hit) ok = !!info.hit;  // 6期：Uトリガーがヒットした
       if (ok && e.srcKinds) ok = e.srcKinds.includes(info.srcKind);
       if (ok && e.how) ok = e.how === "BP比べで" ? info.how === "battle" : info.by !== q && (e.how !== "相手の効果で" || info.how !== "battle");
-      if (ok) { const w = queueAbility(st, q, c, ab, EV_JA[ev], info.card && info.card.uid); if (w && w.auto && info.srcUid) w.auto.ctx.evSrc = info.srcUid; }
+      if (ok) { const w = queueAbility(st, q, c, ab, EV_JA[ev], info.card && info.card.uid); if (w && w.auto && info.srcUid) w.auto.ctx.evSrc = info.srcUid; if (w && w.auto && ev === "utrig" && zone === "hand") { w.auto.uCounter = true; w.auto.ctx.uHits = info.uHits || []; } }  // uCounter：【トリガーカウンター】（engine utrig が先に処理する）
     }
   }
   fireBurst(st, ev, info);
@@ -3058,6 +3058,7 @@ function runAuto0(st, w) {
     if (A.patch && A.patch.op === s.op) { s = Object.assign({}, s, A.patch, {f: A.patch.fRep || Object.assign({}, s.f, A.patch.f)}); delete A.patch; }
     if (A.adds) { const i = A.adds.findIndex(a => a.op === s.op); if (i >= 0) { const a = A.adds.splice(i, 1)[0]; s = Object.assign({}, s, {f: Object.assign({}, s.f)});
       if (a.key.startsWith("f.")) { const k = a.key.slice(2); if (s.f[k] != null) s.f[k] += a.add; } else s[a.key] = (s[a.key] || 0) + a.add; } }
+    if (s.op === "summon" && s.tc && !s.free && ruleFlags(st, p, "tcFree").some(r => !r.brave || face(A.no, A.side).brave)) { s = Object.assign({}, s, {free: true}); log(st, p, "【トリガーカウンター】の召喚：コストを支払わない"); }  // 部品 tcFree（常時 tgt rule。6期 BS26-066）
     if (s.op === "sel" && s.duel && ruleFlags(st, p, "duelPick").length) s = Object.assign({}, s, {chooser: "me"});  // 部品 duelPick：自分の【一騎打】で相手のスピリットを自分が指定（7期 BS34-005）
     if (s.op === "sel" && s.who === "op" && s.f && s.f.bpMax != null && (steps[A.pc + 1] || {}).what === "destroy" && ["spirit", "magic"].includes(A.inline ? "spirit" : face(A.no, A.side).kind)) { const sfc = st.players[p].field.find(x => x.uid === A.src), rs = ruleFlags(st, p, "killBpPlus").filter(r => !r.srcF || (sfc && cardOk(st, p, sfc, face(sfc.no, sfc.side), r.srcF, true))), d = rs.reduce((a, r) => a + (r.v || 0), 0); if (d) s = Object.assign({}, s, {f: Object.assign({}, s.f, {bpMax: s.f.bpMax + d})}); if (rs.some(r => r.pierceSuper)) s = Object.assign({}, s, {pierceSuper: true}); }  // srcF：効果を発揮するカードの絞り・pierceSuper：【超装甲】では防げない（7期 BS34-002）
     if (s.op === "sel" && s.who === "op" && s.f && s.f.costMax != null && (steps[A.pc + 1] || {}).what === "destroy" && ["spirit", "magic"].includes(A.inline ? "spirit" : face(A.no, A.side).kind)) { const sfc = st.players[p].field.find(x => x.uid === A.src), d = ruleFlags(st, p, "killCostPlus").filter(r => !r.srcF || (sfc && cardOk(st, p, sfc, face(sfc.no, sfc.side), r.srcF, true))).reduce((a, r) => a + (r.v || 0), 0); if (d) s = Object.assign({}, s, {f: Object.assign({}, s.f, {costMax: s.f.costMax + d})}); }  // 部品 killCostPlus：「コスト破壊効果」の上限+v（7期 BS34-051）  // 部品 killBpPlus（常時 tgt rule）：自分のスピリット/マジックの効果で破壊できる BP を +v（4期 BS16-061）
@@ -3540,6 +3541,7 @@ function runAuto0(st, w) {
     execStep(st, p, s, A);
     if (A.fxPending && ((st.fxN || 0) > fx0 || st.log.length > log0)) effFx(st, A, ab, p, fx0);
     A.pc++;
+    if (ctx.uYield) { delete ctx.uYield; ruleProcess(st); return "yield"; }  // 【トリガーカウンター】を先に処理する（nextWindow0）
     if (s.pre && s.op === "act" && !ctx.did) { log(st, p, `${face(A.no, A.side).name}：コストを払えなかったので効果は使われない`); A.pc = steps.length; break; }
     if (s.op === "bp" || s.op === "summon" || s.op === "addcore" || s.op === "rmcore") checkBpReach(st);
     ruleProcess(st);
@@ -3695,6 +3697,10 @@ function execStep(st, p, s, A) {
   }
   switch (s.op) {
     case "act":
+      if (s.what === "deck_top" && s.tgt === "sel" && s.fromTrash) {  // 部品 act deck_top fromTrash（6期 BS26-014）：消滅してトラッシュに行ったそのスピリットを、デッキの上に戻す
+        let n0 = 0; for (const u of ctx.sel || []) { let at; try { at = cardAt(st, u); } catch (e) { continue; } if (at[1] !== "trash") continue; moveCard(st, u, "deck_top"); log(st, at[0], `${face(at[2].no, at[2].side || "A").name} をトラッシュからデッキの上に戻した`); n0++; }
+        ctx.did = n0 > 0; break;
+      }
       if (s.what === "bounce" && s.tgt === "sel") for (const u of ctx.sel || []) {  // トラッシュのカードを手札に戻す（破棄・破壊されたカード）
         let at; try { at = cardAt(st, u); } catch (e) { continue; }
         if (at[1] === "trash" && noFxHand(st, at[0], face(A.no, A.side).kind)) { log(st, at[0], "効果で、手札を増やせない"); continue; }
@@ -4104,6 +4110,11 @@ function execStep(st, p, s, A) {
       if (fc && (fc.under || []).length >= k) { const got = fc.under.splice(0, k); st.players[p].trash.push(...got); log(st, p, `${cnameFc(fc)} の下のカード${k}枚を破棄した`); ctx.did = true; } else ctx.did = false;
       break;
     }
+    case "uguardIt": {  // 部品 uguardIt（6期【トリガーカウンター】「ガードとする」）：この効果を誘発させた相手の Uトリガーをガードにする（ヒット効果は発揮されない）
+      const W = st.windows.find(w => w.auto && w.auto.src === A.ctx.evSrc && w.auto.ctx.uDone);
+      if (W && W.auto.ctx.uhit > 0) { W.auto.ctx.uhit = 0; W.auto.ctx.uHits = []; W.auto.ctx.did = false; log(st, p, "相手の Uトリガーをガードとした"); ctx.did = true; } else ctx.did = false;
+      break;
+    }
     case "utrig": {  // 部品 utrig（6期【Uトリガー】）：相手のデッキの上から n 枚（W は2枚）をトラッシュに置き、このカードのコストより低いものをヒットとする。「破棄」ではない
       const q = other(p), pl = st.players[q], me = st.players[p].field.find(x => x.uid === A.src), myCost = me ? curCost(st, p, me) : face(A.no, A.side).cost || 0;
       const got = []; for (let i = 0; i < (s.n || 1) && pl.deck.length; i++) { const c = pl.deck.shift(); pl.trash.push(c); got.push(c); }
@@ -4113,7 +4124,10 @@ function execStep(st, p, s, A) {
       ctx.uDone = true; ctx.uhit = hits.length; ctx.uCards = got.map(c => c.uid); ctx.uHits = hits.map(c => ({no: c.no, side: c.side || "A"})); ctx.uCost = got.reduce((a, c) => a + (face(c.no).cost || 0), 0); ctx.did = hits.length > 0;
       if (got.length) fx(st, "mill", q, got.map(c => ({uid: c.uid, no: c.no, side: c.side || "A"})));
       log(st, p, `Uトリガー：${got.length ? got.map(c => `${face(c.no).name}（コスト${face(c.no).cost || 0}）`).join("・") : "デッキが無い"} → ${hits.length ? (s.n > 1 ? `${hits.length}回ヒット` : "ヒット") : "ガード"}（${face(A.no, A.side).name} のコスト${myCost}）`);
-      if (got.length) fireEvent(st, "utrig", {owner: q, by: p, srcUid: A.src, cards: got.map(c => c.uid), hit: hits.length > 0, card: me});
+      if (got.length) { const n0 = (st.pend || []).length; fireEvent(st, "utrig", {owner: q, by: p, srcUid: A.src, cards: got.map(c => c.uid), hit: hits.length > 0, card: me, uHits: ctx.uHits});
+        // 【トリガーカウンター】（6期）：ヒット効果の前に処理する。手札で誘発した相手の効果を、この効果より先の処理待ちに置いて、ここでいったん譲る（runAuto0 の yield）
+        const P = st.pend || [], cnt = P.slice(n0).filter(w => w.player === q && w.auto && w.auto.uCounter);
+        if (cnt.length) { st.pend = P.filter(w => !cnt.includes(w)); st.windows.unshift(...cnt); ctx.uYield = true; } }
       break;
     }
     case "mill": {
