@@ -606,7 +606,7 @@ function silenced(st, p, c) {
 function countWeight(st, p, q, fc) {
   let w = 1;
   for (const x of fxOf(fc, "countAs")) if (!x.by || x.by === p) w = Math.max(w, x.v || 1);
-  if (p === q) for (const [s] of staticActive(st, q, fc)) if (s.op === "flag" && s.k === "countAs" && s.tgt === "self") w = Math.max(w, s.v || 1);
+  if (p === q) for (const [s] of staticActive(st, q, fc)) if (s.op === "flag" && s.k === "countAs" && s.tgt === "self" && (!s.ultCond || ULT_COND)) w = Math.max(w, s.v || 1);  // ultCond：アルティメットの召喚条件にだけ（6期 BS30-007）
   return w;
 }
 function countUids(st, p, uids) { return uids.reduce((a, u) => { try { const [q, z, fc] = cardAt(st, u); return a + (z === "field" ? countWeight(st, p, q, fc) : 1); } catch (e) { return a + 1; } }, 0); }
@@ -4124,6 +4124,7 @@ function execStep(st, p, s, A) {
     }
     case "utrig": {  // 部品 utrig（6期【Uトリガー】）：相手のデッキの上から n 枚（W は2枚）をトラッシュに置き、このカードのコストより低いものをヒットとする。「破棄」ではない
       const q = other(p), pl = st.players[q], me = st.players[p].field.find(x => x.uid === A.src), myCost = me ? curCost(st, p, me) : face(A.no, A.side).cost || 0;
+      if (me && hasFx(me, "noUtrig")) { log(st, p, `${face(me.no, me.side).name}：このバトルでは Uトリガーを発揮しない`); ctx.uDone = true; ctx.uhit = 0; ctx.uHits = []; ctx.did = false; break; }  // 状態 noUtrig（6期 BS29-055）
       const got = []; for (let i = 0; i < (s.n || 1) && pl.deck.length; i++) { const c = pl.deck.shift(); pl.trash.push(c); got.push(c); }
       let hits = got.filter(c => (face(c.no).cost || 0) < myCost);
       const meF = me ? face(me.no, me.side) : face(A.no, A.side);
@@ -4290,6 +4291,11 @@ function execStep(st, p, s, A) {
     case "braveGoes": {  // 部品 braveGoes（5期）：対象の合体スピリットを離れさせる効果で、ブレイヴはフィールドに残せない（`off`：解除。前後に挟む。BS22-016・BS22-062）
       for (const [who, fc] of tg()) { if (s.off) delete fc.braveGoes; else if (fc.brv) fc.braveGoes = true; }
       break;
+    }
+    case "selfUtrig": {  // 部品 selfUtrig（6期 BS29-042）：このスピリット自身の【Uトリガー】の能力（steps に utrig を持つ『アタック時』）を、もう一度発揮する
+      const host = st.players[p].field.find(x => x.uid === A.src); let k = 0;
+      if (host) for (const ab of face(host.no, host.side).abilities.filter(a => a.kind === "trigger" && a.steps && a.steps.some(t => t.op === "utrig")).slice(0, 1)) { queueAbility(st, p, host, Object.assign({}, ab, {once: false}), "Uトリガー"); k++; }
+      st.windows.splice(1, 0, ...(st.pend || [])); st.pend = []; ctx.did = k > 0; break;
     }
     case "braveTrig": {  // 部品 braveTrig：ブレイヴに記述されている『trig』効果を、このスピリット（host）の効果として発揮する。self：このスピリットのブレイヴ／sel：選んだスピリット状態のブレイヴか合体スピリットのブレイヴ（one：1つだけ）（3期 豹竜パンドランサー・イリテバン）
       if (s.asSel) {  // asSel：選んだスピリット状態のブレイヴ自身の『trig』効果すべて（《合体時》のものも）を、そのブレイヴの効果として発揮する（5期 BS23-044）
