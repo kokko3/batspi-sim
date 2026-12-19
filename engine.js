@@ -1477,6 +1477,11 @@ function ruleFlags(st, p, k) {
   }
   return out;
 }
+// ログ用：ruleFlags が返した決まりを出しているカードの名前（場の常在効果なら「〇〇 の効果」。見つからなければ null）
+function ruleSrcName(st, s) {
+  for (const x of ["p1", "p2"]) for (const c of st.players[x].field) for (const [t] of staticActive(st, x, c)) if (t === s) return `${face(c.no, c.side).name} の効果`;
+  return null;
+}
 let famDepth = 0, costAlsoDepth = 0;
 function noFamNow(st, q, fc) { famDepth++; try { return ["spirit", "token"].includes(face(fc.no, fc.side).kind) && ruleFlags(st, q, "noFam").some(r => r.all || totalCores(st, q, fc) <= 2); } catch (e) { return false; } finally { famDepth--; } }
 function famAsOf(st, q, fc) { famDepth++; try { const fa = face(fc.no, fc.side); return groupFlags(st, q, fc, "famAs").map(s => s.v).concat(staticActive(st, q, fc).filter(([s]) => s.op === "flag" && s.k === "famAs" && s.tgt === "self").map(([s]) => s.v)).flatMap(v => v === "$mine" ? st.players[q].field.filter(x => x !== fc && isSpK(face(x.no, x.side).kind)).flatMap(x => face(x.no, x.side).families || []) : [v]).concat(fxOf(fc, "famAs").map(x => x.v)).concat((st.turnRules || []).filter(r => r.turn === st.turn && r.k === "famGive" && r.p === q && (fa.families || []).some(x => r.from.includes(x))).map(r => r.v)); } catch (e) { return []; } finally { famDepth--; } }
@@ -2592,7 +2597,7 @@ const abilitiesOf = (c, st = null, p = null) => { if (loseFx(c) || (st && p && s
 function fire(st, ev, p, card, lv) {
   const fa = face(card.no, card.side || "A");
   if (lv === undefined) { try { lv = level(st, p, card); } catch (e) { lv = 0; } }
-  if ((ev === "summon" || ev === "place") && ruleFlags(st, p, "noSummonTrig").some(s => (ev === "summon" || (s.v && s.v.place)) && (!s.f || cardOk(st, p, card, fa, s.f, true)))) { log(st, p, `${fa.name} の『召喚時』効果は、相手の効果で発揮されない`); return; }
+  if (ev === "summon" || ev === "place") { const ns = ruleFlags(st, p, "noSummonTrig").find(s => (ev === "summon" || (s.v && s.v.place)) && (!s.f || cardOk(st, p, card, fa, s.f, true))); if (ns) { log(st, p, `${fa.name} の『召喚時』効果は、${ruleSrcName(st, ns) || "相手の効果"}で発揮されない`); return; } }
   if (ev === "attack" && isSpK(fa.kind) && ruleFlags(st, p, "noAtkTrig").length) { log(st, p, `${fa.name} の『アタック時』効果は発揮しない`); return; }  // 決まり noAtkTrig（5期 PX13）
   if (ev === "attack" && ruleFlags(st, other(p), "atkTrigTax").length) {  // 部品 atkTrigTax（5期 BS20-072）：相手がアタックしたとき、相手はリザーブのコア1個をトラッシュに置かなければ『アタック時』効果を発揮できない（推定：置けるなら自動で置く）
     const pl = st.players[p];
