@@ -759,6 +759,7 @@ function cardOk(st, q, fc, fa, f, noBp = false) {
   if (f.costEqMilled && !(st.milledCosts || []).some(x => costs.includes(x))) return false;  // 部品：直前に破棄したカードと同じコスト（2期 ドラゴニックハウル）
   if (f.exColor && !(fc ? symsOf(fc, st) : fa.symbols || []).some(x => x === f.exColor + "EX")) return false;
   const b = st.battle;
+  if (f.notBattling && b && fc && (b.attacker === fc.uid || b.blocker === fc.uid)) return false;  // 絞り notBattling：バトルしていない（6期 CP14-X12）
   if (f.battle) { const at = b && fc && b.attacker === fc.uid, bl = b && fc && b.blocker === fc.uid;
     if (!(f.battle === "アタック" ? at : f.battle === "ブロック" ? bl : at || bl)) return false; }
   if (f.foeF) { const fu = b && fc && !b.ended ? (b.attacker === fc.uid ? b.blocker : b.blocker === fc.uid ? b.attacker : null) : null; let at = null; try { at = fu && cardAt(st, fu); } catch (e) {} if (!at || at[1] !== "field" || !cardOk(st, at[0], at[2], face(at[2].no, at[2].side || "A"), f.foeF, true)) return false; }  // 部品 foeF（4期 BS17-014）：バトルしている相手のスピリットが f に合う
@@ -2437,6 +2438,7 @@ function condOk0(st, p, c, srcUid, A = null) {
   if (c.t === "battling_f") { const b = st.battle; if (!b || b.ended) return false; return (c.atk ? [b.attacker] : [b.attacker, b.blocker]).some(u => { if (!u) return false; let r; try { r = cardAt(st, u); } catch (e) { return false; } return !!r && r[0] === (c.who === "op" ? other(p) : p) && r[1] === "field" && cardOk(st, r[0], r[2], face(r[2].no, r[2].side || "A"), c.f || {}); }); }  // who op：相手のカードが（6期 BS26-058）  // 部品 cond battling_f：自分の（f に合う）カードがバトル／アタックしている（6期）
   if (c.t === "attacker_f") { const b = st.battle, r = b && cardAt(st, b.attacker); return !!(r && r[2] && cardOk(st, r[0], r[1] === "field" ? r[2] : null, face(r[2].no, r[2].side || "A"), c.f)); }
   if (c.t === "sel_gone") return ((A && A.ctx && A.ctx.sel) || []).some(u => { let r; try { r = cardAt(st, u); } catch (e) { return false; } return !!r && r[1] !== "field" && cardOk(st, r[0], null, face(r[2].no, r[2].side || "A"), c.f || {}, true); });  // 部品 sel_gone（6期 BS26-074）：この効果で選んだものが場を離れ、f に合う
+  if (c.t === "sel_fc") return ((A && A.ctx && A.ctx.sel) || []).some(u => { try { const r = cardAt(st, u); return r[1] === "field" && cardOk(st, r[0], r[2], face(r[2].no, r[2].side || "A"), c.f, true); } catch (e) { return false; } });  // 条件 sel_fc（6期）：選んだ場のカードに f に合うものがある（合体しているか、など場の状態も見る）
   if (c.t === "sel_f" || c.t === "sel_kind" || c.t === "sel_ge") {
     const sel = (A && A.ctx && A.ctx.open && A.ctx.open.length && (c.t === "sel_f" || (c.t === "sel_kind" && !(A.ctx.sel || []).length)) ? A.ctx.open : (A && A.ctx && A.ctx.sel)) || [];  // オープンしたカードがあれば「それ」はそのカード
     if (c.t === "sel_ge") return sel.length >= c.n;
@@ -2492,6 +2494,7 @@ function condOk0(st, p, c, srcUid, A = null) {
   if (c.t === "mirage_set") { const m = pl.mirage; return !!m && c.colors.some(x => (face(m.no, m.side || "A").attributes || "").includes(x)); }  // 部品 cond mirage_set
   if (c.t === "cnt") { const n = (st.players[c.who === "op" ? other(p) : p].count || 0); return c.cmp === "ge" ? n >= c.n : c.cmp === "le" ? n <= c.n : n === c.n; }  // 部品 cond cnt：カウントの数の条件（7期〜）
   if (c.t === "life_ge") return pl.cores.life + (pl.soul === "life" ? 1 : 0) >= c.n;
+  if (c.t === "open_f") return ((A && A.ctx.open) || []).some(u => { try { const fa = face(cardAt(st, u)[2].no); return cardOk(st, p, null, fa, c.f || {}, true); } catch (e) { return false; } });  // 条件 open_f（6期 BSC16-025）：オープンしたカードに f に合うものがある
   if (c.t === "milled_f") return ((A && A.ctx.milled) || []).some(u => { try { const fa = face(cardAt(st, u)[2].no); return (!c.kind || fa.kind === c.kind) && cardOk(st, p, null, fa, c.f || {}, true); } catch (e) { return false; } });  // 部品：この効果で自分のデッキから破棄したカードが f に合う（2期 デスカラビア）
   if (c.t === "rule") return ruleFlags(st, p, c.k).length > 0;  // 部品：決まり k が効いている
   if (c.t === "fewer_sp") { const n = q => st.players[q].field.filter(x => isSpK(face(x.no, x.side).kind)).length; return n(p) < n(other(p)); }  // 部品：自分のスピリットの体数が相手より少ない（2期 ダークチュンポポ）
