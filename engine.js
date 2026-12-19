@@ -2265,6 +2265,7 @@ function resolveBattle(st) {
     }  // 8-1-6
     st.bpHandUids = []; delete st.bpSole;
     if (losers.length === 1 && !hasState(st, losers[0][0], losers[0][1], "noBpDestroy")) { const [who] = losers[0], win = who === p ? blk : att; fireEvent(st, "bp_win", {owner: other(who), card: win, by: other(who), loser: losers[0][1]}); bpWinHooks(st, other(who), win, losers[0][1]); }
+    if (losers.length === 1 && !hasState(st, losers[0][0], losers[0][1], "noBpDestroy")) fireDelayed(st, "bp_lose", losers[0][1].uid);  // 6期 BS29-056「BPを比べこのスピリットだけが破壊された時」
     flushPend(st);
     for (const [who] of losers) openWindow(st, other(who), "BP比べで破壊したときの効果", {keys: ["破壊した", "BP比べ"]});
   } else {
@@ -2608,7 +2609,7 @@ function fire(st, ev, p, card, lv) {
 }
 // 「〜した時、」型：場のカードの event 効果のうち、起きたことと条件が合うものだけ積む
 // info：{owner（出来事の主のプレイヤー）, card（そのカード。フィールドのカードか、離れる前の写し）, by（した側）, face（マジックの面）}
-const EV_JA = {battle_resolve: "バトル解決時", mill_none: "相手の効果で1枚も破棄できなかった時", brave_destroyed: "ブレイヴだけが破壊された時", core_placed: "コアが置かれた時", bunshin: "分身スピリットが出た時", chain: "【連鎖】が発揮した時", utrig: "Uトリガーの時", funsai_done: "【粉砕】で破棄した時", brave_summoned: "ブレイヴが召喚された時", bounced: "手札に戻った時", drew: "ドローした時", placed: "配置された時", battle_end: "バトル終了時", bp_win: "BP比べで破壊した時", life_hit: "ライフを減らした時", magic: "マジックを使用した時",
+const EV_JA = {battle_resolve: "バトル解決時", mill_none: "相手の効果で1枚も破棄できなかった時", brave_destroyed: "ブレイヴだけが破壊された時", core_placed: "コアが置かれた時", bunshin: "分身スピリットが出た時", chain: "【連鎖】が発揮した時", utrig: "Uトリガーの時", funsai_done: "【粉砕】で破棄した時", brave_summoned: "ブレイヴが召喚された時", bounced: "手札に戻った時", drew: "ドローした時", placed: "配置された時", battle_end: "バトル終了時", bp_win: "BP比べで破壊した時", bp_lose: "BP比べで破壊された時", life_hit: "ライフを減らした時", magic: "マジックを使用した時",
   blocked: "ブロックされた時", attack: "アタックした時", life_lost: "ライフが減った時", destroyed_any: "破壊された時", summoned: "召喚された時",
   bp_zero: "BP0になった時", tapped: "疲労した時", vanished: "消滅した時", jinari: "【地鳴】で破棄した時", bp_up: "BPが増加した時", heavied: "重疲労した時", zoufuku: "【増幅】を発揮した時", life_up: "ライフが増えた時", block_ev: "ブロックした時", untapped: "回復した時", burst_done: "バースト発動後", burst_set: "バーストをセットした時", hand_up: "手札が増えた時"};
 // 部品 turnTrig：「このターン中、〜した時、…」。マジックなどが st.turnRules に {k:"trig", ev, steps} を積み、出来事が合えば手順を積む
@@ -2789,7 +2790,7 @@ const FX_JA = {noAttack: "アタックできない", noBlock: "ブロックで�
 // あとで起きる効果（「このターン中、それがBP比べで…破壊した時」「このバトル終了時、それを破壊する」）
 function fireDelayed(st, ev, uid, by) {
   for (const d of (st.delayed || []).slice()) {
-    if (d.ev !== ev || ((ev === "bp_win" || ev === "life_hit" || ev === "blocked") && d.uid !== uid)) continue;
+    if (d.ev !== ev || ((ev === "bp_win" || ev === "bp_lose" || ev === "life_hit" || ev === "blocked") && d.uid !== uid)) continue;
     if (ev === "blocked") { if (d.byF && !(by && cardOk(st, other(d.p), by, face(by.no, by.side), d.byF))) continue; st.delayed = st.delayed.filter(x => x !== d); }  // byF：ブロックしたものの条件（スピリットなら f {}・アルティメットは入らない）
     if (ev === "battle_end" || ev === "end_step") st.delayed = st.delayed.filter(x => x !== d);
     if (ev === "end_step" && !d.free) { try { if (cardAt(st, d.uid)[1] !== "field") continue; } catch (e) { continue; } }  // 場を離れていれば何もしない
@@ -4127,6 +4128,10 @@ function execStep(st, p, s, A) {
       let hits = got.filter(c => (face(c.no).cost || 0) < myCost);
       const meF = me ? face(me.no, me.side) : face(A.no, A.side);
       if (got.some(c => face(c.no, c.side || "A").abilities.some(ab => ab.kind === "uGuard" && cardOk(st, p, me, meF, ab.f || {}, true)))) { hits = []; log(st, q, "めくったカードの効果で、この Uトリガーはガード"); }  // 部品 uGuard（6期）
+      for (const c of got) for (const ab of face(c.no, c.side || "A").abilities) if (ab.kind === "uGuard" && ab.uThen && cardOk(st, p, me, meF, ab.f || {}, true)) {  // uThen（6期 BS29-008・BS29-024）：ガードのあと、ドロー／このカードを手札に
+        if (ab.uThen.draw) draw(st, q, ab.uThen.draw);
+        if (ab.uThen.toHand) { const i = pl.trash.indexOf(c); if (i >= 0) { pl.trash.splice(i, 1); pl.hand.push(c); log(st, q, `${face(c.no).name} を手札に加えた`); } }
+      }
       ctx.uDone = true; ctx.uhit = hits.length; ctx.uCards = got.map(c => c.uid); ctx.uHits = hits.map(c => ({no: c.no, side: c.side || "A"})); ctx.uCost = got.reduce((a, c) => a + (face(c.no).cost || 0), 0); ctx.did = hits.length > 0;
       if (got.length) fx(st, "mill", q, got.map(c => ({uid: c.uid, no: c.no, side: c.side || "A"})));
       log(st, p, `Uトリガー：${got.length ? got.map(c => `${face(c.no).name}（コスト${face(c.no).cost || 0}）`).join("・") : "デッキが無い"} → ${hits.length ? (s.n > 1 ? `${hits.length}回ヒット` : "ヒット") : "ガード"}（${face(A.no, A.side).name} のコスト${myCost}）`);

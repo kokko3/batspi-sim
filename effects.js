@@ -1456,6 +1456,10 @@ function parseLine0(line, idx) {
   if ((m = s.match(/^このスピリットカードは、(.*?)相手の(?:(.*?)⟦極⟧スピリットの)?Uトリガーによって自分のデッキからトラッシュに置かれた時、そのUトリガーをガード(?:と)?する。?$/))) {
     const f = parseDesc((m[1] || "") + (m[2] || "") + "⟦極⟧"); if (f) { ab.kind = "uGuard"; ab.f = f; ab.text = s; ab.steps = []; } return ab;
   }
+  // 6期 BS29-008・BS29-024：ガードにして、さらにドロー／このカードを手札に
+  if ((m = s.match(/^このスピリットカードは、相手のUトリガーによって自分のデッキからトラッシュに置かれた時、(?:自分はデッキから(\d+)枚ドローし、)?そのUトリガーをガードとする。(その後、このカードを手札に加える。)?$/))) {
+    ab.kind = "uGuard"; ab.f = {}; ab.text = s; ab.steps = []; ab.uThen = Object.assign({}, m[1] ? {draw: +m[1]} : {}, m[2] ? {toHand: true} : {}); return ab;
+  }
   // 【転召：コストN以上/トラッシュ|ボイド】：召喚コストの支払い後、コストN以上の自分のスピリット1体のコアすべてを指定の場所へ（初年度。召喚時の最初に処理する）
   if ((m = s.match(/^【転召[:：]コスト(\d+)以上\/(トラッシュ|ボイド)】/))) {
     ab.kind = "trigger"; ab.trig = ["summon"]; ab.text = s; ab.tenshou = {min: +m[1], to: ZONE[m[2]]};
@@ -1947,26 +1951,40 @@ const ERA2 = /^(?:BS0[6-9]|SD0[12])-/;
 // プロモ：P017〜P027 と、ショップバトルの優勝記念品 PX01〜PX07（凶龍爆神ガンディノス・2010/6 まで。参加記念品の P023 雷鳴竜リンド・グロームも同じ時期）
 // 出典：batspi.com「バトスピショップバトル」（2026-12-09 ユーザー指示「ガンディノスまでのプロモーションカードも対象」）
 const ERA2_PROMO = new Set([...Array.from({length: 11}, (_, i) => "P" + String(i + 17).padStart(3, "0")), ...Array.from({length: 7}, (_, i) => "PX0" + (i + 1))]);
-const isEra1 = no => !!no && (OLD_ERA.test(no) || OLD_PROMO.has(no));
-const isEra2 = no => !!no && (ERA2.test(no) || ERA2_PROMO.has(no));
+// 番号に年の無い Xレア・EX・SJ12・KA12 の期（2026-12-19 ユーザー「それぞれ調べて入れて」）。同じ名前のプロモ番号・配った時期・文面の能力語で決めた。
+// 期の区切り：1期 〜2009/8・2期 2009/9〜2010/8・3期 2010/9〜2011/8・4期 2011/9〜2012/8・5期 2012/9〜2013/8
+//   1期：X001（文面が初年度の書き方）・EX001/EX002/EX003（P001/P002/P006 と同じカード）
+//   2期：X002・X004（【覚醒】【激突】・ブレイヴ無し）・X003（BS08 戦嵐の自販機キャンペーン・SD04。2010年）・EX004〜006（リミテッドパック。バトスピチャンピオンシップMAX 2010/5/9）・EX010（P023 と同じ）
+//   3期：X007〜X011（ブレイヴ・【転召】・系統「神星」「光導」）・EX007〜009（リミテッドパック2 2010/12）・EX012〜014（リミテッドパック3 2011/7）・EX011（ブレイヴ）・EX015/016/017/021/022（P034/P031/P043/P030/P045 と同じ）
+//   4期：X012〜X022（【バースト】・系統「覇皇」。X015・X019・X020 は番号の並びからの推定）・EX018〜020（最強戦友パック 2012/2）・EX024〜026・EX032（【バースト】・番号の並び）・EX027〜031（P079〜083 と同じ）・EX023（番号の並びからの推定）・KA12-01（ケロケロエース付録・2012年。月が分からず推定）
+//   5期：SJ12-01〜08（最強ジャンプ付録。最強ジャンプは2012年12月創刊）
+const XEX = (a, b, pre = "EX") => Array.from({length: b - a + 1}, (_, i) => pre + String(a + i).padStart(3, "0"));
+const XV = (no, v) => v.split("").map(c => no + c);
+const ERA1_XEX = new Set(["X001", ...XEX(1, 3)]);
+const ERA2_XEX = new Set(["X002", "X004", ...XV("X003", "ADEST"), ...XEX(4, 6), "EX010"]);
+const ERA3_XEX = new Set([...XEX(7, 11, "X"), ...XEX(7, 9), "EX011", ...XEX(12, 17), "EX021", "EX022"]);
+const ERA4_XEX = new Set([...XV("X012", "ADERST"), ...XEX(13, 22, "X"), ...XEX(18, 20), ...XEX(23, 32), "KA12-01"]);
+const ERA5_XEX = /^SJ12-0[1-8]$/;
+const isEra1 = no => !!no && (OLD_ERA.test(no) || OLD_PROMO.has(no) || ERA1_XEX.has(no));
+const isEra2 = no => !!no && (ERA2.test(no) || ERA2_PROMO.has(no) || ERA2_XEX.has(no));
 // 3期（星座編：SD03・BSC05 太陽のブレイヴパック・BS10【八星龍降臨】〜BS13【星空の王者】・P028〜P047・PX08〜PX13）も同じ初年度の書き方で読む
 // 2026-12-11 ユーザー「バトスピ3期の実装」。プロモは P048（武威煌炎刃）から【バースト】なので P047 まで。
 // PX はショップバトルの優勝記念品で、PX09 鳥獣烈神ガルードまでは 2026-12-09 に3期として実装済み。PX10〜PX13 はバーストを持たない文面と時期からの推定（未確認）
 const ERA3 = /^(?:BS1[0-3]|SD03|BSC05)-/;
 const ERA3_PROMO = new Set([...Array.from({length: 20}, (_, i) => "P0" + (i + 28)), ...Array.from({length: 6}, (_, i) => "PX" + String(i + 8).padStart(2, "0")), "X005A", "X005D", "X005E", "X005R", "X005S", "X005T", "X006"]);  // X005 北斗七星龍ジーク・アポロドラゴン・X006 太陽極龍セブンス・アポロドラゴン（Xレア。ユーザー指摘で3期に追加 2026-12-14。時期は指摘による）
-const isEra3 = no => !!no && (ERA3.test(no) || ERA3_PROMO.has(no));
+const isEra3 = no => !!no && (ERA3.test(no) || ERA3_PROMO.has(no) || ERA3_XEX.has(no));
 // 4期（覇王編：SD06 陽昇ハジメデッキ・BS14【英雄龍の伝説】〜BS18【覇王大決戦】・P048〜P084・PX14〜PX19）。【バースト】が入る（2026-12-12 ユーザー「4期の実装」）
 // プロモは P048 武威煌炎刃（バースト）から。終わりは推定（未確認）：P085 以降の番号は無く、2013年からは P13-01 の年つき番号になる。P048〜P084・PX14〜PX19 には剣刃編（SD10・BS19〜）の【強化】【連鎖】を持つカードが無い
 const ERA4 = /^(?:BS1[4-8]|SD06)-/;
 const ERA4_PROMO = new Set([...Array.from({length: 37}, (_, i) => "P0" + (i + 48)), ...Array.from({length: 6}, (_, i) => "PX" + (i + 14))]);
-const isEra4 = no => !!no && (ERA4.test(no) || ERA4_PROMO.has(no));
+const isEra4 = no => !!no && (ERA4.test(no) || ERA4_PROMO.has(no) || ERA4_XEX.has(no));
 // 5期（剣刃編：SD10・SD11・SD13〜SD17・BS19【聖剣時代】〜BS23【剣刃神話】・P13-01〜P13-28）。【強化】【連鎖】が入る（2026-12-13 ユーザー「5期の実装よろしく」）
 // SD12 はカードDBに無い。プロモは2013年の年つき番号 P13-01〜28 を5期に数えた（推定・未確認：BS24 アルティメット編の発売日より前かは、番号が年単位なので確かめられない。文面はどれも剣刃編）。BS24〜（アルティメット編）は6期
 const ERA5 = /^(?:BS19|BS2[0-3]|SD1[0-7])-/;
 const ERA5_PROMO = new Set(Array.from({length: 28}, (_, i) => "P13-" + String(i + 1).padStart(2, "0")));
 // 2013年の年つき番号の商品（Xレアパック2013 X13-01〜17・EX13・SJ13・CP13・PX13-01〜05）も5期に数える（2026-12-18 ユーザー「5期にリ･ジェネシスがない」＝X13-12 裁きの神剣リ・ジェネシス。推定・未確認：P13 と同じく番号が年単位。文面に【強化】【連鎖】があり、アルティメット・【Uトリガー】は無い）
 const ERA5_PROMO13 = /^(?:X13|EX13|SJ13|CP13|PX13)-/;
-const isEra5 = no => !!no && (ERA5.test(no) || ERA5_PROMO.has(no) || ERA5_PROMO13.test(no));
+const isEra5 = no => !!no && (ERA5.test(no) || ERA5_PROMO.has(no) || ERA5_PROMO13.test(no) || ERA5_XEX.test(no));
 // 6期（アルティメット編：SD19・SD20・BS24【アルティメットバトル01】〜BS30【アルティメットバトル07】・SD22〜SD28・BSC15〜BSC19・2014年のプロモ）。アルティメット・【Uトリガー】が入る（2026-12-14 ユーザー「6期の実装とデバッグ」）
 // プロモは2014年の年つき番号 P14-01〜47・P14-X01〜X07・PX14-01〜09・CP14・SJ14・LM14 を6期に数えた（推定・未確認：BS31 烈火伝（ソウルコア）の発売より前か。どれもソウルコアを持たない）
 const ERA6 = /^(?:BS2[4-9]|BS30|SD19|SD2[0-8]|BSC1[5-9])-/;
@@ -3975,6 +3993,49 @@ const OLD_KW = [
     text: `【氷壁：${m[1]}】相手の${m[1]}のマジックの効果を、このスピリットを疲労させて無効にする`,
     steps: [{op: "flag", tgt: "rule", who: "me", k: "magicNegate", colors: m[1].replace(/\//g, ""), pay: "tapSelf", dur: "static"}]})],
 ];
+// 年の無い Xレア・EX・KA12（2026-12-19 期に入れた）の直し。行の切れ目の無い文に改行を入れる
+const NL = [/。(?=\[Lv)/g, "。\n"];
+const FIXXEX = {
+  "X002": [NL], "X004": [NL], "X010": [NL], "X021": [NL],
+  "X007": [NL, [/お互い、このスピリット上に置いてあるコアは取り除くことはできない/, "お互い、このスピリットのコアは取り除くことができない"], [/。《合体時》/, "。\n《合体時》"]],
+  "EX014": [NL],
+};
+// 年の無い Xレア・EX・KA12：読めない文を部品で書く（2026-12-19）
+const BRV_C = cs => ({t: "self_brave_f", f: {colorIn: cs}});
+const FIXXEX2 = {
+  "X002": [[/カード名に「ジーク」と入ったスピリットカード1枚を、コストを支払わず、【転召】させずに召喚できる/, {steps: [{op: "hsel", f: {nameHas: "ジーク"}, type: "spirit", n: 1, upto: true}, {op: "summon", tgt: "sel", how: "召喚", free: true, skipKw: "転召"}]}]],
+  "X007": [[/お互い、このスピリットに置いてあるコアは取り除くことはできない/, ST([{op: "flag", tgt: "self", k: "coreLock", dur: "static"}], "お互い、このスピリットのコアは取り除くことができない")],
+    [/コアを好きなだけこのスピリットに置ける。この効果でコア1個以上を置かれるたび/, {kind: "activated", act: ["フラッシュ"], kw: "超覚醒", text: "【超覚醒】自分のスピリットのコアを好きなだけこのスピリットに置く。置いたら、このスピリットを回復させる", steps: CHOKAKU}]],
+  "X008": [[/緑\/白\/黄のブレイヴとの合体時、相手のスピリットがアタックした時/, {kind: "event", trig: null, ev: {ev: "attack", subj: "op"}, steps: [{op: "if", c: BRV_C(["緑", "白", "黄"]), skip: 1}, {op: "act", what: "untap", tgt: "self"}]}],
+    [/赤\/紫\/青のブレイヴとの合体時、BP10000以下/, {steps: [{op: "if", c: BRV_C(["赤", "紫", "青"]), skip: 2}, SEL1("op", "spirit", {bpMax: 10000}), {op: "act", what: "destroy", tgt: "sel"}]}]],
+  "X009": [[/BP4000以下のお互いのスピリットすべてを破壊する。または、お互いのネクサスすべてを破壊する/, ALT("BP4000以下のスピリットすべてを破壊する", "ネクサスすべてを破壊する", [{op: "sel", who: "any", type: "spirit", all: true, f: {bpMax: 4000}}, {op: "act", what: "destroy", tgt: "sel"}], [{op: "sel", who: "any", type: "nexus", all: true, f: {}}, {op: "act", what: "destroy", tgt: "sel"}])]],
+  "X010": [[/\[皇帝アンプルール\]で【転召】したとき/, {steps: [{op: "if", c: {t: "tenshou_from", f: {names: ["皇帝アンプルール"]}}, skip: 2}, {op: "hsel", alsoTrash: true, f: {nameHas: "ペンタン"}, type: "spirit", n: 99, upto: true}, {op: "summon", tgt: "sel", how: "召喚", free: true, noTrig: true}]}]],
+  "X011": [[/系統：「神星」\/「光導」を持つスピリットカードを好きなだけ、コストを支払わず、【転召】させずに召喚する/, {steps: [{op: "open", n: 12}, {op: "pick", f: {fam: ["神星", "光導"]}, type: "spirit", n: 99, upto: true, to: "sel"}, {op: "summon", tgt: "sel", how: "召喚", free: true, skipKw: "転召", noTrig: true}, {op: "rest", to: "trash"}]}]],
+  "X019": [[/このスピリットは赤\/紫のスピリットとしても扱う/, ST([{op: "flag", tgt: "self", k: "colorAs", v: "赤紫", dur: "static"}, {op: "flag", tgt: "self", k: "symColorAs", v: "赤紫", dur: "static"}])],
+    [/このスピリットと自分の\[星文学者リリア\]すべては、相手によって破壊されたとき手札に戻る/, ST([{op: "flag", tgt: "all", who: "me", k: "dieToHand", f: {nameIn: ["交渉人ミクス", "星文学者リリア"]}, byOp: true, dur: "static"}])]],
+  "X020": [[/このスピリットは緑\/白のスピリットとしても扱う/, ST([{op: "flag", tgt: "self", k: "colorAs", v: "緑白", dur: "static"}, {op: "flag", tgt: "self", k: "symColorAs", v: "緑白", dur: "static"}])],
+    [/相手のライフが減ったとき、自分の手札の系統：「光導」を持つスピリットカード1枚をコストを支払わずに召喚できる/, {kind: "event", trig: null, ev: {ev: "life_lost", subj: "op"}, steps: [{op: "hsel", f: {fam: ["光導"]}, type: "spirit", n: 1, upto: true}, {op: "summon", tgt: "sel", how: "召喚", free: true}]}]],
+  "X021": [[/その中のカード名に「ロード・ドラゴン」と入っているスピリットカードを好きなだけ、コストを支払わずに召喚する/, {steps: [{op: "open", n: 5}, {op: "pick", f: {nameHas: "ロード・ドラゴン"}, type: "spirit", n: 99, upto: true, to: "sel"}, {op: "summon", tgt: "sel", how: "召喚", free: true}, {op: "rest", to: "trash"}]}]],
+  "EX004": [[/そのスピリットと同じ系統を持つ相手のスピリット1体を破壊する/, {steps: [{op: "delay", ev: "bp_win", tgt: "self", dur: "battle", steps: [{op: "sel", who: "op", type: "spirit", n: 1, upto: false, chooser: "me", f: {killFam: true}}, {op: "act", what: "destroy", tgt: "sel"}]}]}]],
+  "EX006": [[/相手のコスト4以下のスピリット1体を指定し、そのスピリットにアタックできる/, {steps: [{op: "sel", who: "op", type: "spirit", n: 1, upto: true, chooser: "me", f: {costMax: 4}}, {op: "designate"}]}]],
+  "EX007": [[/このスピリットのコスト以下の相手のスピリット1体を手札に戻す/, {steps: [SEL1("op", "spirit", {costLeSelf: true}), {op: "act", what: "bounce", tgt: "sel"}]}]],
+  "EX008": [[/相手のスピリットが回復したとき、このスピリットを回復させる/, {kind: "event", trig: null, ev: {ev: "untapped", subj: "op"}, steps: [{op: "act", what: "untap", tgt: "self"}]}]],
+  "EX009": [[/自分の手札1枚か、オープンしたマジックカード1枚を破棄することで/, {text: "自分の手札1枚を破棄することで、このスピリットは回復状態で自分のフィールドに戻る（「オープンしたマジックカード1枚」は扱わない）", steps: [{op: "may", what: "手札1枚を破棄して、このスピリットを回復状態でフィールドに戻す"}, {op: "hsel", f: {}, type: null, n: 1, upto: false}, {op: "act", what: "discard", tgt: "sel", pre: true}, {op: "ifdid"}, {op: "revive"}]}]],
+  "EX011": [[/このスピリットは、相手の白スピリット\/ネクサス\/マジックの効果を受けない/, {kind: "static", steps: [{op: "flag", tgt: "self", k: "armor", v: "白", dur: "static"}]}]],
+  "EX013": [[/相手のスピリット1体の上のコアを、1個だけになるように相手のトラッシュに置く|相手のスピリット1体のコアを、1個だけになるように相手のトラッシュに置く/, {steps: [SEL1("op"), {op: "rmcore", tgt: "sel", until: 1, to: "trash", keepSoul: false}]}]],
+  "EX021": [[/自分はデッキから1枚ドローし、コスト4以下の相手のスピリット1体を指定する/, {steps: [{op: "draw", n: 1}, SEL1("op", "spirit", {costMax: 4}), {op: "rmcore", tgt: "sel", n: 1, to: "reserve", keepSoul: false}]}]],
+  "EX024": [[/相手によって破壊されたなら、相手のスピリット1体を破壊し、このスピリットは手札に戻る/, {steps: [{op: "if", c: {t: "died_byop"}, skip: 3}, SEL1("op"), {op: "act", what: "destroy", tgt: "sel"}, {op: "selfback"}]}]],
+  "EX026": [[/自分のネクサスがある間、このスピリットをBP\+5000する/, {kind: "static", steps: [{op: "if", c: {t: "count", who: "me", type: "nexus", f: {}, min: 1}, skip: 1}, {op: "bp", tgt: "self", d: 5000, dur: "static"}]}]],
+  "X016": [[/の自分のバーストは、\[相手による自分のスピリット破壊後\]にも発動できる/, ST([{op: "flag", tgt: "rule", who: "me", k: "burstAlias", from: "summon_trig_done", to: "destroyed_any", dur: "static"}], "バースト条件が[相手の『このスピリットかブレイヴの召喚時』発揮後]の自分のバーストは、[相手による自分のスピリット破壊後]にも発動できる")],
+    [/相手のブレイヴ\/ネクサス、どちらか1つを破壊する/, ALT("相手の合体スピリットのブレイヴ1つを破壊する", "相手のネクサス1つを破壊する", [SEL1("op", "spirit", {fused: true, spu: true}), {op: "braveKill"}], [SEL1("op", "nexus"), {op: "act", what: "destroy", tgt: "sel"}])]],
+  "X018": [[/BP15000以下の相手のスピリット1体を指定する。このターン中、そのスピリットはアタックできない/, {steps: [{op: "may", what: "バーストを発動する", burst: true}, {op: "burstOpen"}, {op: "if", c: {t: "life_le", n: 3}, skip: 2}, SEL1("op", "spirit", {bpMax: 15000}), {op: "flag", tgt: "sel", k: "noAttack", dur: "turn"}, {op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚", free: true}]}]],
+  "KA12-01": [[/系統：「華兵」を持つ自分のスピリットすべてに【暴風：1】を与える/, {kind: "static", steps: [{op: "flag", tgt: "all", who: "me", k: "kw", v: "暴風", n: 1, f: {fam: ["華兵"]}, dur: "static"}]}]],
+};
+for (const [k, v] of Object.entries(FIXXEX2)) FIX[k] = (FIX[k] || []).concat(v);
+for (const [k, v] of Object.entries(FIXXEX)) FIX[k] = (FIX[k] || []).concat(v);
+// 同じカードの別番号（EX のプロモ。2026-12-19）：直し方は元の番号のものを使う
+const REPRINT = {EX001: "P001", EX002: "P002", EX003: "P006", EX010: "P023", EX011: "P028", EX015: "P034", EX016: "P031", EX017: "P043", EX021: "P030", EX022: "P045", EX023: "P027", EX027: "P079", EX028: "P080", EX029: "P081", EX030: "P082", EX031: "P083", EX032: "P042"};
+for (const [k, v] of Object.entries(REPRINT)) if (FIX[v] && !FIX[k]) FIX[k] = FIX[v];
 function kwAbs(abs) {
   for (const ab of abs) for (const [re, mk] of OLD_KW) { const m = (ab.line || "").trim().replace(/^《合体時》/, "").match(re); if (m) { const lv = ab.lv; Object.assign(ab, mk(m)); if (!ab.lv) ab.lv = lv; } }
   return abs;
@@ -4290,6 +4351,13 @@ function sentence6x(x) {
   let m;
   // BS26-056 ほか【トリガーカウンター】■「ヒットしたカードが〜ならガードとする」：相手の Uトリガーをガードにする（engine.js uguardIt）
   if (/^ガードとする$/.test(x)) return [{op: "uguardIt"}];
+  // 6期 BS29-019・025・039：フィールドにある（スピリット状態か、合体しているスピリットの）ブレイヴ1つを合体させる
+  if ((m = x.match(/^フィールドにある(.*?)自分のブレイヴ1つを、(合体していないこのスピリット|自分の合体していない(⟦[両極]⟧)?スピリット)に合体(させる|できる|させることで▷(.+))$/))) {
+    const f = parseDesc(m[1]), r = m[5] ? sentence(m[5]) : [];
+    if (f && r) { const self = m[2] === "合体していないこのスピリット", g = Object.assign({fused: false}, m[3] === "⟦両⟧" ? {spu: true} : m[3] ? {ult: true} : {});
+      return [{op: "sel", who: "me", type: "spirit", n: 1, upto: true, chooser: "me", f: {anyOf: [Object.assign({brave: true}, f), Object.assign({fused: true, spu: true}, f.fam ? {braveFam: f.fam} : {})]}}, Object.assign({op: "fuseTo", from: "sel"}, self ? {to: "self"} : {f: g, upto: true})].concat(r.length ? [{op: "ifdid"}].concat(r) : []); } }
+  if ((m = x.match(/^(?:このバトル中、)?(?:このスピリットが)?BP(?:を比べ|比べで)このスピリットだけが破壊された(?:とき|時)、(.+)$/))) { const r = sentence(m[1]); return r && [{op: "delay", ev: "bp_lose", tgt: "self", dur: "battle", steps: r}]; }  // 6期 BS29-056
+  if ((m = x.match(/^バトルした相手の(⟦[両極]⟧)?スピリット(\d+)体を(.+)$/))) { const r = sentence(`相手の${m[1] || ""}スピリット${m[2]}体を${m[3]}`); if (r && r[0].op === "sel") { r[0].f = Object.assign({}, r[0].f, {battle: "バトル"}); return r; } }  // 6期 BS29-056
   if ((m = x.match(/^(自分のライフが\d+以下なら、)?コスト合計(\d+)まで(相手の(?:⟦両⟧)?スピリット)を(デッキの下に戻す|破壊する|手札に戻す)$/))) { const r = sentence(`コスト合計${m[2]}まで、${m[3]}を好きなだけ${m[4]}`); const c = m[1] ? parseCond(m[1].replace(/なら、$/, "")) : null; return r && (!m[1] || c) ? (c ? [{op: "if", c, skip: r.length}] : []).concat(r) : null; }  // BS28-X02
   if (/^このヒット効果はゲーム中に1回しか発揮しない$/.test(x)) return [{op: "hitOnceGame"}];  // BS28-065
   if ((m = x.match(/^それがカード名に「([^」]+)」と入った(スピリット|ネクサス)カードのとき、コストを支払わずに(召喚|配置)できる$/))) return sentence(`その中のカード名に「${m[1]}」と入っている${m[2]}カード1枚をコストを支払わずに${m[3]}できる`);  // BS28-068（オープンした1枚）
