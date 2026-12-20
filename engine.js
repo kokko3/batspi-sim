@@ -1490,6 +1490,11 @@ function ruleFlags(st, p, k) {
     const who = s.who || "me"; if ((who === "me" && x !== p) || (who === "op" && x === p)) continue;
     out.push(s);
   }
+  for (const x of [p, other(p)]) for (const c of st.players[x].trash) for (const ab of face(c.no, c.side || "A").abilities || []) if (ab.zone === "trashRule" && ab.kind === "static") for (const s of ab.steps || []) {  // 部品 zone trashRule：トラッシュにあるあいだの決まり（7期 BS50-001「このカードがトラッシュにある間、〜」）
+    if (s.op !== "flag" || s.tgt !== "rule" || s.k !== k) continue;
+    const who = s.who || "me"; if ((who === "me" && x !== p) || (who === "op" && x === p)) continue;
+    out.push(s);
+  }
   for (const x of [p, other(p)]) for (const c of st.players[x].hand) if (c.temoto) for (const ab of face(c.no, c.side || "A").abilities || []) if (ab.zone === "temoto" && ab.kind === "static") for (const s of ab.steps || []) {  // 部品 zone temoto：手元にあるあいだの決まり（7期 BS42「このスピリットカードが手元にある間、〜」）
     if (s.op !== "flag" || s.tgt !== "rule" || s.k !== k) continue;
     const who = s.who || "me"; if ((who === "me" && x !== p) || (who === "op" && x === p)) continue;
@@ -2803,6 +2808,7 @@ function fireEvent(st, ev, info) {
         : e.subj === "mine" ? info.owner === q && !!info.card && cardOk(st, q, info.card, face(info.card.no, info.card.side), e.f || {}, !st.players[q].field.includes(info.card)) && destroyedKindOk(ev, info, e.f || {})
         : e.subj === "uGuardMe" ? info.by === q && !info.hit : e.subj === "self" ? !!info.card && info.card.uid === c.uid : e.subj === "selfMilled" ? (info.cards || []).includes(c.uid) : false;  // selfMilled：破棄されたのがこのカード（3期 ミノガメン）  // 「〜自分のスピリットが破壊された時」（リバースサンダー）／self：このカード自身（2期 忍者サルトベ）
       if (ok && e.byOp) ok = info.by !== q;
+      if (ok && e.srcName) ok = info.srcName === e.srcName;  // 部品 ev srcName：その名前のカードの効果で（7期 BS50-001 milled_own）
       if (ok && e.subj === "me" && e.f && Object.keys(e.f).length && info.face) ok = cardOk(st, q, null, info.face, e.f, true);  // 7期 BS38-030「自分の白のバースト発動後」
       if (ok && e.hit) ok = !!info.hit;  // 6期：Uトリガーがヒットした
       if (ok && e.srcKinds) ok = e.srcKinds.includes(info.srcKind);
@@ -4161,7 +4167,9 @@ function execStep(st, p, s, A) {
       if (!fc || !ab) { ctx.did = false; break; }
       const got = pl.deck.splice(0, 3); pl.trash.push(...got); if (got.length) fx(st, "mill", p, got);
       const k = got.filter(c => oracleHit(st, p, ab, c)).length; fc.cores += k;
-      log(st, p, `《神託》デッキの上から${got.length}枚をトラッシュへ。対象${k}枚 → ${cnameFc(fc)} にコア${k}個（コア${fc.cores}個）`); ctx.did = true; break;
+      log(st, p, `《神託》デッキの上から${got.length}枚をトラッシュへ。対象${k}枚 → ${cnameFc(fc)} にコア${k}個（コア${fc.cores}個）`); ctx.did = true;
+      for (const c of got) if (pl.trash.includes(c)) fireEvent(st, "milled_own", {owner: p, card: c, by: p, srcName: face(fc.no, fc.side).name});  // 出来事 milled_own：自分の効果でデッキからトラッシュに置かれた（7期 BS50-001）
+      break;
     }
     case "cnt": {  // 部品 cnt（7期〜）：カウント±d（ボイドからカウントエリアへコアを置く／ボイドへ戻す。0未満にはならない）。who op＝相手のカウント
       const q = s.who === "op" ? other(p) : p, pl = st.players[q], n0 = pl.count || 0;
@@ -4458,7 +4466,9 @@ function execStep(st, p, s, A) {
     }
     case "selfmill": {
       const pl = st.players[p], got = pl.deck.splice(0, s.n); pl.trash.push(...got); ctx.milled = got.map(c => c.uid); st.milledCosts = got.map(c => face(c.no).cost);
-      log(st, p, `自分のデッキの上から${got.length}枚を破棄：` + got.map(c => face(c.no).name).join("・")); if (got.length) fx(st, "mill", p, got); ctx.did = got.length > 0; break;
+      log(st, p, `自分のデッキの上から${got.length}枚を破棄：` + got.map(c => face(c.no).name).join("・")); if (got.length) fx(st, "mill", p, got); ctx.did = got.length > 0;
+      { const sn = A.inline ? null : face(A.no, A.side).name; for (const c of got) if (pl.trash.includes(c)) fireEvent(st, "milled_own", {owner: p, card: c, by: p, srcName: sn}); }  // 出来事 milled_own
+      break;
     }
     case "rsv2life": {
       const pl = st.players[p], k = ruleFlags(st, p, "noLifeCore").length ? 0 : Math.min(s.n, pl.cores.reserve);
