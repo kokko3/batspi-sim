@@ -102,6 +102,7 @@ function fieldAbs(c, st, p) {
   if (c.inMirage) return face(c.no, c.side || "A").abilities.filter(x => x.setOn);  // ミラージュのセット中は【セット中】の効果だけ
   const fa = face(c.no, c.side || "A");
   let a = fa.brave || !c.brv ? fa.abilities.filter(x => !x.fused) : fa.abilities;  // スピリット自身の《合体時》は合体している間だけ
+  if (a.some(x => x.zone === "temoto")) a = a.filter(x => x.zone !== "temoto");  // 手元にあるあいだの効果は場では発揮しない（7期 BS42）
   if (c.brv) a = a.concat(fusedAbs(c.brv));
   if (c.brv2) a = a.concat(fusedAbs(c.brv2));
   if (a.some(x => x.setOn)) a = a.filter(x => !x.setOn);  // 【セット中】はミラージュとしてセットされているときだけ
@@ -690,6 +691,8 @@ function cardOk(st, q, fc, fa, f, noBp = false) {
   if (f.exSym && !(fa.symbols || []).some(x => x.endsWith("EX"))) return false;
   if (f.state && (!fc || (f.state === "up") !== (fc.state === "up"))) return false;
   if (f.heavy && !(fc && fc.state === "heavy")) return false;  // 絞り heavy：重疲労状態（7期 BS41）
+  if (f.notNames && f.notNames.includes(fa.name)) return false;
+  if (f.noKou && fc && (fc.kou || []).length) return false;  // 絞り noKou：煌臨中ではない（7期 BS42-043）  // 絞り notNames：「カード名：「X」以外の」（7期 BS42-055）
   if (f.battling && !(fc && st && st.battle && (st.battle.attacker === fc.uid || st.battle.blocker === fc.uid))) return false;
   if (f.battleFoeF) { const b = st && st.battle; if (!(fc && b && (b.attacker === fc.uid || b.blocker === fc.uid))) return false; const u = b.attacker === fc.uid ? b.blocker : b.attacker; let at = null; try { at = u && find(st, u); } catch (e) {} if (!at || !cardOk(st, at[0], at[2], face(at[2].no, at[2].side || "A"), f.battleFoeF, noBp)) return false; }  // 部品 battleFoeF：f に合うスピリットとバトルしている（7期 BS40-081）  // 部品 battling：バトルしている（5期 BS21-069・BS20-025）
   if (f.marked && !(fc && fc.marks && fc.marks[f.marked] === st.turn)) return false;
@@ -1479,6 +1482,11 @@ function ruleFlags(st, p, k) {
   for (const r of st.turnRules || []) if (r.turn === st.turn && r.k === k && ((r.who === "me") === (r.p === p) || r.who === "both") && (!r.battle || (!!st.battle && st.battle.attacker === r.battle))) out.push(r);  // r.battle：そのバトルの間だけ（6期【分散】）  // このターン中だけの決まり（皇帝アンプルール）
   for (const r of st.longRules || []) if (r.ks.includes(k) && ((r.who === "me") === (r.p === p) || r.who === "both")) out.push(r);  // 部品 longRule：「『自分のエンドステップ』をN回行うまで」の決まり（3期 ルナティックシール）
   for (const x of [p, other(p)]) for (const c of st.players[x].field.concat(mirageFc(st, x), soulFc(st, x))) for (const [s] of staticActive(st, x, c)) {
+    if (s.op !== "flag" || s.tgt !== "rule" || s.k !== k) continue;
+    const who = s.who || "me"; if ((who === "me" && x !== p) || (who === "op" && x === p)) continue;
+    out.push(s);
+  }
+  for (const x of [p, other(p)]) for (const c of st.players[x].hand) if (c.temoto) for (const ab of face(c.no, c.side || "A").abilities || []) if (ab.zone === "temoto" && ab.kind === "static") for (const s of ab.steps || []) {  // 部品 zone temoto：手元にあるあいだの決まり（7期 BS42「このスピリットカードが手元にある間、〜」）
     if (s.op !== "flag" || s.tgt !== "rule" || s.k !== k) continue;
     const who = s.who || "me"; if ((who === "me" && x !== p) || (who === "op" && x === p)) continue;
     out.push(s);
@@ -2482,6 +2490,8 @@ function condOk0(st, p, c, srcUid, A = null) {
   if (c.t === "kourin_turn") return !!st.kourinTurn && st.kourinTurn[p] === st.turn;  // 部品 kourin_turn：このターン、自分が《煌臨》していた（7期 BS40-067）
   if (c.t === "self_byfx") { const me = st.players[p].field.find(x => x.uid === srcUid); return !!(me && me.byFx); }  // 部品 self_byfx：このスピリットが効果で召喚されていた（7期 BS41-017）
   if (c.t === "picked_kind") return ((A && A.ctx && A.ctx.lastPicked) || []).some(u => { try { return face(cardAt(st, u)[2].no).kind === c.kind; } catch (e) { return false; } });  // 部品 picked_kind：この効果でその種類のカードを手札に加えた（7期 BS41-082）
+  if (c.t === "picked_f") return ((A && A.ctx && A.ctx.lastPicked) || []).some(u => { try { const at = cardAt(st, u); return cardOk(st, p, null, face(at[2].no, at[2].side || "A"), c.f, true); } catch (e) { return false; } });  // 部品 picked_f：この効果で f に合うカードを手札に加えた（7期 BS42-050）
+  if (c.t === "temoto_ge") return st.players[p].hand.filter(x => x.temoto && cardOk(st, p, null, face(x.no, x.side || "A"), c.f || {}, true)).length >= c.n;  // 部品 temoto_ge：自分の手元に f に合うカードが n 枚以上（7期 BS42-056）
   if (c.t === "act_chg") return ((A && A.ctx && A.ctx.actChg) || 0) >= (c.min || 1);  // 部品 act_chg：直前の act で実際に状態が変わった数が min 以上（7期 BS39-075）
   if (c.t === "sel_fc") return ((A && A.ctx && A.ctx.sel) || []).some(u => { try { const r = cardAt(st, u); return (r[1] === "field" || (r[1] === "brave" && c.f && c.f.brave)) && cardOk(st, r[0], r[2], face(r[2].no, r[2].side || "A"), c.f, true); } catch (e) { return false; } });  // 条件 sel_fc（6期）：選んだ場のカードに f に合うものがある（合体しているか、など場の状態も見る）
   if (c.t === "sel_f" || c.t === "sel_kind" || c.t === "sel_ge") {
@@ -2638,6 +2648,7 @@ function fire(st, ev, p, card, lv) {
   const fa = face(card.no, card.side || "A");
   if (lv === undefined) { try { lv = level(st, p, card); } catch (e) { lv = 0; } }
   if (ev === "summon" || ev === "place") { const ns = ruleFlags(st, p, "noSummonTrig").find(s => (ev === "summon" || (s.v && s.v.place)) && (!s.f || cardOk(st, p, card, fa, s.f, true))); if (ns) { log(st, p, `${fa.name} の『召喚時』効果は、${ruleSrcName(st, ns) || "相手の効果"}で発揮されない`); return; } }
+  if (ev === "summon" || ev === "place") { const tx = ruleFlags(st, p, "trigLifeTax").reduce((m, r) => Math.max(m, r.v || 0), 0); if (tx && (fa.abilities || []).some(ab => ab.kind === "trigger" && (ab.trig || []).includes(ev))) { const pl = st.players[p]; if (pl.cores.life > tx) { pl.cores.life -= tx; log(st, p, `${fa.name}：ライフのコア${tx}個をボイドに置いて、『${ev === "summon" ? "召喚時" : "配置時"}』効果を発揮する（自動）`); ruleProcess(st); } else { log(st, p, `${fa.name}：ライフのコア${tx}個を置けないので、『${ev === "summon" ? "召喚時" : "配置時"}』効果は発揮できない`); return; } } }  // 部品 trigLifeTax（7期 BS42-003・009）：置けるときは自動で置く（ライフ0にはしない：推定。この効果でバーストは発動しないので出来事は起こさない）
   if (ev === "attack" && isSpK(fa.kind) && ruleFlags(st, p, "noAtkTrig").length) { log(st, p, `${fa.name} の『アタック時』効果は発揮しない`); return; }  // 決まり noAtkTrig（5期 PX13）
   if (ev === "attack" && ruleFlags(st, other(p), "atkTrigTax").length) {  // 部品 atkTrigTax（5期 BS20-072）：相手がアタックしたとき、相手はリザーブのコア1個をトラッシュに置かなければ『アタック時』効果を発揮できない（推定：置けるなら自動で置く）
     const pl = st.players[p];
@@ -4310,7 +4321,7 @@ function execStep(st, p, s, A) {
       ctx.did = k > 0; break;
     }
     case "temotoSelf": {  // 7期【アクセル】：この効果発揮後、このカードはオープンして手元に置く（手札のまま印を付ける。手元のカードは手札と同様に使える）
-      const hc = st.players[p].hand.find(x => x.uid === A.src); if (hc) { hc.temoto = true; (st.accelUsed = st.accelUsed || {})[p] = st.turn; fireEvent(st, "accel", {owner: p, card: hc, by: p}); log(st, p, `${face(hc.no, hc.side || "A").name} をオープンして手元に置いた`); fx(st, "reveal", p, [hc]); }
+      const hc = st.players[p].hand.find(x => x.uid === A.src); if (hc) { hc.temoto = true; (st.accelUsed = st.accelUsed || {})[p] = st.turn; fireEvent(st, "accel", {owner: p, card: hc, by: p, face: face(hc.no, hc.side || "A")}); log(st, p, `${face(hc.no, hc.side || "A").name} をオープンして手元に置いた`); fx(st, "reveal", p, [hc]); }
       break;
     }
     case "symas": {
@@ -4572,7 +4583,7 @@ function execStep(st, p, s, A) {
     case "revive": {  // 部品：破壊されたスピリット（tgt:"ev"／既定はこのカード）を、破壊されたときのコアで回復状態で戻す（mode keep1：1個だけ残しほかはトラッシュ／void1：1個ボイド、ほかは残す）
       const u = s.tgt === "ev" ? ctx.ev : s.tgt === "sel" ? (ctx.sel || [])[0] : A.src, pl = st.players[p], c = pl.trash.find(x => x.uid === u && (!s.f || cardOk(st, p, null, face(x.no, x.side || "A"), s.f, true))), dc = (st.deadCores || {})[u];  // tgt sel：この効果で破壊したスピリット（f に合うときだけ。7期 BS39-068）
       if (c && face(c.no).kind === "nexus") {  // ネクサスを「同じ状態で」戻す：破壊されたときのコア（リザーブにあるだけ）と状態で（3期 古の竜骨塚）
-        const k = Math.min(dc ? dc.n : 0, pl.cores.reserve); moveCard(st, u, "field", p, {reserve: k}); const f2 = pl.field.find(x => x.uid === u); if (f2 && dc && dc.state) f2.state = dc.state; if (f2 && s.tapped) f2.state = "tapped";  // tapped：疲労状態で残す（SD16-008。2026-12-15 直した：ネクサスは疲労にならず戻っていた）
+        const k = Math.min(dc ? dc.n : 0, pl.cores.reserve); moveCard(st, u, "field", p, {reserve: k}); const f2 = pl.field.find(x => x.uid === u); if (f2 && dc && dc.state) f2.state = dc.state; if (f2 && s.tapped) f2.state = "tapped"; if (f2 && s.up) f2.state = "up";  // tapped：疲労状態で残す（SD16-008。2026-12-15 直した：ネクサスは疲労にならず戻っていた）
         if (st.deadCores) delete st.deadCores[u]; log(st, p, `${face(c.no).name} をフィールドに戻した（コア${k}個）`); ctx.did = true; break;
       }
       if (!c || !dc || !dc.n) { ctx.did = false; break; }
