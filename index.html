@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ vv5.96</title>
+<title>バトスピシミュ vv5.97</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -2655,7 +2655,7 @@ const ROOM = {on: false, host: false, code: "", tok: "", name: "", core: null, p
 const roomOn = () => ROOM.on;
 const roomShown = () => ROOM.on && ROOM.show;
 const netSaveOn = () => netOn() && !ROOM.on;  // 部屋の対戦は「続きから」に出さない（部屋の続きから、は別）
-const RM_FMTS = ["eternal", "eternal2", "eternal3", "eternal4", "eternal5", "eternal6", "eternal7"];
+const RM_FMTS = ["eternal", "eternal2", "eternal3", "eternal4", "eternal5", "eternal6", "eternal7", "eternal8", "eternal9", "eternal10", "eternal11", "eternal12", "eternal13"];
 const RM_FORMAT = [["auto", "おまかせ（3人は総当たり・4人以上の偶数はトーナメント・奇数は総当たり）"], ["rr", "総当たり"], ["swiss", "スイスドロー"], ["tour", "トーナメント"]];
 const RM_SCHED = {rr: "総当たり", swiss: "スイスドロー", tour: "トーナメント"};
 const rmJ = x => JSON.parse(JSON.stringify(x));
@@ -4697,7 +4697,7 @@ function renderLobby() {
         <button onclick="clearImages()">覚えた画像を消す</button></p>
       <p class="mini" id="imgStatus"></p>
     </details>
-    <div class="grid2" style="margin:8px 0"><span>フォーマット</span><select id="fmtSel" onchange="setFormat(this.value)"><option value="standard"${V.format === "standard" ? " selected" : ""}>スタンダード</option><option value="eternal"${V.format === "eternal" ? " selected" : ""}>エターナル1期（BS01〜05・P001〜016）</option><option value="eternal2"${V.format === "eternal2" ? " selected" : ""}>エターナル2期（BS01〜BS09【超星】・SD01〜02・P001〜027・PX01〜07）</option><option value="eternal3"${V.format === "eternal3" ? " selected" : ""}>エターナル3期（BS01〜BS13【星空の王者】・SD01〜03・BSC05・P001〜047・PX01〜13）</option><option value="eternal4"${V.format === "eternal4" ? " selected" : ""}>エターナル4期（BS01〜BS18【覇王大決戦】・SD01〜03・SD06・BSC05・P001〜084・PX01〜19）</option><option value="eternal5"${V.format === "eternal5" ? " selected" : ""}>エターナル5期（BS01〜BS23・SD10〜17・P13-01〜28）</option><option value="eternal6"${V.format === "eternal6" ? " selected" : ""}>エターナル6期（〜BS30・SD19〜28・BSC15〜19・P14）</option><option value="eternal7"${V.format === "eternal7" ? " selected" : ""}>エターナル7期（BS31〜・弾ごとに公開）</option></select>
+    <div class="grid2" style="margin:8px 0"><span>フォーマット</span><select id="fmtSel" onchange="setFormat(this.value)"><option value="standard"${V.format === "standard" ? " selected" : ""}>スタンダード</option><option value="eternal"${V.format === "eternal" ? " selected" : ""}>エターナル1期（BS01〜05・P001〜016）</option><option value="eternal2"${V.format === "eternal2" ? " selected" : ""}>エターナル2期（BS01〜BS09【超星】・SD01〜02・P001〜027・PX01〜07）</option><option value="eternal3"${V.format === "eternal3" ? " selected" : ""}>エターナル3期（BS01〜BS13【星空の王者】・SD01〜03・BSC05・P001〜047・PX01〜13）</option><option value="eternal4"${V.format === "eternal4" ? " selected" : ""}>エターナル4期（BS01〜BS18【覇王大決戦】・SD01〜03・SD06・BSC05・P001〜084・PX01〜19）</option><option value="eternal5"${V.format === "eternal5" ? " selected" : ""}>エターナル5期（BS01〜BS23・SD10〜17・P13-01〜28）</option><option value="eternal6"${V.format === "eternal6" ? " selected" : ""}>エターナル6期（〜BS30・SD19〜28・BSC15〜19・P14）</option><option value="eternal7"${V.format === "eternal7" ? " selected" : ""}>エターナル7期（烈火伝）</option><option value="eternal8"${V.format === "eternal8" ? " selected" : ""}>エターナル8期（十二神皇編）</option><option value="eternal9"${V.format === "eternal9" ? " selected" : ""}>エターナル9期（煌臨編）</option><option value="eternal10"${V.format === "eternal10" ? " selected" : ""}>エターナル10期（神煌臨編）</option><option value="eternal11"${V.format === "eternal11" ? " selected" : ""}>エターナル11期（超煌臨編）</option><option value="eternal12"${V.format === "eternal12" ? " selected" : ""}>エターナル12期（転醒編）</option><option value="eternal13"${V.format === "eternal13" ? " selected" : ""}>エターナル13期（真・転醒編）</option></select>
       <span>相手（CPU）のデッキ</span><select id="aiColor">${aiOptions()}</select>
       <span>CPU の考え方</span><select id="aiMode"><option value="easy">かんたん（速い）</option></select></div>
     <p class="mini" style="margin-bottom:2px">デッキを入れる（押すと今のデッキと入れ替わる）</p>
