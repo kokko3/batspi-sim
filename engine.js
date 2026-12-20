@@ -698,6 +698,7 @@ function cardOk(st, q, fc, fa, f, noBp = false) {
   if (f.marked && !(fc && fc.marks && fc.marks[f.marked] === st.turn)) return false;
   if (f.unmarked && fc && fc.marks && fc.marks[f.unmarked] === st.turn) return false;  // 部品 unmarked：その印が付いていない（3期 冥王神龍クロノ・ハデス「指定されなかったスピリットすべて」）  // 部品：このターン mark の印が付いた（【暴風】で疲労した など）
   if (!noBp && f.bpMax != null && !(fc && bp(st, q, fc) <= f.bpMax)) return false;
+  if (!noBp && f.bpMaxSp != null && !(fc && bp(st, q, fc) <= (fa.kind === "ultimate" ? f.bpMaxUlt : f.bpMaxSp))) return false;  // 部品 bpMaxSp・bpMaxUlt：「BP N以下の相手のスピリット/BP M以下の相手のアルティメット」（7期 BS46-012）
   if (!noBp && f.bpMin != null && !(fc && bp(st, q, fc) >= f.bpMin)) return false;
   const cplus = fc ? fxOf(fc, "costPlus").reduce((a, x) => a + (x.v || 0), 0) + (fc.brv && st && st.players && ruleFlags(st, q, "braveCost0").length ? 0 : bravesOf(fc).reduce((t, b) => t + braveCost(b), 0)) + (st && st.players && st.players[q] && st.players[q].field.includes(fc) ? stateVal(st, q, fc, "costPlus") : 0) : 0;  // 常時の costPlus（3期 グランシャリオ「『自分のアタックステップ』コスト+3」）  // 合体中はブレイヴのコストを足す  // 部品 costPlus：このターン中コスト+N（2期 グロウアップ）
   const costs0 = fc && st ? [fc.bAs ? fc.bAs.cost : fa.cost].concat(fc.brv && !costAlsoDepth ? (() => { costAlsoDepth++; try { return groupFlags(st, q, fc, "costAlso").map(g => g.v); } catch (e) { return []; } finally { costAlsoDepth--; } })() : [], fa.kind === "spirit" ? (st.turnRules || []).filter(r => r.turn === st.turn && r.k === "costAlso" && r.p === q).map(r => r.v) : [],
@@ -777,6 +778,7 @@ function cardOk(st, q, fc, fa, f, noBp = false) {
   if (f.foeF) { const fu = b && fc && !b.ended ? (b.attacker === fc.uid ? b.blocker : b.blocker === fc.uid ? b.attacker : null) : null; let at = null; try { at = fu && cardAt(st, fu); } catch (e) {} if (!at || at[1] !== "field" || !cardOk(st, at[0], at[2], face(at[2].no, at[2].side || "A"), f.foeF, true)) return false; }  // 部品 foeF（4期 BS17-014）：バトルしている相手のスピリットが f に合う
   if (f.notBattle && b && fc && ((f.notBattle !== "ブロック" && b.attacker === fc.uid) || (f.notBattle !== "アタック" && b.blocker === fc.uid))) return false;
   if (f.symMin != null && (fc ? symsOf(fc, st) : fa.symbols || []).length < f.symMin) return false;
+  if (f.symMax != null && (fc ? symsOf(fc, st) : fa.symbols || []).length > f.symMax) return false;  // 部品 symMax：シンボルNつ以下（7期 BS46-014）
   if (f.famMin != null && (fa.families || []).length < f.famMin) return false;
   return true;
 }
@@ -1467,7 +1469,7 @@ function lifeSaveNexus(st, q, hit) {
 // 部品 trashImmune（常時 tgt self）・trashLock（rule）（4期）：トラッシュにあるこのカードは効果を受けない／お互いのトラッシュのカードすべては（この効果以外の）効果を受けず、その効果を使えない
 function handTrashMuted(st, p, c, zone) { return (zone === "hand" || zone === "trash") && isSpK(face(c.no, c.side || "A").kind) && ruleFlags(st, p, "muteHandTrashSp").length > 0; }  // 部品 muteHandTrashSp（常時 tgt rule who both）：お互いの手札/トラッシュにあるスピリットカードすべての効果は発揮されない（4期 BS18-052）
 function trashLocked(st, p, c, srcUid) {
-  if ((face(c.no, c.side || "A").abilities || []).some(a => a.kind === "static" && (a.steps || []).some(t => t.op === "flag" && t.k === "trashImmune"))) return true;
+  if ((face(c.no, c.side || "A").abilities || []).some(a => a.kind === "static" && (a.steps || []).some(t => t.op === "flag" && t.k === "trashImmune" && (!t.opOnly || (() => { try { return cardAt(st, srcUid)[0] !== p; } catch (e) { return true; } })())))) return true;  // opOnly：相手の効果だけ（7期 BS46-028）
   return ruleFlags(st, p, "trashLock").length > 0 && !(st.players[p].field.concat(st.players[other(p)].field).some(fc => fc.uid === srcUid && staticActive(st, cardAt(st, srcUid)[0], fc).some(([t]) => t.k === "trashLock")));
 }
 // 部品 noBraveBp（4期 BS14-090）：「合体しているスピリットすべての『合体時BP+』を0として扱う」。BP の計算から呼ぶので staticActive を通さず、場のカードの効果と Lv だけを見る
@@ -2750,6 +2752,7 @@ function fireEvent(st, ev, info) {
         if (e.byOp) ok = ok && info.effect && info.by !== q;
       }
       if (ok && ev === "bounced" && e.byOp) ok = info.by !== q;
+      if (ok && ev === "life_lost" && e.fxOnly) ok = !info.atk;  // 部品 life_lost fxOnly：相手の効果で（アタックではなく）ライフが減った（7期 BS46-018）
       if (ok && ev === "bounced" && e.byMe) ok = info.by === q;  // 7期 BS35-079
       if (ok && ev === "milled" && e.srcF) ok = (() => { try { const at = cardAt(st, info.srcUid); return isSpK(face(at[2].no, at[2].side || "A").kind) && cardOk(st, at[0], at[2], face(at[2].no, at[2].side || "A"), e.srcF, true); } catch (er) { return false; } })();  // 部品 milled の srcF：破棄した効果のスピリットの絞り（7期 BS39-044）
       if (ok && ev === "milled" && e.kindIn) ok = (info.cards || []).some(u => { try { return face(cardAt(st, u)[2].no).kind === e.kindIn; } catch (er) { return false; } }) && (!e.srcSpirit || (() => { try { return isSpK(face(cardAt(st, info.srcUid)[2].no).kind); } catch (er) { return false; } })());  // 部品 milled kindIn・srcSpirit：破棄されたカードに〜がある・スピリットの効果で（3期 導魔神姫ジェラルディー）  // 相手によって手札に戻った（3期 冥府魔神オブシディオン）
@@ -3416,7 +3419,7 @@ function runAuto0(st, w) {
     }
     if (s.op === "tsel") {  // 自分のトラッシュのカードを選ぶ（who op：相手のトラッシュから。4期 BS14-113）
       const tq = s.who === "op" ? other(p) : p, pl = st.players[tq];
-      const cands = pl.trash.filter(c => { const fa = face(c.no); if (trashLocked(st, tq, c, A.src)) return false; if ((fa.abilities || []).some(ab => ab.zone === "trash" && ab.kind === "static" && (ab.steps || []).some(t => t.k === "trashImmune"))) return false; /* 部品 trashImmune（7期 BS45-046 ほか）：トラッシュにあるこのカードは一切の効果を受けない */ if (s.f && s.f.ctxColor && ctx.color && !(fa.attributes || "").includes(ctx.color)) return false; return typeOk(fa.kind, s.type, s.f) && (!s.types || s.types.includes(fa.kind)) && (!s.fromMilled || (ctx.milled || []).includes(c.uid)) && cardOk(st, p, null, fa, Object.assign({_trash: true}, s.f || {})); }).filter(() => !s.onlyTemoto).map(c => c.uid);
+      const cands = pl.trash.filter(c => { const fa = face(c.no); if (trashLocked(st, tq, c, A.src)) return false; if (s.f && s.f.ctxColor && ctx.color && !(fa.attributes || "").includes(ctx.color)) return false; return typeOk(fa.kind, s.type, s.f) && (!s.types || s.types.includes(fa.kind)) && (!s.fromMilled || (ctx.milled || []).includes(c.uid)) && cardOk(st, p, null, fa, Object.assign({_trash: true}, s.f || {})); }).filter(() => !s.onlyTemoto).map(c => c.uid);
       if (s.orTemoto || s.onlyTemoto) for (const c of pl.hand) if (c.temoto && typeOk(face(c.no, c.side || "A").kind, s.type, s.f) && cardOk(st, p, null, face(c.no, c.side || "A"), Object.assign({}, s.f || {}, {temoto: undefined}), true)) cands.push(c.uid);  // 部品 tsel orTemoto/onlyTemoto：手元のカードも候補（BS37）
       if (!cands.length) { ctx.sel = []; ctx.did = false; A.pc++; continue; }
       if (!s.upto && cands.length <= s.n) { ctx.sel = cands; ctx.did = true; A.pc++; continue; }
