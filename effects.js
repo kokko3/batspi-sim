@@ -4390,7 +4390,7 @@ for (const [k, v] of Object.entries(FIX9)) FIX[k] = (FIX[k] || []).concat(v);
 // 6期の手動扱い→自動：言い回しの規則（sentence9）・条件（parseCond9）・出来事（parseEvent9）。部品は汎用で、PARTS.md の「6期 手動→自動」に載せる
 function sentence9(x) {
   let m;
-  if (process.env.DBG9 && new RegExp(process.env.DBG9).test(x)) console.error("S9", JSON.stringify(x));
+  if (typeof process !== "undefined" && process.env && process.env.DBG9 && new RegExp(process.env.DBG9).test(x)) console.error("S9", JSON.stringify(x));
   // ===== A ライフの減り方
   // 「自分のライフは、ターンごとに、〜の相手のスピリット(/合体していないアルティメット)1体から1までしか減らされない」：既存の lifePerSpirit に f（anyOf つき）
   if ((m = x.match(/^(自分|お互い)のライフは、ターンごとに、?(.*?)相手の(⟦両⟧スピリット|⟦極⟧スピリット|スピリット)(\/合体していない⟦極⟧スピリット)?1体から1までしか減らされない$/))) {
