@@ -738,7 +738,8 @@ function cardOk(st, q, fc, fa, f, noBp = false) {
     if (f.winColor && !(K.win && [...K.win.attr].some(c => attrOf(st, q, fc, fa).includes(c)))) return false; }
   if (f.colorIn && !f.colorIn.some(c => attrOf(st, q, fc, fa).includes(c))) return false;
   if (f.colorNot && attrOf(st, q, fc, fa).includes(f.colorNot)) return false;
-  if (f.kwNot && (hasKwText(fa.effect, f.kwNot) || kwGranted(st, q, fc, f.kwNot))) return false;  // 部品 kwNot：【X】を持たない
+  if (f.kwNot && (hasKwText(fa.effect, f.kwNot) || kwGranted(st, q, fc, f.kwNot))) return false;
+  if (f.noKourinKw && /《煌臨/.test(fa.effect || "")) return false;  // 部品 noKourinKw：《煌臨》を持たない（7期 BS43-039）  // 部品 kwNot：【X】を持たない
   if (f.kwIn && !f.kwIn.some(k => hasKwText(fa.effect, k) || new RegExp("【チーム：[^】]*" + k).test(fa.effect || "") || kwGranted(st, q, fc, k))) return false;  // 【チーム：A/B】も【A】を持つ（kw と同じ）
   if (f.costNot != null && !costs.some(c => c !== f.costNot)) return false;
   if (f.costLeAtk) { const b = st.battle, at = b && st.players[b.player].field.find(x => x.uid === b.attacker); if (!at || !costs.some(c => c <= face(at.no, at.side).cost)) return false; }  // 部品：アタックしているスピリットのコスト以下
@@ -2488,6 +2489,7 @@ function condOk0(st, p, c, srcUid, A = null) {
   if (c.t === "sel_gone") return ((A && A.ctx && A.ctx.sel) || []).some(u => { let r; try { r = cardAt(st, u); } catch (e) { return false; } return !!r && r[1] !== "field" && cardOk(st, r[0], null, face(r[2].no, r[2].side || "A"), c.f || {}, true); });  // 部品 sel_gone（6期 BS26-074）：この効果で選んだものが場を離れ、f に合う
   if (c.t === "guarded") return !!(A && A.ctx && A.ctx.guarded);  // 部品 guarded：この効果で相手の Uトリガーをガードとした（7期 BS39-RV017）
   if (c.t === "kourin_turn") return !!st.kourinTurn && st.kourinTurn[p] === st.turn;  // 部品 kourin_turn：このターン、自分が《煌臨》していた（7期 BS40-067）
+  if (c.t === "self_kou") { const me = st.players[p].field.find(x => x.uid === srcUid); return !!(me && (me.kou || []).length); }  // 部品 self_kou：このスピリットが《煌臨》していた（煌臨元カードがある。7期 BS43-006）
   if (c.t === "self_byfx") { const me = st.players[p].field.find(x => x.uid === srcUid); return !!(me && me.byFx); }  // 部品 self_byfx：このスピリットが効果で召喚されていた（7期 BS41-017）
   if (c.t === "picked_kind") return ((A && A.ctx && A.ctx.lastPicked) || []).some(u => { try { return face(cardAt(st, u)[2].no).kind === c.kind; } catch (e) { return false; } });  // 部品 picked_kind：この効果でその種類のカードを手札に加えた（7期 BS41-082）
   if (c.t === "picked_f") return ((A && A.ctx && A.ctx.lastPicked) || []).some(u => { try { const at = cardAt(st, u); return cardOk(st, p, null, face(at[2].no, at[2].side || "A"), c.f, true); } catch (e) { return false; } });  // 部品 picked_f：この効果で f に合うカードを手札に加えた（7期 BS42-050）
@@ -3778,6 +3780,7 @@ function execStep(st, p, s, A) {
         let n0 = 0; for (const u of ctx.sel || []) { let at; try { at = cardAt(st, u); } catch (e) { continue; } if (at[1] !== "trash") continue; moveCard(st, u, "deck_top"); log(st, at[0], `${face(at[2].no, at[2].side || "A").name} をトラッシュからデッキの上に戻した`); n0++; }
         ctx.did = n0 > 0; break;
       }
+      if (s.what === "remove" && s.fromTrash) { ctx.mult = n; ctx.did = n > 0; break; }  // 部品 act remove fromTrash（7期 BS43-021）：トラッシュのカードの除外は execStep の先頭で済んでいる。除外した枚数を mult に
       if (s.what === "bounce" && s.tgt === "sel") for (const u of ctx.sel || []) {  // トラッシュのカードを手札に戻す（破棄・破壊されたカード）
         let at; try { at = cardAt(st, u); } catch (e) { continue; }
         if (at[1] === "trash" && noFxHand(st, at[0], face(A.no, A.side).kind)) { log(st, at[0], "効果で、手札を増やせない"); continue; }
@@ -4258,6 +4261,13 @@ function execStep(st, p, s, A) {
           if (!hit) continue; g.state = "tapped"; k = 0; log(st, q, `${cnameFc(g)} を疲労させて、デッキは破棄されない`); fireEvent(st, "tapped", {owner: q, card: g, by: q, effect: true});
           if ((hit[0].v || {}).bottom && isSpK(srcK) && st.players[p].field.some(x => x.uid === A.src)) { log(st, p, `${face(A.no, A.side).name} をデッキの下に戻す`); leaveField(st, p, A.src, "deck_bottom"); }
           break; } }  // 部品 noMill：`who` のデッキは破棄されない（2期 ディスコンティニュー・鳳翼の聖剣）
+      if (k > 0 && q !== p) for (const h of st.players[q].hand.slice()) {  // 部品 millGuardHand（7期 BS43-RV003 ほか）：相手の「デッキ破棄効果」が発揮するとき、手札のこのカードを召喚するか破棄して、このターンお互いのデッキは破棄されない（召喚できればコア1個で召喚、できなければ破棄。自動）
+        const fa2 = face(h.no, h.side || "A"); if (!(fa2.abilities || []).some(a => a.zone === "hand" && (a.steps || []).some(t => t.k === "millGuardHand"))) continue;
+        const pq = st.players[q];
+        if (isSpK(fa2.kind) && pq.cores.reserve >= 1 && !summonCapped(st, q)) { moveCard(st, h.uid, "field", q, {reserve: 1}); const fc = pq.field.find(x => x.uid === h.uid); log(st, q, `${fa2.name} をコストを支払わずに召喚して、このターン、お互いのデッキは破棄されない`); if (fc) { fc.byFx = true; summonTapCheck(st, q, fc, true); fire(st, "summon", q, fc); fireEvent(st, "summoned", {owner: q, card: fc, by: q}); } }
+        else { handMove(st, q, [h.uid], "trash"); log(st, q, `${fa2.name} を手札から破棄して、このターン、お互いのデッキは破棄されない`); }
+        (st.turnRules = st.turnRules || []).push({turn: st.turn, k: "noMill", who: "both", p: q, src: h.uid}); k = 0; break;
+      }
       const pl = st.players[q], got = pl.deck.splice(0, k); pl.trash.push(...got);
       log(st, q, `デッキの上から${got.length}枚を破棄：` + got.map(c => face(c.no).name).join("・")); if (got.length) fx(st, "mill", q, got); ctx.did = got.length > 0;
       if (!got.length && q !== p && pl.deck.length && s.n !== 0) { const me0 = st.players[p].field.find(x => x.uid === A.src); if (me0) fireEvent(st, "mill_none", {owner: p, card: me0, by: p}); }  // 出来事 mill_none：相手のデッキを破棄する効果で、相手の効果で1枚も破棄できなかった（5期 BS19-X06）
@@ -4285,7 +4295,16 @@ function execStep(st, p, s, A) {
       if (on === "lv") { const me = st.players[p].field.find(x => x.uid === A.src); on = me ? level(st, p, me) : 0; }  // 部品 open n "lv"：このスピリットの Lv と同じ枚数（3期 輝龍皇ヘリオスドラゴン）
       const pl = st.players[p], top = pl.deck.slice(0, on);
       ctx.open = top.map(c => c.uid); pl.peek = ctx.open.slice();
-      log(st, p, `デッキの上から${top.length}枚をオープン：` + top.map(c => face(c.no).name).join("・")); if (top.length) fx(st, "open", p, top); ctx.did = top.length > 0; break;
+      log(st, p, `デッキの上から${top.length}枚をオープン：` + top.map(c => face(c.no).name).join("・")); if (top.length) fx(st, "open", p, top); ctx.did = top.length > 0;
+      for (const c of top) {  // 部品 onOpened（7期 BS43-023・083）：「デッキからオープンされたこのカードは、手札に加えられる／コストを支払わずに配置（召喚）できる」（得なので自動で行う）
+        const fa = face(c.no, c.side || "A"), fl = (fa.abilities || []).flatMap(a => a.zone === "deck" ? (a.steps || []) : []).find(t => t.k === "onOpened"); if (!fl) continue;
+        if (fl.act === "summon" && (pl.cores.reserve < 1 || summonCapped(st, p))) continue;
+        ctx.open = ctx.open.filter(u => u !== c.uid); pl.peek = ctx.open.slice();
+        if (fl.act === "hand") { pl.deck = pl.deck.filter(x => x.uid !== c.uid); pl.hand.push(c); pl.revealed.push(c.uid); log(st, p, `オープンされた ${fa.name} を手札に加えた（自動）`); continue; }
+        moveCard(st, c.uid, "field", p, {reserve: fl.act === "summon" ? 1 : 0}); const fc = pl.field.find(x => x.uid === c.uid); log(st, p, `オープンされた ${fa.name} をコストを支払わずに${fl.act === "place" ? "配置" : "召喚"}した（自動）`);
+        if (fc) { fc.byFx = true; fire(st, fl.act === "place" ? "place" : "summon", p, fc); if (fl.act === "summon") fireEvent(st, "summoned", {owner: p, card: fc, by: p}); }
+      }
+      break;
     }
     case "rest":
       if (s.to === "trash") { const pl = st.players[p], got = pl.deck.filter(c => ctx.open.includes(c.uid)); pl.deck = pl.deck.filter(c => !ctx.open.includes(c.uid)); pl.trash.push(...got); ctx.open = []; if (got.length) { log(st, p, `（自動）残り${got.length}枚を破棄`); fx(st, "mill", p, got); } }
