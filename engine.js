@@ -689,6 +689,7 @@ function cardOk(st, q, fc, fa, f, noBp = false) {
   if (f.souryouTurn && !(fc && fc.via === "souryou" && fc.viaTurn === st.turn)) return false;
   if (f.exSym && !(fa.symbols || []).some(x => x.endsWith("EX"))) return false;
   if (f.state && (!fc || (f.state === "up") !== (fc.state === "up"))) return false;
+  if (f.heavy && !(fc && fc.state === "heavy")) return false;  // 絞り heavy：重疲労状態（7期 BS41）
   if (f.battling && !(fc && st && st.battle && (st.battle.attacker === fc.uid || st.battle.blocker === fc.uid))) return false;
   if (f.battleFoeF) { const b = st && st.battle; if (!(fc && b && (b.attacker === fc.uid || b.blocker === fc.uid))) return false; const u = b.attacker === fc.uid ? b.blocker : b.attacker; let at = null; try { at = u && find(st, u); } catch (e) {} if (!at || !cardOk(st, at[0], at[2], face(at[2].no, at[2].side || "A"), f.battleFoeF, noBp)) return false; }  // 部品 battleFoeF：f に合うスピリットとバトルしている（7期 BS40-081）  // 部品 battling：バトルしている（5期 BS21-069・BS20-025）
   if (f.marked && !(fc && fc.marks && fc.marks[f.marked] === st.turn)) return false;
@@ -2479,6 +2480,8 @@ function condOk0(st, p, c, srcUid, A = null) {
   if (c.t === "sel_gone") return ((A && A.ctx && A.ctx.sel) || []).some(u => { let r; try { r = cardAt(st, u); } catch (e) { return false; } return !!r && r[1] !== "field" && cardOk(st, r[0], null, face(r[2].no, r[2].side || "A"), c.f || {}, true); });  // 部品 sel_gone（6期 BS26-074）：この効果で選んだものが場を離れ、f に合う
   if (c.t === "guarded") return !!(A && A.ctx && A.ctx.guarded);  // 部品 guarded：この効果で相手の Uトリガーをガードとした（7期 BS39-RV017）
   if (c.t === "kourin_turn") return !!st.kourinTurn && st.kourinTurn[p] === st.turn;  // 部品 kourin_turn：このターン、自分が《煌臨》していた（7期 BS40-067）
+  if (c.t === "self_byfx") { const me = st.players[p].field.find(x => x.uid === srcUid); return !!(me && me.byFx); }  // 部品 self_byfx：このスピリットが効果で召喚されていた（7期 BS41-017）
+  if (c.t === "picked_kind") return ((A && A.ctx && A.ctx.lastPicked) || []).some(u => { try { return face(cardAt(st, u)[2].no).kind === c.kind; } catch (e) { return false; } });  // 部品 picked_kind：この効果でその種類のカードを手札に加えた（7期 BS41-082）
   if (c.t === "act_chg") return ((A && A.ctx && A.ctx.actChg) || 0) >= (c.min || 1);  // 部品 act_chg：直前の act で実際に状態が変わった数が min 以上（7期 BS39-075）
   if (c.t === "sel_fc") return ((A && A.ctx && A.ctx.sel) || []).some(u => { try { const r = cardAt(st, u); return (r[1] === "field" || (r[1] === "brave" && c.f && c.f.brave)) && cardOk(st, r[0], r[2], face(r[2].no, r[2].side || "A"), c.f, true); } catch (e) { return false; } });  // 条件 sel_fc（6期）：選んだ場のカードに f に合うものがある（合体しているか、など場の状態も見る）
   if (c.t === "sel_f" || c.t === "sel_kind" || c.t === "sel_ge") {
@@ -2800,7 +2803,7 @@ function fireBurst(st, ev, info) {
     if (c0 && (c0.open || c0.queued)) continue;
     const hb = ruleFlags(st, q, "burstFromHand"), hands = hb.length && !(pl.burst && pl.burst.open) ? pl.hand.filter(h => !h.queued && hb.some(r => [...(r.v || "")].some(ch => (face(h.no, h.side || "A").attributes || "").includes(ch)))) : [];  // 決まり burstFromHand（6期 BS28-054 ほか）：v の色の手札のカードも、バースト条件を満たしたら手札から発動できる
     if (!c0 && !hands.length) continue;
-    let blocked = !!(ruleFlags(st, q, "noBurst").some(r => (!r.c || condOk(st, r.p, r.c)) && (!r.f || (c0 && cardOk(st, q, null, face(c0.no, c0.side || "A"), r.f, true)))) || (st.battle && st.battle.noBurst === q));  // noBurst の f：その条件のバーストだけ（7期 BS35-066）
+    let blocked = !!(ruleFlags(st, q, "noBurst").some(r => (!r.c || condOk(st, r.p || other(q), r.c)) && (!r.f || (c0 && cardOk(st, q, null, face(c0.no, c0.side || "A"), r.f, true)))) || (st.battle && st.battle.noBurst === q));  // noBurst の f：その条件のバーストだけ（7期 BS35-066）
     if (!blocked && st.battle && !st.battle.ended && (st.turnRules || []).some(r => r.turn === st.turn && r.k === "noBurstAtk" && r.p === other(q) && (() => { try { const at = cardAt(st, st.battle.attacker); return at[0] === r.p && at[1] === "field" && cardOk(st, r.p, at[2], face(at[2].no, at[2].side), r.f || {}, true); } catch (e) { return false; } })())) blocked = true;  // turnRule noBurstAtk（5期 BS19-104）：このターン中、f に合う自分のスピリットがアタックするとき、相手はバーストを発動できない
     let found = false;
     const uh = (st.uHandUsed || {})[q] === st.turn;  // 【Ｕハンド】はターンに1回（推定：持ち主ごとに数える）。相手の「バーストを発動できない」効果を受けない
@@ -2879,7 +2882,7 @@ function destroyCard(st, by, uid, how) {
   const [q, z, fc] = cardAt(st, uid);
   if (z !== "field") return false;
   if (by !== q && isSpK(face(fc.no, fc.side).kind) && underSaveUse(st, q, fc)) return false;
-  if (by !== q && st.effBy != null && st.effBy !== q && staticActive(st, q, fc).some(([s]) => s.op === "flag" && s.k === "stayOnLeave")) { fc.state = "tapped"; log(st, q, `${cnameFc(fc)} は相手の効果でフィールドを離れず、疲労状態で残った`); return false; }  // 部品 stayOnLeave（7期 BS49-004）：相手の効果でフィールドを離れるとき疲労状態で残る（破壊のときだけ見る。手札/デッキに戻す効果では見ない：未対応）
+  if (by !== q && st.effBy != null && st.effBy !== q && staticActive(st, q, fc).some(([s]) => s.op === "flag" && s.k === "stayOnLeave")) { fc.state = "tapped"; log(st, q, `${cnameFc(fc)} は相手の効果でフィールドを離れず、疲労状態で残った`); const dr = staticActive(st, q, fc).map(([s]) => s).find(s => s.op === "flag" && s.k === "stayOnLeave" && s.draw); if (dr) draw(st, q, dr.draw); return false; }  // stayOnLeave の draw：残ったときドロー（7期 BS41-RV009）  // 部品 stayOnLeave（7期 BS49-004）：相手の効果でフィールドを離れるとき疲労状態で残る（破壊のときだけ見る。手札/デッキに戻す効果では見ない：未対応）
   let lv = level(st, q, fc); const nm = cnameFc(fc), card = Object.assign({uid: fc.uid, no: fc.no, side: fc.side}, fc.brv ? {brv: Object.assign({}, fc.brv)} : {}, (fc.kou || []).length ? {kouWas: true} : {});  // kouWas：【煌臨中】の『破壊時』（7期 BS40-054）
   if (lv === 0 && fc.rmByOp === st.turn && hasState(st, q, fc, "zeroMaxLv")) { lv = Math.max(...levelsOf(fc).map(x => x[0])); log(st, q, `${nm} は最高Lv（Lv${lv}）として破壊される`); }  // 部品 zeroMaxLv：相手の効果でコアが0個になったとき、最高Lvとして破壊（3期 定規山脈）
   let bpWas = null; try { bpWas = bp(st, q, fc); } catch (e) {}
@@ -3166,6 +3169,7 @@ function runAuto0(st, w) {
       else if (s.what === "per") k = perCount(st, p, s.cnt, A);
       else if (s.what === "drawn") k = ctx.drawn || 0;
       else if (s.what === "evN") k = ctx.evN || 0;
+      else if (s.what === "picked") k = (ctx.lastPicked || []).length;  // 部品 count picked：この効果でオープンから手札に加えた枚数（7期 BS41-022）
       else if (s.what === "selCost") k = (ctx.sel || []).reduce((t, u) => { try { const at = cardAt(st, u); return t + (face(at[2].no, at[2].side || "A").cost || 0); } catch (e) { return t; } }, 0);  // 部品 count selCost：この効果で選んだ（破壊した）カードのコストの合計（7期 BS40-095）
       else if (s.what === "symDiff") { const b = st.battle, me = A.src; let u = b && (b.attacker === me ? b.blocker : b.attacker); if (b && b.attacker !== me && b.blocker !== me) u = null; let fc = null, mc = null; try { fc = u && cardAt(st, u)[2]; mc = cardAt(st, me)[2]; } catch (e) {} k = fc && mc ? Math.max(0, symsOf(mc, st).length - symsOf(fc, st).length) : 0; }  // 部品 count symDiff：バトルしている相手よりこのスピリットのシンボルが多い数（7期 BS39-RV X01）
       else if (s.what === "evSrcCost") { try { const at = cardAt(st, ctx.evSrc); k = face(at[2].no, at[2].side || "A").cost || 0; } catch (e) { k = 0; } }  // 部品 count evSrcCost：出来事を起こしたカード（Uトリガーを発揮したアルティメットなど）のコスト（7期 BS39-RV020）
@@ -3956,6 +3960,7 @@ function execStep(st, p, s, A) {
         if (souryou) { fc.via = "souryou"; fc.viaTurn = st.turn; }
         log(st, p, `（自動）${fa.name} を${s.how || "召喚"}（${s.free ? "コストを支払わずに" : "コスト" + cost + "を支払い"}・コア${k + (wantSoul ? 1 : 0)}個${wantSoul ? "（ソウルコア含む）" : ""}）`); out.push(fc); n++;
       }
+      for (const fc of out) fc.byFx = true;  // 効果で召喚された（条件 self_byfx。7期 BS41-017）
       for (const fc of out) { if (!s.noTrig) fire(st, face(fc.no).kind === "nexus" ? "place" : "summon", p, fc); if (["spirit", "ultimate"].includes(face(fc.no).kind) && !face(fc.no).brave) fireEvent(st, "summoned", {owner: p, card: fc, by: p}); else if (face(fc.no).brave) fireEvent(st, "brave_summoned", {owner: p, card: fc, by: p, srcUid: A.src}); }
       ctx.did = n > 0; break;
     }
@@ -4143,7 +4148,8 @@ function execStep(st, p, s, A) {
     }
     case "kouPick": {  // 部品 kouPick：このスピリットの煌臨元カード1枚（古い方）をトラッシュ経由で選ぶ（次の summon の対象）。なければ ctx.did を偽に
       const pl = st.players[p], fc = pl.field.find(x => x.uid === A.src);
-      if (fc && (fc.kou || []).length) { const k = fc.kou.shift(); pl.trash.push(k); ctx.sel = [k.uid]; ctx.kouTmp = {uid: k.uid, host: fc.uid}; } else { ctx.sel = []; ctx.did = false; }
+      const ki = fc ? (fc.kou || []).findIndex(k => !s.f || cardOk(st, p, null, face(k.no, k.side || "A"), s.f, true)) : -1;  // f：その条件の煌臨元カード（7期 BS41-011）
+      if (ki >= 0) { const k = fc.kou.splice(ki, 1)[0]; pl.trash.push(k); ctx.sel = [k.uid]; ctx.kouTmp = {uid: k.uid, host: fc.uid}; } else { ctx.sel = []; ctx.did = false; }
       break;
     }
     case "kouBack": {  // 部品 kouBack：召喚されなかった煌臨元カードを煌臨元に戻す
@@ -4625,7 +4631,7 @@ function execStep(st, p, s, A) {
       let bf = s.f || {}; if (s.likeSel) { let c0 = null; try { c0 = cardAt(st, (ctx.sel || [])[0])[2]; } catch (e) {} if (!c0) break; const f0 = face(c0.no, c0.side || "A"); bf = Object.assign({}, bf, {costMax: f0.cost || 0, colorIn: [...(f0.attributes || "")].filter(ch => "赤紫緑白黄青".includes(ch))}); }  // likeSel：選んだ（戻した）カードのコスト以下で同じ色（5期 X13-17）
       const fits = !!bab && (!s.cond || bab.ev.ev === s.cond) && (!s.sOnly || bab.sburst) && cardOk(st, p, null, fa, bf);
       if (!fits) { if (s.elseTo) { moveCard(st, c.uid, s.elseTo, p); log(st, p, `${fa.name} を${ZONE_JA[s.elseTo] || s.elseTo}へ`); fx(st, "move", p, [c], {from: "burst", to: s.elseTo}); } break; }
-      if (ruleFlags(st, p, "noBurst").some(r => (!r.c || condOk(st, r.p, r.c)) && (!r.f || cardOk(st, p, null, fa, r.f, true))) || (st.battle && st.battle.noBurst === p) || ruleFlags(st, p, "noBurstCost").some(r => r.v === fa.cost) || costBanNexus(st, p, fa.cost, "burst")) { log(st, p, "相手の効果で、バーストを発動できない"); break; }
+      if (ruleFlags(st, p, "noBurst").some(r => (!r.c || condOk(st, r.p || other(p), r.c)) && (!r.f || cardOk(st, p, null, fa, r.f, true))) || (st.battle && st.battle.noBurst === p) || ruleFlags(st, p, "noBurstCost").some(r => r.v === fa.cost) || costBanNexus(st, p, fa.cost, "burst")) { log(st, p, "相手の効果で、バーストを発動できない"); break; }
       const w = queueAbility(st, p, c, bab, "バースト");
       if (w && w.auto && s.qidou) w.auto.ctx.qidou = true;  // 部品 qidou：【起導】で発動した
       if (w && w.auto) { w.auto.burst = c.uid; c.queued = true; (st.burstEv = st.burstEv || {})[p] = {ev: bab.ev.ev, card: null}; }
