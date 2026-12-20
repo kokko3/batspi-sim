@@ -927,6 +927,7 @@ function payCost(st, p, no, side = "A", keishou = [], opts = {}) {  // 11-1-1-2�
     let fsa = null; try { fsa = flashSummonAb(st, p, {no, side, uid: opts.uid}); } catch (e) {}
     if (fsa && fsa.reserveOnly && ruleFlags(st, p, "shinsokuFree").some(r => cardOk(st, p, null, f, r.f || {}))) { out[0] = 0; out.shinFree = true; }
   }
+  if (isSpK(f.kind) && st.prompt && st.prompt.kind === "flash") { let fsa = null; try { fsa = flashSummonAb(st, p, {no, side, uid: opts.uid}); } catch (e) {} if (fsa && fsa.fixCost != null) { out[0] = fsa.costAs ? Math.max(0, fsa.fixCost - out[1]) : fsa.fixCost; if (!fsa.costAs) out[1] = 0; } }  // 部品 flashSummon fixCost（7期 BS45-031：コストNとして／Nコスト支払って）
   out.once = once; out.altBottom = altBottom;
   if ((opts.handPay || []).length) {  // 部品 handPay：このターン中1回、スピリットカードの召喚コストを、コスト1につき手札1枚の破棄で払う（2期 ビクティム）
     const k = opts.handPay.length;
@@ -2873,6 +2874,7 @@ function burstDone(st, p, uid) {
   const pl = st.players[p];
   if (pl.burst && pl.burst.uid === uid) {
     delete pl.burst.queued;
+    if (pl.burst.breakPend && !pl.burst.open) { const c = pl.burst; delete c.breakPend; moveCard(st, uid, "trash"); log(st, p, `${face(c.no).name}：発動しなかったので破棄`); fx(st, "move", p, [c], {from: "burst", to: "trash"}); return; }  // burstOnBreak
     if (pl.burst.open) { const c = pl.burst; moveCard(st, uid, "trash"); log(st, p, `${face(c.no).name}：バースト → トラッシュ`); fx(st, "move", p, [c], {from: "burst", to: "trash"}); }
   }
   { const h = pl.hand.find(x => x.uid === uid); if (h) delete h.queued; }  // 手札から発動しなかった（burstFromHand）
@@ -3216,6 +3218,7 @@ function runAuto0(st, w) {
       const hp = s.who === "op" ? other(p) : p, pl = st.players[hp], srcName = face(A.no, A.side).name;  // who op：相手の手札を見て選ぶ（2期 関将龍皇ドラグロン）
       const cands = (s.alsoTrash ? pl.hand.concat(pl.trash) : pl.hand).filter(c => { const fa = handFace(st, hp, face(c.no));  // alsoTrash：手札/トラッシュから（4期 BS16-X05）
         if (!typeOk(fa.kind, s.type, s.f)) return false;
+        if (hp !== p && (face(c.no, c.side || "A").abilities || []).some(ab => ab.zone === "hand" && ab.kind === "static" && (ab.steps || []).some(t => t.k === "handImmune"))) return false;  // 部品 handImmune（7期 BS45-021 ほか）：手札にあるこのカードは相手の効果を受けない
         if (s.f.costLeTrash && fa.cost > pl.cores.trash + (pl.soul === "trash" ? 1 : 0)) return false;  // ディバインウィンド
         if (s.timing && !fa.abilities.some(a => a.kind === "magic" && a.timing.includes(s.timing))) return false;
         if (s.f.notSameName && fa.name === srcName) return false;
@@ -3413,7 +3416,7 @@ function runAuto0(st, w) {
     }
     if (s.op === "tsel") {  // 自分のトラッシュのカードを選ぶ（who op：相手のトラッシュから。4期 BS14-113）
       const tq = s.who === "op" ? other(p) : p, pl = st.players[tq];
-      const cands = pl.trash.filter(c => { const fa = face(c.no); if (trashLocked(st, tq, c, A.src)) return false; if (s.f && s.f.ctxColor && ctx.color && !(fa.attributes || "").includes(ctx.color)) return false; return typeOk(fa.kind, s.type, s.f) && (!s.types || s.types.includes(fa.kind)) && (!s.fromMilled || (ctx.milled || []).includes(c.uid)) && cardOk(st, p, null, fa, Object.assign({_trash: true}, s.f || {})); }).filter(() => !s.onlyTemoto).map(c => c.uid);
+      const cands = pl.trash.filter(c => { const fa = face(c.no); if (trashLocked(st, tq, c, A.src)) return false; if ((fa.abilities || []).some(ab => ab.zone === "trash" && ab.kind === "static" && (ab.steps || []).some(t => t.k === "trashImmune"))) return false; /* 部品 trashImmune（7期 BS45-046 ほか）：トラッシュにあるこのカードは一切の効果を受けない */ if (s.f && s.f.ctxColor && ctx.color && !(fa.attributes || "").includes(ctx.color)) return false; return typeOk(fa.kind, s.type, s.f) && (!s.types || s.types.includes(fa.kind)) && (!s.fromMilled || (ctx.milled || []).includes(c.uid)) && cardOk(st, p, null, fa, Object.assign({_trash: true}, s.f || {})); }).filter(() => !s.onlyTemoto).map(c => c.uid);
       if (s.orTemoto || s.onlyTemoto) for (const c of pl.hand) if (c.temoto && typeOk(face(c.no, c.side || "A").kind, s.type, s.f) && cardOk(st, p, null, face(c.no, c.side || "A"), Object.assign({}, s.f || {}, {temoto: undefined}), true)) cands.push(c.uid);  // 部品 tsel orTemoto/onlyTemoto：手元のカードも候補（BS37）
       if (!cands.length) { ctx.sel = []; ctx.did = false; A.pc++; continue; }
       if (!s.upto && cands.length <= s.n) { ctx.sel = cands; ctx.did = true; A.pc++; continue; }
@@ -4640,6 +4643,12 @@ function execStep(st, p, s, A) {
       const q2 = s.who === "op" ? other(p) : p, pl = st.players[q2], b = pl.burst;
       if (!b || b.open || b.queued) { ctx.did = false; break; }
       if (s.notColor) { const fb = face(b.no, b.side || "A"); log(st, p, `相手のバーストを見る：${fb.name}`); if ((fb.attributes || "").includes(s.notColor)) { ctx.did = false; break; } }  // notColor：見て、その色以外のときだけ破棄（7期 BS36-054）
+      if (q2 !== p && s.to !== "hand" && (face(b.no, b.side || "A").abilities || []).some(ab => ab.zone === "burst" && ab.kind === "static" && (ab.steps || []).some(t => t.k === "burstOnBreak"))) {  // 部品 burstOnBreak（7期 BS45-006 ほか）：相手によって破棄された時、バースト条件を無視して発動できる（発動しなければ破棄）
+        const bab = face(b.no, b.side || "A").abilities.find(ab => ab.kind === "event" && ab.zone === "burst");
+        const w = bab && queueAbility(st, q2, b, bab, "バースト", null);
+        if (w && w.auto) { w.auto.burst = b.uid; w.burstLast = true; b.queued = true; b.breakPend = true; log(st, q2, `バースト ${face(b.no, b.side || "A").name} は破棄されたので、バースト条件を無視して発動できる`); ctx.did = true; break; }
+      }
+      if ((face(b.no, b.side || "A").abilities || []).some(ab => ab.alsoBurst && (ab.steps || []).some(t => t.k === "trashImmune"))) { log(st, q2, "セットしているバーストは一切の効果を受けない"); ctx.did = false; break; }  // trashImmune alsoBurst（7期 BS43-071）
       if (q2 !== p && (face(b.no, b.side || "A").abilities || []).some(ab => ab.zone === "burst" && ab.kind === "static" && (ab.steps || []).some(t => t.k === "burstImmune" && (!t.c || condOk(st, q2, t.c, b.uid))))) { log(st, q2, "セットしているバーストは相手の効果を受けない"); ctx.did = false; break; }  // 部品 burstImmune（7期 BS44-012 ほか）
       if (s.to !== "hand" && ruleFlags(st, q2, "burstKeep").length) { log(st, q2, "効果で、バーストは破棄されない"); ctx.did = false; break; }
       const c = pl.burst, z = s.to === "hand" ? "hand" : "trash"; moveCard(st, c.uid, z); log(st, p, `${q2 === p ? "自分" : "相手"}のバースト ${face(c.no).name} を${z === "hand" ? "手札に戻した" : "破棄"}`); fx(st, "move", q2, [c], {from: "burst", to: z}); ctx.did = true; break;  // to hand：バーストを手札に戻す（6期 BSC15-007）
