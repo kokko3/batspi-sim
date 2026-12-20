@@ -2770,7 +2770,7 @@ function fireEvent(st, ev, info) {
       if (ok && e.byMe && ev === "vanished") ok = info.by === q && info.how === "effect" && (!e.srcKinds || e.srcKinds.includes(info.srcKind));  // ev vanished の byMe：自分の（srcKinds の）効果で相手のスピリットが消滅した＝コアが0個になった（5期 BS20-017・BS21-068）
       if (ok && e.sole) ok = !!info.sole && info.how === "battle";  // 部品 ev sole：BP比べで相手のスピリットだけに破壊された（相手は破壊されていない。5期 BS19-091）
       if (ok && e.killerF) ok = !!info.killer && cardOk(st, q, info.killer, face(info.killer.no, info.killer.side), e.killerF, false);  // 部品 ev killerF：破壊したカード（自分の）が f に合う（5期 BS19-079）
-      if (ok && e.srcF) ok = !!info.src && info.src.kind === e.srcKind && cardOk(st, q, null, face(info.src.no, info.src.side), e.srcF);
+      if (ok && e.srcF) ok = !!info.src && (e.srcKind === undefined || info.src.kind === e.srcKind) && (!e.srcMine || info.by === q) && cardOk(st, q, null, face(info.src.no, info.src.side), e.srcF);
       if (ok && e.byF) ok = !!info.blocker && cardOk(st, other(q), info.blocker, face(info.blocker.no, info.blocker.side), e.byF.bpLeSelf ? Object.assign({}, e.byF, {bpLeSelf: undefined, bpLt: undefined, bpMax: bp(st, q, info.card && st.players[q].field.includes(info.card) ? info.card : c) - (e.byF.bpLt ? 1 : 0)}) : e.byF, false);  // ブロックしたスピリットの条件（bpLeSelf：ブロックされたスピリットのBP以下。5期）
       if (ok && e.paid) ok = !!info.paid;  // コストを支払って使用した（3期 神星の大神殿系）
       if (ok && ev === "bp_up") ok = e.magic ? info.by === q && !!info.magicFace && cardOk(st, q, null, info.magicFace, e.mf || {}) && (!e.atkOnly || (!!st.battle && st.battle.attacker === c.uid)) : info.by === q && !!info.flash;
