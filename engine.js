@@ -2745,6 +2745,7 @@ function fireEvent(st, ev, info) {
       else if (e.subj === "selfOrMine") ok = !!info.card && (info.card.uid === c.uid || (info.owner === q && cardOk(st, q, info.card, face(info.card.no, info.card.side), f, true)));
       else if (e.subj === "mine") ok = info.owner === q && info.card && !(f.notSelf && info.card.uid === c.uid) &&
         cardOk(st, q, info.card, face(info.card.no, info.card.side), f, !st.players[q].field.includes(info.card)) && destroyedKindOk(ev, info, f);
+      else if (e.subj === "uTrashed") { const us = ev === "utrig" && info.owner === q && info.by !== q ? (info.cards || []).filter(u => { const c2 = st.players[q].trash.find(x => x.uid === u); return c2 && cardOk(st, q, null, face(c2.no, c2.side || "A"), f, true); }) : []; ok = us.length > 0; if (ok) info = Object.assign({}, info, {uTr: us}); }  // 部品 ev uTrashed：相手の Uトリガーでトラッシュに置かれた自分の f に合うカード（6期 BS30-008・BS30-021・SD28-004）
       else if (e.subj === "op") ok = info.owner !== q && (!e.f ? !(info.card && face(info.card.no, info.card.side).kind === "ultimate") : (!!info.card && cardOk(st, info.owner, info.card, face(info.card.no, info.card.side), e.f, true)));  // 「相手の…スピリット」にアルティメットは入らない（6期）
       else if (e.subj === "uGuardMe") ok = info.by === q && !info.hit && (!e.f || (!!info.card && cardOk(st, q, info.card, face(info.card.no, info.card.side), e.f, true)));  // 自分のUトリガーがガードされた（6期）。f：どのアルティメットのUトリガーか
       else if (e.subj === "uHitMe") ok = info.by === q && !!info.hit && (!e.f || (!!info.card && cardOk(st, q, info.card, face(info.card.no, info.card.side), e.f, true)));  // 部品 uHitMe：自分の（f に合う）アルティメットの Uトリガーがヒットした（6期）
@@ -2808,7 +2809,7 @@ function fireEvent(st, ev, info) {
       if (ok && e.byEffect) ok = !!info.srcUid;  // 部品 ev.byEffect：効果で召喚された（7期 BS39-RV002）
       if (ok && e.kw) ok = info.kw === e.kw;  // 部品 ev.kw：そのキーワード効果で起きた（2期 天駆ける方舟）
       let nOver = null; if (ok && e.nosF) { nOver = (info.nos || []).filter(no => cardOk(st, q, null, face(no), e.nosF, true)).length; ok = nOver > 0; }  // 部品 ev.nosF：破棄したカードの中に f に合うものがあった（evN はその枚数。4期【粉砕】）
-      if (ok) { const w = queueAbility(st, q, c, ab, EV_JA[ev], (info.card || info.atkCard) && (info.card || info.atkCard).uid); if (w && w.auto && info.srcUid) w.auto.ctx.evSrc = info.srcUid; if (w && w.auto && info.adds) w.auto.ctx.evAdds = info.adds; if (w && w.auto && (nOver ?? info.n) != null) w.auto.ctx.evN = nOver ?? info.n; if (w && w.auto && info.face) w.auto.ctx.evCost = info.face.cost; if (w && w.auto && ev === "milled" && info.cards) w.auto.ctx.milled = info.cards.slice(); }  // milled：破棄されたカード（tsel fromMilled 用。4期 BS16-039）  // evCost：使用したマジックのコスト  // 積まなかったとき（pre が整わない・ターン1回）は何もしない（2期 天使長ファニムが回復状態のとき相手の召喚で落ちていた）
+      if (ok) { const w = queueAbility(st, q, c, ab, EV_JA[ev], (info.card || info.atkCard) && (info.card || info.atkCard).uid); if (w && w.auto && info.srcUid) w.auto.ctx.evSrc = info.srcUid; if (w && w.auto && info.adds) w.auto.ctx.evAdds = info.adds; if (w && w.auto && info.uTr) w.auto.ctx.uTr = info.uTr; if (w && w.auto && (nOver ?? info.n) != null) w.auto.ctx.evN = nOver ?? info.n; if (w && w.auto && info.face) w.auto.ctx.evCost = info.face.cost; if (w && w.auto && ev === "milled" && info.cards) w.auto.ctx.milled = info.cards.slice(); }  // milled：破棄されたカード（tsel fromMilled 用。4期 BS16-039）  // evCost：使用したマジックのコスト  // 積まなかったとき（pre が整わない・ターン1回）は何もしない（2期 天使長ファニムが回復状態のとき相手の召喚で落ちていた）
     }
   }
   for (const q of [st.active, other(st.active)]) for (const [zone, c] of st.players[q].trash.map(c => ["trash", c]).concat(st.players[q].hand.map(c => ["hand", c]), ev === "hand_discarded" && info.owner === q && info.card && st.players[q].trash.includes(info.card) ? [["hand", info.card]] : [])) {  // hand_discarded：破棄されてトラッシュに移ったこのカードの「手札から破棄されたとき」も見る（4期 BS14-040）  // 「トラッシュ／手札のこのカードは、〜時」（手札は2期 猫娘アニー）
@@ -4283,6 +4284,13 @@ function execStep(st, p, s, A) {
       if (fc && (fc.under || []).length >= k) { const got = fc.under.splice(0, k); st.players[p].trash.push(...got); log(st, p, `${cnameFc(fc)} の下のカード${k}枚を破棄した`); ctx.did = true; } else ctx.did = false;
       break;
     }
+    case "uTrTo": {  // 部品 uTrTo（6期）：Uトリガーでトラッシュに置かれたそれらのカードを手札に加える／コストを支払わずに召喚する（「Uトリガー後」はヒット効果の前に処理：推定）
+      const pl = st.players[p], us = (ctx.uTr || []).filter(u => pl.trash.some(x => x.uid === u));
+      if (!us.length) { ctx.did = false; break; }
+      if (s.to === "hand") { for (const u of us) { const i = pl.trash.findIndex(x => x.uid === u), c = pl.trash.splice(i, 1)[0]; pl.hand.push(c); log(st, p, `${face(c.no).name} を手札に加えた`); } ctx.did = true; }
+      else { ctx.sel = us; ctx.did = true; }  // to:"sel"：あとの summon ステップが召喚する
+      break;
+    }
     case "uguardIt": {  // 部品 uguardIt（6期【トリガーカウンター】「ガードとする」）：この効果を誘発させた相手の Uトリガーをガードにする（ヒット効果は発揮されない）
       const W = st.windows.find(w => w.auto && w.auto.src === A.ctx.evSrc && w.auto.ctx.uDone);
       if (W && W.auto.ctx.uhit > 0) { W.auto.ctx.uhit = 0; W.auto.ctx.uHits = []; W.auto.ctx.did = false; log(st, p, "相手の Uトリガーをガードとした"); ctx.did = true; ctx.guarded = true; } else ctx.did = false;
@@ -4292,14 +4300,16 @@ function execStep(st, p, s, A) {
       const q = other(p), pl = st.players[q], me = st.players[p].field.find(x => x.uid === A.src), myCost = me ? curCost(st, p, me) : face(A.no, A.side).cost || 0;
       if (me && hasFx(me, "noUtrig")) { log(st, p, `${face(me.no, me.side).name}：このバトルでは Uトリガーを発揮しない`); ctx.uDone = true; ctx.uhit = 0; ctx.uHits = []; ctx.did = false; break; }  // 状態 noUtrig（6期 BS29-055）
       const got = []; for (let i = 0; i < (s.n || 1) && pl.deck.length; i++) { const c = pl.deck.shift(); pl.trash.push(c); got.push(c); }
-      let hits = got.filter(c => (face(c.no).cost || 0) < myCost);
+      const bump = c => { let b = 0; for (const fc of pl.field) for (const [t] of staticActive(st, q, fc)) { if (t.op !== "flag" || t.k !== "uCostPlus" || !cardOk(st, q, null, face(c.no, c.side || "A"), t.f || {}, true)) continue; if (t.under) { if ((fc.under || []).length < t.under) continue; const g = fc.under.splice(0, t.under); pl.trash.push(...g); log(st, q, `${cnameFc(fc)} の下のカード${t.under}枚を破棄した`); } b += t.v; log(st, q, `${cnameFc(fc)}：${face(c.no).name} のコストを+${t.v}`); } return b; };  // 部品 uCostPlus（6期 BS25-033・BS25-040・BS25-069）：相手の Uトリガーでトラッシュに置かれた自分のカードのコストを+N（ヒット判定に効く）
+      const cost2 = new Map(got.map(c => [c.uid, (face(c.no).cost || 0) + bump(c)]));
+      let hits = got.filter(c => cost2.get(c.uid) < myCost);
       const meF = me ? face(me.no, me.side) : face(A.no, A.side);
       if (got.some(c => face(c.no, c.side || "A").abilities.some(ab => ab.kind === "uGuard" && cardOk(st, p, me, meF, ab.f || {}, true)))) { hits = []; log(st, q, "めくったカードの効果で、この Uトリガーはガード"); }  // 部品 uGuard（6期）
       for (const c of got) for (const ab of face(c.no, c.side || "A").abilities) if (ab.kind === "uGuard" && ab.uThen && cardOk(st, p, me, meF, ab.f || {}, true)) {  // uThen（6期 BS29-008・BS29-024）：ガードのあと、ドロー／このカードを手札に
         if (ab.uThen.draw) draw(st, q, ab.uThen.draw);
         if (ab.uThen.toHand) { const i = pl.trash.indexOf(c); if (i >= 0) { pl.trash.splice(i, 1); pl.hand.push(c); log(st, q, `${face(c.no).name} を手札に加えた`); } }
       }
-      ctx.uDone = true; ctx.uhit = hits.length; ctx.uCards = got.map(c => c.uid); ctx.uHits = hits.map(c => ({no: c.no, side: c.side || "A"})); ctx.uCost = got.reduce((a, c) => a + (face(c.no).cost || 0), 0); ctx.did = hits.length > 0;
+      ctx.uDone = true; ctx.uhit = hits.length; ctx.uCards = got.map(c => c.uid); ctx.uHits = hits.map(c => ({no: c.no, side: c.side || "A"})); ctx.uCost = got.reduce((a, c) => a + cost2.get(c.uid), 0); ctx.did = hits.length > 0;
       if (got.length) fx(st, "mill", q, got.map(c => ({uid: c.uid, no: c.no, side: c.side || "A"})));
       log(st, p, `Uトリガー：${got.length ? got.map(c => `${face(c.no).name}（コスト${face(c.no).cost || 0}）`).join("・") : "デッキが無い"} → ${hits.length ? (s.n > 1 ? `${hits.length}回ヒット` : "ヒット") : "ガード"}（${face(A.no, A.side).name} のコスト${myCost}）`);
       if (got.length) { const n0 = (st.pend || []).length; fireEvent(st, "utrig", {owner: q, by: p, srcUid: A.src, cards: got.map(c => c.uid), hit: hits.length > 0, card: me, uHits: ctx.uHits});

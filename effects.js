@@ -1475,7 +1475,7 @@ function sentence0(x) {
 
 // 本文（複数の文）→ 手順。▶ の前はコスト
 // 読めない文は note（そこで止めて、その文だけ手動で処理してもらう）にする。読めた手順が1つも無ければ null
-const REAL = new Set(["costmod", "tenkai", "extraTurn", "selfUtrig", "scry", "duel", "braveOff", "myunit", "myunitWhen", "song", "winGame", "deckPeek", "kouPick", "kouBack", "mirageDiscard", "godPay", "cnt", "kouDiscard", "magicField", "utrig", "xu", "xuHit", "under", "burstFlash", "coreTake", "noflash", "tenshouAlt", "sel", "tsel", "hsel", "act", "bp", "bpall", "rmcore", "addcore", "draw", "life", "mill", "open", "pick", "pay", "hand",
+const REAL = new Set(["costmod", "uTrTo", "tenkai", "extraTurn", "selfUtrig", "scry", "duel", "braveOff", "myunit", "myunitWhen", "song", "winGame", "deckPeek", "kouPick", "kouBack", "mirageDiscard", "godPay", "cnt", "kouDiscard", "magicField", "utrig", "xu", "xuHit", "under", "burstFlash", "coreTake", "noflash", "tenshouAlt", "sel", "tsel", "hsel", "act", "bp", "bpall", "rmcore", "addcore", "draw", "life", "mill", "open", "pick", "pay", "hand",
   "stayMagic", "pickMod", "hitOnceGame", "flag", "summon", "token", "usemagic", "delay", "movecore", "soulto", "selfmill", "rsv2life", "magicback", "selev", "runkw", "unblockEvBp", "pickcolor", "soulmove", "handall", "lifeguard", "num", "selfback", "cancelfx", "choice", "symas", "endbattle", "kouboh", "designate", "skipRefresh", "rsvmove", "deadCoreMove", "turnRule", "coreToVoid", "revive", "burstSet", "burstDiscard", "burstReveal", "skipMainNext", "battleRule", "braveKill", "fushiFree", "turnTrig", "bunshin", "temoto"]);
 function splitText(text) {  // 。と▶で切る（“”の中は切らない）
   const out = []; let cur = "", q = 0;
@@ -4363,6 +4363,12 @@ for (const T of [FIX8A, FIX8B, FIX8C]) for (const [k, v] of Object.entries(T)) F
 
 // ===== 6期の手動扱い（MANUAL7）を自動にする（2026-12-20〜。tasks/20261206-個人-3/era6-manual.md）。部品は PARTS.md の「6期 手動→自動」
 const FIX9 = {
+  "BS25-033": [[/Uトリガーでトラッシュに置かれた時、そのカードのコストを\+1/, ST([{op: "flag", tgt: "rule", who: "me", f: {fam: ["武装"], spu: true}, k: "uCostPlus", v: 1, dur: "static"}])]],
+  "BS25-040": [[/Uトリガーでトラッシュに置かれた時、そのカードのコストを\+1/, ST([{op: "flag", tgt: "rule", who: "me", f: {anyOf: [{fam: ["天霊"], spu: true}, {fam: ["詩姫"], spu: true}]}, k: "uCostPlus", v: 1, dur: "static"}])]],
+  "BS25-069": [[/Uトリガーでトラッシュに置かれたカードのコストを\+2/, ST([{op: "flag", tgt: "rule", who: "me", f: {}, k: "uCostPlus", v: 2, under: 1, dur: "static"}])]],
+  "BS30-008": [[/相手のUトリガーでトラッシュに置かれた時、Uトリガー後/, {kind: "event", trig: null, ev: {ev: "utrig", subj: "uTrashed", f: {color: "紫", spu: true}}, steps: [{op: "uTrTo", to: "sel"}, {op: "summon", free: true, noTrig: false}]}]],
+  "BS30-021": [[/相手のUトリガーでトラッシュに置かれた時、Uトリガー後/, {kind: "event", trig: null, ev: {ev: "utrig", subj: "uTrashed", f: {fam: ["機獣"], spu: true}}, steps: [{op: "uTrTo", to: "hand"}]}]],
+  "SD28-004": [[/Uトリガーでトラッシュに置かれた時、Uトリガー後/, {kind: "event", trig: null, ev: {ev: "utrig", subj: "uTrashed", f: {color: "緑"}}, steps: [{op: "uTrTo", to: "hand"}]}]],
   // @@FIX9-BEGIN
   "SD24-010": [[/ブレイヴすべてをコスト0として扱う/, ST([{op: "flag", tgt: "rule", who: "both", k: "braveCost0", dur: "static"}], "お互いの合体しているスピリットのブレイヴすべてをコスト0として扱う")]],
   "BS24-X02": [[/【呪滅撃】を持つ自分のスピリットが相手のライフを減らした時/, {kind: "static", ev: null, steps: [{op: "flag", tgt: "all", who: "me", k: "lifeToVoid", f: {kw: "呪滅撃"}, dur: "static"}]}]],  // 【呪滅撃】＝ライフのコアをボイドへ（既存 lifeToVoid）。【呪撃】持ちには1つ目の文が呪滅撃を与える（kws）
@@ -5055,10 +5061,9 @@ const MANUAL7 = (typeof process !== "undefined" && process.env && process.env.NO
   "BS25-017": [[/ドローステップ』に破棄することで/, "手札のカードの『自分のドローステップ』の効果（手札で発揮）が無い"], [/スピリットを破壊させずに発揮できる/, "ほかのスピリットの『破壊時』効果を破壊せずに発揮させる仕組みが無い"]],
   "BS25-020": [[/分身スピリットにする/, "『相手によるこのスピリットの消滅時』（消滅で発揮）が無い"]],
   "BS25-023": [[/上に重ねることで/, "分身スピリットを重ねて1体として扱う仕組みが無い"]],
-  "BS25-033": [[/Uトリガーでトラッシュに置かれた時、そのカードのコストを\+1/, "Uトリガーでめくられたカードのコストを変える仕組みが無い"], [/自分もリフレッシュステップを行う/, "相手のリフレッシュステップに自分も回復する仕組みが無い"]],
-  "BS25-040": [[/Uトリガーでトラッシュに置かれた時、そのカードのコストを\+1/, "Uトリガーでめくられたカードのコストを変える仕組みが無い"]],
+  "BS25-033": [[/自分もリフレッシュステップを行う/, "相手のリフレッシュステップに自分も回復する仕組みが無い"]],
   "BS25-064": [[/軽減シンボル極としても扱う/, "軽減シンボルを極としても扱う仕組みが無い"]],
-  "BS25-069": [[/裏向きでこのネクサスの下に置く/, "ネクサスの下にカードを置く仕組みが無い"], [/Uトリガーでトラッシュに置かれたカードのコストを\+2/, "Uトリガーでめくられたカードのコストを変える仕組みが無い"]],
+  "BS25-069": [[/裏向きでこのネクサスの下に置く/, "ネクサスの下にカードを置く仕組みが無い"]],
   "BS25-070": [[/【招雷】の効果を発揮できる/, "【招雷】の仕組みが無い"]],
   "BS25-072": [[/【真・激突】/, "【真・激突】（ブロックするものを指定する）の仕組みが無い"]],
   "BS25-074": [[/ブレイヴをフィールドに残した時/, "破壊した合体スピリットのブレイヴが場に残ったかを見る仕組みが無い"]],
@@ -5455,16 +5460,13 @@ const MANUAL7 = (typeof process !== "undefined" && process.env && process.env.NO
   "SD27-004": [[/ブレイヴカードを、コストを支払わずに好きなだけ召喚できる/, "手札のブレイヴを好きなだけ召喚する読み取りが無い"]],
   "SD27-005": [[/相手のアルティメットも対象にできる/, "効果の対象を広げる仕組みが無い"]],
   "SD27-X02": [[/そのスピリットが持つ最高Lvとして扱い、BP\+5000する/, "系統のスピリットすべてを最高 Lv として扱う仕組みが無い"]],
-  "SD28-004": [[/Uトリガーでトラッシュに置かれた時、Uトリガー後/, "Uトリガー後に、めくられたカードを手札に加える仕組みが無い"]],
   "SD28-006": [[/「相手への疲労効果」の対象/, "効果の対象を変える仕組みが無い"]],
   "SD28-X02": [[/XUトリガーを持たないアルティメットと合体している間/, "合体先で変わるブレイヴのコストの仕組みが無い"]],
   "SJ14-09": [[/ターンに1回しかマジックカードを使用できない/, "相手のマジックをターンに1回にする仕組みが無い"]],
   "SJ14-25": [[/相手のフィールドにあるシンボルの色の/, "相手のシンボルの色で変わる耐性の仕組みが無い"]],
   "SJ14-26": [[/ヒットしたカードのコストが0\/1\/2なら/, "ヒットしたカードのコストで分ける仕組みが無い"]],
   // ===== BS30（2026-12-19）
-  "BS30-008": [[/相手のUトリガーでトラッシュに置かれた時、Uトリガー後/, "Uトリガー後に、めくられたカードを召喚する仕組みが無い"]],
   "BS30-017": [[/【神速】で召喚されていたなら、自分の青シンボルがあるなら/, "二重の条件と召喚された時の分岐が読めない"]],
-  "BS30-021": [[/相手のUトリガーでトラッシュに置かれた時、Uトリガー後/, "Uトリガー後に、めくられたカードを手札に加える仕組みが無い"]],
   "BS30-033": [[/「デッキ破棄効果」によって自分のデッキからトラッシュに置かれた時/, "デッキ破棄で誘発してアルティメットを戻す仕組みが無い"]],
   "BS30-039": [[/【強襲】で自分のネクサスが疲労した時/, "【強襲】でネクサスが疲労した時の出来事が無い"]],
   "BS30-040": [[/1枚ずつか、\[究極なる女王アンターク\]1枚を手札に戻す/, "色ごとに1枚ずつ選ぶ仕組みが無い"]],
