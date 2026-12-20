@@ -2879,6 +2879,13 @@ function canPayBurst(st, p, A) {
   const pl = st.players[p], cost = payCost(st, p, A.no, A.side)[0];
   return reserveAvail(pl) + fieldCoreAvail(pl) >= cost;
 }
+function burstOnCount(st, q) {  // 部品 burstOnCount（7期 BS52-010 ほか）：「セットしているこのカードは、自分のカウントが増えたときN以上なら、バースト条件を無視して発動できる」
+  const b = st.players[q].burst; if (!b || b.open || b.queued) return;
+  const fb = face(b.no, b.side || "A"), fl = (fb.abilities || []).flatMap(ab => ab.zone === "burst" && ab.kind === "static" ? (ab.steps || []) : []).find(t => t.k === "burstOnCount");
+  if (!fl || (st.players[q].count || 0) < (fl.v || 0)) return;
+  const bab = fb.abilities.find(ab => ab.kind === "event" && ab.zone === "burst"); const w = bab && queueAbility(st, q, b, bab, "バースト", null);
+  if (w && w.auto) { w.auto.burst = b.uid; w.burstLast = true; b.queued = true; log(st, q, `カウントが${fl.v}以上になったので、バースト ${fb.name} を条件を無視して発動できる`); }
+}
 function burstDone(st, p, uid) {
   const pl = st.players[p];
   if (pl.burst && pl.burst.uid === uid) {
@@ -2906,7 +2913,7 @@ function destroyCard(st, by, uid, how) {
   const [q, z, fc] = cardAt(st, uid);
   if (z !== "field") return false;
   if (by !== q && isSpK(face(fc.no, fc.side).kind) && underSaveUse(st, q, fc)) return false;
-  if (by !== q && st.effBy != null && st.effBy !== q && staticActive(st, q, fc).some(([s]) => s.op === "flag" && s.k === "stayOnLeave")) { fc.state = "tapped"; log(st, q, `${cnameFc(fc)} は相手の効果でフィールドを離れず、疲労状態で残った`); const dr = staticActive(st, q, fc).map(([s]) => s).find(s => s.op === "flag" && s.k === "stayOnLeave" && s.draw); if (dr) draw(st, q, dr.draw); return false; }  // stayOnLeave の draw：残ったときドロー（7期 BS41-RV009）  // 部品 stayOnLeave（7期 BS49-004）：相手の効果でフィールドを離れるとき疲労状態で残る（破壊のときだけ見る。手札/デッキに戻す効果では見ない：未対応）
+  if (by !== q && st.effBy != null && st.effBy !== q && staticActive(st, q, fc).some(([s]) => s.op === "flag" && s.k === "stayOnLeave")) { const same = staticActive(st, q, fc).some(([s]) => s.op === "flag" && s.k === "stayOnLeave" && s.same); if (!same) fc.state = "tapped"; log(st, q, `${cnameFc(fc)} は相手の効果でフィールドを離れず、${same ? "同じ" : "疲労"}状態で残った`); const dr = staticActive(st, q, fc).map(([s]) => s).find(s => s.op === "flag" && s.k === "stayOnLeave" && s.draw); if (dr) draw(st, q, dr.draw); return false; }  // stayOnLeave の draw：残ったときドロー（7期 BS41-RV009）  // 部品 stayOnLeave（7期 BS49-004）：相手の効果でフィールドを離れるとき疲労状態で残る（破壊のときだけ見る。手札/デッキに戻す効果では見ない：未対応）
   let lv = level(st, q, fc); const nm = cnameFc(fc), card = Object.assign({uid: fc.uid, no: fc.no, side: fc.side}, fc.brv ? {brv: Object.assign({}, fc.brv)} : {}, (fc.kou || []).length ? {kouWas: true} : {});  // kouWas：【煌臨中】の『破壊時』（7期 BS40-054）
   if (lv === 0 && fc.rmByOp === st.turn && hasState(st, q, fc, "zeroMaxLv")) { lv = Math.max(...levelsOf(fc).map(x => x[0])); log(st, q, `${nm} は最高Lv（Lv${lv}）として破壊される`); }  // 部品 zeroMaxLv：相手の効果でコアが0個になったとき、最高Lvとして破壊（3期 定規山脈）
   let bpWas = null; try { bpWas = bp(st, q, fc); } catch (e) {}
@@ -4173,7 +4180,7 @@ function execStep(st, p, s, A) {
     }
     case "cnt": {  // 部品 cnt（7期〜）：カウント±d（ボイドからカウントエリアへコアを置く／ボイドへ戻す。0未満にはならない）。who op＝相手のカウント
       const q = s.who === "op" ? other(p) : p, pl = st.players[q], n0 = pl.count || 0;
-      pl.count = Math.max(0, n0 + (s.d || 0)); if (pl.count !== n0) { log(st, q, `カウント ${n0} → ${pl.count}`); if (pl.count > n0) fireEvent(st, "count_up", {owner: q, by: p, n: pl.count - n0}); } ctx.did = pl.count !== n0; break;
+      pl.count = Math.max(0, n0 + (s.d || 0)); if (pl.count !== n0) { log(st, q, `カウント ${n0} → ${pl.count}`); if (pl.count > n0) { fireEvent(st, "count_up", {owner: q, by: p, n: pl.count - n0}); burstOnCount(st, q); } } ctx.did = pl.count !== n0; break;
     }
     case "kouPick": {  // 部品 kouPick：このスピリットの煌臨元カード1枚（古い方）をトラッシュ経由で選ぶ（次の summon の対象）。なければ ctx.did を偽に
       const pl = st.players[p], fc = pl.field.find(x => x.uid === A.src);
@@ -4344,7 +4351,7 @@ function execStep(st, p, s, A) {
       if (s.cores === "reserve" || s.cores === "void") { const k = fc.cores; fc.cores = 0; if (s.cores === "reserve") pl.cores.reserve += k; if (pl.soul === fc.uid) pl.soul = s.cores === "reserve" ? "reserve" : "void"; }
       const fb = face(fc.no, "B"), tc = (fb.abilities || []).flatMap(a => a.steps || []).find(t => t.k === "tenkaiCount");
       log(st, p, `転醒：${nm} は ${fb.name} に裏返った`);
-      if (tc && !noVoidCore(st, p)) { pl.count = (pl.count || 0) + tc.v; log(st, p, `カウント+${tc.v}`); fireEvent(st, "count_up", {owner: p, by: p}); }
+      if (tc && !noVoidCore(st, p)) { pl.count = (pl.count || 0) + tc.v; log(st, p, `カウント+${tc.v}`); fireEvent(st, "count_up", {owner: p, by: p}); burstOnCount(st, p); }
       fire(st, "tenkai", p, fc); ruleProcess(st); break;
     }
     case "magicSelfEnd": {  // 7期「マジックカードとしても扱う」スピリットカード：使い終わったらトラッシュへ（マジックと同じ）
