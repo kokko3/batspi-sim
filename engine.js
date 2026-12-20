@@ -882,6 +882,7 @@ function payCost(st, p, no, side = "A", keishou = [], opts = {}) {  // 11-1-1-2�
   for (const ab of muted ? [] : f.abilities) for (const s of ab.kind === "static" ? ab.steps : []) {
     if (s.op !== "costmod" || (s.c && !condOk(st, p, s.c, null)) || (s.onlyVia && opts.via !== s.onlyVia)) continue;
     if (s.set != null) { if (s.once && ((st.used || {})[`${p}:${f.name}#cm`] === st.turn)) continue; base = s.set; once = once || s.once; if (s.altBottom) altBottom = s.altBottom; }
+    if (s.perCount) base -= s.d * Math.floor((st.players[p].count || 0) / s.perCount);  // 部品 costmod perCount：自分のカウントNにつきコスト-d（7期 BS53-XX01）
     if (s.perTemoto) base -= s.d * st.players[p].hand.filter(h => h.temoto && cardOk(st, p, null, face(h.no, h.side || "A"), s.perTemoto, true)).length;  // 部品 costmod perTemoto：手元の〜カード1枚につきコスト-d（7期 BS37-071）
     if (s.per) { const k = selCands(st, p, {who: s.per.who, type: s.per.type, f: s.per.f}).length; base -= Math.min(s.max ?? 1e9, s.d * Math.floor(k / s.per.per)); }
     if (s.redAll) redAll = true;
