@@ -3927,6 +3927,7 @@ function execStep(st, p, s, A) {
       ctx.did = n > 0; break;
     case "summon": {
       const out = [];
+      if (s.free && s.how !== "配置" && !A.burst && !(!A.inline && (abilityOf(A.no, A.side, A.ab) || {}).burst) && ruleFlags(st, p, "noFreeSummon").length) { log(st, p, "効果で、バースト効果以外ではコストを支払わずに召喚できない"); ctx.did = false; break; }  // 部品 noFreeSummon（7期 BS44-005 ほか）
       if (s.via === "fushi" && !s.free && st.fushiFree && st.fushiFree.turn === st.turn && st.fushiFree[p]) { delete st.fushiFree[p]; s = Object.assign({}, s, {free: true}); log(st, p, "このターン最初の【不死】の召喚：コストを支払わずに召喚する"); }  // 部品 fushiFree（4期 BS14-098）
       if (s.via === "fushi" && !s.free) { let c0 = null; try { c0 = (ctx.sel || [])[0] && cardAt(st, ctx.sel[0])[2]; } catch (e) {} const nx = c0 && st.players[p].field.find(x => x.state === "up" && staticActive(st, p, x).some(([t]) => t.op === "flag" && t.k === "fushiTapFree" && cardOk(st, p, null, face(c0.no), t.f || {}, true)));
         if (nx) { nx.state = "tapped"; fireEvent(st, "tapped", {owner: p, card: nx, by: p, effect: true}); s = Object.assign({}, s, {free: true, noTrig: true}); log(st, p, `${cnameFc(nx)} を疲労させて、コストを支払わずに召喚する（『召喚時』効果は発揮されない）`); } }  // 部品 fushiTapFree：【不死】で召喚するとき、このネクサスを疲労させてコストなしに（4期 BS15-064。推定：使えるときは必ず使う）
@@ -4146,7 +4147,7 @@ function execStep(st, p, s, A) {
     }
     case "godCore": {  // 部品 godCore（《神託》）：ボイドからコアn個をこの創界神ネクサスの上に置く
       const fc = st.players[p].field.find(x => x.uid === A.src), k = s.n || 1;
-      if (fc) { fc.cores += k; log(st, p, `《神託》${cnameFc(fc)} の上にボイドからコア${k}個を置いた（コア${fc.cores}個）`); ctx.did = true; } else ctx.did = false;
+      if (fc) { fc.cores += k; log(st, p, `《神託》${cnameFc(fc)} の上にボイドからコア${k}個を置いた（コア${fc.cores}個）`); ctx.did = true; fireEvent(st, "void_core", {owner: p, n: k, srcColor: "", srcKind: "oracle", srcUid: A.src, by: p, adds: [{who: p, n: k}]}); } else ctx.did = false;  // 出来事 void_core（《神託》も。7期 BS44-039）
       break;
     }
     case "oracleMill": {  // 部品 oracleMill（《神託》の配置時）：デッキの上から3枚をトラッシュに置き、神託条件の対象カード1枚につきコア1個を置く
@@ -4299,6 +4300,7 @@ function execStep(st, p, s, A) {
       for (const c of top) {  // 部品 onOpened（7期 BS43-023・083）：「デッキからオープンされたこのカードは、手札に加えられる／コストを支払わずに配置（召喚）できる」（得なので自動で行う）
         const fa = face(c.no, c.side || "A"), fl = (fa.abilities || []).flatMap(a => a.zone === "deck" ? (a.steps || []) : []).find(t => t.k === "onOpened"); if (!fl) continue;
         if (fl.act === "summon" && (pl.cores.reserve < 1 || summonCapped(st, p))) continue;
+        if (fl.srcColor && (A.inline || !(face(A.no, A.side).attributes || "").includes(fl.srcColor))) continue;  // srcColor：その色の効果でオープンされたときだけ（7期 BS44-073）
         ctx.open = ctx.open.filter(u => u !== c.uid); pl.peek = ctx.open.slice();
         if (fl.act === "hand") { pl.deck = pl.deck.filter(x => x.uid !== c.uid); pl.hand.push(c); pl.revealed.push(c.uid); log(st, p, `オープンされた ${fa.name} を手札に加えた（自動）`); continue; }
         moveCard(st, c.uid, "field", p, {reserve: fl.act === "summon" ? 1 : 0}); const fc = pl.field.find(x => x.uid === c.uid); log(st, p, `オープンされた ${fa.name} をコストを支払わずに${fl.act === "place" ? "配置" : "召喚"}した（自動）`);
@@ -4638,6 +4640,7 @@ function execStep(st, p, s, A) {
       const q2 = s.who === "op" ? other(p) : p, pl = st.players[q2], b = pl.burst;
       if (!b || b.open || b.queued) { ctx.did = false; break; }
       if (s.notColor) { const fb = face(b.no, b.side || "A"); log(st, p, `相手のバーストを見る：${fb.name}`); if ((fb.attributes || "").includes(s.notColor)) { ctx.did = false; break; } }  // notColor：見て、その色以外のときだけ破棄（7期 BS36-054）
+      if (q2 !== p && (face(b.no, b.side || "A").abilities || []).some(ab => ab.zone === "burst" && ab.kind === "static" && (ab.steps || []).some(t => t.k === "burstImmune" && (!t.c || condOk(st, q2, t.c, b.uid))))) { log(st, q2, "セットしているバーストは相手の効果を受けない"); ctx.did = false; break; }  // 部品 burstImmune（7期 BS44-012 ほか）
       if (s.to !== "hand" && ruleFlags(st, q2, "burstKeep").length) { log(st, q2, "効果で、バーストは破棄されない"); ctx.did = false; break; }
       const c = pl.burst, z = s.to === "hand" ? "hand" : "trash"; moveCard(st, c.uid, z); log(st, p, `${q2 === p ? "自分" : "相手"}のバースト ${face(c.no).name} を${z === "hand" ? "手札に戻した" : "破棄"}`); fx(st, "move", q2, [c], {from: "burst", to: z}); ctx.did = true; break;  // to hand：バーストを手札に戻す（6期 BSC15-007）
     }
