@@ -472,6 +472,7 @@ function bpCalc(st, p, fc) {
   if (lv === 1 && st.battle && (st.battle.attacker === fc.uid || st.battle.blocker === fc.uid) && groupFlags(st, p, fc, "lv2BpBattle").length) lvB = 2;
   if (lv > 0 && st.battleCmp && (st.battle.attacker === fc.uid || st.battle.blocker === fc.uid) && groupFlags(st, p, fc, "maxLvBpBattle").length) lvB = Math.max(...levelsOf(fc).map(x => x[0]));  // 部品 maxLvBpBattle（tgt all）：バトルで BP を比べるとき、最高 Lv の BP を使う（4期 BS17-023）
   for (const [L, , b] of levelsOf(fc)) if (L === lvB && b !== null && b !== undefined) base = b;
+  if (lvB >= 3 && bpDepth < 3) { const g = groupFlags(st, p, fc, "lvBpAs").filter(x => (x.lvs || []).includes(lvB)); if (g.length) base = g[g.length - 1].v; }  // 部品 lvBpAs（tgt all）：f に合うスピリット/アルティメットの Lv○BP を v として扱う（6期 BS30-X03）
   if (lvB === 1 && bpDepth < 3) { const g = groupFlags(st, p, fc, "lv1BpAs"); if (g.length) base = g[g.length - 1].v; }  // 部品 lv1BpAs（tgt all）：f に合う自分のスピリットの Lv1BP を v として扱う（6期 BS24-027）
   { const bs = fxOf(fc, "bpSet"); if (bs.length) base = bs[bs.length - 1].v; }
   if (ocActive(st, p, fc)) base += f.oc[1];  // 《OC》のBP+（Lvに関係なく）
@@ -3311,6 +3312,7 @@ function runAuto0(st, w) {
     }
     if (s.op === "hsel") {  // 自分の手札から選ぶ
       if (s.reduceIf && condOk(st, p, s.reduceIf.c, A.src)) s = Object.assign({}, s, {n: Math.max(0, s.n - s.reduceIf.d)});  // 7期：破棄する枚数を-N（BS31-112）
+      if (s.who !== "op" && !s.alsoTrash && (steps[A.pc + 1] || {}).what === "discard" && !A.inline) { const sf = face(A.no, A.side), d = isSpK(sf.kind) ? ruleFlags(st, p, "discardMinus").filter(r => (sf.attributes || "").includes(r.color || "")).reduce((a, r) => a + (r.v || 1), 0) : 0; if (d && s.n > 0) { s = Object.assign({}, s, {n: Math.max(0, s.n - d)}); log(st, p, `${sf.name}：自分のスピリット/アルティメットの効果で破棄する手札が${d}枚減る`); if (!s.n) { ctx.sel = []; ctx.did = false; A.pc += 2; continue; } } }  // 部品 discardMinus：自分の color のスピリット/アルティメットの効果で破棄する自分の手札の枚数を-N（6期 BS28-071）
       const hp = s.who === "op" ? other(p) : p, pl = st.players[hp], srcName = face(A.no, A.side).name, sh = (steps[A.pc + 1] || {}).via === "shourai";  // who op：相手の手札を見て選ぶ（2期 関将龍皇ドラグロン）
       if (sh && !s.alsoTrash && ruleFlags(st, p, "shouraiTrash").length) s = Object.assign({}, s, {alsoTrash: true});  // 部品 shouraiTrash：自分のスピリットの【招雷】でトラッシュのスピリットカードも召喚できる（6期 BS27-045）
       const cands = (s.alsoTrash ? pl.hand.concat(pl.trash) : pl.hand).filter(c => { const fa = handFace(st, hp, face(c.no), sh);  // alsoTrash：手札/トラッシュから（4期 BS16-X05）
@@ -4295,8 +4297,10 @@ function execStep(st, p, s, A) {
       ctx.did = n > 0; break;
     }
     case "xu": break;
-    case "under": {  // 部品 under（6期）：相手のデッキの上から n 枚を裏向きで、選んだスピリットの下に置く
-      for (const [who, fc] of tg()) { const pl = st.players[who], got = pl.deck.splice(0, s.n || 1); if (!got.length) continue; (fc.under = fc.under || []).push(...got); log(st, p, `${cnameFc(fc)} の下に、デッキの上から${got.length}枚を裏向きで置いた`); n += got.length; fireEvent(st, "under_placed", {owner: who, card: fc, by: p}); }  // under_placed：6期 BS29-067
+    case "under": {  // 部品 under（6期）
+      const dokuExtra = () => { if (A.inline || (abilityOf(A.no, A.side, A.ab) || {}).kw !== "毒刃") return 0; const me = st.players[p].field.find(x => x.uid === A.src); return me ? stateVal(st, p, me, "dokuPlus") : 0; };  // 部品 dokuPlus：【毒刃】で置くカードの枚数を+N（6期 BS27-062）
+      // under：相手のデッキの上から n 枚を裏向きで、選んだスピリットの下に置く
+      for (const [who, fc] of tg()) { const pl = st.players[who], got = pl.deck.splice(0, (s.n || 1) + dokuExtra()); if (!got.length) continue; (fc.under = fc.under || []).push(...got); log(st, p, `${cnameFc(fc)} の下に、デッキの上から${got.length}枚を裏向きで置いた`); n += got.length; fireEvent(st, "under_placed", {owner: who, card: fc, by: p}); }  // under_placed：6期 BS29-067
       ctx.did = n > 0; break;
     }  // body が広げるので残らない
     case "bunshin": {  // 部品 bunshin（5期【分身：N】）：デッキの上から n 枚までを裏向きでフィールドに置き（下のカードとして持つ）、リザーブのコア1個以上を置くことで、ゲーム終了時まで「分身スピリット」（コスト0/系統：分身/Lv1 BP3000/緑）にする。コアは1枚につき1個（足りなければ置けた分だけ）
