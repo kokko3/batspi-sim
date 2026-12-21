@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.109</title>
+<title>バトスピシミュ v5.110</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -1029,7 +1029,7 @@ function fxUtrig(layer, e, delay, cw) {
     setTimeout(() => { if (!el.isConnected) return; el.querySelector(".uCost").classList.add(hit ? "hit" : "guard"); }, at);
     if (hit) uShatter(el, at, w, h); else uGray(el, at);
   });
-  uResult(e.result || "ガード", delay + T.res, e.guardBy ? "めくったカードの効果" : "");
+  uResult(e.result || "ガード", delay + T.res, e.guardBy ? "めくったカードの効果" : "", box);  // 文字は並べたカードの下に（カードの「ガード」の札と重ならないように）
   return T.end;
 }
 // ヒット：光の弾が斜めに撃ち抜く → 当たった所が光る → カードが破片になって飛び散る
@@ -1058,10 +1058,11 @@ function uGray(el, at) {
   g.animate([{transform: "translate(-50%,-50%) scale(1.6)", opacity: 0}, {transform: "translate(-50%,-50%) scale(1)", opacity: 1}], {duration: 220 * k, delay: at + 60 * k, easing: "ease-out", fill: "both"});
 }
 // 結果の文字：種類ごとに色と動きを変える
-function uResult(text, at, note) {
+function uResult(text, at, note, under) {
   const k = uSp(), cls = U_RES_CLS[text] || (/ヒット$/.test(text) ? "quad" : "guard"), dur = 1100 * k;
   const el = document.createElement("div"); el.className = "uRes " + cls; el.innerHTML = `<span class="tx" data-t="${esc(text)}">${esc(text)}</span>${note ? `<span class="nt">${esc(note)}</span>` : ""}`;
   flyLayer().appendChild(el);
+  if (under) { const r = under.getBoundingClientRect(); el.style.top = Math.min(innerHeight - 50, r.bottom + 40) + "px"; }
   const T = (a, b) => `translate(-50%,-50%) ${a}`;
   const kf = {
     hit: [{transform: T("scale(2.6)"), opacity: 0}, {transform: T("scale(1)"), opacity: 1, offset: .14}, {transform: T("scale(1.05)"), opacity: 1, offset: .75}, {transform: T("scale(1.3)"), opacity: 0}],
@@ -1082,11 +1083,12 @@ function uResult(text, at, note) {
 // 【クリティカルヒット】：ヒットしたカードを金色に光らせて「クリティカルヒット」
 function fxUcrit(layer, e, delay, cw) {
   const k = uSp(), dur = ucritd(), cards = e.cards.slice(0, 4), w = Math.max(48, Math.min(cw * 1.7, 130));
-  if (cards.length) { const box = document.createElement("div"); box.className = "fxOpen uCrit";
+  let box = null;
+  if (cards.length) { box = document.createElement("div"); box.className = "fxOpen uCrit";
     box.innerHTML = `<div class="ttl">${esc(e.name || "")}</div><div class="fxRow">` + cards.map(c => `<img src="${imgSrc(c.no)}" style="width:${w}px;height:${w * 1.4}px">`).join("") + "</div>";
     layer.appendChild(box);
     box.animate([{opacity: 0}, {opacity: 1, offset: .1}, {opacity: 1, offset: .85}, {opacity: 0}], {duration: dur, delay, fill: "both"}).onfinish = () => box.remove(); }
-  uResult("クリティカルヒット", delay + 200 * k, "");
+  uResult("クリティカルヒット", delay + 200 * k, "", box);
   return dur;
 }
 // 【トリガーカウンター】で相手の Uトリガーをガードにした
@@ -1298,17 +1300,20 @@ function confetti(win) {
 // 見本：ページの末尾に ?utrig=demo を付けて開くと、Uトリガーの演出を順に流す（ヒット・ガード・ダブルヒット・片方ガード・トリプル・クロス・クリティカル・トリガーカウンター。2026-12-21）
 async function utrigDemo() {
   const me = typeof ME !== "undefined" && ME ? ME : "p1", L = flyLayer(), C = (no, k) => ({uid: "", no, side: "A", k});
-  const lo = "BS01-001", lo2 = "BS01-004", hi = "BS01-X01", hi2 = "BS01-X01";
+  try { if (typeof loadFormat === "function") await loadFormat(FORMAT); } catch (e) {}
+  const all = (() => { try { return Object.keys(Engine.cards()).filter(no => { try { return Engine.face(no).kind === "spirit"; } catch (e) { return false; } }); } catch (e) { return []; } })(), cOf = no => { try { return Engine.face(no).cost || 0; } catch (e) { return 0; } };
+  const pick = (lo, hi, i = 0) => all.filter(no => cOf(no) >= lo && cOf(no) <= hi)[i] || all[0] || "BS01-001";  // 今のフォーマットのカードで見せる（画像が出るように）
+  const lo = pick(0, 1), lo2 = pick(2, 3), hi = pick(6, 9), hi2 = pick(6, 9, 1);
   const seq = [
-    {k: "utrig", cards: [C(lo)], label: "Uトリガー", name: "アルティメット（見本）", my: 6, costs: [0], hit: [true], result: "ヒット"},
-    {k: "utrig", cards: [C(hi)], label: "Uトリガー", name: "アルティメット（見本）", my: 6, costs: [6], hit: [false], result: "ガード"},
-    {k: "utrig", cards: [C(lo), C(lo2)], label: "WUトリガー", name: "アルティメット（見本）", my: 6, costs: [0, 2], hit: [true, true], result: "ダブルヒット"},
-    {k: "utrig", cards: [C(lo), C(hi)], label: "WUトリガー", name: "アルティメット（見本）", my: 6, costs: [0, 6], hit: [true, false], result: "ヒット"},
-    {k: "utrig", cards: [C(lo), C(lo2), C(lo)], label: "TUトリガー", name: "アルティメット（見本）", my: 6, costs: [0, 2, 0], hit: [true, true, true], result: "トリプルヒット"},
-    {k: "utrig", cards: [C(lo), C(lo2), C(lo), C(lo2)], label: "QUトリガー", name: "アルティメット（見本）", my: 6, costs: [0, 2, 0, 2], hit: [true, true, true, true], result: "クァドラプルヒット"},
-    {k: "utrig", cards: [C(lo2)], label: "XUトリガー", name: "アルティメット（見本）", my: 6, costs: [2], hit: [true], result: "クロスヒット"},
+    {k: "utrig", cards: [C(lo)], label: "Uトリガー", name: "アルティメット（見本）", my: 6, costs: [cOf(lo)], hit: [true], result: "ヒット"},
+    {k: "utrig", cards: [C(hi)], label: "Uトリガー", name: "アルティメット（見本）", my: 6, costs: [cOf(hi)], hit: [false], result: "ガード"},
+    {k: "utrig", cards: [C(lo), C(lo2)], label: "WUトリガー", name: "アルティメット（見本）", my: 6, costs: [cOf(lo), cOf(lo2)], hit: [true, true], result: "ダブルヒット"},
+    {k: "utrig", cards: [C(lo), C(hi)], label: "WUトリガー", name: "アルティメット（見本）", my: 6, costs: [cOf(lo), cOf(hi)], hit: [true, false], result: "ヒット"},
+    {k: "utrig", cards: [C(lo), C(lo2), C(lo)], label: "TUトリガー", name: "アルティメット（見本）", my: 6, costs: [cOf(lo), cOf(lo2), cOf(lo)], hit: [true, true, true], result: "トリプルヒット"},
+    {k: "utrig", cards: [C(lo), C(lo2), C(lo), C(lo2)], label: "QUトリガー", name: "アルティメット（見本）", my: 6, costs: [cOf(lo), cOf(lo2), cOf(lo), cOf(lo2)], hit: [true, true, true, true], result: "クァドラプルヒット"},
+    {k: "utrig", cards: [C(lo2)], label: "XUトリガー", name: "アルティメット（見本）", my: 6, costs: [cOf(lo2)], hit: [true], result: "クロスヒット"},
     {k: "ucrit", cards: [C(lo)], name: "アルティメット（見本）"},
-    {k: "utrig", cards: [C(hi2)], label: "Uトリガー", name: "アルティメット（見本）", my: 6, costs: [6], hit: [false], result: "ガード", by: "op"},
+    {k: "utrig", cards: [C(hi2)], label: "Uトリガー", name: "アルティメット（見本）", my: 6, costs: [cOf(hi2)], hit: [false], result: "ガード", by: "op"},
     {k: "uguard", cards: [], name: "トリガーカウンターのカード（見本）"},
   ];
   for (const e of seq) { e.by = e.by === "op" ? "op" : me; const d = e.k === "utrig" ? fxUtrig(L, e, 0, 70) : e.k === "ucrit" ? fxUcrit(L, e, 0, 70) : fxUguard(e, 0); await new Promise(r => setTimeout(r, d + 500)); }
