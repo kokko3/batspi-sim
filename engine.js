@@ -2715,6 +2715,10 @@ function fire(st, ev, p, card, lv) {
 }
 // 「〜した時、」型：場のカードの event 効果のうち、起きたことと条件が合うものだけ積む
 // info：{owner（出来事の主のプレイヤー）, card（そのカード。フィールドのカードか、離れる前の写し）, by（した側）, face（マジックの面）}
+// Uトリガーの呼び名と結果の呼び名（ログと画面の演出。2026-12-21 ユーザー「ヒット、ダブルヒット、クロスヒット、等も各個文字を変えた演出」）
+function uTrigName(s) { if (s.xu) return "XUトリガー"; return ({2: "WUトリガー", 3: "TUトリガー", 4: "QUトリガー"})[s.n || 1] || ((s.n || 1) > 1 ? `Uトリガー（${s.n}枚）` : "Uトリガー"); }
+function uResultName(k, s) { if (!k) return "ガード"; if (s && s.xu) return "クロスヒット"; return ({1: "ヒット", 2: "ダブルヒット", 3: "トリプルヒット", 4: "クァドラプルヒット"})[k] || `${k}回ヒット`; }
+const condHasT = (c, t) => !!c && typeof c === "object" && (c.t === t || Object.values(c).some(v => v && typeof v === "object" && condHasT(v, t)));
 const EV_JA = {battle_resolve: "バトル解決時", mill_none: "相手の効果で1枚も破棄できなかった時", brave_destroyed: "ブレイヴだけが破壊された時", core_placed: "コアが置かれた時", bunshin: "分身スピリットが出た時", chain: "【連鎖】が発揮した時", utrig: "Uトリガーの時", funsai_done: "【粉砕】で破棄した時", brave_summoned: "ブレイヴが召喚された時", bounced: "手札に戻った時", drew: "ドローした時", placed: "配置された時", battle_end: "バトル終了時", bp_win: "BP比べで破壊した時", bp_lose: "BP比べで破壊された時", life_hit: "ライフを減らした時", magic: "マジックを使用した時",
   blocked: "ブロックされた時", attack: "アタックした時", life_lost: "ライフが減った時", destroyed_any: "破壊された時", summoned: "召喚された時",
   bp_zero: "BP0になった時", tapped: "疲労した時", vanished: "消滅した時", jinari: "【地鳴】で破棄した時", bp_up: "BPが増加した時", heavied: "重疲労した時", zoufuku: "【増幅】を発揮した時", life_up: "ライフが増えた時", block_ev: "ブロックした時", untapped: "回復した時", burst_done: "バースト発動後", burst_set: "バーストをセットした時", hand_up: "手札が増えた時"};
@@ -3550,6 +3554,7 @@ function runAuto0(st, w) {
     if (s.op === "if" && s.c && s.c.t === "uhit" && steps.some(t => t.op === "hitOnceGame") && condOk(st, p, s.c, A.src, A)) { const U = st.usesT = st.usesT || {}, k = `${A.src}#hitOnceGame`;
       if (U[k]) { log(st, p, `${face(A.no, A.side).name}：このヒット効果はゲーム中に1回しか発揮しない（使用済み）`); A.pc += 1 + s.skip; continue; } U[k] = {turn: st.turn, n: 1}; }
     if (s.op === "if") { const okc = condOk(st, p, s.c, A.src, A); if (okc && s.chain) { ctx.chain = s.chain; const cc = st.players[p].field.find(x => x.uid === A.src); if (cc) fireEvent(st, "chain", {owner: p, card: cc, by: p, color: s.chain}); }  // 5期【連鎖】が発揮した（出来事 chain。s.chain＝連鎖の色。BS23-027・033）
+      if (okc && !ctx.critFx && condHasT(s.c, "uhitCard")) { ctx.critFx = true; const hs = (ctx.uHits || []).map(h => ({uid: "", no: h.no, side: h.side})); fx(st, "ucrit", p, hs, {name: face(A.no, A.side).name}); log(st, p, `${face(A.no, A.side).name}：クリティカルヒット`); }  // 【クリティカルヒット】が発揮した（画面の演出。2026-12-21 ユーザー指示）
       A.pc += okc ? 1 : 1 + s.skip; if (!okc && !s.chain) ctx.did = false; continue; }  // 条件を満たさないなら、その中の効果は発揮されていない（「この効果発揮後」「ifdid」用。連鎖は別）
     if (s.op === "pickcolor") {  // 「色1色を指定できる」：次の手順の対象が持つ色を、多い順に候補にする
       const nx = steps[A.pc + 1], cnt = {};
@@ -4330,7 +4335,7 @@ function execStep(st, p, s, A) {
     }
     case "uguardIt": {  // 部品 uguardIt（6期【トリガーカウンター】「ガードとする」）：この効果を誘発させた相手の Uトリガーをガードにする（ヒット効果は発揮されない）
       const W = st.windows.find(w => w.auto && w.auto.src === A.ctx.evSrc && w.auto.ctx.uDone);
-      if (W && W.auto.ctx.uhit > 0) { W.auto.ctx.uhit = 0; W.auto.ctx.uHits = []; W.auto.ctx.did = false; log(st, p, "相手の Uトリガーをガードとした"); ctx.did = true; ctx.guarded = true; } else ctx.did = false;
+      if (W && W.auto.ctx.uhit > 0) { W.auto.ctx.uhit = 0; W.auto.ctx.uHits = []; W.auto.ctx.did = false; log(st, p, "相手の Uトリガーをガードとした"); fx(st, "uguard", p, [], {name: face(A.no, A.side).name}); ctx.did = true; ctx.guarded = true; } else ctx.did = false;
       break;
     }
     case "utrig": {  // 部品 utrig（6期【Uトリガー】）：相手のデッキの上から n 枚（W は2枚）をトラッシュに置き、このカードのコストより低いものをヒットとする。「破棄」ではない
@@ -4348,8 +4353,9 @@ function execStep(st, p, s, A) {
       }
       if (hits.length && A.src) (st.uHitBy = st.uHitBy || {})[A.src] = st.turn;  // 部品 cond uhitBy：このターン、このカードの Uトリガーがヒットした（6期 SD25-X02）
       ctx.uDone = true; ctx.uhit = hits.length; ctx.uCards = got.map(c => c.uid); ctx.uHits = hits.map(c => ({no: c.no, side: c.side || "A"})); ctx.uCost = got.reduce((a, c) => a + cost2.get(c.uid), 0); ctx.did = hits.length > 0;
-      if (got.length) fx(st, "mill", q, got.map(c => ({uid: c.uid, no: c.no, side: c.side || "A"})));
-      log(st, p, `Uトリガー：${got.length ? got.map(c => `${face(c.no).name}（コスト${face(c.no).cost || 0}）`).join("・") : "デッキが無い"} → ${hits.length ? (s.n > 1 ? `${hits.length}回ヒット` : "ヒット") : "ガード"}（${face(A.no, A.side).name} のコスト${myCost}）`);
+      const uName = uTrigName(s), uGuardBy = hits.length === 0 && got.some(c => cost2.get(c.uid) < myCost);  // uGuardBy：コストは低いのに、めくったカードの効果でガード
+      if (got.length) fx(st, "utrig", q, got, {by: p, src: A.src || null, srcNo: A.no, name: face(A.no, A.side).name, my: myCost, label: uName, costs: got.map(c => cost2.get(c.uid)), hit: got.map(c => hits.includes(c)), result: uResultName(hits.length, s), guardBy: uGuardBy});  // 画面：めくる→ヒットは砕ける・ガードは灰色→結果の文字（2026-12-21 ユーザー指示）
+      log(st, p, `${uName}（${face(A.no, A.side).name}・コスト${myCost}）：${got.length ? `相手のデッキの上から ${got.map(c => { const k = cost2.get(c.uid), k0 = face(c.no).cost || 0; return `${face(c.no).name}（コスト${k}${k !== k0 ? `＝${k0}+${k - k0}` : ""}・${hits.includes(c) ? "ヒット" : "ガード"}）`; }).join("・")}をトラッシュに置いた → ${uResultName(hits.length, s)}${uGuardBy ? "（めくったカードの効果）" : ""}` : "相手のデッキが無い → ガード"}。コスト${myCost}より低いカードがヒット`);
       if (got.length) { const n0 = (st.pend || []).length; fireEvent(st, "utrig", {owner: q, by: p, srcUid: A.src, cards: got.map(c => c.uid), hit: hits.length > 0, card: me, uHits: ctx.uHits});
         // 【トリガーカウンター】（6期）：ヒット効果の前に処理する。手札で誘発した相手の効果を、この効果より先の処理待ちに置いて、ここでいったん譲る（runAuto0 の yield）
         const P = st.pend || [], cnt = P.slice(n0).filter(w => w.player === q && w.auto && w.auto.uCounter);

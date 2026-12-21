@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.108</title>
+<title>バトスピシミュ v5.109</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -536,6 +536,30 @@ body.paying .prompt, body.paying #prompt { visibility:hidden; }
 @media (max-width: 600px) { #logBtn { display:inline-block; } }
 .logsheet { max-height:60dvh; overflow:auto; font-size:12.5px; color:var(--sub); padding:4px 2px; }
 .logsheet div.p1 { color:#9cc7ef; } .logsheet div.p2 { color:#f0a3ae; } .logsheet div.sys { color:var(--acc); }
+/* Uトリガーの演出（2026-12-21） */
+.uTrig .sub { color:#9fb3c8; font:600 11px/1.3 system-ui, sans-serif; margin:-4px 0 6px; }
+.uCard { position:relative; flex:none; }
+.uCard img { display:block; border-radius:5px; object-fit:cover; box-shadow:0 3px 10px #000b; }
+.uCost { position:absolute; left:50%; bottom:-2px; transform:translate(-50%,100%); white-space:nowrap; font:800 11px/1.4 system-ui, sans-serif; color:#cfe6ff; text-shadow:0 1px 2px #000; }
+.uTrig .fxRow { padding-bottom:16px; }
+.uCost.hit { color:#ff8a5a; } .uCost.guard { color:#9aa3ad; }
+.uBeam { position:absolute; left:-60%; width:220%; height:4px; margin-top:-2px; transform-origin:0 50%; background:linear-gradient(90deg, #fff0 0%, #bff3ff 40%, #fff 75%, #fff0 100%); box-shadow:0 0 10px #8fe8ff, 0 0 20px #fff; pointer-events:none; }
+.uHole { position:absolute; width:46%; aspect-ratio:1; border-radius:50%; background:radial-gradient(circle, #fff 0%, #fff6c0 25%, #ffb04a88 55%, #ff6a2a00 72%); pointer-events:none; }
+.uFrag { position:absolute; inset:0; background-size:100% 100%; border-radius:5px; pointer-events:none; }
+.uGuardTag { position:absolute; left:50%; top:50%; font:900 14px/1 system-ui, sans-serif; color:#e6ebf0; background:#2b3036d9; border:2px solid #9aa3ad; border-radius:6px; padding:4px 6px; letter-spacing:2px; white-space:nowrap; }
+.uRes { position:fixed; left:50%; top:42%; z-index:5; text-align:center; pointer-events:none; white-space:nowrap; }
+.uRes .tx { display:block; font:900 40px/1.1 system-ui, sans-serif; letter-spacing:3px; color:#ff6a3a; -webkit-text-stroke:1.5px #fff; text-shadow:0 0 12px #ff3b1f, 0 3px 6px #000; }
+.uRes .nt { display:block; margin-top:4px; font:700 13px/1.3 system-ui, sans-serif; color:#e6ebf0; text-shadow:0 1px 3px #000; }
+.uRes.double .tx { color:#ff2b5a; font-size:44px; text-shadow:6px 4px 0 #ff2b5a66, 0 0 14px #ff2b5a, 0 3px 6px #000; }
+.uRes.triple .tx { color:#c64bff; font-size:46px; text-shadow:7px 5px 0 #c64bff55, 14px 10px 0 #c64bff33, 0 0 16px #c64bff, 0 3px 6px #000; }
+.uRes.quad .tx { font-size:44px; color:#ffe27a; background:linear-gradient(90deg, #ff5a5a, #ffd84a, #6aff8a, #5ab4ff, #d06aff); -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent; -webkit-text-stroke:1.5px #fff; filter:drop-shadow(0 0 10px #ffe08a) drop-shadow(0 3px 4px #000); }
+.uRes.cross .tx { color:#4fe3ff; font-style:italic; text-shadow:0 0 14px #4fe3ff, 0 3px 6px #000; }
+.uRes.guard .tx { color:#c3cad2; font-size:34px; -webkit-text-stroke:1px #4a525b; text-shadow:0 2px 0 #3a4048, 0 4px 8px #000; padding:2px 14px; border:3px solid #8a939d; border-radius:10px; background:#23282ecc; }
+.uRes.crit .tx { color:#fff6c8; font-size:42px; -webkit-text-stroke:1.5px #b8860b; text-shadow:0 0 10px #ffd84a, 0 0 26px #ffb000, 0 3px 6px #000; }
+.uSlash { position:absolute; left:50%; top:30%; width:260px; height:5px; background:linear-gradient(90deg, #fff0, #bff6ff, #fff, #bff6ff, #fff0); box-shadow:0 0 12px #4fe3ff; z-index:-1; }
+.uCrit { border-color:#ffd84a; box-shadow:0 0 30px #ffd84a99, 0 6px 30px #000c; }
+.uCrit img { box-shadow:0 0 14px #ffd84a, 0 3px 10px #000b; }
+@media (max-width:600px) { .uRes .tx { font-size:30px; } .uRes.double .tx, .uRes.triple .tx, .uRes.quad .tx, .uRes.crit .tx { font-size:32px; } .uRes.guard .tx { font-size:26px; } }
 #netBadge{position:fixed;right:8px;bottom:8px;z-index:50;font-size:12px;padding:3px 8px;border-radius:10px;background:#244;color:#cfe;pointer-events:none}
 #netBadge.ng{background:#622;color:#fdd}
 .btnlike{display:inline-block;padding:4px 10px;border:1px solid #888;border-radius:6px;cursor:pointer;background:#2a2f3a;color:#eee}
@@ -923,6 +947,12 @@ function animFx(s, layer, evs, base = 0) {
     } else if (e.k === "open") {
       fxOpen(layer, e.cards, `${who}デッキの上から${n}枚オープン`, t, cw);
       t += 1000 + n * 60;
+    } else if (e.k === "utrig") {  // Uトリガー：めくる→ヒットは撃ち抜いて砕く・ガードは灰色→結果の文字（2026-12-21 ユーザー指示）
+      t += fxUtrig(layer, e, t, cw);
+    } else if (e.k === "ucrit") {
+      t += fxUcrit(layer, e, t, cw);
+    } else if (e.k === "uguard") {
+      t += fxUguard(e, t);
     } else if (e.k === "mill" || e.k === "discard" || e.k === "add") {
       const from = anc(e.p, e.k === "discard" ? "hand" : "deck"), to = anc(e.p, e.k === "add" ? "hand" : "trash");
       if (from) fxText(layer, from, `${who}${e.k === "add" ? "手札に加えた" : "破棄 " + n + "枚"}`, e.k === "add" ? "draw" : "mill", t);
@@ -975,6 +1005,92 @@ function fxOpen(layer, cards, title, delay, cw) {
   box.animate([{opacity: 0}, {opacity: 1, offset: .12}, {opacity: 1, offset: .85}, {opacity: 0}], {duration: dur, delay, fill: "both"}).onfinish = () => box.remove();
   box.querySelectorAll("img").forEach((im, j) => im.animate([{transform: "rotateY(90deg) scale(.8)"}, {transform: "rotateY(0) scale(1)"}], {duration: 260, delay: delay + 80 + j * 60, easing: "ease-out", fill: "both"}));
 }
+// ---- Uトリガーの演出（2026-12-21 ユーザー「オープンみたいにめくる演出を出して、ヒットなら撃ち抜くみたいな演出でカードを砕けさせて欲しい。
+//      ガードならグレーアウトかな。ヒット、ダブルヒット、クロスヒット、等も各個文字を変えた演出が欲しい」「クリティカルヒットも出して」）
+//   真ん中にめくったカードを並べる（オープンと同じ形）→ 1枚ずつ判定：ヒットは光の弾が撃ち抜いてカードが砕ける／ガードは灰色＋「ガード」
+//   → 結果の文字（ヒット・ダブルヒット・トリプルヒット・クァドラプルヒット・クロスヒット・ガード）を、それぞれ違う動きで出す
+const uSp = () => fastMode() ? .55 : 1;
+const utrigTimes = n => { const k = uSp(), rev = (380 + n * 150) * k, per = 320 * k, res = rev + n * per + 220 * k; return {rev, per, res, end: res + 1150 * k}; };
+const utrigd = e => utrigTimes(Math.max(1, e.cards.length)).end;
+const ucritd = () => 1500 * uSp();
+const uguardd = () => 1100 * uSp();
+const U_RES_CLS = {ヒット: "hit", ダブルヒット: "double", トリプルヒット: "triple", クァドラプルヒット: "quad", クロスヒット: "cross", ガード: "guard", クリティカルヒット: "crit"};
+function fxUtrig(layer, e, delay, cw) {
+  const n = Math.max(1, e.cards.length), T = utrigTimes(n), k = uSp(), mine = e.by === ME;
+  const box = document.createElement("div"); box.className = "fxOpen uTrig";
+  const w = Math.max(44, Math.min(cw * 1.6, (Math.min(innerWidth, 640) - 48) / n - 10)), h = w * 1.4;
+  box.innerHTML = `<div class="ttl">${mine ? "" : "相手の"}${esc(e.label || "Uトリガー")}：${esc(e.name || "")}</div><div class="sub">コスト${e.my}より低いカードがヒット</div><div class="fxRow">` +
+    e.cards.map((c, j) => `<div class="uCard" style="width:${w}px;height:${h}px"><img src="${imgSrc(c.no)}" style="width:${w}px;height:${h}px"><div class="uCost">コスト${(e.costs || [])[j] ?? "?"}</div></div>`).join("") + "</div>";
+  layer.appendChild(box);
+  box.animate([{opacity: 0}, {opacity: 1, offset: .06}, {opacity: 1, offset: .9}, {opacity: 0}], {duration: T.end, delay, fill: "both"}).onfinish = () => box.remove();
+  const cards = [...box.querySelectorAll(".uCard")];
+  cards.forEach((el, j) => el.animate([{transform: "rotateY(90deg) scale(.8)", opacity: 0}, {transform: "rotateY(0) scale(1)", opacity: 1}], {duration: 280 * k, delay: delay + 120 * k + j * 150 * k, easing: "ease-out", fill: "both"}));
+  cards.forEach((el, j) => { const at = delay + T.rev + j * T.per, hit = (e.hit || [])[j];
+    setTimeout(() => { if (!el.isConnected) return; el.querySelector(".uCost").classList.add(hit ? "hit" : "guard"); }, at);
+    if (hit) uShatter(el, at, w, h); else uGray(el, at);
+  });
+  uResult(e.result || "ガード", delay + T.res, e.guardBy ? "めくったカードの効果" : "");
+  return T.end;
+}
+// ヒット：光の弾が斜めに撃ち抜く → 当たった所が光る → カードが破片になって飛び散る
+function uShatter(el, at, w, h) {
+  const k = uSp(), img = el.querySelector("img"), src = img ? img.src : "", cx = 42 + Math.random() * 16, cy = 38 + Math.random() * 20;
+  const beam = document.createElement("div"); beam.className = "uBeam"; beam.style.top = cy + "%"; el.appendChild(beam);
+  beam.animate([{transform: "rotate(-14deg) scaleX(0)", opacity: 1}, {transform: "rotate(-14deg) scaleX(1)", opacity: 1, offset: .55}, {transform: "rotate(-14deg) scaleX(1)", opacity: 0}], {duration: 260 * k, delay: at, easing: "ease-in", fill: "both"}).onfinish = () => beam.remove();
+  const hole = document.createElement("div"); hole.className = "uHole"; Object.assign(hole.style, {left: cx + "%", top: cy + "%"}); el.appendChild(hole);
+  hole.animate([{transform: "translate(-50%,-50%) scale(0)", opacity: 0}, {transform: "translate(-50%,-50%) scale(1)", opacity: 1, offset: .3}, {transform: "translate(-50%,-50%) scale(2.2)", opacity: 0}], {duration: 420 * k, delay: at + 130 * k, fill: "both"}).onfinish = () => hole.remove();
+  const pts = [[0, 0], [33, 0], [70, 0], [100, 0], [100, 30], [100, 65], [100, 100], [62, 100], [30, 100], [0, 100], [0, 68], [0, 34]].map(([x, y]) => [x + (x % 100 ? (Math.random() - .5) * 14 : 0), y + (y % 100 ? (Math.random() - .5) * 14 : 0)]);
+  setTimeout(() => { if (!el.isConnected) return;
+    if (img) img.style.visibility = "hidden";
+    pts.forEach((a, i) => { const b = pts[(i + 1) % pts.length], f = document.createElement("div"); f.className = "uFrag";
+      Object.assign(f.style, {backgroundImage: `url("${src}")`, clipPath: `polygon(${cx}% ${cy}%, ${a[0]}% ${a[1]}%, ${b[0]}% ${b[1]}%)`}); el.appendChild(f);
+      const mx = (a[0] + b[0]) / 2 - cx, my = (a[1] + b[1]) / 2 - cy, d = Math.hypot(mx, my) || 1, r = (40 + Math.random() * 50) / 100;
+      f.animate([{transform: "translate(0,0) rotate(0)", opacity: 1}, {transform: `translate(${mx / d * w * r}px,${my / d * h * r + h * .25}px) rotate(${(Math.random() - .5) * 120}deg) scale(.7)`, opacity: 0}], {duration: 650 * k, easing: "cubic-bezier(.15,.7,.4,1)", fill: "both"}).onfinish = () => f.remove();
+    });
+    if (hype()) { const b = boxOf(el); sparks(b, "#ffe08a", 14, 0, 90); shake(5, 0); }
+  }, at + 150 * k);
+}
+// ガード：灰色に沈めて「ガード」の札
+function uGray(el, at) {
+  const k = uSp(), img = el.querySelector("img");
+  if (img) img.animate([{filter: "none", opacity: 1}, {filter: "grayscale(1) brightness(.55)", opacity: .75}], {duration: 300 * k, delay: at, fill: "both"});
+  const g = document.createElement("div"); g.className = "uGuardTag"; g.textContent = "ガード"; el.appendChild(g);
+  g.animate([{transform: "translate(-50%,-50%) scale(1.6)", opacity: 0}, {transform: "translate(-50%,-50%) scale(1)", opacity: 1}], {duration: 220 * k, delay: at + 60 * k, easing: "ease-out", fill: "both"});
+}
+// 結果の文字：種類ごとに色と動きを変える
+function uResult(text, at, note) {
+  const k = uSp(), cls = U_RES_CLS[text] || (/ヒット$/.test(text) ? "quad" : "guard"), dur = 1100 * k;
+  const el = document.createElement("div"); el.className = "uRes " + cls; el.innerHTML = `<span class="tx" data-t="${esc(text)}">${esc(text)}</span>${note ? `<span class="nt">${esc(note)}</span>` : ""}`;
+  flyLayer().appendChild(el);
+  const T = (a, b) => `translate(-50%,-50%) ${a}`;
+  const kf = {
+    hit: [{transform: T("scale(2.6)"), opacity: 0}, {transform: T("scale(1)"), opacity: 1, offset: .14}, {transform: T("scale(1.05)"), opacity: 1, offset: .75}, {transform: T("scale(1.3)"), opacity: 0}],
+    double: [{transform: T("scale(2.4)"), opacity: 0}, {transform: T("scale(1)"), opacity: 1, offset: .12}, {transform: T("scale(1.25)"), opacity: 1, offset: .2}, {transform: T("scale(1)"), opacity: 1, offset: .28}, {transform: T("scale(1.05)"), opacity: 1, offset: .78}, {transform: T("scale(1.3)"), opacity: 0}],
+    triple: [{transform: T("scale(2.4) rotate(-6deg)"), opacity: 0}, {transform: T("scale(1) rotate(-6deg)"), opacity: 1, offset: .1}, {transform: T("scale(1.2) rotate(3deg)"), opacity: 1, offset: .17}, {transform: T("scale(1) rotate(-3deg)"), opacity: 1, offset: .24}, {transform: T("scale(1.2) rotate(0)"), opacity: 1, offset: .31}, {transform: T("scale(1.08)"), opacity: 1, offset: .8}, {transform: T("scale(1.4)"), opacity: 0}],
+    quad: [{transform: T("scale(.2)"), opacity: 0, filter: "hue-rotate(0deg)"}, {transform: T("scale(1.15)"), opacity: 1, offset: .2}, {transform: T("scale(1.1)"), opacity: 1, offset: .8, filter: "hue-rotate(300deg)"}, {transform: T("scale(1.6)"), opacity: 0}],
+    cross: [{transform: T("scale(1.8) skewX(-20deg)"), opacity: 0}, {transform: T("scale(1) skewX(0)"), opacity: 1, offset: .16}, {transform: T("scale(1.04)"), opacity: 1, offset: .78}, {transform: T("scale(1.25)"), opacity: 0}],
+    guard: [{transform: T("translateY(-40px) scale(1)"), opacity: 0}, {transform: T("translateY(0) scale(1)"), opacity: 1, offset: .18}, {transform: T("translateY(3px) scale(.98)"), opacity: 1, offset: .24}, {transform: T("translateY(0) scale(1)"), opacity: 1, offset: .8}, {transform: T("scale(1)"), opacity: 0}],
+    crit: [{transform: T("scale(3) rotate(-8deg)"), opacity: 0}, {transform: T("scale(1) rotate(-8deg)"), opacity: 1, offset: .12}, {transform: T("scale(1.12) rotate(-8deg)"), opacity: 1, offset: .5}, {transform: T("scale(1.05) rotate(-8deg)"), opacity: 1, offset: .8}, {transform: T("scale(1.5) rotate(-8deg)"), opacity: 0}],
+  };
+  el.animate(kf[cls] || kf.hit, {duration: dur, delay: at, easing: "ease-out", fill: "both"}).onfinish = () => el.remove();
+  if (cls === "cross") for (const r of [-35, 35]) { const sl = document.createElement("div"); sl.className = "uSlash"; el.appendChild(sl);
+    sl.animate([{transform: `translate(-50%,-50%) rotate(${r}deg) scaleX(0)`, opacity: 1}, {transform: `translate(-50%,-50%) rotate(${r}deg) scaleX(1)`, opacity: 1, offset: .5}, {transform: `translate(-50%,-50%) rotate(${r}deg) scaleX(1)`, opacity: 0}], {duration: 360 * k, delay: at + (r > 0 ? 90 : 0) * k, easing: "ease-out", fill: "both"}); }
+  const mid = {x: innerWidth / 2, y: innerHeight * .42};
+  if (cls === "double" || cls === "triple" || cls === "quad" || cls === "crit") flashScreen(cls === "crit" ? "#fff3b0" : cls === "quad" ? "#ffe9a8" : "#ff8a6a", at, cls === "quad" || cls === "crit" ? .5 : .3);
+  if (hype() && cls !== "guard") { sparks(mid, cls === "cross" ? "#7fe8ff" : cls === "crit" || cls === "quad" ? "#ffe08a" : "#ff8a5a", cls === "hit" ? 18 : 32, at, 200); shake(cls === "hit" ? 6 : 10, at); }
+}
+// 【クリティカルヒット】：ヒットしたカードを金色に光らせて「クリティカルヒット」
+function fxUcrit(layer, e, delay, cw) {
+  const k = uSp(), dur = ucritd(), cards = e.cards.slice(0, 4), w = Math.max(48, Math.min(cw * 1.7, 130));
+  if (cards.length) { const box = document.createElement("div"); box.className = "fxOpen uCrit";
+    box.innerHTML = `<div class="ttl">${esc(e.name || "")}</div><div class="fxRow">` + cards.map(c => `<img src="${imgSrc(c.no)}" style="width:${w}px;height:${w * 1.4}px">`).join("") + "</div>";
+    layer.appendChild(box);
+    box.animate([{opacity: 0}, {opacity: 1, offset: .1}, {opacity: 1, offset: .85}, {opacity: 0}], {duration: dur, delay, fill: "both"}).onfinish = () => box.remove(); }
+  uResult("クリティカルヒット", delay + 200 * k, "");
+  return dur;
+}
+// 【トリガーカウンター】で相手の Uトリガーをガードにした
+function fxUguard(e, delay) { uResult("ガード", delay, "トリガーカウンター" + (e.name ? `：${e.name}` : "")); return uguardd(); }
 // 破壊・消滅：元の位置に光の輪と文字
 function fxBreak(layer, b, text, cls, delay) {
   if (hype()) { sparks(b, cls === "vanish" ? "#cfe0ff" : "#ff7a2a", 40, delay, 200); sparks(b, "#fff2a0", 16, delay + 60, 120); shake(cls === "vanish" ? 5 : 11, delay); flashScreen(cls === "vanish" ? "#dfe8ff" : "#ff9a5a", delay, .35); }
@@ -1001,6 +1117,7 @@ function fxWait(evs, base = 0) {  // カードの uid → 動かし始めを遅�
     if (t) for (const c of e.cards || []) if (w[c.uid] == null) w[c.uid] = t;
     if (e.k === "open") t += 1000 + e.cards.length * 60; else if (e.k === "draw") t += 120; else if (e.k === "move") t += 150; else if (e.k === "destroy" || e.k === "vanish") t += 80;
     else if (e.k === "mill" || e.k === "discard" || e.k === "add") t += 200 + Math.min(e.cards.length, 8) * 110;
+    else if (e.k === "utrig") t += utrigd(e); else if (e.k === "ucrit") t += ucritd(); else if (e.k === "uguard") t += uguardd();
   }
   return w;
 }
@@ -1178,6 +1295,25 @@ function confetti(win) {
   }
   if (win) { flashScreen("#fff6c0", 0, .6); shake(10, 0); }
 }
+// 見本：ページの末尾に ?utrig=demo を付けて開くと、Uトリガーの演出を順に流す（ヒット・ガード・ダブルヒット・片方ガード・トリプル・クロス・クリティカル・トリガーカウンター。2026-12-21）
+async function utrigDemo() {
+  const me = typeof ME !== "undefined" && ME ? ME : "p1", L = flyLayer(), C = (no, k) => ({uid: "", no, side: "A", k});
+  const lo = "BS01-001", lo2 = "BS01-004", hi = "BS01-X01", hi2 = "BS01-X01";
+  const seq = [
+    {k: "utrig", cards: [C(lo)], label: "Uトリガー", name: "アルティメット（見本）", my: 6, costs: [0], hit: [true], result: "ヒット"},
+    {k: "utrig", cards: [C(hi)], label: "Uトリガー", name: "アルティメット（見本）", my: 6, costs: [6], hit: [false], result: "ガード"},
+    {k: "utrig", cards: [C(lo), C(lo2)], label: "WUトリガー", name: "アルティメット（見本）", my: 6, costs: [0, 2], hit: [true, true], result: "ダブルヒット"},
+    {k: "utrig", cards: [C(lo), C(hi)], label: "WUトリガー", name: "アルティメット（見本）", my: 6, costs: [0, 6], hit: [true, false], result: "ヒット"},
+    {k: "utrig", cards: [C(lo), C(lo2), C(lo)], label: "TUトリガー", name: "アルティメット（見本）", my: 6, costs: [0, 2, 0], hit: [true, true, true], result: "トリプルヒット"},
+    {k: "utrig", cards: [C(lo), C(lo2), C(lo), C(lo2)], label: "QUトリガー", name: "アルティメット（見本）", my: 6, costs: [0, 2, 0, 2], hit: [true, true, true, true], result: "クァドラプルヒット"},
+    {k: "utrig", cards: [C(lo2)], label: "XUトリガー", name: "アルティメット（見本）", my: 6, costs: [2], hit: [true], result: "クロスヒット"},
+    {k: "ucrit", cards: [C(lo)], name: "アルティメット（見本）"},
+    {k: "utrig", cards: [C(hi2)], label: "Uトリガー", name: "アルティメット（見本）", my: 6, costs: [6], hit: [false], result: "ガード", by: "op"},
+    {k: "uguard", cards: [], name: "トリガーカウンターのカード（見本）"},
+  ];
+  for (const e of seq) { e.by = e.by === "op" ? "op" : me; const d = e.k === "utrig" ? fxUtrig(L, e, 0, 70) : e.k === "ucrit" ? fxUcrit(L, e, 0, 70) : fxUguard(e, 0); await new Promise(r => setTimeout(r, d + 500)); }
+}
+setTimeout(() => { try { if (new URLSearchParams(location.search).get("utrig")) utrigDemo().catch(e => console.warn("utrig", e)); } catch (e) {} }, 1800);
 
 // ==== 召喚カットイン（2026-12-08 ユーザー「これを召喚演出として登録しといて。背景色とか文字色はカードの色によって変えよう」）
 // 登録したカード（cutin/specs.json。キーはカード名＝再録も同じ）が場に出たら、対戦画面ごと寄って紅蓮の背景を丸く開き、
@@ -1671,6 +1807,7 @@ function soundPost(prev, now, fxNew) {
     else if (e.k === "effect") { sfx("effect"); if (c) themeHit("effect", c, e.p); }
     else if (e.k === "magic") sfx("magic");
     else if (e.k === "draw") sfx("draw");
+    else if (e.k === "utrig") sfx((e.hit || []).some(x => x) ? "destroy" : "step");  // Uトリガー：ヒットは砕ける音（2026-12-21）
     else if (e.k === "step") sfx(e.step === "start" ? "turn" : "step");
     else if (e.k === "brave") { sfx("brave"); if (c) themeHit("brave", c, e.p); }
   }
