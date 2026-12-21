@@ -680,6 +680,7 @@ function cardOk(st, q, fc, fa, f, noBp = false) {
   if (f.braveFam && !(fc && [fc.brv, fc.brv2].filter(Boolean).some(b => (braveFace(b).families || []).some(x => f.braveFam.includes(x))))) return false;  // 絞り braveFam：その系統を持つブレイヴと合体している（5期 BS23-082）
   if (f.hasBurst != null && !!(fa && hasBurst(fa)) !== f.hasBurst) return false;  // 部品 hasBurst：バースト効果を持つ（true）／持たない（false）（4期）  // 部品 brave：ブレイヴ（カード／スピリット状態）
   if (f.fused != null && !(fc && !!fc.brv === f.fused)) return false;
+  if (f.braveColors && !(fc && bravesOf(fc).some(b => [...(braveFace(b).attributes || "")].some(ch => f.braveColors.includes(ch))))) return false;  // 絞り braveColors：その色のブレイヴと合体している（6期 BS29-003）
   if (f.braveNoSym && !(fc && bravesOf(fc).some(b => !(braveFace(b).symbols || []).length))) return false;  // 絞り braveNoSym：シンボルを持たないブレイヴと合体している（7期 BS36）
   if (f.braveFam && !(fc && bravesOf(fc).some(b => (braveFace(b).families || []).some(x => f.braveFam.includes(x))))) return false;  // 部品 braveFam：その系統を持つブレイヴと合体している（5期 BS22-067）
   if (f.braveNames && !(fc && bravesOf(fc).some(b => f.braveNames.includes(braveFace(b).name)))) return false;  // 部品 braveNames：その名前のブレイヴと合体している（6期 BSC16-023）
@@ -853,6 +854,7 @@ function symbolMatches(sym, red) {
   if (red === "◇") return colors.length > 0;
   if (red === "神") return sym.startsWith("神");
   if (red === "極") return sym.startsWith("極");
+  if (red.includes("極") && sym.startsWith("極")) return true;  // 「赤としても極としても」＝"赤極"（redAs の also。6期 BS25-064）
   return [...red].some(ch => colors.includes(ch));  // 「赤としても黄としても」＝"赤黄"（redAs の also。5期 BS22-071）
 }
 function maxMatch(syms, reds) {  // 二部マッチングで満たせる軽減シンボルの最大数
@@ -922,11 +924,13 @@ function payCost(st, p, no, side = "A", keishou = [], opts = {}) {  // 11-1-1-2�
   { const ra = f.abilities.find(ab => ab.kind === "static" && (ab.steps || []).some(t => t.k === "redAlso")); if (ra) { const v = ra.steps.find(t => t.k === "redAlso").v; reds2 = reds2.map(x => x.length === 1 ? x + v : x); } }  // 部品 redAlso：このカードの軽減シンボルは〜としても扱う（7期）
   const noRedUp = ruleFlags(st, p, "noRedUp").length > 0;  // 部品 noRedUp（常時 tgt rule）：スピリット/ネクサスの効果で手札のカードの軽減シンボルを増やせない（4期 BS18-047）
   for (const x of [p, q]) for (const c of st.players[x].field) for (const [s, kk] of staticActive(st, x, c)) {
-    if (s.op !== "flag" || s.tgt !== "rule" || !["addRed", "costSet", "costTax", "noRed", "redAs"].includes(s.k)) continue;
+    if (s.op !== "flag" || s.tgt !== "rule" || !["addRed", "costSet", "costTax", "noRed", "redAs", "redDrop"].includes(s.k)) continue;
     const who = s.who || "me"; if ((who === "me" && x !== p) || (who === "op" && x === p)) continue;
     if (!typeOk(f.kind, s.type, s.f)) continue;
     if (!cardOk(st, p, null, f, s.f || {})) continue;
-    if (s.k === "redAs") reds2 = reds2.map(x => s.also && x.length === 1 && COLORS.includes(x) ? x + s.v : s.v);  // 部品 redAs（常時 tgt rule）：手札の〜の軽減シンボルすべてを v として扱う（3期 導化姫ブラックスター）
+    if (s.k === "redDrop") reds2 = reds2.filter(r => [...r].some(ch => (s.keep || []).includes(ch)));  // 部品 redDrop（常時 tgt rule）：手札の〜の keep の色以外の軽減シンボルを無いものとして扱う（6期 BS29-069）
+    else if (s.k === "redAs" && s.from) { let dn = false; reds2 = reds2.map(x => { if (dn || x !== s.from) return x; if (s.one) dn = true; return x + s.v; }); }  // redAs の from：その色の軽減シンボル（one なら1つだけ）を v としても扱う（6期 BS25-064）
+    else if (s.k === "redAs") reds2 = reds2.map(x => s.also && x.length === 1 && COLORS.includes(x) ? x + s.v : s.v);  // 部品 redAs（常時 tgt rule）：手札の〜の軽減シンボルすべてを v として扱う（3期 導化姫ブラックスター）
     else if (s.k === "addRed") { if (!noRedUp) reds2 = reds2.concat([...s.v]); }
     else if (s.k === "costSet") base = s.v;
     else if (s.k === "costTax") extra += s.vFieldColors ? fieldColors(st, p, false) : s.v * (s.mult ? kk : 1);  // vFieldColors：支払う側のフィールドの色1色につき+1（4期 BS15-068）
@@ -1545,6 +1549,7 @@ function attrOf(st, q, fc, fa) {
 // 部品 bpLeEvLv1・costEqSel0・costLeSelf：「そのスピリットのLv1BP以下」「その破壊したスピリットと同じコスト」「このスピリットのコスト以下」を数に（3期）
 function resolveF(st, p, A, f0) {
   const f = Object.assign({}, f0), cardOf = u => { try { return cardAt(st, u)[2]; } catch (e) { return null; } };
+  if (Array.isArray(f.anyOf) && f.anyOf.some(g => g && g.costLtEv)) f.anyOf = f.anyOf.map(g => { if (!g || !g.costLtEv) return g; const g2 = Object.assign({}, g), c = cardOf(A.ctx.ev); delete g2.costLtEv; g2.costMax = c ? (face(c.no, c.side).cost || 0) - 1 : -1; return g2; });  // anyOf の中の costLtEv（6期 BS26-067）
   if (f.colorKwEv) { delete f.colorKwEv; const c = cardOf(A.ctx.ev), cols = new Set(); if (c) for (const ab of face(c.no, c.side).abilities || []) if (ab.kw === f.kwName || !f.kwName) for (const t of ab.steps || []) if (t.op === "flag" && t.k === "magicNegate" && t.colors) for (const ch of t.colors) cols.add(ch); f.colorIn = cols.size ? [...cols] : ["?"]; delete f.kwName; }  // 部品 colorKwEv：出来事のカードの【氷壁】と同じ色（4期 BS16-036。推定：印刷の【氷壁】だけ見る）
   if (f.bpLeEvLv1) { delete f.bpLeEvLv1; const c = cardOf(A.ctx.ev), lv = c && (face(c.no, c.side).levels || [])[0]; f.bpMax = lv ? lv[2] : -1; }
   if (f.famUTrash) { delete f.famUTrash; const fs = new Set(); for (const u of A.ctx.uCards || []) { const c = cardOf(u); if (c) for (const y of face(c.no, c.side || "A").families || []) fs.add(y); } f.fam = fs.size ? [...fs] : ["（なし）"]; }  // 部品 famUTrash：Uトリガーでトラッシュに置いたカードと同じ系統を持つ（6期 BS30-053）
@@ -2498,7 +2503,7 @@ function condOk0(st, p, c, srcUid, A = null) {
   if (c.t === "nx_colors") { const cols = new Set(); for (const q of c.who === "both" ? [p, other(p)] : [c.who === "op" ? other(p) : p]) for (const fc of st.players[q].field) { const fa = face(fc.no, fc.side); if (fa.kind === "nexus") for (const ch of attrOf(st, q, fc, fa)) if (COLORS.includes(ch)) cols.add(ch); } return cols.size >= c.min; }  // 1期 プレシオス
   if (c.t === "mult") { const k = (A && A.ctx && A.ctx.mult) || 0; return (c.min == null || k >= c.min) && (c.max == null || k <= c.max); }  // 部品：直前の count・coreTake の数
   if (c.t === "prev_atk_fused") return !!(st.atk && st.atk.turn === st.turn && st.atk["prev_" + p]);  // 部品：自分の合体しているスピリットの次にアタックした（3期）
-  if (c.t === "died_opfx") { const d = ldOf(st, srcUid); return !!d && d.by !== p && d.how === "effect" && (!c.srcKind || (!!d.src && d.src.kind === c.srcKind)); }  // srcKind：その種類の効果で（3期「相手のスピリットの効果で破壊された時」）  // 1期 チャガマル「相手の効果で破壊された」
+  if (c.t === "died_opfx") { const d = ldOf(st, srcUid); return !!d && (c.anyBy || d.by !== p) && d.how === "effect" && (!c.srcKind || (!!d.src && d.src.kind === c.srcKind)) && (!c.srcKinds || (!!d.src && c.srcKinds.includes(d.src.kind))); }  // anyBy・srcKinds：どちらの効果でも・その種類のカードの効果で（6期 BS25-002）  // srcKind：その種類の効果で（3期「相手のスピリットの効果で破壊された時」）  // 1期 チャガマル「相手の効果で破壊された」
   if (c.t === "step_not_main") return st.step !== "main";
   if (c.t === "distinct_ge") return new Set(st.players[p].field.filter(x => x.under !== true && isSpK(face(x.no, x.side).kind) && cardOk(st, p, x, face(x.no, x.side), c.f || {}, true)).map(x => face(x.no, x.side).name)).size >= c.n;  // 部品 distinct_ge：カード名の異なる（f の）自分のスピリットが n 体以上（6期 BSC16）
   if (c.t === "brave_field") return st.players[p].field.some(x => { if (x.under === true) return false; const fa = face(x.no, x.side || "A"); if (fa.brave && cardOk(st, p, x, fa, Object.assign({brave: true}, c.f || {}))) return true; return bravesOf(x).some(b => { const bf = braveFace(b); return !(c.f || {}).fam || (bf.families || []).some(y => c.f.fam.includes(y)); }); });  // 部品 brave_field：フィールドに（その系統の）自分のブレイヴがある。合体中も数える（6期 BS29-012）
@@ -2696,6 +2701,7 @@ function fire(st, ev, p, card, lv) {
     else { log(st, p, `${fa.name}：リザーブのコアを置けないので、『アタック時』効果は発揮できない`); return; } }
   const shift = (ev === "attack" || ev === "block") && (ruleFlags(st, p, "blockAsAttack").some(s => !s.f || cardOk(st, p, card, fa, s.f, true)) || hasFx(card, "blockAsAttack"));  // 1期 アタックシフト：『ブロック時』は『アタック時』に発揮される
   const shift2 = (ev === "attack" || ev === "block") && (ruleFlags(st, p, "atkAtBlock").some(s => cardOk(st, p, card, fa, s.f || {}, true)) || hasFx(card, "atkAtBlock"));  // 1期 ドラグノ近衛兵：『アタック時』は『ブロック時』に発揮される
+  const alsoA = ev === "attack" && ruleFlags(st, p, "blockAlsoAttack").some(s => cardOk(st, p, card, fa, s.f || {}, true)), alsoB = ev === "block" && ruleFlags(st, p, "atkAlsoBlock").some(s => cardOk(st, p, card, fa, s.f || {}, true));  // 部品 blockAlsoAttack／atkAlsoBlock：『ブロック時』効果を『アタック時』にも（逆も）発揮する（6期 BS29-069・BS27-028）
   const kob = ev === "block" ? groupFlags(st, p, card, "kwOnBlock").flatMap(s => s.v || []) : [];  // 部品 kwOnBlock：そのキーワード効果（ブロックされた時）を『ブロック時』に発揮する（2期 大風車の丘）
   for (const ab of abilitiesOf(card, st, p)) {
     if (kob.length && ab.kind === "event" && lvOk(ab, lv) && kob.includes(abKw(ab).split(/[:：]/)[0])) { queueAbility(st, p, card, ab, "ブロック時"); continue; }
@@ -2703,7 +2709,7 @@ function fire(st, ev, p, card, lv) {
     if (ev === "summon" && card.skipKw && ((card.skipKw === "転召" && ab.tenshou) || abKw(ab) === card.skipKw)) continue;
     if (shift && ev === "block" && ab.trig.includes("block")) continue;
     if (shift2 && ev === "attack" && ab.trig.includes("attack")) continue;
-    if (ab.trig.includes(ev) || (shift && ev === "attack" && ab.trig.includes("block")) || (shift2 && ev === "block" && ab.trig.includes("attack"))) queueAbility(st, p, card, ab, TRIG_JA[ev]);
+    if (ab.trig.includes(ev) || (shift && ev === "attack" && ab.trig.includes("block")) || (shift2 && ev === "block" && ab.trig.includes("attack")) || (alsoA && ab.trig.includes("block")) || (alsoB && ab.trig.includes("attack"))) queueAbility(st, p, card, ab, TRIG_JA[ev]);
   }
 }
 // 「〜した時、」型：場のカードの event 効果のうち、起きたことと条件が合うものだけ積む
@@ -2948,7 +2954,7 @@ function underSaveUse(st, q, fc) {
 function staySave(st, q, fc, how, via) {
   const fa = face(fc.no, fc.side); if (!isSpK(fa.kind)) return false;
   const pl = st.players[q], srcKind = st.effSrc ? st.effSrc.kind : null;
-  for (const c of pl.field) for (const [s] of staticActive(st, q, c)) {
+  for (const c of pl.field.concat([null])) for (const [s] of c ? staticActive(st, q, c) : (st.turnRules || []).filter(r => r.turn === st.turn && r.k === "stayRule" && ruleWho(r, q)).map(r => [Object.assign({op: "flag"}, r)])) {  // c が null＝このターン中の決まり（turnRules。6期 BS27-X05）
     if (s.op !== "flag" || s.k !== "stayRule" || !s.v) continue;
     if (s.tgt === "self" ? c !== fc : !(s.tgt === "all" && cardOk(st, q, fc, fa, s.f || {}, true))) continue;
     const v = s.v;
