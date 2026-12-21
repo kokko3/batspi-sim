@@ -3321,7 +3321,8 @@ function runAuto0(st, w) {
       if (s.nOpSp) s = Object.assign({}, s, {n: Math.min(s.n, st.players[other(p)].field.filter(x => isSpK(face(x.no, x.side).kind)).length)});  // ケツァルカトル：相手のスピリットの数まで
       if (s.nReserve) s = Object.assign({}, s, {n: Math.min(s.n, Math.floor(pl.cores.reserve / s.nReserve))});  // セラフィー：払える数まで
       if (s.n <= 0) { ctx.sel = []; ctx.did = false; A.pc++; continue; }
-      if (!s.upto && cands.length <= s.n) { ctx.sel = cands; ctx.did = true; A.pc++; if (s.reveal) log(st, p, "手札を見せた：" + cands.map(u => cname(st, u)).join("・")); continue; }
+      if (!s.upto && cands.length <= s.n) { const nx = steps[A.pc + 1] || {}; if (nx.op === "act" && nx.what === "discard" && nx.tgt === "sel") log(st, hp, `${srcName}：${s.type || Object.keys(s.f || {}).length ? "対象の" : ""}手札が${cands.length}枚で${s.n}枚以下なので、選ばずにすべて破棄する`);  // 自動で選んだ理由をログに出す（2026-12-21 ディアボリカ・マンティスの報告）
+        ctx.sel = cands; ctx.did = true; A.pc++; if (s.reveal) log(st, p, "手札を見せた：" + cands.map(u => cname(st, u)).join("・")); continue; }
       prompt(st, p, "choose", {reason: `${face(A.no, A.side).name}：${ab.text}`.slice(0, 200) + `（${s.alsoTrash ? "手札/トラッシュ" : "手札"}から${s.n}枚${s.upto ? "まで" : ""}）`, cands, n: s.n, upto: !!s.upto, goal: "help",
         what: "hand", cards: cands.map(u => ({uid: u, no: pl.hand.concat(s.alsoTrash ? pl.trash : []).find(x => x.uid === u).no}))});
       return "wait";
@@ -3520,7 +3521,7 @@ function runAuto0(st, w) {
       if (s.reduceIf && condOk(st, p, s.reduceIf.c, A.src)) s = Object.assign({}, s, {n: Math.max(0, s.n - s.reduceIf.d)});
       if (s.until != null) s = Object.assign({}, s, {n: Math.max(0, pl.hand.length - s.until)});  // 初年度「手札がN枚になるように破棄」
       if (s.until != null && !s.n) { ctx.sel = []; A.pc++; continue; }
-      if (!s.upto && cands.length <= s.n) { handMove(st, hp, cands, s.to); ctx.sel = cands.slice(); A.pc++; continue; }
+      if (!s.upto && cands.length <= s.n) { if (cands.length) log(st, hp, `${face(A.no, A.side).name}：${s.type ? "対象の" : ""}手札が${cands.length}枚で${s.n}枚以下なので、選ばずにすべて${s.to === "trash" ? "破棄する" : "デッキの下に戻す"}`); handMove(st, hp, cands, s.to); ctx.sel = cands.slice(); A.pc++; continue; }  // 自動で動かした理由をログに出す（2026-12-21 ディアボリカ・マンティスの報告）
       if (!cands.length) { ctx.sel = []; A.pc++; continue; }
       if (s.random) { const pick = cands.slice().sort(() => Math.random() - 0.5).slice(0, s.n); handMove(st, hp, pick, s.to); ctx.sel = pick; A.pc++; continue; }
       prompt(st, s.chooser === "me" ? p : hp, "choose", {reason: `${face(A.no, A.side).name}：手札${s.n}枚${s.upto ? "まで" : ""}を${s.to === "trash" ? "破棄する" : "デッキの下に戻す"}`, cands, n: s.n, upto: !!s.upto, goal: "help",
@@ -3758,13 +3759,14 @@ function pickMove(st, p, uids, to, ctx) {
   ctx.open = ctx.open.filter(u => !uids.includes(u));
   ctx.did = uids.length > 0;
 }
-function handMove(st, p, uids, to) {
+function handMove(st, p, uids, to, how = "auto") {  // how：auto＝選ばずに動かした／chosen＝選んで動かした（ログの書き分け。2026-12-21）
   if (to === "trash" && ruleFlags(st, p, "noHandDiscard").length) { log(st, p, "効果で、手札を破棄できない"); return; }  // 部品 noHandDiscard（3期）
   const pl = st.players[p], got = pl.hand.filter(c => uids.includes(c.uid));
   pl.hand = pl.hand.filter(c => !uids.includes(c.uid));
-  if (to === "trash") { pl.trash.push(...got); if (got.length) log(st, p, `（自動）手札${got.length}枚を破棄した`); for (const c of got) fireEvent(st, "hand_discarded", {owner: p, card: c, by: st.effBy || p, srcKind: st.effSrc && st.effSrc.kind}); return; }  // 出来事 hand_discarded：手札から破棄された（2期 忍者サルトベ）
+  const hd = how === "chosen" ? "" : "（自動）", nm = got.length ? `（${got.map(c => face(c.no, c.side || "A").name).join("・")}）` : "";
+  if (to === "trash") { pl.trash.push(...got); if (got.length) log(st, p, `${hd}手札${got.length}枚${nm}を破棄した`); for (const c of got) fireEvent(st, "hand_discarded", {owner: p, card: c, by: st.effBy || p, srcKind: st.effSrc && st.effSrc.kind}); return; }  // 出来事 hand_discarded：手札から破棄された（2期 忍者サルトベ）
   pl.deck.push(...got);
-  if (got.length) log(st, p, `（自動）手札${got.length}枚をデッキの下に戻した`);
+  if (got.length) log(st, p, `${hd}手札${got.length}枚をデッキの下に戻した`);
 }
 function restToBottom(st, p, ctx) {
   const pl = st.players[p], rest = pl.deck.filter(c => ctx.open.includes(c.uid));
@@ -4860,7 +4862,7 @@ function actChoose(st, p, a) {
   }
   if (s.op === "pick") pickMove(st, w.player, pick, s.to, A.ctx);
   else if (s.op === "hand" && s.to === "trash" && noFxHand(st, s.who === "op" ? other(w.player) : w.player, face(A.no, A.side).kind, true)) { log(st, w.player, "効果で、手札を破棄できない"); A.ctx.sel = []; }
-  else if (s.op === "hand") { handMove(st, s.who === "op" ? other(w.player) : w.player, pick, s.to); A.ctx.sel = pick.slice(); }
+  else if (s.op === "hand") { handMove(st, s.who === "op" ? other(w.player) : w.player, pick, s.to, "chosen"); A.ctx.sel = pick.slice(); }
   else if (s.op === "braveStay") {  // 選ばなければ残さない。選んだら1個移して、同じ手順をもう一度（足りるまで）
     const W = (st.braveWait || {})[s.b];
     if (W) {

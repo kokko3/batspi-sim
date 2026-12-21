@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.101</title>
+<title>バトスピシミュ v5.102</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -392,7 +392,7 @@ body.paying .prompt, body.paying #prompt { visibility:hidden; }
 #topLeft[hidden] { display:none; }
 #fastLbl { font-size:12px; color:#c9ced8; background:#2a2f3acc; border:1px solid #555c6a; border-radius:6px; padding:4px 8px; display:flex; gap:4px; align-items:center; cursor:pointer; }
 #fastLbl input { margin:0; }
-#resignBtn, #sndBtn { padding:4px 10px; font-size:12px; min-height:0; background:#2a2f3a; color:#c9ced8; border:1px solid #555c6a; border-radius:6px; opacity:.85; }
+#resignBtn, #sndBtn, #logBtn { padding:4px 10px; font-size:12px; min-height:0; background:#2a2f3a; color:#c9ced8; border:1px solid #555c6a; border-radius:6px; opacity:.85; }
 #resignBtn:hover { opacity:1; border-color:#ff5a6a; color:#ffb0b8; }
 /* ソウルコアで払う（2026-12-07） */
 #payBar .pdSoul { font-size:12px; padding:3px 10px; margin:2px 0; }
@@ -530,6 +530,12 @@ body.paying .prompt, body.paying #prompt { visibility:hidden; }
 .rmmine { background:#1b2433; border:1px solid #35507a; border-radius:8px; padding:8px 10px; margin:8px 0; }
 .rmtab { border-collapse:collapse; margin:6px 0; } .rmtab th, .rmtab td { padding:3px 10px; border-bottom:1px solid #2a2f3a; text-align:left; } .rmtab tr.me td { color:#7fd0ff; font-weight:bold; }
 .rmok { background:#1d3326; border:1px solid #2f7a4a; border-radius:6px; padding:6px 10px; margin:6px 0; } .rmchamp { font-size:20px; font-weight:bold; color:#ffd24a; }
+
+/* ---- 狭い画面のログボタン（2026-12-21）：ログ欄を隠す幅のときだけ出し、押すと下からログを出す */
+#logBtn { display:none; }
+@media (max-width: 600px) { #logBtn { display:inline-block; } }
+.logsheet { max-height:60dvh; overflow:auto; font-size:12.5px; color:var(--sub); padding:4px 2px; }
+.logsheet div.p1 { color:#9cc7ef; } .logsheet div.p2 { color:#f0a3ae; } .logsheet div.sys { color:var(--acc); }
 #netBadge{position:fixed;right:8px;bottom:8px;z-index:50;font-size:12px;padding:3px 8px;border-radius:10px;background:#244;color:#cfe;pointer-events:none}
 #netBadge.ng{background:#622;color:#fdd}
 .btnlike{display:inline-block;padding:4px 10px;border:1px solid #888;border-radius:6px;cursor:pointer;background:#2a2f3a;color:#eee}
@@ -1024,10 +1030,11 @@ function resignBtn() {
   if (!b) {
     if (!on) return;
     b = document.createElement("div"); b.id = "topLeft";
-    b.innerHTML = `<button id="resignBtn">投了</button><button id="sndBtn" title="効果音・BGM">音</button><label id="fastLbl"><input type="checkbox" id="fastChk"> 高速モード</label><label id="hypeLbl" class="fastLbl"><input type="checkbox" id="hypeChk"> 高演出モード</label>`;
+    b.innerHTML = `<button id="resignBtn">投了</button><button id="sndBtn" title="効果音・BGM">音</button><button id="logBtn" title="ログ（直近60行）">ログ</button><label id="fastLbl"><input type="checkbox" id="fastChk"> 高速モード</label><label id="hypeLbl" class="fastLbl"><input type="checkbox" id="hypeChk"> 高演出モード</label>`;
     document.body.appendChild(b);
     $("#resignBtn").onclick = () => resignAsk();
     $("#sndBtn").onclick = () => soundDialog();
+    $("#logBtn").onclick = () => openLogSheet();
     $("#fastChk").checked = fastMode();
     $("#fastChk").onchange = e => { try { localStorage.setItem("bsFast", e.target.checked ? "1" : "0"); } catch (x) {} };
     $("#hypeChk").checked = hype();
@@ -3073,6 +3080,14 @@ const choose = (t, opts) => msgBox(esc(t), opts.map(([v, l], i) => [v, l, i === 
 let sheetUid = null;
 function openSheet(uid) { sheetUid = uid; $("#sheet").hidden = false; showDetail(uid, $("#sheetBody")); }
 function closeSheet() { sheetUid = null; const s = $("#sheet"); if (s) s.hidden = true; }
+// ---- 狭い画面ではログ欄を隠しているので、「ログ」ボタンで直近60行を下から出す（2026-12-21 ディアボリカ・マンティスの報告：スマホでログを見る場所が無かった）
+const LOG_SHEET = "__log";
+function openLogSheet() { sheetUid = LOG_SHEET; $("#sheet").hidden = false; renderLogSheet(); }
+function renderLogSheet() {
+  const body = $("#sheetBody"); if (!body || !V) return;
+  body.innerHTML = `<div class="logsheet">${V.log.slice(-60).map(l => `<div class="${l.p || "sys"}">[${l.turn}] ${l.p ? esc(V.players[l.p].name) + "：" : ""}${esc(l.msg)}</div>`).join("") || '<span class="mini">まだログはない</span>'}</div>`;
+  const ls = body.querySelector(".logsheet"); if (ls) ls.scrollTop = ls.scrollHeight;
+}
 
 // ---- 相手役（CPU）を動かす
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -3821,7 +3836,7 @@ function render() {
   if (render.hand && V.turn > 0) { const nw = hand.filter(u => !render.hand.includes(u)); if (nw.length) sel = nw[nw.length - 1]; }
   render.hand = hand;
   if (sel) showDetail(sel);
-  if (sheetUid) showDetail(sheetUid, $("#sheetBody"));
+  if (sheetUid) { if (sheetUid === LOG_SHEET) renderLogSheet(); else showDetail(sheetUid, $("#sheetBody")); }  // LOG_SHEET：ログを下から出している（2026-12-21）
   decorate();
   animPost();
   resignBtn();
