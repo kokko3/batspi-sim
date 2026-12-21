@@ -167,6 +167,7 @@ const ACT = {"破壊する": "destroy", "手札に戻す": "bounce", "疲労さ�
 function parseCond(c) {
   if (/[」]\/「.*が合計\d+体以上いる$/.test(c)) c = c.replace(/が合計(\d+)体以上いる$/, "が$1体以上いる");  // 「系統：A/Bを持つスピリットが合計N体以上」＝どちらかを持つものの数（6期 BS25-038）
   { const r7 = parseCond7(c); if (r7) return r7; }  // 7期（BS31〜）
+  { const r9 = parseCond9(c); if (r9) return r9; }  // 6期の手動扱い→自動
   { const rA = parseCondA(c); if (rA) return rA; }  // 5期 実装A（BS19〜BS21）
   if (/^このターン相手が1回もアタックして(?:こなかった|いなかった)$/.test(c)) return {t: "op_no_attack"};  // 4期
   let m;
@@ -262,6 +263,7 @@ function parseCond(c) {
   if ((m = c.match(/^(自分|相手|お互い)のアタックステップ$/))) return {t: "step_attack", who: m[1] === "お互い" ? "both" : WHO[m[1]]};
   if (/^継召して(?:召喚|使用)していた$/.test(c)) return {t: "via", how: "keisho"};
   if (/^【オンステージ】で(?:このスピリットが)?召喚され(?:た|ていた)(?:時|とき)?$/.test(c)) return {t: "via", how: "onstage"};  // 6期 BSC16・BSC18
+  if (/^【ショーアップ】で(?:このスピリットが)?召喚され(?:た|ていた)(?:時|とき)?$/.test(c)) return {t: "via", how: "showup"};  // 7期 BSC39
   if (/^【招雷】で(?:このスピリットが)?召喚され(?:た|ていた)(?:時|とき)?$/.test(c)) return {t: "via", how: "shourai"};  // 6期 BS25-051・BS30-038
   if ((m = c.match(/^この継召で(?:(.*?)カードを)?(\d+)枚以上除外していた$/))) { const f = m[1] ? parseDesc(m[1]) : {}; return f && {t: "kei_ge", f, n: +m[2]}; }
   if (/^【Fチェンジ】で召喚していた$/.test(c)) return {t: "via", how: "fchange"};
@@ -597,6 +599,7 @@ function sentence0(x) {
   x = x.replace(/（[^）]*）/g, "").trim();
   if ((m = x.match(/^(.*?)自分の(.*?)スピリットすべて(?:を、?|のLvを、?)Lv(\d+)として扱う$/))) { const f = parseDesc(m[1] + m[2]); return f && [{op: "flag", tgt: "all", who: "me", k: "lvAsAll", v: +m[3], f, dur: "static"}]; }  // 6期 BS25-005
   if (!x) return [];
+  { const r9 = sentence9(x); if (r9) return r9; }  // 6期の手動扱い→自動（FIX9 の下の sentence9）
   // 「このバースト発動時に破壊された、自分のトラッシュにある〜カード1枚を指定する／（コストを支払わずに）召喚する」（部品 burstCardSel。4期〜6期）
   if ((m = x.match(/^このバースト発動時に破壊された、自分のトラッシュ(?:に?ある|の)(.*?)(スピリット|アルティメット)カード1枚を(指定する|召喚する|、?コストを支払わずに召喚する)(?:。ただし、『(?:このスピリットの|このアルティメットの)?召喚時』効果は発揮されない)?$/))) {
     const f = parseDesc(m[1]); if (!f) return null; f.kindIs = m[2] === "スピリット" ? "spirit" : "ultimate";
@@ -707,7 +710,7 @@ function sentence0(x) {
   if (/^自分の手札にあるカードがバースト条件を満たした時、そのバーストを手札から発動できる$/.test(x)) return [{op: "flag", tgt: "rule", who: "me", k: "burstFromHand", v: "赤紫緑白黄青", dur: "static"}];  // BS38-X06：色を問わない【Uハンド】
   if ((m = x.match(/^(?:このスピリット|このスピリット\/スピリットカード)は系統[:：]「([^」]+)」を得る$/))) return [{op: "flag", tgt: "self", k: "famAs", v: m[1], dur: "static"}];
   if ((m = x.match(/^このスピリットをBP([+＋]\d+)し、系統[:：]「([^」]+)」を得る$/))) { const r = sentence(`このスピリットをBP${m[1]}する`); return r && r.concat([{op: "flag", tgt: "self", k: "famAs", v: m[2], dur: r[0].dur || "static"}]); }
-  if ((m = x.match(/^(このターン中、)?(.*?)自分の(.*?)(⟦両⟧スピリット|合体スピリット|スピリット)すべてを、?その(?:⟦両⟧スピリット|合体スピリット|スピリット)が持つ最高Lvとして扱う$/))) { const f = parseDesc(m[2] + m[3] + (m[4] === "合体スピリット" ? "合体している" : "")); if (f) { if (m[4] === "⟦両⟧スピリット") f.spu = true; return m[1] ? [{op: "sel", who: "me", type: "spirit", all: true, f}, {op: "flag", tgt: "sel", k: "lvAs", v: "max", dur: "turn"}] : [{op: "flag", tgt: "all", who: "me", k: "lvAsAll", v: "max", f, dur: "static"}]; } }  // BS38-058・BS38-065・BS38-RV019（常時は lvAsAll）
+  if ((m = x.match(/^(このターン中、)?(.*?)自分の(.*?)(⟦両⟧スピリット|⟦極⟧スピリット|合体スピリット|スピリット)すべてを、?その(?:⟦両⟧スピリット|⟦極⟧スピリット|合体スピリット|スピリット)が持つ最高Lvとして(?:扱う|扱い、BP\+(\d+)する)$/))) { const f = parseDesc(m[2] + m[3] + (m[4] === "合体スピリット" ? "合体している" : "")); if (f) { if (m[4] === "⟦両⟧スピリット") f.spu = true; if (m[4] === "⟦極⟧スピリット") f.ult = true; if (m[5] && !m[1]) return [{op: "flag", tgt: "all", who: "me", k: "lvAsAll", v: "max", f, dur: "static"}, {op: "bpall", who: "me", f, d: +m[5]}]; return m[1] ? [{op: "sel", who: "me", type: "spirit", all: true, f}, {op: "flag", tgt: "sel", k: "lvAs", v: "max", dur: "turn"}] : [{op: "flag", tgt: "all", who: "me", k: "lvAsAll", v: "max", f, dur: "static"}]; } }  // BS38-058・BS38-065・BS38-RV019（常時は lvAsAll）
   if (/^自分のトラッシュ(?:にある|の)ソウルコアをこのスピリットに置ける$/.test(x)) return [{op: "may", what: "トラッシュのソウルコアをこのスピリットに置く"}, {op: "soulmove", from: "trash"}];  // BS38-049（soulmove の既定：このスピリットへ）
   if (/^この効果で破壊した(?:⟦両⟧)?スピリット(?:すべて)?の(?:『破壊時』)?効果は発揮されない$/.test(x)) return [{op: "destroyNoTrig"}];  // body が前の破壊に noTrig を付ける
   if (/^この効果で《神託》は発揮されない$/.test(x)) return [{op: "oracleNo"}];  // body が前の召喚に noOracle を付ける（engine summon）
@@ -1107,14 +1110,14 @@ function sentence0(x) {
   if ((m = x.match(/^自分のデッキの上から(\d+)枚をオープン(する|できる)$/))) return [{op: "open", n: +m[1]}];
   if ((m = x.match(/^その中の(.+?カード\d+枚)と、(.+?カード\d+枚)を手札に加える$/))) { const a = sentence(`その中の${m[1]}を手札に加える`), b = a && sentence(`その中の${m[2]}を手札に加える`); if (b) return a.concat(b); }
   if ((m = x.match(/^その中の(.*?)、?(スピリット|ネクサス|マジック)カードと(スピリット|ネクサス|マジック)カード(\d+)枚ずつを手札に加える$/))) { const a = sentence(`その中の${m[1]}${m[2]}カード${m[4]}枚を手札に加える`), b = a && sentence(`その中の${m[1]}${m[3]}カード${m[4]}枚を手札に加える`); if (b) return a.concat(b); }
-  if ((m = x.match(/^その中の(.*?)((?:(?:スピリット|ネクサス|マジック|ブレイヴ)カード\/?)*|カード)(\d+枚(?:まで)?|すべて)を(手札に加える|破棄する|(コストを支払わずに)?(召喚|配置|召喚\/配置)(する|できる))$/)) && m[2]) {
+  if ((m = x.match(/^その中の(.*?)((?:(?:スピリット|ネクサス|マジック|ブレイヴ)カード\/?)*|カード)(\d+枚(?:まで)?|すべて)を、?(手札に加える|破棄する|(コストを支払わずに|(\d+)コスト支払って)?(召喚|配置|召喚\/配置)(する|できる))$/)) && m[2]) {
     const f = parseDesc(m[1]); if (!f) return null;
     const types = [...m[2].matchAll(/(スピリット|ネクサス|マジック|ブレイヴ)/g)].map(y => ({スピリット: "spirit", ネクサス: "nexus", マジック: "magic", ブレイヴ: "spirit"})[y[1]]).filter((t, i, a) => a.indexOf(t) === i);
-    const all = m[3] === "すべて", n = all ? 99 : parseInt(m[3]), upto = all || /まで/.test(m[3]) || m[7] === "できる";
+    const all = m[3] === "すべて", n = all ? 99 : parseInt(m[3]), upto = all || /まで/.test(m[3]) || m[8] === "できる";
     const hasBrave = /ブレイヴ/.test(m[2]);  // ブレイヴカードを含む：種類ごとの絞り（anyOf）にする
     const pk = hasBrave ? {op: "pick", f: {anyOf: m[2].split("/").filter(Boolean).map(w => Object.assign({}, f, w.startsWith("ブレイヴ") ? {brave: true} : {kindIs: {スピリット: "spirit", ネクサス: "nexus", マジック: "magic"}[w.replace("カード", "")]}))}, type: null, n, upto, to: m[4] === "破棄する" ? "trash" : m[4] === "手札に加える" ? "hand" : "sel"}
       : {op: "pick", f, type: types.length === 1 ? types[0] : null, types: types.length > 1 ? types : undefined, n, upto, to: m[4] === "破棄する" ? "trash" : m[4] === "手札に加える" ? "hand" : "sel"};
-    return pk.to === "sel" ? [pk, {op: "summon", tgt: "sel", how: m[6] === "配置" ? "配置" : "召喚", free: !!m[5]}] : [pk];
+    return pk.to === "sel" ? [pk, Object.assign({op: "summon", tgt: "sel", how: m[7] === "配置" ? "配置" : "召喚", free: m[5] === "コストを支払わずに"}, m[6] ? {fixCost: +m[6]} : {})] : [pk];  // 7期：Nコスト支払って召喚（fixCost）
   }
   if ((m = x.match(/^その中の(.*?)(スピリット|ネクサス|マジック)?カード(\d+)枚を(手札に加える|破棄する)$/))) {
     const f = parseDesc(m[1]); if (!f) return null;
@@ -1473,7 +1476,7 @@ function sentence0(x) {
 
 // 本文（複数の文）→ 手順。▶ の前はコスト
 // 読めない文は note（そこで止めて、その文だけ手動で処理してもらう）にする。読めた手順が1つも無ければ null
-const REAL = new Set(["tenkai", "extraTurn", "selfUtrig", "scry", "duel", "braveOff", "myunit", "myunitWhen", "song", "winGame", "deckPeek", "kouPick", "kouBack", "mirageDiscard", "godPay", "cnt", "kouDiscard", "magicField", "utrig", "xu", "xuHit", "under", "burstFlash", "coreTake", "noflash", "tenshouAlt", "sel", "tsel", "hsel", "act", "bp", "bpall", "rmcore", "addcore", "draw", "life", "mill", "open", "pick", "pay", "hand",
+const REAL = new Set(["costmod", "uTrTo", "tenkai", "extraTurn", "selfUtrig", "scry", "duel", "braveOff", "myunit", "myunitWhen", "song", "winGame", "deckPeek", "kouPick", "kouBack", "mirageDiscard", "godPay", "cnt", "kouDiscard", "magicField", "utrig", "xu", "xuHit", "under", "burstFlash", "coreTake", "noflash", "tenshouAlt", "sel", "tsel", "hsel", "act", "bp", "bpall", "rmcore", "addcore", "draw", "life", "mill", "open", "pick", "pay", "hand",
   "stayMagic", "pickMod", "hitOnceGame", "flag", "summon", "token", "usemagic", "delay", "movecore", "soulto", "selfmill", "rsv2life", "magicback", "selev", "runkw", "unblockEvBp", "pickcolor", "soulmove", "handall", "lifeguard", "num", "selfback", "cancelfx", "choice", "symas", "endbattle", "kouboh", "designate", "skipRefresh", "rsvmove", "deadCoreMove", "turnRule", "coreToVoid", "revive", "burstSet", "burstDiscard", "burstReveal", "skipMainNext", "battleRule", "braveKill", "fushiFree", "turnTrig", "bunshin", "temoto"]);
 function splitText(text) {  // 。と▶で切る（“”の中は切らない）
   const out = []; let cur = "", q = 0;
@@ -1592,6 +1595,7 @@ function body(text, opt = {}) {
 
 // 「〜した時、」の「〜した」を読む。subj：self（このスピリット）・mine（条件に合う自分のスピリット）・op（相手のスピリット）・me（自分）
 function parseEvent(c) {
+  { const r9 = parseEvent9(c); if (r9) return r9; }  // 6期の手動扱い→自動
   { const rA = parseEventA(c); if (rA) return rA; }  // 5期 実装A（BS19〜BS21）
   { const r7 = parseEvent7(c); if (r7) return r7; }  // 7期（BS31〜）
   if (SPLIT_ON) { const r6 = parseEvent6(c); if (r6) return r6; }  // 6期 v5.35〜
@@ -1731,13 +1735,14 @@ function parseLine0(line, idx) {
   if ((m = s.match(/^デッキからオープンされたこの(スピリット|ネクサス)?カードは、(手札に加えられる|コストを支払わずに(?:配置|召喚)できる)。?$/))) { ab.kind = "static"; ab.zone = "deck"; ab.trig = null; ab.lv = null; ab.text = s; ab.steps = [{op: "flag", tgt: "self", k: "onOpened", act: m[2] === "手札に加えられる" ? "hand" : m[1] === "ネクサス" ? "place" : "summon", dur: "static"}]; return ab; }  // 7期 BS43-023・083（engine の open で自動）
   if ((m = s.match(/^(.+?)(?:なら|間)、セットしているこのカードは相手の効果を受けない。?$/))) { const c = parseCond(m[1]); if (c) { ab.kind = "static"; ab.zone = "burst"; ab.trig = null; ab.lv = null; ab.text = s; ab.steps = [{op: "flag", tgt: "self", k: "burstImmune", c, dur: "static"}]; return ab; } }  // 7期 BS44-012 ほか
   if ((m = s.match(/^自分が(.+?を持つ)スピリットを召喚した(?:時|とき)、手札にあるこのカードをコスト(\d+)として召喚できる。?$/))) { const f = parseDesc(m[1]); if (f) { ab.kind = "event"; ab.zone = "hand"; ab.trig = null; ab.lv = null; ab.ev = {ev: "summoned", subj: "mine", f}; ab.text = s; ab.steps = [{op: "may", what: `このカードをコスト${m[2]}として召喚する`}, {op: "selSrc"}, {op: "summon", tgt: "sel", fixCost: +m[2]}]; return ab; } }  // 7期 BS44-007 ほか
-  if ((m = s.match(/^手札にあるこのカードは、(.+?)(?:時|とき)、(?:コスト(\d+)として|(\d+)コスト支払って)召喚できる。?$/))) {  // 7期 BS45-015・032・033：手札から、出来事に合わせて決まったコストで召喚
+  if ((m = s.match(/^(?:自分の)?手札にあるこの(?:スピリット|ブレイヴ)?カードは、(.+?)(?:時|とき)、(?:その効果発揮後、)?(?:コスト(\d+)として|(\d+)コスト支払って|(コストを支払わずに))召喚できる。?$/))) {  // 7期 BS45-015・032・033：手札から、出来事に合わせて決まったコストで召喚
     const own = /^相手の効果で破棄された$/.test(m[1]), e = own ? {ev: "hand_discarded", subj: "self", byOp: true} : parseEvent(m[1]);
-    if (e) { ab.kind = "event"; ab.zone = own ? "trash" : "hand"; ab.trig = null; ab.lv = null; ab.ev = e; ab.text = s; ab.steps = [{op: "may", what: `このカードを${m[2] ? `コスト${m[2]}として` : `${m[3]}コスト支払って`}召喚する`}, {op: "selSrc"}, {op: "summon", tgt: "sel", fixCost: +(m[2] || m[3])}]; return ab; }
+    if (e) { ab.kind = "event"; ab.zone = own ? "trash" : "hand"; ab.trig = null; ab.lv = null; ab.ev = e; ab.text = s; ab.steps = [{op: "may", what: `このカードを${m[4] ? "コストを支払わずに" : m[2] ? `コスト${m[2]}として` : `${m[3]}コスト支払って`}召喚する`}, {op: "selSrc"}, m[4] ? {op: "summon", tgt: "sel", free: true} : {op: "summon", tgt: "sel", fixCost: +(m[2] || m[3])}]; return ab; }  // 7期：コストを支払わずに（BS33-010 ほか）
   }
   if ((m = s.match(/^自分の([赤紫緑白黄青])の(スピリットの)?効果でデッキからオープンされたこのカードは、?(?:(.+?)なら、)?手札に加えられる。?$/))) { const c = m[3] ? parseCond(m[3]) : null; if (!m[3] || c) { ab.kind = "static"; ab.zone = "deck"; ab.trig = null; ab.lv = null; ab.text = s; ab.steps = [{op: "flag", tgt: "self", k: "onOpened", act: "hand", srcColor: m[1], srcSpirit: !!m[2] || undefined, c: c || undefined, dur: "static"}]; return ab; } }  // 7期 BS44-073 ほか
   if ((m = s.match(/^(セットしている\/)?トラッシュにあるこのカードは、(一切の|相手の)効果を受けない。?$/))) { ab.kind = "static"; ab.zone = "trash"; ab.trig = null; ab.lv = null; ab.text = s; ab.steps = [{op: "flag", tgt: "self", k: "trashImmune", opOnly: m[2] === "相手の" || undefined, dur: "static"}]; if (m[1]) ab.alsoBurst = true; return ab; }  // 7期 BS45-046 ほか・BS43-071
   if (/^このカードはデッキに\d+枚まで入れることができる。?$/.test(s)) { ab.kind = "keyword"; ab.text = s; ab.steps = []; return ab; }  // 7期 BS46-058：デッキの枚数の決まり（遊び方には影響しない）
+  if ((m = s.match(/^(?:自分のスピリットが【招雷】を発揮するとき、)?手札にあるこのカードは、?スピリットカード(?:として|としても)扱う。?$/))) { ab.kind = "static"; ab.zone = "hand"; ab.trig = null; ab.lv = null; ab.text = s; ab.steps = [{op: "flag", tgt: "self", k: /招雷/.test(s) ? "handAsSpiritSh" : "handAsSpirit", dur: "static"}]; return ab; }  // 部品 handAsSpirit／handAsSpiritSh（6期 BS29-051・BS29-054）
   if (/^手札にあるこのカードは、相手の効果を受けない。?$/.test(s)) { ab.kind = "static"; ab.zone = "hand"; ab.trig = null; ab.lv = null; ab.text = s; ab.steps = [{op: "flag", tgt: "self", k: "handImmune", dur: "static"}]; return ab; }  // 7期 BS45-021 ほか
   if ((m = s.match(/^セットしているこのカードは、自分のカウントが増えた(?:時|とき)(\d+)以上なら、バースト条件を無視して発動できる。?$/))) { ab.kind = "static"; ab.zone = "burst"; ab.trig = null; ab.lv = null; ab.text = s; ab.steps = [{op: "flag", tgt: "self", k: "burstOnCount", v: +m[1], dur: "static"}]; return ab; }  // 7期 BS52-010 ほか（engine の burstOnCount）
   if (/^セットしているこのカードは、相手によって破棄された(?:時|とき)、バースト条件を無視して発動できる。?$/.test(s)) { ab.kind = "static"; ab.zone = "burst"; ab.trig = null; ab.lv = null; ab.text = s; ab.steps = [{op: "flag", tgt: "self", k: "burstOnBreak", dur: "static"}]; return ab; }  // 7期 BS45-006 ほか（engine の burstDiscard）
@@ -1898,11 +1903,16 @@ function parseLine0(line, idx) {
     const c = m[2] ? parseCond(m[2]) : null;
     if (PERIOD.has(m[1]) && (!m[2] || c)) { ab.kind = "static"; ab.text = s; ab.steps = [{op: "flashSummon", period: m[1], c, reserveOnly: !!m[3], once: !!m[4], temoto: /手元のこのカード/.test(s)}]; return ab; }
   }
+  // 7期 BS56〜：「[フラッシュ]『期間』手札にあるこのカードは、（〜なら、）N（色…）支払って召喚できる」：期間つきでフラッシュタイミングに手札から、決まったコストで召喚（flashSummon fixCost＋period）
+  if ((m = s.match(/^\[フラッシュ\]『([^』]+)』手[札元]にあるこのカードは、(?:(.+?)(?:なら|とき)、)?(\d+)[赤紫緑白黄青◇]*支払って召喚できる。?$/)) && PERIOD.has(m[1])) {
+    const c = m[2] ? parseCond(m[2]) : null;
+    if (!m[2] || c) { ab.kind = "static"; ab.text = s; ab.steps = [{op: "flashSummon", period: m[1], c, fixCost: +m[3], temoto: /手元/.test(s)}]; return ab; }
+  }
   for (let g = 0; g < 10; g++) {
     if ((m = s.match(/^\[Lv(\d+)(?:-(\d+))?\]/))) { const a = +m[1], b = +(m[2] || m[1]); ab.lv = []; for (let i = a; i <= b; i++) ab.lv.push(i); }
     else if ((m = s.match(/^《([^》]+)》/))) { if (/^(?:を持つ|を持たない)/.test(s.slice(m[0].length))) break; /* 「《煌臨》を持つ〜」は本文（BS40-032） */ if (/^封印[時中]$/.test(m[1])) ab.seal = true; /* 《煌封印》は印だけ（意味は未確認。制限なしで読む） */ /* 《封印中》（旧：封印時）：自分のライフにソウルコアが置かれているあいだだけ発揮（engine.js fieldAbs）。真界放などの印 */ }
     else if ((m = s.match(/^【起動：([^】]+)】/))) ab.act = m[1].split("/");
-    else if ((m = s.match(/^【([^】]+)】/))) { if (/^(を持つ|を持たない|で|の|が|、|\/【[^】]+】を持)/.test(s.slice(m[0].length))) break; /* 【激突】【水流：…】などは効果の名前（「【装甲】/【超装甲】を持つ」は本文。BS39-048） */ if (/^(地鳴|操霊|増幅|分身|招雷|毒刃)/.test(m[1])) ab.kw = m[1].split("：")[0];  for (const tk of m[1].split("＆")) { if (tk === "煌臨中") ab.kou = true; if (tk === "OC中") ab.ocOn = true; if (tk === "セット中") ab.setOn = true; } if (m[1] === "煌臨中") ab.kou = true; if (m[1] === "契約煌臨元") ab.kmoto = true; if (m[1] === "魂状態") ab.soulSt = true; }
+    else if ((m = s.match(/^【([^】]+)】/))) { if (/^(を持つ|を持たない|で|の|が|、|\/【[^】]+】を持)/.test(s.slice(m[0].length))) break; /* 【激突】【水流：…】などは効果の名前（「【装甲】/【超装甲】を持つ」は本文。BS39-048） */ if (/^(地鳴|操霊|増幅|分身|招雷|毒刃|ショーアップ)/.test(m[1])) ab.kw = m[1].split("：")[0];  for (const tk of m[1].split("＆")) { if (tk === "煌臨中") ab.kou = true; if (tk === "OC中") ab.ocOn = true; if (tk === "セット中") ab.setOn = true; } if (m[1] === "煌臨中") ab.kou = true; if (m[1] === "契約煌臨元") ab.kmoto = true; if (m[1] === "魂状態") ab.soulSt = true; }
     else if ((m = s.match(/^\/【(?:スピリット|ネクサス|アルティメット)】/))) { /* 【契約煌臨元】/【スピリット】 の種類の印 */ }
     else if ((m = s.match(/^『([^』]+)』/))) { if (TRIG[m[1]]) ab.trig = TRIG[m[1]]; else if (comboTrig(m[1])) ab.trig = comboTrig(m[1]); else if (PERIOD.has(m[1])) ab.period = m[1]; else unknownCond = true; }
     else if ((m = s.match(/^〔([^〕]+)〕/))) { if (m[1].includes("ターン1回")) ab.once = true; else if (m[1].includes("バトル1回")) ab.once = "battle"; else if (/^ゲーム(?:中)?に1回：同名/.test(m[1])) ab.once = "gameName"; else if (/^ターンに1回：同名/.test(m[1])) ab.once = "name"; }  // 〔ゲームに1回：同名〕：同じ名前のカードの効果はゲーム中1回（BS24-X01）。〔ターンに1回：同名〕：同じ名前でターンに1回
@@ -1919,6 +1929,7 @@ function parseLine0(line, idx) {
   if (KEYWORD_LINE.test(line.trim()) || !s) { ab.kind = "keyword"; return ab; }
   const steps = unknownCond ? null : body(s);
   if (ab.act && ab.act.includes("アタック") && steps && steps.some(t => t.op === "act" && t.what === "deck_bottom" && t.tgt === "self" && t.pre)) { const tag = arr => { for (const t of arr) { if (t.op === "summon") t.via = "onstage"; if (t.steps) tag(t.steps); } }; tag(steps); }  // 6期【オンステージ】（「アタックするかわりにデッキの下に戻すことで▷召喚」）：召喚したスピリットに via onstage（「【オンステージ】で召喚された時」）
+  if (ab.kw === "ショーアップ" && steps) { const tag = arr => { for (const t of arr) { if (t.op === "summon") t.via = "showup"; if (t.steps) tag(t.steps); } }; tag(steps); }  // 7期【ショーアップ】：この効果で召喚したスピリットに via showup（「【ショーアップ】で召喚していた時」用）
   if (ab.kw === "招雷" && steps) { const tag = arr => { for (const t of arr) { if (t.op === "summon") t.via = "shourai"; if (t.steps) tag(t.steps); } }; tag(steps); }  // 6期【招雷】：この効果で召喚したスピリットに via shourai（「【招雷】で召喚された」用）
   if (ab.act) { ab.kind = "activated"; ab.steps = steps; return ab; }
   if (ab.trig) {
@@ -2365,6 +2376,27 @@ const isEra7 = no => !!no && (ERA7.test(no) || ERA7_PROMO.test(no));
 const ERA7_OPEN = ["BS31", "BS32", "BS33", "BS34", "BS35", "BS36", "BS37", "BS38", "BS39", "BS40", "BS41", "BS42", "BS43", "BS44", "BS45", "BS46", "BS47", "BS48", "BS49", "BS50", "BS51", "BS52", "BS53", "BS54", "BS55", "BS56", "BS57", "BS58", "BS59", "BSC22", "BSC23", "BSC24", "BSC25", "BSC26", "BSC28", "BSC29", "BSC30", "BSC31", "BSC32", "BSC33", "BSC34", "BSC35", "BSC37", "BSC39", "P16", "P17", "P18", "P19", "SD29", "SD30", "SD31", "SD32", "SD33", "SD34", "SD35", "SD36", "SD37", "SD38", "SD39", "BSC20", "BSC21", "P15"];  // BS33〜BS37 は 2026-12-19 v5.70 で公開（読めない行 0・カードごとの試験の失敗は《封印時》の場面など8件）／SD29〜SD39・BSC20・BSC21・P15 は v5.71 で公開（手動の理由は文の型から付けた。試験の失敗3＝《封印時》・【煌臨中】の場面）
 const setOf = no => String(no || "").split("-")[0];
 const isEra7Open = no => isEra7(no) && ERA7_OPEN.includes(setOf(no));
+// 期＝編（2026-12-20 ユーザー「烈火伝が7期、十二神皇編が8期、煌臨編が9期、以降は編が変わるごとに期が重なる」。knowledge/batspi-eras.md）
+// 弾→期の表（build の生成物ではなく手で持つ）。BS・SD・BSC・CB・PB・PC・26R は、その弾の発売順（カードDB packs.sort_order）を、各編の最初の商品の発売順で区切って割った。発売日そのものはDBに無い
+//   編の最初の商品：7 烈火伝 SD29／8 十二神皇編 SD33／9 煌臨編 SD37／10 神煌臨編 BS44／11 超煌臨編 SD48／12 転醒編 BS52／13 真・転醒編 BS56／14 契約編 BS60／15 契約編:界 BS64／16 契約編:真 BS68／17 契約編:環 BS72／18 契約編:証 26RBS01〜（証の始まりは未確認の推定）
+const ERA7_ARC = Object.fromEntries([
+  [7, "BS31 BS32 BS33 BS34 BSC20 BSC21 BSC22 BSC23 BSC24 SD29 SD30 SD31 SD32"],
+  [8, "BS35 BS36 BS37 BS38 BS39 BSC25 BSC26 BSC28 BSC29 SD33 SD34 SD35 SD36"],
+  [9, "BS40 BS41 BS42 BS43 BSC30 BSC31 CB01 CB02 CB04 SD37 SD38 SD39 SD40 SD41 SD42 SD43 SD44"],
+  [10, "BS44 BS45 BS46 BS47 BSC32 BSC33 CB05 CB06 CB07 CB08 SD45 SD46 SD47"],
+  [11, "BS48 BS49 BS50 BS51 BSC34 BSC35 CB09 CB10 CB11 CB12 PB-01 PB-02 PB-03 PB-04 PB-05 SD48 SD49 SD50 SD51 SD52 SD53 SD54 SD55"],
+  [12, "BS52 BS53 BS54 BS55 BSC36 BSC37 CB13 CB14 CB15 CB16 CB17 PB-06 PB-08 PB-09 PB10 PB11 SD56 SD57 SD58"],
+  [13, "BS56 BS57 BS58 BS59 BSC38 BSC39 CB18 CB19 CB20 CB21 CB22 PB12 PB13 PB14 PB15 PB19 PB20 SD59 SD60 SD61 SD62 SD63"],
+  [14, "BS60 BS61 BS62 BS63 BSC40 CB23 CB24 CB25 CB26 CB27 PB25 PB26 PB27 PB28 PB29 PB30 PB31 PC01 PC02 PC03 SD64 SD65"],
+  [15, "BS64 BS65 BS66 BS67 BSC41 BSC42 CB28 CB29 CB30 CBX01 PB32 PB33 PC04 PC05 PC06 PC07 PC08 PC09 PC10 PC11 PC12 SD66 SD67 SD68"],
+  [16, "BS68 BS69 BS70 BS71 BSC43 BSC44 BSC45 BSC46 CB31 CB32 CB33 CB34 PB34 PB35 PB36 PB37 PB38 PB39 PB40 SD69 SD70"],
+  [17, "26RSD01 26RSD02 26RSD03 26RSD04 26RSD05 26RSD06 BS72 BS73 BS74 BS75 BSC47 BSC48 BSC49 BSC50 BSC51 PB41 PB42 PB43 PB44 PB45 PB46 PB47 PB48"],
+  [18, "26RBS01 26RBS02 26RBS03 26RCB01 26RDB01 26RSD07 26RSD08 26RSD09 26RSD10 BS76 BS77 PB49 PB50"]
+].flatMap(([n, ks]) => ks.split(" ").map(k => [k, n])));
+// プロモ P15〜P19 は年ごとの連番で、中身から期を割った（P15＝ソウルコア・戦国／P16＝封印・十二神皇／P17＝煌臨／P19＝創界神）。P18 は煌臨と創界神の間で10期に置いた（推定・未確認）
+const ERA7_PROMO_ARC = {P15: 7, P16: 8, P17: 9, P18: 10, P19: 10};
+const eraOfArc = no => ERA7_PROMO.test(no || "") ? ERA7_PROMO_ARC[setOf(no)] : (ERA7_ARC[setOf(no)] || 0);  // 7〜13（編の期）。7期以降でなければ 0
+const isEraArcOpen = (no, n) => { const e = eraOfArc(no); return e >= 7 && e <= n && isEra7(no) && (ERA7_PROMO.test(no) || ERA7_OPEN.includes(setOf(no))); };
 const isEra56 = no => isEra5(no) || isEra6(no);
 const isEra34 = no => isEra3(no) || isEra4(no) || isEra5(no) || isEra6(no);
 const isOldCard = no => isEra1(no) || isEra2(no) || isEra3(no) || isEra4(no) || isEra5(no) || isEra6(no);
@@ -2372,7 +2404,8 @@ const isOldCard = no => isEra1(no) || isEra2(no) || isEra3(no) || isEra4(no) || 
 // レギュレーション（2026-12-09 ユーザー「レギュレーションを追加。(エターナル2期)とし、bs01から超星まで」）：
 //   eternal＝エターナル1期（BS01〜05・P001〜016）／eternal2＝エターナル2期（BS01〜BS09【超星】・SD01・SD02・P001〜027）／eternal3＝3期（〜BS13）／eternal4＝4期（〜BS18【覇王大決戦】・SD06・P084・PX19）
 // 1期はすべて整備済み。2期のカードは faceReady（読めない文が残っていない）ものだけを cards-eternal.json に入れる（make_cards.py --eternal）
-const FORMAT_POOL = {eternal: isEra1, eternal2: no => isEra1(no) || isEra2(no), eternal3: no => isEra1(no) || isEra2(no) || isEra3(no), eternal4: no => isEra1(no) || isEra2(no) || isEra3(no) || isEra4(no), eternal5: no => isEra1(no) || isEra2(no) || isEra3(no) || isEra4(no) || isEra5(no), eternal6: no => isEra1(no) || isEra2(no) || isEra3(no) || isEra4(no) || isEra56(no), eternal7: no => isEra1(no) || isEra2(no) || isEra3(no) || isEra4(no) || isEra56(no) || isEra7Open(no)};
+const FORMAT_POOL = {eternal: isEra1, eternal2: no => isEra1(no) || isEra2(no), eternal3: no => isEra1(no) || isEra2(no) || isEra3(no), eternal4: no => isEra1(no) || isEra2(no) || isEra3(no) || isEra4(no), eternal5: no => isEra1(no) || isEra2(no) || isEra3(no) || isEra4(no) || isEra5(no), eternal6: no => isEra1(no) || isEra2(no) || isEra3(no) || isEra4(no) || isEra56(no), eternal7: no => isEra1(no) || isEra2(no) || isEra3(no) || isEra4(no) || isEra56(no) || isEraArcOpen(no, 7)};
+for (let n = 8; n <= 13; n++) FORMAT_POOL["eternal" + n] = no => isEra1(no) || isEra2(no) || isEra3(no) || isEra4(no) || isEra56(no) || isEraArcOpen(no, n);  // 8期＝十二神皇編…13期＝真・転醒編（累積）
 const isEternalFormat = fmt => !!fmt && Object.prototype.hasOwnProperty.call(FORMAT_POOL, fmt);
 const eternalReady = (no, fmt) => (FORMAT_POOL[fmt] || (n => isEra1(n) || isEra2(n)))(no);
 // 整備済みの面：読めない行（手動の窓・一部の文だけ手動）が無い
@@ -2428,6 +2461,7 @@ function normalize(eff, old = false, no = "") {
   if (!old && isEra7(no)) t = t.replace(/\n(この効果発揮後、このカードはオープンして手元に置く。)/g, "$1");  // 7期 BS59：【アクセル】の手元に置く行が本文の次の行にある
   if (!old && isEra7(no)) t = t.replace(/^((?:\[[^\]]*\])?(?:『[^』]*』)?)([^。\n]*?(?:がある|がいる))なら、手札にあるこの(?:スピリット|ブレイヴ)?カードをコスト(\d+)にする/gm, "$1手札のこのカードは、$2なら、コスト$3にする");  // 7期 BS54-008・BS56-006「相手のネクサスがあるなら、手札にあるこのカードをコスト3にする」
   if (isEra7(no)) t = t.replace(/自分のデッキ(?:を上から|の上から)(\d+)枚(?:を)?オープンできる。そのカードが([^。]*?)(?:の)?(?:とき|時)、?手札に加える。それ以外はデッキの下に戻す。(手札に加えた(?:とき|時)、)?/g, (z, n, d, o) => `自分のデッキの上から${n}枚をオープンする。その中の${/カード$/.test(d) ? d : d + "カード"}${n}枚を手札に加える。残りはデッキの下に戻す。` + (o ? "この効果で手札に加えた時、" : ""));  // 7期【星読】（BS47-005 ほか）
+  if (isEra7(no)) t = t.replace(/^((?:【セット中】)?)\[フラッシュ\]『([^』]+)』(?!手[札元]|《|（)/gm, "$1【起動：フラッシュ】『$2』");  // 7期 BS56〜：「［フラッシュ］『期間』本文」＝その期間のフラッシュ起動効果
   if (isEra7(no)) t = t.replace(/^\[フラッシュ\]\n(手[札元]にあるこのカードは、)/gm, "[フラッシュ]$1");
   if (isEra7(no)) t = t.replace(/^((?:このカードがトラッシュにある|デッキからオープンされたこの)[^\n]*?。)((?:自分のカード名：「[^」]+」の効果でデッキからトラッシュに置かれたこのカードは|手札にあるこのカードは、)[^\n]*)$/gm, "$1\n$2");  // 7期 BS50-001・BS49-060：別の能力が1行に続いている  // 7期 BS45-031：見出しだけの行と本文をつなぐ
   if (isEra7(no)) t = t.replace(/^(\[フラッシュ\]《[^》\n]*煌臨[^\n]*?に(?:手札から|同じ状態で)重ねる。)(?=[^\n])/gm, "$1\n");  // 7期 BS40-008：煌臨の見出しの後ろに続いた別の効果は次の行に分ける
@@ -2480,7 +2514,7 @@ function era7Tail(t) {
     const ln = L[i].trim();
     if (!ln) continue;
     if (/^[（(][^\n]*[）)]$/.test(ln)) { L[i] = ""; continue; }
-    if ((/^[\[『【《〔◆]/.test(ln) && !/^【起導】でこのバースト/.test(ln) && !/^【ソウルドライブ】/.test(ln)) || last < 0 || /^《召喚条件[:：][^\n]*》$/.test(L[last].trim()) || (!/。/.test(L[last]) && !/【アクセル】コスト[^\n]*）$/.test(L[last]) && !/、$/.test(L[last].trim()) && !/（この効果は、フィールドにいるなら、使用できない）$/.test(L[last].trim()))) { last = i; continue; }
+    if ((/^[\[『【《〔◆]/.test(ln) && !/^【起導】でこのバースト/.test(ln) && !/^【ソウルドライブ】/.test(ln)) || last < 0 || /^《召喚条件[:：][^\n]*》$/.test(L[last].trim()) || (!/。/.test(L[last]) && !/【アクセル】コスト[^\n]*）$/.test(L[last]) && !/、$/.test(L[last].trim()) && !/^(?:【セット中】)?\[フラッシュ\]『[^』]+』$/.test(L[last].trim()) && !/（この効果は、フィールドにいるなら、使用できない）$/.test(L[last].trim()))) { last = i; continue; }
     L[last] = L[last].replace(/\s+$/, "") + ln; L[i] = "";
   }
   let out = L.join("\n");
@@ -2538,6 +2572,7 @@ const ERA6_POST = [
   [/(スピリットがいる|ネクサスがある|スピリットが\d+体以上いる)とき、/g, "$1なら、"],
   [/相手の(⟦[両極]⟧)スピリット(?:から|に)ブロックされない/g, "$1相手のスピリットからブロックされない"],
   [/『自分のアタックステップ』このスピリットを、アタックするかわりに(.+?)ことで▷/g, "【起動：アタック】このスピリットを$1ことで▷"],
+  [/【ショーアップ】〔(神?衣装)＆「([^」]+)」〕このスピリットを、アタックするかわりに手札に戻すことで▷手札にある対象のカード1枚を、?コストを支払わずに召喚する/g, "【ショーアップ】【起動：アタック】このスピリットを手札に戻すことで▷自分の手札にある系統：「$1」を持つ「$2」1枚を、コストを支払わずに召喚する"],  // 7期 BSC39〜：【ショーアップ】＝アタックのかわりに手札に戻して、対象の衣装を召喚（via showup）
   [/このスピリットよりLvの低い/g, "このスピリットより低いLvの"],
   [/Uトリガーがヒットした(?:とき|時)、このスピリットは(?!、?このスピリットより)、?/g, "Uトリガーがヒットした時、このターン中、このスピリットは、"],
   [/Uトリガーがヒットした(?:とき|時)、BP比べで相手の(?:⟦[両極]⟧)?スピリットだけを破壊したら、/g, "Uトリガーがヒットした時、このバトル中、このスピリットがBP比べで相手のスピリットだけを破壊した時、"],
@@ -2571,7 +2606,7 @@ function era6Words(t) {
   t = t.replace(/Ｕ/g, "U").replace(/Ｗ/g, "W").replace(/Ｘ/g, "X");
   t = t.replace(/このスピリット\/アルティメット/g, "このスピリット").replace(/『相手によるこの(?:スピリット|アルティメット)の(?:消滅\/)?破壊時』/g, "『相手による破壊時』").replace(/『この(?:スピリット|アルティメット)の消滅\/破壊時』/g, "『破壊時』");  // 消滅も破壊と同じに読む（推定・6期 BS24-047）
   t = t.replace(/(その後、)?自分は、?手札(\d+)枚を破棄する/g, "$1自分の手札$2枚を破棄する");  // その後、は残す（【連鎖】の中の「その後」を条件の中に入れるため。5期 BS19-X03）
-  t = t.replace(/^([^。\n]*?がいる)間、手札にあるこの(?:スピリット|ブレイヴ)?カードをコスト(\d+)にする/gm, "手札のこのカードは、$1なら、コスト$2にする");  // 「系統：「〜」を持つ自分のスピリットがいる間、〜コストNにする」（「」をまたぐので先に・6期 BS27-016）
+  t = t.replace(/^([^。\n]*?(?:がいる|が\d+体以上いる))間、手札にあるこの(?:スピリット|ブレイヴ|ネクサス)?カードを(?:(?:召喚する|配置する)(?:時|とき)、)?コスト(\d+)(?:にする|として扱う)/gm, "手札のこのカードは、$1なら、コスト$2にする");  // 「系統：「〜」を持つ自分のスピリットがいる間、〜コストNにする」（「」をまたぐので先に・6期 BS27-016）
   t = t.replace(/ターンの最初にアタックしたのが自分の([^、。\n]*?)アルティメットの(?:とき|時)、/g, "ターンの最初に自分の$1アルティメットがアタックした時、");  // 6期 SD19-012
   t = t.replace(/(を持つ自分の(?:スピリット|アルティメット))は、相手の(スピリット|アルティメット)にブロックされた(?:とき|時)、?回復する/g, "$1が相手の$2にブロックされた時、そのスピリットを回復させる");  // 6期 BSC18-013・BS28-034
   t = t.replace(/(スピリット|アルティメット)が、(相手によって破壊された(?:とき|時))/g, "$1が$2");  // 6期 BS30-012
@@ -4328,6 +4363,121 @@ const FIX8C = {
 };
 for (const T of [FIX8A, FIX8B, FIX8C]) for (const [k, v] of Object.entries(T)) FIX[k] = (FIX[k] || []).concat(v);
 
+// ===== 6期の手動扱い（MANUAL7）を自動にする（2026-12-20〜。tasks/20261206-個人-3/era6-manual.md）。部品は PARTS.md の「6期 手動→自動」
+const FIX9 = {
+  "BS25-033": [[/Uトリガーでトラッシュに置かれた時、そのカードのコストを\+1/, ST([{op: "flag", tgt: "rule", who: "me", f: {fam: ["武装"], spu: true}, k: "uCostPlus", v: 1, dur: "static"}])]],
+  "BS25-040": [[/Uトリガーでトラッシュに置かれた時、そのカードのコストを\+1/, ST([{op: "flag", tgt: "rule", who: "me", f: {anyOf: [{fam: ["天霊"], spu: true}, {fam: ["詩姫"], spu: true}]}, k: "uCostPlus", v: 1, dur: "static"}])]],
+  "BS25-069": [[/Uトリガーでトラッシュに置かれたカードのコストを\+2/, ST([{op: "flag", tgt: "rule", who: "me", f: {}, k: "uCostPlus", v: 2, under: 1, dur: "static"}])]],
+  "BS30-008": [[/相手のUトリガーでトラッシュに置かれた時、Uトリガー後/, {kind: "event", trig: null, ev: {ev: "utrig", subj: "uTrashed", f: {color: "紫", spu: true}}, steps: [{op: "uTrTo", to: "sel"}, {op: "summon", free: true, noTrig: false}]}]],
+  "BS30-021": [[/相手のUトリガーでトラッシュに置かれた時、Uトリガー後/, {kind: "event", trig: null, ev: {ev: "utrig", subj: "uTrashed", f: {fam: ["機獣"], spu: true}}, steps: [{op: "uTrTo", to: "hand"}]}]],
+  "SD28-004": [[/Uトリガーでトラッシュに置かれた時、Uトリガー後/, {kind: "event", trig: null, ev: {ev: "utrig", subj: "uTrashed", f: {color: "緑"}}, steps: [{op: "uTrTo", to: "hand"}]}]],
+  // @@FIX9-BEGIN
+  "SD24-010": [[/ブレイヴすべてをコスト0として扱う/, ST([{op: "flag", tgt: "rule", who: "both", k: "braveCost0", dur: "static"}], "お互いの合体しているスピリットのブレイヴすべてをコスト0として扱う")]],
+  "BS24-X02": [[/【呪滅撃】を持つ自分のスピリットが相手のライフを減らした時/, {kind: "static", ev: null, steps: [{op: "flag", tgt: "all", who: "me", k: "lifeToVoid", f: {kw: "呪滅撃"}, dur: "static"}]}]],  // 【呪滅撃】＝ライフのコアをボイドへ（既存 lifeToVoid）。【呪撃】持ちには1つ目の文が呪滅撃を与える（kws）
+  // ===== B 場に残る（部品 stayRule。engine.js staySave）。「できる」も払えるときは自動（推定）
+  "BS24-038": [[/消滅するとき/, ST([{op: "flag", tgt: "all", who: "me", f: {fam: ["武装"]}, k: "stayRule", v: {from: ["vanish"], via: "fx", byU: "notUlt", state: "up", cost: {k: "reserveToSelf"}}, dur: "static"}])]],
+  "BS26-070": [[/消滅するとき/, ST([{op: "flag", tgt: "all", who: "me", f: {}, k: "stayRule", v: {from: ["vanish"], via: "fx", state: "up", cost: {k: "lifeToSelf", n: 1}}, dur: "static"}])]],
+  "BS28-025": [[/破壊された時/, ST([{op: "flag", tgt: "all", who: "me", f: {nameHas: "四甲天"}, k: "stayRule", v: {from: ["destroy"], via: "any", state: "up", cost: {k: "selfCoreToTrash", n: 1}}, dur: "static"}])]],
+  "BS26-040": [[/同じ状態でフィールドに残る/, {kind: "static", trig: null, ev: null, steps: [{op: "flag", tgt: "self", k: "stayRule", v: {from: ["destroy"], via: "fx", state: "same", cost: {k: "millOp", n: 5}}, dur: "static"}]}]],
+  "BS27-038": [[/疲労状態でフィールドに残る/, ST([{op: "flag", tgt: "all", who: "me", f: {fam: ["楽族"]}, k: "stayRule", v: {from: ["destroy"], via: "bp", byU: "ult", state: "tapped", cost: {k: "none"}}, dur: "static"}])]],
+  "BS28-035": [[/疲労状態で自分のフィールドに残ることができる/, {kind: "static", trig: null, ev: null, steps: [{op: "flag", tgt: "self", k: "stayRule", v: {from: ["destroy"], via: "fx", byU: "ult", state: "tapped", cost: {k: "none"}}, dur: "static"}]}]],
+  "BS29-060": [[/疲労状態でフィールドに残ることができる/, {kind: "static", trig: null, ev: null, steps: [{op: "flag", tgt: "self", k: "stayRule", v: {from: ["destroy"], via: "any", byU: "unfused", once: true, state: "tapped", cost: {k: "none"}}, dur: "static"}]}]],
+  "BS30-063": [[/このブレイヴを手札に戻すことで/, {kind: "static", trig: null, ev: null, steps: [{op: "flag", tgt: "self", k: "stayRule", v: {from: ["destroy"], via: "any", state: "tapped", cost: {k: "braveToHand"}}, dur: "static"}]}]],
+  "BSC15-007": [[/ボイドからコア1個をこのスピリットに置くことで/, {kind: "static", trig: null, ev: null, steps: [{op: "flag", tgt: "self", k: "stayRule", v: {from: ["vanish"], via: "fx", state: "tapped", cost: {k: "voidToSelf", n: 1}}, dur: "static"}]}]],
+  "PX14-05": [[/黄のマジックカードすべてを手札に戻すことで/, {kind: "static", trig: null, ev: null, steps: [{op: "flag", tgt: "self", k: "stayRule", v: {from: ["destroy"], via: "any", state: "tapped", cost: {k: "trashToHand", f: {color: "黄", kindIs: "magic"}}}, dur: "static"}]}]],
+  "BS25-047": [[/このスピリットを破壊することで/, ST([{op: "flag", tgt: "all", who: "me", f: {kw: "招雷"}, k: "stayRule", v: {from: ["destroy"], via: "any", state: "tapped", cost: {k: "destroySrc"}}, dur: "static"}])]],
+  // @@FIX9-END
+};
+for (const [k, v] of Object.entries(FIX9)) FIX[k] = (FIX[k] || []).concat(v);
+// 6期の手動扱い→自動：言い回しの規則（sentence9）・条件（parseCond9）・出来事（parseEvent9）。部品は汎用で、PARTS.md の「6期 手動→自動」に載せる
+function sentence9(x) {
+  let m;
+  if (typeof process !== "undefined" && process.env && process.env.DBG9 && new RegExp(process.env.DBG9).test(x)) console.error("S9", JSON.stringify(x));
+  // ===== A ライフの減り方
+  // 「自分のライフは、ターンごとに、〜の相手のスピリット(/合体していないアルティメット)1体から1までしか減らされない」：既存の lifePerSpirit に f（anyOf つき）
+  if ((m = x.match(/^(自分|お互い)のライフは、ターンごとに、?(.*?)相手の(⟦両⟧スピリット|⟦極⟧スピリット|スピリット)(\/合体していない⟦極⟧スピリット)?1体から1までしか減らされない$/))) {
+    const f = m[2] ? parseDesc(m[2]) : {}; if (!f) return null;
+    const g = m[3] === "⟦両⟧スピリット" ? Object.assign({}, f, {spu: true}) : m[3] === "⟦極⟧スピリット" ? Object.assign({}, f, {ult: true}) : f;
+    const ff = m[4] ? {anyOf: [g, Object.assign({}, f, {ult: true, fused: false})]} : g;
+    return [{op: "flag", tgt: "rule", who: m[1] === "自分" ? "me" : "both", k: "lifePerSpirit", f: ff, dur: "static"}]; }  // 部品 lifePerSpirit の f（BS29-026・BSC18-039）
+  // 「〜の相手のスピリット/アルティメットのアタックでは、自分のライフは減らされない」（Lv3の相手のアルティメット。BS27-039）
+  if ((m = x.match(/^(.*?)相手の(⟦両⟧スピリット|⟦極⟧スピリット|スピリット)のアタックでは、?自分のライフは減ら(?:され)?ない$/)) && /^(?:Lv\d+の)$/.test(m[1])) { const f = parseDesc(m[1]); if (f) { if (m[2] === "⟦極⟧スピリット") f.ult = true; else if (m[2] === "⟦両⟧スピリット") f.spu = true;
+    return [{op: "flag", tgt: "rule", who: "me", k: "lifeGuardF", f, dur: "static"}]; } }
+  // 「このターン中、相手のスピリットのアタックでは、自分のライフは1しか減らない」（SD19-014）：既存の lifePerAtk（アタックごとに1まで）
+  if ((m = x.match(/^このターン中、相手の(⟦両⟧スピリット|スピリット)のアタックでは、自分のライフは1しか減らない$/))) return [{op: "turnRule", r: {k: "lifePerAtk", who: "me"}, text: "このターン中、相手のスピリットのアタックでは、自分のライフは1しか減らない"}];
+  // 「自分のライフがN以下なら、ターンごとに、相手のアルティメットの効果では、自分のライフは1しか減らない」（SD20-011）：部品 lifeFxCap（engine.js op life）
+  if ((m = x.match(/^(自分のライフが\d+以下)なら、ターンごとに、相手の(?:⟦極⟧スピリット|アルティメット)の効果では、自分のライフは(\d+)しか減らない$/))) { const c = parseCond(m[1]); if (c) return [{op: "if", c, skip: 1}, {op: "flag", tgt: "rule", who: "me", k: "lifeFxCap", v: +m[2], kinds: ["ultimate"], dur: "static"}]; }
+  // 「そのバトルが終了したら、アタックステップを終了する」（BS26-069）
+  if (/^そのバトルが終了したら、アタックステップを終了する$/.test(x)) return [{op: "turnRule", r: {k: "attackEnd"}, text: "アタックステップを終える"}];
+  // 「【呪撃】を持つ自分のスピリットすべてに【呪滅撃】を与える」「【呪滅撃】を持つ自分のスピリットが相手のライフを減らした時、相手のライフのコアはリザーブ/トラッシュではなくボイドに置かれる」（BS24-X02。呪滅撃＝ライフのコアをボイドに置く＝既存の lifeToVoid。【呪撃】持ちを呪滅撃持ちとして扱う＝推定：この能力が働く間は呪撃持ちも lifeToVoid）
+  if (/^【呪撃】を持つ自分のスピリットすべてに【呪滅撃】を与える$/.test(x)) return [{op: "flag", tgt: "all", who: "me", k: "lifeToVoid", f: {kw: "呪撃"}, dur: "static"}];
+  if (/^【呪滅撃】を持つ自分のスピリットが相手のライフを減らした(?:時|とき)、相手のライフのコアはリザーブ\/トラッシュではなくボイドに置かれる$/.test(x)) return [{op: "flag", tgt: "all", who: "me", k: "lifeToVoid", f: {kw: "呪滅撃"}, dur: "static"}];
+  // ===== C コスト
+  // 「系統：「天霊」を持つ自分のスピリット/アルティメット1体につき、このスピリットをコスト+1する」：数えた数だけ costPlus（BS30-049）
+  if ((m = x.match(/^(.*?)自分の(.*?)(⟦両⟧スピリット|⟦極⟧スピリット|スピリット)1体につき、このスピリットをコスト\+(\d+)する$/))) { const f = parseDesc(m[1] + m[2]); if (f) { if (m[3] === "⟦両⟧スピリット") f.spu = true; else if (m[3] === "⟦極⟧スピリット") f.ult = true; return [{op: "count", what: "field", who: "me", type: "spirit", f, per: 1}, {op: "flag", tgt: "self", k: "costPlus", v: +m[4], mult: true, dur: "static"}]; } }
+  // 「このカードは、召喚するときコストNとして扱う」（BSC17-X02）：costmod set
+  if ((m = x.match(/^このカードは、召喚するとき、?コスト(\d+)として扱う$/))) return [{op: "costmod", set: +m[1], once: false}];
+  // 「手札にあるこのスピリットカードのコストを、自分のライフと同じ数にする」（SD27-004）
+  if (/^手札にあるこのスピリットカードのコストを、自分のライフと同じ数にする$/.test(x)) return [{op: "costmod", set: 0, setLife: true, once: false}];
+  // 「自分の手札にある(/手元に置いてある)〜カードすべてをコストNにする」（SD27-001・BS30-005）：部品 handCostSet
+  if ((m = x.match(/^自分の手札(?:にある\/手元に置いてある|\/デッキにある|にある)(.*?)カードすべてをコスト(\d+)にする$/))) { const k = /^(.*?)(スピリット|ブレイヴ|マジック|ネクサス)$/.exec(m[1]); const f = k ? parseDesc(k[1]) : parseDesc(m[1]); if (f) { if (k) f.kindIs = ({スピリット: "spirit", ブレイヴ: "spirit", マジック: "magic", ネクサス: "nexus"})[k[2]]; if (k && k[2] === "ブレイヴ") f.brave = true; return [{op: "flag", tgt: "rule", who: "me", k: "handCostSet", v: +m[2], f, dur: "static"}]; } }
+  if ((m = x.match(/^自分の手札(?:\/デッキ)?にある((?:\[[^\]]+\]と?)+)すべてをコスト(\d+)にする$/))) { const names = [...m[1].matchAll(/\[([^\]]+)\]/g)].map(z => z[1]); return [{op: "flag", tgt: "rule", who: "me", k: "handCostSet", v: +m[2], f: {names}, dur: "static"}]; }  // BS30-005（デッキの中のコストは見ない：推定）
+  // ===== 「BP破壊効果」の上限（既存 killBpPlus）：自分のアルティメットの／このスピリットのUトリガーの（killBpSelf＝そのスピリット自身が効果を発揮するとき。SD26-006・SJ14-27）
+  if ((m = x.match(/^自分の(?:⟦極⟧スピリット|アルティメット)の「BP破壊効果」の上限を\+(\d+)する$/))) return [{op: "flag", tgt: "rule", who: "me", k: "killBpPlus", v: +m[1], srcF: {ult: true}, dur: "static"}];
+  if ((m = x.match(/^このスピリットのUトリガーの「BP破壊効果」の上限を\+(\d+)する$/))) return [{op: "flag", tgt: "self", k: "killBpSelf", v: +m[1], dur: "static"}];
+  // 「相手の合体している(スピリット/アルティメット)のブレイヴすべてをコスト0として扱い、〜」（BS29-053。⟦両⟧）
+  if ((m = x.match(/^相手の合体している(?:⟦両⟧スピリット|スピリット)のブレイヴすべてをコスト0として扱い、(.+)$/))) { const r = sentence(m[1]); return r && !r.some(t => t.op === "note") ? [{op: "turnRule", r: {k: "braveCost0", who: "op"}, text: "相手のブレイヴのコストを0として数える（推定：このターン中）"}].concat(r) : null; }
+  // ===== シンボル（既存 sym・symSet・symDup の tgt all）
+  // 「ヒットしたカードがコスト6以下なら、〜」（出来事 Uトリガーがヒットした時の本文。P14-39）：【クリティカルヒット】の同じ書き方に寄せる（ctx.uHits は engine.js が出来事から渡す）
+  if (/^ヒットしたカード(?:が|の).+なら、/.test(x)) { const r = sentence("クリティカルヒット：" + x); if (r) return r; }
+  // 「このスピリットの「BP破壊効果」/「相手への疲労効果」の対象をスピリットからアルティメットに変更できる」（BS26-053・BS26-057・SD28-006）：状態 tgtUltBp／tgtUltTap（engine.js の sel で ⟦両⟧ に広げる）。「できる」は広げる側が有利なので常に広げる（推定）
+  if ((m = x.match(/^このスピリットの「(BP破壊効果|相手への疲労効果)」の対象をスピリットから(?:アルティメット|⟦極⟧スピリット)に変更できる$/))) return [{op: "flag", tgt: "self", k: m[1] === "BP破壊効果" ? "tgtUltBp" : "tgtUltTap", dur: "turn"}];
+  // 「自分の合体している(〜の)スピリットの(【キーワード】を持つ／召喚時効果を持たない)ブレイヴ1つを手札に戻すことで▷〜」「この合体しているスピリットのブレイヴ1つを手札に戻すことで▷〜」（BS26-025・BS26-037・BS26-X08）：コスト＝braveKill to hand。ブレイヴが2つなら戻すほうは選ぶ（絞りは合体先に対して。推定）
+  if ((m = x.match(/^(自分の合体している(.*?)スピリットの(?:【([^】]+)】を持つ|(召喚時効果を持たない))?|この合体している)(?:スピリットの)?ブレイヴ1つを手札に戻すことで▷(.+)$/))) {
+    const r = sentence(m[5]) || (/^BPを比べずにブロックされなかったものとして扱う$/.test(m[5]) ? [{op: "flag", tgt: "self", k: "passThrough", v: {always: true}, dur: "battle"}] : null);  // BS26-037：BPを比べずにブロックされなかったものとして扱う＝passThrough always（そのバトルだけ）
+    if (r && !r.some(t => t.op === "note")) { const f = parseDesc(m[2] || "") || {}; f.fused = true; if (m[3]) f.braveKw = m[3]; if (m[4]) f.braveNoSumm = true;
+      return [{op: "may", what: "合体しているブレイヴ1つを手札に戻す"}].concat(m[1] === "この合体している" ? [{op: "selSrc"}] : [SEL1("me", "spirit", f)], [{op: "braveKill", to: "hand"}, {op: "ifdid"}], r); } }
+  // ===== ブロック・アタックの代償（既存 blockTax／atkTax と同じ型。engine.js blockCost）
+  // 「相手は、相手のフィールドのコアN個を相手のトラッシュに置かなければブロックできない」（BS25-015・BSC16-015。アタックした時の出来事のあと selev で付ける）／「合体している〜1体を破壊しなければ」（BS30-X05）
+  if ((m = x.match(/^相手は、相手のフィールドのコア(\d+)個を相手のトラッシュに置かなければブロックできない$/))) return [{op: "selev"}, {op: "flag", tgt: "sel", k: "blockFieldCore", v: +m[1], dur: "turn"}];
+  if (/^相手は、相手の(?:⟦極⟧)?合体(?:している)?スピリットか(?:⟦極⟧)?合体(?:している)?スピリット1体を破壊しなければブロックできない$/.test(x)) return [{op: "selev"}, {op: "flag", tgt: "sel", k: "blockKillFused", v: 1, dur: "turn"}];
+  // 「相手は、相手のライフのコアN個を相手のリザーブに置かなければアルティメットでブロックできない。この効果で相手はバーストを発動できない」（BS26-016。ライフのコアを直接動かすのでバーストは発動しない）
+  if ((m = x.match(/^相手は、相手のライフのコア(\d+)個を相手のリザーブに置かなければ(?:⟦極⟧スピリット|アルティメット)でブロックできない$/))) return [{op: "flag", tgt: "self", k: "blockLifeU", v: +m[1], dur: "battle"}];
+  if (/^この効果で相手はバーストを発動できない$/.test(x)) return [];
+  // 「相手のアルティメットがアタックするとき、相手は、相手のリザーブのコアN個を相手のトラッシュに置かなければアタックできない」（BS26-071。既存 atkTax に f）
+  if ((m = x.match(/^相手の(?:⟦極⟧スピリット|アルティメット)がアタックするとき、相手は、相手のリザーブのコア(\d+)個を相手のトラッシュに置かなければアタックできない$/))) return [{op: "flag", tgt: "all", who: "op", k: "atkTax", v: +m[1], f: {ult: true}, dur: "static"}];
+  // 「カードが下にある相手のスピリット/アルティメットすべては、そのスピリットのコア1個を相手のトラッシュに置かなければアタック/ブロックできない」（BS27-013。atkSelfCore・blockSelfCore）
+  if ((m = x.match(/^カードが下にある相手の(?:⟦両⟧スピリット|スピリット)すべては、そのスピリット(?:\/アルティメット|\/⟦極⟧スピリット|)のコア(\d+)個を相手のトラッシュに置かなければアタック\/ブロックできない$/)) || (m = x.match(/^カードが下にある相手の(?:⟦両⟧スピリット|スピリット)すべては、その⟦両⟧スピリットのコア(\d+)個を相手のトラッシュに置かなければアタック\/ブロックできない$/)))
+    return [{op: "flag", tgt: "all", who: "op", k: "atkSelfCore", v: +m[1], f: {hasUnder: true, spu: true}, dur: "static"}, {op: "flag", tgt: "all", who: "op", k: "blockSelfCore", v: +m[1], f: {hasUnder: true, spu: true}, dur: "static"}];
+  // 「(スピリットでブロックするなら、)相手はスピリットN体でないとブロックできない」（BS24-029・BS24-066・BS24-067・BS26-X07）：blockPair（N体＝ほか N-1 体を疲労。engine.js blockCost）。「〜がブロックされた時、どれか1体とだけバトルする」は pairpick で既に行う
+  if ((m = x.match(/^(?:スピリットでブロックするなら、)?相手はスピリット(\d)体でないとブロックできない$/))) return [{op: "selev"}, {op: "flag", tgt: "sel", k: "blockPairSp", v: +m[1], dur: "battle"}];
+  if ((m = x.match(/^このスピリットをスピリットでブロックするなら、相手はスピリット(\d)体でないとブロックできない$/))) return [{op: "flag", tgt: "self", k: "blockPairSp", v: +m[1], dur: "battle"}];
+  if ((m = x.match(/^相手は、ブロックするならスピリット(\d)体\/⟦極⟧スピリット\d体でないとブロックできない$/))) return [{op: "flag", tgt: "self", k: "blockPair", v: +m[1], dur: "battle"}];
+  if (/^(?:このスピリット|その(?:⟦極⟧)?スピリット|この合体しているスピリット)がブロックされた(?:時|とき)、どれか1体とだけバトルする$/.test(x)) return [];
+  // 「自分のスピリットの【招雷】で自分のトラッシュにあるスピリットカードを召喚できる」（BS27-045）：決まり shouraiTrash（engine.js hsel：手札/トラッシュから選ぶ）
+  if (/^自分のスピリットの【招雷】で自分のトラッシュにあるスピリットカードを召喚できる$/.test(x)) return [{op: "flag", tgt: "rule", who: "me", k: "shouraiTrash", dur: "static"}];
+  // 「このスピリットに究極シンボル1つを追加する」（BSC17-009・SD25-X02）／「そのバトルの間、そのアルティメットに究極シンボル1つを追加する」（P14-39。そのアルティメット＝出来事のカード）。シンボル "極" を fx sym で足す。期間の書かれていないものは、そのターン中（推定）
+  if ((m = x.match(/^(?:(このターン中|このバトル中|そのバトルの間)、)?(このスピリット|その(?:⟦極⟧)?スピリット|そのアルティメット)に究極シンボル1つを追加する$/))) return [{op: "flag", tgt: m[2] === "このスピリット" ? "self" : "evsel", k: "sym", v: "極", dur: m[1] && m[1] !== "このターン中" ? "battle" : "turn"}];
+  // 「このスピリット以外の〜の自分の〜すべてに黄のシンボル1つを追加する」（BSC16-009。notSelf）
+  if ((m = x.match(/^このスピリット以外の(.*?)自分の(.*?)(?:スピリット)?すべてに([赤紫緑白黄青])のシンボル1つを追加する$/))) { const nm = m[2].match(/^「([^」]+)」$/), f = nm ? Object.assign(parseDesc(m[1]) || {}, {names: [nm[1]]}) : parseDesc(m[1] + m[2]); if (f) return [{op: "flag", tgt: "all", who: "me", k: "sym", v: [m[3]], f, notSelf: true, dur: "static"}]; }
+  // 「自分のバーストがあるなら(セットされている間)、〜のスピリットのシンボルを、黄のシンボル2つにする」（BS28-043）／「〜すべてのシンボルを、そのスピリットが持つシンボルと同じ色のシンボル2つにする」（BS30-052）
+  if ((m = x.match(/^(?:自分のバーストがセットされている間、)?(.*?)自分の(.*?)スピリットのシンボルを、?([赤紫緑白黄青])のシンボル(\d+)つにする$/))) { const f = parseDesc(m[1] + m[2]); if (f) return (/^自分のバースト/.test(x) ? [{op: "if", c: {t: "burst_set", who: "me"}, skip: 1}] : []).concat([{op: "flag", tgt: "all", who: "me", k: "symSet", v: Array(+m[4]).fill(m[3]), f, dur: "static"}]); }
+  if ((m = x.match(/^(.*?)自分の(.*?)スピリットすべてのシンボルを、そのスピリットが持つシンボルと同じ色のシンボル2つにする$/))) { const f = parseDesc(m[1] + m[2]); if (f) return [{op: "flag", tgt: "all", who: "me", k: "symDup", f, dur: "static"}]; }
+  return null;
+}
+function parseCond9(c) {
+  let m;
+  // 「自分のアルティメット(スピリット)が〜を持つアルティメット(スピリット)しかいない」（BS27-003）：部品 onlyF（場の自分の該当する種類が、すべて f に合う）
+  if ((m = c.match(/^自分の(⟦極⟧スピリット|スピリット)が(.+?)(?:⟦極⟧スピリット|スピリット)しかいない$/))) { const f = parseDesc(m[2]); if (f) return {t: "onlyF", ult: m[1] === "⟦極⟧スピリット", f}; }
+  return null;
+}
+function parseEvent9(c) {
+  let m;
+  if (/^このスピリットが相手の⟦両⟧スピリットにブロックされた$/.test(c)) return {ev: "blocked", subj: "self", byF: {spu: true}};  // BS26-037（スピリット/アルティメットにブロックされた）
+  if ((m = c.match(/^自分のライフが1度に(\d+)以上減った$/))) return {ev: "life_lost", subj: "me", nMin: +m[1]};  // 部品 life_lost nMin（BS26-069）
+  return null;
+}
+
 // 担当B（BS22・P13・SD10〜17）の読み替えで使う道具（関数なので上の表から呼べる。部品の組み合わせを短く書くだけで、カード専用の処理ではない）
 function REP8B(re, steps) {  // 読めない文（note/ask）を steps に置き換える。直前の if が飛ばす数も、増えた分だけ延ばす
   return ab => { const i = (ab.steps || []).findIndex(t => (t.op === "note" || t.op === "ask") && re.test(t.text || t.q || "")); if (i < 0) return {};
@@ -4507,7 +4657,8 @@ function sentence7(x) {
   if ((m = x.match(/^それが(.*?)(スピリット|ブレイヴ|マジック|ネクサス)カードなら、(?:コストを支払わずに(疲労状態で)?召喚(?:する|できる)|手札に加える)$/))) {  // 開いた1枚が〜なら（7期）
     const sm = /召喚/.test(x), p = PICK7(m[1], m[2], 1, sm ? "sel" : "hand", true); if (p) return sm ? [p, {op: "summon", tgt: "sel", how: "召喚", free: true}] : [p]; }
   if ((m = x.match(/^(そのスピリットのLv1BP以下|破壊されたスピリットのコスト以下)の相手の(⟦[両極]⟧)?スピリット1体を(破壊する|疲労させる|手札に戻す)$/))) return [{op: "sel", who: "op", type: "spirit", n: 1, upto: false, chooser: "me", f: Object.assign({[/Lv1BP/.test(m[1]) ? "bpLeEvLv1" : "costLeEv"]: true}, m[2] === "⟦極⟧" ? {ult: true} : m[2] ? {spu: true} : {})}, {op: "act", what: ACT[m[3]], tgt: "sel"}];  // 部品 costLeEv・既存の bpLeEvLv1
-  if ((m = x.match(/^(?:相手の合体しているブレイヴすべてをコスト0として扱い|ブレイヴのコストを無視して)、(.+)$/))) { const r = sentence(m[1]); return r && !r.some(t => t.op === "note") ? [{op: "turnRule", r: {k: "braveCost0", who: "op"}, text: "相手のブレイヴのコストを0として数える（推定：効果の間だけでなくこのターン中）"}].concat(r) : null; }  // 既存の braveCost0（推定：このターン中）
+  if ((m = x.match(/^相手の合体しているスピリットすべての「合体時BP\+」を0として扱い、(.+)$/))) { const r = sentence(m[1]); return r && !r.some(t => t.op === "note") ? [{op: "turnRule", r: {k: "noBraveBp", who: "op"}, text: "相手の合体しているスピリットすべての「合体時BP+」を0として扱う（推定：このターン中）"}].concat(r) : null; }  // 既存の noBraveBp turnRule（BS22-055）
+  if ((m = x.match(/^(?:相手の合体している(?:スピリットの)?ブレイヴすべてをコスト0として扱い|ブレイヴのコストを無視して)、(.+)$/))) { const r = sentence(m[1]); return r && !r.some(t => t.op === "note") ? [{op: "turnRule", r: {k: "braveCost0", who: "op"}, text: "相手のブレイヴのコストを0として数える（推定：効果の間だけでなくこのターン中）"}].concat(r) : null; }  // 既存の braveCost0（推定：このターン中）
   if ((m = x.match(/^このスピリットは、ターンに(\d+)回まで、自分のネクサス1つを疲労させることで回復する$/))) return [{op: "if", c: {t: "uses_lt", key: "強襲", n: +m[1]}, skip: 5}, {op: "sel", who: "me", type: "nexus", n: 1, upto: true, chooser: "me", f: {state: "up"}, sub: "強襲"}, {op: "act", what: "tap", tgt: "sel"}, {op: "ifdid"}, {op: "act", what: "untap", tgt: "self"}, {op: "useMark", key: "強襲"}];  // 【強襲：N】（OLD_KW の強襲と同じ手順）
   if (/^このスピリットカードは、マジックカードとしても扱う$/.test(x) || /^このカードは、マジックカードとしても扱う$/.test(x)) return [{op: "flag", tgt: "self", k: "asMagic", dur: "static", anyZone: true}];  // 部品 asMagic：目印（使う効果は次の行の hand 起動効果）
   if (/^自分のリザーブのソウルコアを自分のライフに置ける$/.test(x)) return [{op: "may", what: "リザーブのソウルコアを自分のライフに置く"}, {op: "soulmove", to: "life", from: "reserve"}];
@@ -4904,6 +5055,7 @@ function parseEvent7(c) {
   if ((m = c.match(/^自分が《煌臨》(?:で(?:([赤紫緑白黄青])の)?カードを重ねる|した)$/))) return {ev: "kourin", subj: "mine", f: m[1] ? {color: m[1]} : {}};  // BS40-030 ほか（重ねるとき：煌臨したあとに近似）
   if (/^相手のスピリット\/マジックの効果で相手の手札が増えた$/.test(c)) return {ev: "hand_added", subj: "opp", srcKinds: ["spirit", "magic"]};  // BS40-073（BS19-088 と同じ）
   if ((m = c.match(/^(.+?)自分のスピリットが《煌臨》した$/))) { const f = desc(m[1]); if (f) return {ev: "kourin", subj: "mine", f}; }  // BS41-022・060
+  if ((m = c.match(/^(アタックステップで)?自分が([赤紫緑白黄青])のマジックカードを使用した$/))) return {ev: "magic", subj: "me", f: {color: m[2]}, atkStep: !!m[1] || undefined};  // BS33-050（atkStep：アタックステップに使ったとき）
   if (/^相手がブレイヴを召喚した$/.test(c)) return {ev: "brave_summoned", subj: "op", f: {}};  // BS41-XX01
   if ((m = c.match(/^自分の([赤紫緑白黄青])の【アクセル】の効果発揮(?:後|時)?$/))) return {ev: "accel", subj: "me", f: {color: m[1]}};  // BS42-012
   if ((m = c.match(/^(.+?)自分の(.*?)スピリットが回復した$/))) { const f = desc(m[1] + m[2]); if (f) return {ev: "untapped", subj: "mine", f}; }  // BS42-082
@@ -4933,28 +5085,20 @@ const MANUAL7 = (typeof process !== "undefined" && process.env && process.env.NO
   // 6期（v5.64〜）：手動扱いの効果
   "BS24-013": [[/ボイドからコアを増やすとき/, "相手がボイドからコアを置く場所を変える（置き換え）仕組みが無い"]],
   "BS24-022": [[/Lv1コストより少なくならない/, "コアを取り除かれる時に手札を見せて下限を作る（置き換え）仕組みが無い"]],
-  "BS24-029": [[/スピリット2体でないとブロックできない/, "複数体でのブロック（2体でないとブロックできない・1体とだけバトル）の仕組みが無い"]],
-  "BS24-038": [[/回復状態でフィールドに残る/, "消滅の置き換え（リザーブのコアを置いて残る）の仕組みが無い"]],
-  "BS24-066": [[/スピリット3体でないとブロックできない/, "複数体でのブロック（3体でないとブロックできない・1体とだけバトル）の仕組みが無い"]],
-  "BS24-067": [[/スピリット3体でないとブロックできない/, "複数体でのブロック（3体でないとブロックできない・1体とだけバトル）の仕組みが無い"]],
   "BS24-089": [[/ボイドからコア1個をそのカードに置いて/, "分身スピリットを出すときのコアの置き換え（ボイドから置く）の仕組みが無い"]],
   "BS24-095": [[/6枚以下しか破棄されなかった/, "Uトリガーの破棄枚数を見て追加で破棄する仕組みが無い"]],
-  "BS24-X02": [[/【呪滅撃】を与える/, "【呪滅撃】（ライフのコアをボイドに置く）の仕組みが無い"], [/【呪滅撃】を持つ/, "【呪滅撃】（ライフのコアをボイドに置く）の仕組みが無い"]],
   "BS24-X07": [[/手札\/デッキに戻したら/, "「このターン、マジックの効果で相手のスピリットを手札・デッキに戻した」を覚える仕組みが無い"]],
   "BS24-X08": [[/「デッキは破棄されない」効果すべてを無効/, "相手の「デッキは破棄されない」効果を無効にする仕組みが無い"]],
   "BS25-002": [[/効果で消滅\/破壊された時/, "このスピリットがスピリット・アルティメットの効果で消滅・破壊された出来事（場を離れたこのスピリットで発揮）が無い"]],
   "BS25-006": [[/バースト条件を無視して発動できる/, "手札のバーストをバースト条件を無視して発動する仕組みが無い"]],
   "BS25-011": [[/「アタックステップを終了する」効果を発揮した時/, "相手のマジックの「アタックステップを終了する」効果を発揮した出来事が無い"]],
   "BS25-013": [[/召喚するスピリットカードを2枚にできる/, "ほかのカードのUトリガーの効果の枚数を変える仕組みが無い"]],
-  "BS25-015": [[/フィールドのコア1個を相手のトラッシュに置かなければブロックできない/, "ブロックの条件にフィールド（スピリットの上）のコアを払わせる仕組みが無い（リザーブからは blockTax がある）"]],
   "BS25-017": [[/ドローステップ』に破棄することで/, "手札のカードの『自分のドローステップ』の効果（手札で発揮）が無い"], [/スピリットを破壊させずに発揮できる/, "ほかのスピリットの『破壊時』効果を破壊せずに発揮させる仕組みが無い"]],
   "BS25-020": [[/分身スピリットにする/, "『相手によるこのスピリットの消滅時』（消滅で発揮）が無い"]],
   "BS25-023": [[/上に重ねることで/, "分身スピリットを重ねて1体として扱う仕組みが無い"]],
-  "BS25-033": [[/Uトリガーでトラッシュに置かれた時、そのカードのコストを\+1/, "Uトリガーでめくられたカードのコストを変える仕組みが無い"], [/自分もリフレッシュステップを行う/, "相手のリフレッシュステップに自分も回復する仕組みが無い"]],
-  "BS25-040": [[/Uトリガーでトラッシュに置かれた時、そのカードのコストを\+1/, "Uトリガーでめくられたカードのコストを変える仕組みが無い"]],
-  "BS25-047": [[/疲労状態でフィールドに残す/, "ほかのスピリットの破壊を置き換えて残す仕組みが無い"]],
+  "BS25-033": [[/自分もリフレッシュステップを行う/, "相手のリフレッシュステップに自分も回復する仕組みが無い"]],
   "BS25-064": [[/軽減シンボル極としても扱う/, "軽減シンボルを極としても扱う仕組みが無い"]],
-  "BS25-069": [[/裏向きでこのネクサスの下に置く/, "ネクサスの下にカードを置く仕組みが無い"], [/Uトリガーでトラッシュに置かれたカードのコストを\+2/, "Uトリガーでめくられたカードのコストを変える仕組みが無い"]],
+  "BS25-069": [[/裏向きでこのネクサスの下に置く/, "ネクサスの下にカードを置く仕組みが無い"]],
   "BS25-070": [[/【招雷】の効果を発揮できる/, "【招雷】の仕組みが無い"]],
   "BS25-072": [[/【真・激突】/, "【真・激突】（ブロックするものを指定する）の仕組みが無い"]],
   "BS25-074": [[/ブレイヴをフィールドに残した時/, "破壊した合体スピリットのブレイヴが場に残ったかを見る仕組みが無い"]],
@@ -4967,40 +5111,24 @@ const MANUAL7 = (typeof process !== "undefined" && process.env && process.env.NO
   "BS26-007": [[/トラッシュのコアすべてを、/, "トラッシュのコアを好きなように分けて置く部品が無い"]],
   "BS26-011": [[/相手の効果で疲労した時/, "アルティメットが相手の効果で疲労した時の出来事と、コストを払って回復する手順が無い"]],
   "BS26-012": [[/相手のアルティメットに破壊された時/, "相手のアルティメットに破壊された時だけ増える効果の条件が無い"]],
-  "BS26-016": [[/置かなければアルティメットでブロックできない/, "コアを払わなければアルティメットでブロックできない決まりが無い"]],
   "BS26-019": [[/相手のアルティメットとバトルしている/, "相手のアルティメットとバトルしているスピリットを選ぶ条件が無い"]],
-  "BS26-025": [[/【トリガーカウンター】を持つブレイヴ1つを手札に戻す/, "合体しているブレイヴを手札に戻すコストの部品が無い"]],
   "BS26-026": [[/Uトリガーがヒットした自分のアルティメットは/, "Uトリガーがヒットしたアルティメットにだけ付く効果が無い"]],
   "BS26-029": [[/この効果で系統：「光導」を持つブレイヴが召喚された時/, "召喚したブレイヴの系統で追加の効果を出す条件が無い"], [/相手の効果の対象になるとき/, "対象になるときに手札を破棄して受けない部品が無い"]],
   "BS26-032": [[/相手の効果で手札に戻るとき/, "相手の効果で手札に戻るときの出来事が無い"]],
-  "BS26-037": [[/BPを比べずにブロックされなかったものとして扱う/, "ブレイヴを手札に戻すコストで、ブロックされなかったものとして扱う手順が無い"]],
   "BS26-038": [[/マジックカードすべてを手札に加え、/, "オープンした中から手札に加えるものと召喚するものを分ける手順が無い"]],
-  "BS26-040": [[/同じ状態でフィールドに残る/, "相手のデッキを破棄するコストでフィールドに残る部品が無い"]],
   "BS26-041": [[/【招雷】で召喚できるスピリット/, "【招雷】で召喚できる数とコストを変える部品が無い"]],
   "BS26-045": [[/同じ色の手札のカードを使えない/, "破棄したカードと同じ色の手札を使えなくする部品が無い"]],
-  "BS26-053": [[/「BP破壊効果」の対象を/, "効果の対象をスピリットからアルティメットに変える部品が無い"]],
-  "BS26-057": [[/「相手への疲労効果」の対象を/, "効果の対象をスピリットからアルティメットに変える部品が無い"]],
   "BS26-061": [[/それのコア1個をトラッシュに置くことで/, "自分のスピリットのコアを払うコストの部品が無い"]],
   "BS26-065": [[/コストを、自分のライフと同じ数にする/, "手札のカードのコストをライフの数にする部品が無い"], [/スピリットとしても扱うことができる/, "召喚条件のためにアルティメットをスピリットとして扱う部品が無い"]],
   "BS26-067": [[/破壊されたスピリットのコストより低い/, "破壊されたスピリットのコストと比べる条件が無い"]],
   "BS26-068": [[/アルティメットの召喚条件を満たせない/, "召喚条件を満たせなくする決まりが無い"]],
-  "BS26-069": [[/1度に2以上減った時/, "ライフが一度に2以上減った出来事と、そのバトルの後にアタックステップを終える手順が無い"]],
-  "BS26-070": [[/相手の効果で消滅するとき/, "消滅するときにライフのコアを置いて残る置き換えが無い"]],
-  "BS26-071": [[/リザーブのコア2個を相手のトラッシュに置かなければアタックできない/, "コアを払わなければアタックできない決まりが無い"]],
   "BS26-081": [[/かわりに、そのアルティメットのBPを比べる/, "BPを比べるときに別のカードのBPを使う部品が無い"]],
   "BS26-X02": [[/マジックカードの【トリガーカウンター】/, "マジックの【トリガーカウンター】の使用が無い"]],
-  "BS26-X07": [[/スピリット2体\/アルティメット2体でないとブロックできない/, "2体でブロックする決まりが無い"]],
-  "BS26-X08": [[/召喚時効果を持たないブレイヴ1つを手札に戻すことで/, "合体しているブレイヴを手札に戻すコストの部品が無い"]],
-  "BS27-003": [[/そのスピリットが持つ最高Lvとして扱う/, "最高Lvとして扱う部品が無い"]],
   "BS27-009": [[/その下のカード1枚につきコストを-1する/, "下のカードの枚数でコストを変える部品が無い"]],
   "BS27-012": [[/下にあるカードの枚数より少ないコアの相手のネクサス/, "下のカードの枚数とネクサスのコアを比べる条件が無い"]],
-  "BS27-013": [[/コア1個を相手のトラッシュに置かなければアタック\/ブロックできない/, "コアを払わなければアタック/ブロックできない決まりが無い"]],
   "BS27-028": [[/『ブロック時』にも発揮される/, "『アタック時』効果をブロック時にも発揮させる部品が無い"]],
   "BS27-032": [[/ブレイヴの合体条件を無視して合体できる/, "合体条件を無視する部品が無い"]],
   "BS27-037": [[/【トリガーカウンター】を持たないマジックカードすべてに/, "マジックに【トリガーカウンター】を与えて使う仕組みが無い"]],
-  "BS27-038": [[/BPを比べ相手のアルティメットに破壊された時/, "相手のアルティメットにBP比べで破壊されたときにだけ残る置き換えが無い"]],
-  "BS27-039": [[/Lv1の相手のスピリットのアタックでは/, "相手のスピリットのLvで決まるライフの守りが無い"]],
-  "BS27-045": [[/【招雷】で自分のトラッシュにあるスピリットカードを召喚できる/, "【招雷】の召喚元をトラッシュに広げる部品が無い"]],
   "BS27-048": [[/【強襲】で自分のネクサスが疲労した時/, "【強襲】でネクサスが疲労した出来事が無い"]],
   "BS27-059": [[/次にアタックする/, "次にアタックするアルティメットのコストを上げる部品が無い"]],
   "BS27-062": [[/【毒刃】で置くカードの枚数を\+1枚する/, "【毒刃】の枚数を増やす部品が無い"]],
@@ -5015,14 +5143,12 @@ const MANUAL7 = (typeof process !== "undefined" && process.env && process.env.NO
   "BS28-007": [[/好きなだけこのスピリットに置ける/, "自分のスピリットのコアを好きなだけ移す手順と、その後の回復の条件が無い"]],
   "BS28-010": [[/【毒刃】を持つ自分のスピリットがいる間/, "アタックできない・破壊されない・戻らないをまとめて付ける部品が無い"]],
   "BS28-015": [[/カードが2枚以上、下にある/, "下のカードの枚数で効果を消す部品が無い"]],
-  "BS28-025": [[/コア1個を自分のトラッシュに置くことで▷回復状態でフィールドに残る/, "コアを払ってフィールドに残る置き換えが無い"]],
   "BS28-029": [[/ドローステップを行う/, "アタックステップの後にドローステップを行う手順が無い"]],
   "BS28-031": [[/【超装甲】すべてを与える/, "他のスピリットの【超装甲】を集めて与える部品が無い"]],
-  "BS28-035": [[/相手のアルティメットの効果で破壊された時/, "アルティメットの効果で破壊されたときだけ残る置き換えが無い"]],
   "BS28-038": [[/としても扱う/, "カードを別のキーワードとしても扱う部品が無い"]],
   "BS28-040": [[/バースト条件を無視して発動できる/, "破棄されたバーストを発動する仕組みが無い"]],
   "BS28-042": [[/軽減シンボルすべてを黄としても扱う/, "手札の軽減シンボルの色を変える部品が無い"]],
-  "BS28-043": [[/セットしているこのカードが相手によって破棄された時/, "セットしたバーストが破棄された出来事が無い"], [/シンボルを黄のシンボル2つにする/, "シンボルを置き換える部品が無い"]],
+  "BS28-043": [[/セットしているこのカードが相手によって破棄された時/, "セットしたバーストが破棄された出来事が無い"]],
   "BS28-044": [[/BP0になった時/, "BP0になった出来事が無い"]],
   "BS28-050": [[/がバトルしている間、相手はマジックカードを使用できない/, "バトルしている間だけマジックを止める決まりが無い"]],
   "BS28-066": [[/バースト効果で召喚されるとき、召喚条件を無視する/, "バーストで召喚するときだけ召喚条件を無視する部品が無い"]],
@@ -5302,12 +5428,8 @@ const MANUAL7 = (typeof process !== "undefined" && process.env && process.env.NO
   "SD39-X01": [[/を指定し、自分のデッキを上から、指定した/, "この出来事の読み取りが無い"], [/リットは相手の効果を受けず、バトル終了時/, "合体に関わるこの効果の読み取りが無い"]],
 
   // ===== 6期 BSC15〜19・CP14・P14・PX14・SD19〜28・SJ14（2026-12-19）
-  "BSC15-007": [[/このスピリットは疲労状態で自分のフィールドに残る/, "コストを払ってフィールドに残る置き換えが無い"]],
-  "BSC15-011": [[/ブレイヴすべてをコスト0として扱い/, "ブレイヴのコストを0として扱う仕組みが無い"]],
   "BSC15-X01": [[/アルティメットカード1枚か、系統：「竜人」を持つスピリットカード2枚を破棄することで/, "どちらかの破棄をコストにする仕組みが無い"]],
   "BSC16-005": [[/しかいないなら、このスピリットは疲労状態でブロックできる/, "「〜しかいない」条件が無い"]],
-  "BSC16-009": [[/すべてに黄のシンボル1つを追加する/, "ほかのスピリットにシンボルを足す仕組み（名前の絞りつき）が無い"]],
-  "BSC16-015": [[/相手のトラッシュに置かなければブロックできない/, "ブロックの代償の仕組みが無い"]],
   "BSC16-021": [[/以外の、【アブソリューツ】を持つ自分のスピリットが疲労した時/, "ほかのスピリットが疲労した時の出来事が無い"]],
   "BSC16-028": [[/『相手のアタックステップ』\/『ブロック時』効果は発揮しない/, "効果の種類を選んで止める仕組みが無い"]],
   "BSC16-031": [[/【シャイニーハーツ】【アブソリューツ】を与える/, "【シャイニーハーツ】【アブソリューツ】を与える仕組みが無い"]],
@@ -5317,10 +5439,9 @@ const MANUAL7 = (typeof process !== "undefined" && process.env && process.env.NO
   "BSC16-039": [[/好きなだけデッキの下に戻すことで▷戻したスピリット1体につき/, "戻した数だけオープンする仕組みが無い"]],
   "BSC17-004": [[/スピリットの効果でボイドからコアを増やすことができない/, "ボイドからのコアを止める仕組みが無い"]],
   "BSC17-006": [[/このバースト発動時に『召喚時』効果が発揮されていたら/, "バーストの条件になった効果の種類を見る仕組みが無い"]],
-  "BSC17-009": [[/このスピリットに究極シンボル1つを追加する/, "究極シンボルを足す仕組みが無い"]],
   "BSC17-013": [[/トラッシュにあるカードすべては、この効果以外の一切の効果を受けず/, "トラッシュのカードの効果をすべて止める仕組みが無い"]],
   "BSC17-X01": [[/バースト条件を無視して発動できる/, "セットしたバーストを条件を無視して発動する仕組みが無い"]],
-  "BSC17-X02": [[/召喚するときコスト5として扱う/, "召喚コストを変える仕組みが無い"], [/Lv1コストを0にする/, "Lv コストを書き換える仕組みが無い"]],
+  "BSC17-X02": [[/Lv1コストを0にする/, "Lv コストを書き換える仕組みが無い"]],
   "BSC18-004": [[/【オンステージ】で召喚する対象を/, "【オンステージ】の対象を変える仕組みが無い"]],
   "BSC18-008": [[/破壊されたスピリットよりコストの低いスピリットカード/, "破壊されたスピリットのコストで絞る仕組みが無い"]],
   "BSC18-010": [[/【オンステージ】でドローする枚数/, "【オンステージ】のドロー枚数を変える仕組みが無い"]],
@@ -5329,14 +5450,11 @@ const MANUAL7 = (typeof process !== "undefined" && process.env && process.env.NO
   "BSC18-032": [[/BPを比べ破壊した相手のスピリットのコアすべてはボイドに置かれる/, "条件つきでコアをボイドに置く仕組みが無い"]],
   "BSC18-035": [[/ターンで初めてBP0になった時/, "ターンで初めて BP0 になった時の出来事が無い"]],
   "BSC18-036": [[/合体元のスピリットが系統/, "合体元の系統で変わる効果の仕組みが無い"]],
-  "BSC18-039": [[/デッキの下に戻したものとして扱う/, "【オンステージ】の扱いを変える仕組みが無い"], [/ターンごとに、シンボル2つ以上の相手/, "1体からターンに1までしかライフが減らない仕組みが無い"]],
+  "BSC18-039": [[/デッキの下に戻したものとして扱う/, "【オンステージ】の扱いを変える仕組みが無い"]],
   "BSC18-040": [[/このネクサスの効果以外でコアを置けない/, "ネクサスにコアを置けなくする仕組みが無い"]],
   "BSC18-041": [[/ブレイヴ1つを分離する/, "ブレイヴを分離して別のブレイヴを直接合体させる仕組みが無い"]],
   "BSC18-045": [[/ブレイヴすべてを分離させる/, "相手のブレイヴを分離させる仕組みが無い"]],
   "BSC18-X02": [[/【トワイライトゴシック】を持つ自分のスピリットがBP比べで/, "【トワイライトゴシック】の出来事の読み取りが無い"], [/ブレイヴをスピリット状態にできない/, "ブレイヴをスピリット状態にできなくする仕組みが無い"]],
-  "BSC19-012": [[/コスト3として扱う/, "条件つきで召喚コストを変える仕組みが無い"]],
-  "BSC19-039": [[/コスト3として扱う/, "条件つきで召喚コストを変える仕組みが無い"]],
-  "BSC19-040": [[/コスト1として扱う/, "条件つきで配置コストを変える仕組みが無い"]],
   "CP14-02": [[/BP\+（指定したアルティメットのBP）/, "指定したアルティメットの BP を足す仕組みが無い"]],
   "CP14-X10": [[/シンボルの数を比べ/, "シンボルの数を比べる仕組みが無い"]],
   "CP14-X13": [[/ブロックされたら、相手のライフのコア/, "このターン中、アルティメットがブロックされた時の効果を置く仕組みが無い"]],
@@ -5347,51 +5465,31 @@ const MANUAL7 = (typeof process !== "undefined" && process.env && process.env.NO
   "P14-27": [[/合計3体までしか召喚できない/, "相手の召喚の回数を数える仕組みが無い"]],
   "P14-32": [[/相手のネクサスすべてのLvコストを\+1する/, "ネクサスの Lv コストを上げる仕組みが無い"]],
   "P14-33": [[/色1色を指定する/, "ネクサスに指定した色のシンボルを足す仕組みが無い"], [/色2色を指定する/, "ネクサスに指定した色のシンボルを足す仕組みが無い"]],
-  "P14-39": [[/そのアルティメットに究極シンボル1つを追加する/, "究極シンボルを足す仕組みが無い"]],
   "P14-X01": [[/ブレイヴ2つまでと合体できる/, "ブレイヴ2つと合体する仕組み（色の絞りつき）が無い"]],
   "PX14-02": [[/Lv1の相手のスピリット\/Lv3の相手のアルティメットを疲労状態でブロックできる/, "レベルで絞った疲労ブロックの仕組みが無い"]],
-  "PX14-05": [[/黄のマジックカードすべてを手札に戻すことで/, "トラッシュのカードを戻してフィールドに残る置き換えが無い"]],
-  "SD19-014": [[/自分のライフは1しか減らない/, "ライフの減る数を1にする仕組みが無い"]],
-  "SD20-011": [[/自分のライフは1しか減らない/, "ライフの減る数を1にする仕組みが無い"]],
   "SD23-011": [[/手札\/デッキに戻った時、戻ったスピリット1体につき/, "相手の効果で手札・デッキに戻った時の出来事が無い"], [/ターンで初めてBP0になった時/, "ターンで初めて BP0 になった時の出来事が無い"]],
   "SD23-014": [[/効果の記述を持たないスピリットとして扱う/, "効果の記述を持たないスピリットとして扱う仕組みが無い"]],
   "SD23-X01": [[/自分のトラッシュにあるマジックカード/, "クリティカルヒットのトラッシュ回収の読み取りが無い"]],
   "SD24-009": [[/相手のデッキを上から3枚オープンできる/, "相手のデッキをオープンして選ぶ仕組みが無い"]],
-  "SD24-010": [[/ブレイヴすべてをコスト0として扱う/, "ブレイヴのコストを0として扱う仕組みが無い"]],
   "SD24-011": [[/“【強襲：1】/, "アルティメットに【強襲】を与える仕組みが無い"]],
   "SD24-012": [[/トラッシュにあるこのネクサスカードは、一切の効果を受けない/, "トラッシュのカードが効果を受けない仕組みが無い"]],
-  "SD24-016": [[/ブレイヴすべてをコスト0として扱い/, "ブレイヴのコストを0として扱う仕組みが無い"]],
   "SD24-X01": [[/相手は、コスト5以上の相手のスピリット1体を破壊する/, "相手に選ばせて破壊する仕組み（Uトリガーのヒット効果）の読み取りが無い"]],
-  "SD25-X02": [[/このスピリットに究極シンボル1つを追加する/, "究極シンボルを足す仕組みが無い"], [/指定したスピリットを破壊したら/, "指定したスピリットを破壊した時の効果の仕組みが無い"]],
-  "SD26-006": [[/「BP破壊効果」の上限を/, "BP破壊効果の上限を変える仕組みが無い"]],
+  "SD25-X02": [[/指定したスピリットを破壊したら/, "指定したスピリットを破壊した時の効果の仕組みが無い"]],
   "SD26-015": [[/合体しているスピリット\/アルティメットがBP比べで/, "このターン中の BP比べの出来事を置く仕組み（合体の絞りつき）が無い"]],
-  "SD27-001": [[/スピリットカードすべてをコスト5にする/, "手札・手元のカードのコストを変える仕組みが無い"]],
   "SD27-002": [[/オープンして手元に置くことで/, "手札のカードを手元に置く仕組みが無い"]],
   "SD27-003": [[/軽減すべてを満たしたものとして扱う/, "軽減を満たしたものとして扱う仕組みが無い"]],
-  "SD27-004": [[/自分のライフと同じ数にする/, "手札のカードのコストを変える仕組みが無い"], [/ブレイヴカードを、コストを支払わずに好きなだけ召喚できる/, "手札のブレイヴを好きなだけ召喚する読み取りが無い"]],
+  "SD27-004": [[/ブレイヴカードを、コストを支払わずに好きなだけ召喚できる/, "手札のブレイヴを好きなだけ召喚する読み取りが無い"]],
   "SD27-005": [[/相手のアルティメットも対象にできる/, "効果の対象を広げる仕組みが無い"]],
-  "SD27-X02": [[/そのスピリットが持つ最高Lvとして扱い、BP\+5000する/, "系統のスピリットすべてを最高 Lv として扱う仕組みが無い"]],
-  "SD28-004": [[/Uトリガーでトラッシュに置かれた時、Uトリガー後/, "Uトリガー後に、めくられたカードを手札に加える仕組みが無い"]],
-  "SD28-006": [[/「相手への疲労効果」の対象/, "効果の対象を変える仕組みが無い"]],
   "SD28-X02": [[/XUトリガーを持たないアルティメットと合体している間/, "合体先で変わるブレイヴのコストの仕組みが無い"]],
   "SJ14-09": [[/ターンに1回しかマジックカードを使用できない/, "相手のマジックをターンに1回にする仕組みが無い"]],
-  "SJ14-15": [[/「合体時BP\+」を0として扱い/, "合体時 BP+ を0として扱う仕組みが無い"]],
   "SJ14-25": [[/相手のフィールドにあるシンボルの色の/, "相手のシンボルの色で変わる耐性の仕組みが無い"]],
   "SJ14-26": [[/ヒットしたカードのコストが0\/1\/2なら/, "ヒットしたカードのコストで分ける仕組みが無い"]],
-  "SJ14-27": [[/「BP破壊効果」の上限を/, "BP破壊効果の上限を変える仕組みが無い"]],
   // ===== BS30（2026-12-19）
-  "BS30-005": [[/すべてをコスト4にする/, "手札・デッキのカードのコストを変える仕組みが無い"]],
-  "BS30-008": [[/相手のUトリガーでトラッシュに置かれた時、Uトリガー後/, "Uトリガー後に、めくられたカードを召喚する仕組みが無い"]],
   "BS30-017": [[/【神速】で召喚されていたなら、自分の青シンボルがあるなら/, "二重の条件と召喚された時の分岐が読めない"]],
-  "BS30-020": [[/手札にあるこのスピリットカードを召喚する時、コスト3として扱う/, "条件つきで召喚コストを変える仕組みが無い"]],
-  "BS30-021": [[/相手のUトリガーでトラッシュに置かれた時、Uトリガー後/, "Uトリガー後に、めくられたカードを手札に加える仕組みが無い"]],
   "BS30-033": [[/「デッキ破棄効果」によって自分のデッキからトラッシュに置かれた時/, "デッキ破棄で誘発してアルティメットを戻す仕組みが無い"]],
   "BS30-039": [[/【強襲】で自分のネクサスが疲労した時/, "【強襲】でネクサスが疲労した時の出来事が無い"]],
   "BS30-040": [[/1枚ずつか、\[究極なる女王アンターク\]1枚を手札に戻す/, "色ごとに1枚ずつ選ぶ仕組みが無い"]],
-  "BS30-049": [[/1体につき、このスピリットをコスト\+1する/, "数に応じてコストを上げる仕組みが無い"]],
-  "BS30-052": [[/同じ色のシンボル2つにする/, "シンボルを2つにする仕組み（系統の絞りつき）が無い"]],
   "BS30-058": [[/Uトリガー1つを、アタックごとに1回、このスピリットのUトリガーとして発揮できる/, "ほかのアルティメットの Uトリガーを借りる仕組みが無い"]],
-  "BS30-063": [[/このブレイヴを手札に戻すことで▷このスピリットは、疲労状態でフィールドに残る/, "破壊時にブレイヴを戻してフィールドに残る置き換えが無い"]],
   "BS30-068": [[/このネクサスのシンボルを白のシンボル3つにする/, "召喚の間だけネクサスのシンボルを変える仕組みが無い"]],
   "BS30-071": [[/が1体ずついる間/, "6種が1体ずついる条件が無い"]],
   "BS30-072": [[/直接合体するように召喚することで▷/, "手札のブレイヴを直接合体させるコストが無い"]],
@@ -5399,7 +5497,6 @@ const MANUAL7 = (typeof process !== "undefined" && process.env && process.env.NO
   "BS30-076": [[/とバトルしている間、さらに、そのスピリットをBP/, "選んだスピリットのバトルの相手で BP を足す仕組みが無い"]],
   "BS30-X02": [[/コスト3として召喚できる/, "ブレイヴの召喚に合わせて安く召喚する仕組みが無い"]],
   "BS30-X03": [[/Lv3\/Lv4\/Lv5BPを1000にする/, "アルティメットのレベルごとの BP を書き換える仕組みが無い"]],
-  "BS30-X05": [[/破壊しなければブロックできない/, "ブロックの代償として破壊させる仕組みが無い"]],
   "BS30-X06": [[/ブレイヴ1つずつと合体できる/, "色ごとに1つずつ合体する仕組みが無い"], [/Lv1\/Lv2の相手のスピリット1体か、Lv3の相手/, "シンボルの数だけ、レベルで分けた2つの対象から選ぶ仕組みが無い"]],
   "BS30-X07": [[/XUトリガーがヒットした時/, "XUトリガーのヒット効果（相手のスピリットを手札に戻す）の読み取りが足りない"]],
   "BS30-X08": [[/《合体時》効果を使えるようにする/, "合体していないアルティメットが《合体時》効果を使う仕組みが無い"]],
@@ -5407,11 +5504,6 @@ const MANUAL7 = (typeof process !== "undefined" && process.env && process.env.NO
   "BS29-002": [[/のヒット効果に書かれた/, "効果の文を書き換える仕組みが無い"]],
   "BS29-003": [[/【真・激突】/, "合体しているブレイヴの色で絞って【真・激突】を与える仕組みが無い"]],
   "BS29-005": [[/相手のライフを減らすかわりに/, "ライフを減らすかわりにドローする置き換えが無い"]],
-  "BS29-026": [[/ターンごとに相手のスピリット/, "1体からターンに1までしかライフが減らない仕組みが無い"]],
-  "BS29-051": [[/スピリットカードとしても扱う/, "手札でスピリットカードとして扱う仕組みが無い"]],
-  "BS29-053": [[/ブレイヴすべてをコスト0として扱い/, "ブレイヴのコストを0として扱う仕組みが無い"]],
-  "BS29-054": [[/【招雷】を発揮するとき/, "【招雷】で手札をスピリットカードとして扱う仕組みが無い"]],
-  "BS29-060": [[/疲労状態でフィールドに残ることができる/, "効果の破壊でフィールドに残る置き換えが無い"]],
   "BS29-062": [[/フラッシュ効果を『アタック時』効果として発揮/, "手元のマジックのフラッシュ効果を発揮する仕組みが無い"]],
   "BS29-063": [[/クリティカルヒットとする/, "Uトリガーを必ずクリティカルヒットにする仕組みが無い"]],
   "BS29-066": [[/このネクサスに赤のシンボル1つを追加する/, "ブレイヴの数でネクサスにシンボルを足す仕組みが無い"]],
@@ -8198,5 +8290,5 @@ function parseEvent6(c) {
   if ((m = c.match(/^相手の(⟦[両極]⟧)スピリット(.+)$/))) return parseEvent(m[1] + "相手のスピリット" + m[2]);  // 「相手の⟦極⟧スピリットの〜」→ 前に出して既存の読み方で
   return null;
 }
-root.EffectParser = {parseFace, sentence, parseDesc, parseEvent: c => parseEvent(c), parseCond: c => parseCond(c), normalize, isOldCard, isEra1, isEra2, isEra3, isEra4, isEra5, isEra6, isEra7, isEra7Open, ERA7_OPEN, eternalReady, isEternalFormat, faceReady, abReady, body, with6: fn => { SPLIT_ON = true; try { return fn(); } finally { SPLIT_ON = false; } }};
+root.EffectParser = {parseFace, sentence, parseDesc, parseEvent: c => parseEvent(c), parseCond: c => parseCond(c), normalize, isOldCard, isEra1, isEra2, isEra3, isEra4, isEra5, isEra6, isEra7, isEra7Open, isEraArcOpen, eraOfArc, ERA7_OPEN, eternalReady, isEternalFormat, faceReady, abReady, body, with6: fn => { SPLIT_ON = true; try { return fn(); } finally { SPLIT_ON = false; } }};
 })(typeof window !== "undefined" ? window : globalThis);
