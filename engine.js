@@ -1254,7 +1254,7 @@ function ruleProcess(st) {  // 10：消滅（3-2-5-4）とライフ0
     }
   }
   if (st.step && !["lobby", "order", "mulligan", "over"].includes(st.step)) for (const [p, pl] of Object.entries(st.players)) for (const fc of pl.field.slice()) {  // BP0 になった出来事（5期）：0以下に変わった瞬間に1度。ターンで初めてかも記録する
-    if (!isSpK(face(fc.no, fc.side).kind)) continue;
+    if (!isSpK(face(fc.no, fc.side).kind) && face(fc.no, fc.side).kind !== "ultimate") continue;  // アルティメットも（6期。f に spu／ult が無い出来事には当たらない）
     let z; try { z = bp(st, p, fc) <= 0; } catch (e) { continue; }
     if (fc.bp0 === undefined) { fc.bp0 = z; if (z) (st.bp0T = st.bp0T || {})[fc.uid] = st.turn; continue; }
     if (z && !fc.bp0) { fc.bp0 = true; const first = (st.bp0T || {})[fc.uid] !== st.turn; (st.bp0T = st.bp0T || {})[fc.uid] = st.turn; log(st, p, `${cnameFc(fc)} がBP0になった`); fireEvent(st, "bp_zero", {owner: p, card: fc, by: st.effBy || p, firstZero: first}); }
@@ -1622,10 +1622,11 @@ function costAsOf(st, p, fc) {  // 部品 costAs（6期）：「〜すべてを�
 function curCost(st, p, fc) { const fa = face(fc.no, fc.side); try { const ca = st && st.players ? costAsOf(st, p, fc) : null; return (ca != null ? ca : fc.bAs ? fc.bAs.cost : fa.cost || 0) + (fc.brv && st && st.players && ruleFlags(st, p, "braveCost0").length ? 0 : bravesOf(fc).reduce((t, b) => t + braveCost(b), 0)) + fxOf(fc, "costPlus").reduce((a, x) => a + (x.v || 0), 0) + stateVal(st, p, fc, "costPlus"); } catch (e) { return fa.cost || 0; } }
 // ブレイヴのコスト（部品 braveCostAs：《合体時》このブレイヴをコストNとして扱う。6期）
 function braveCost(b) { const bf = braveFace(b); for (const ab of bf.abilities || []) for (const t of ab.steps || []) if (t.op === "flag" && t.k === "braveCostAs") return t.v; return bf.cost || 0; }
+let ULT_F = null;  // 召喚条件を見ている間の、召喚するアルティメットの face（ultAsSpirit 用）
 function ultCondOk(st, p, f, s = {}) {  // s.noCond：効果の「召喚条件を無視して」
   const ab = (f.abilities || []).find(a => a.kind === "summonCond"); if (!ab || !ab.c || s.noCond) return true;
-  if (ruleFlags(st, p, "ultNoCond").some(r => (!r.needSoul || s.soulPaid) && cardOk(st, p, null, f, r.f || {}))) return true;  // 部品 ultNoCond（常時 tgt rule）：〜の自分のアルティメットカードの召喚条件を無視する（6期）
-  ULT_COND = true; try { return condOk(st, p, ab.c, null); } finally { ULT_COND = false; } }
+  if (ruleFlags(st, p, "ultNoCond").some(r => (!r.needSoul || s.soulPaid) && (!r.burstOnly || s.burst) && cardOk(st, p, null, f, r.f || {}))) return true;  // 部品 ultNoCond（常時 tgt rule）：〜の自分のアルティメットカードの召喚条件を無視する（6期）
+  ULT_COND = true; ULT_F = f; try { return condOk(st, p, ab.c, null); } finally { ULT_COND = false; ULT_F = null; } }
 function summonCapped(st, p) { const n = st.players[p].field.filter(x => isSpK(face(x.no, x.side).kind)).length; return ruleFlags(st, p, "summonCap").some(s => n >= s.v); }
 function magicOk(st, p, c, a = {}) {  // AI 用：制限で使えないマジックを避ける
   try { magicRules(st, p, c, face(c.no), a); } catch (e) { if (e instanceof RuleError) return false; throw e; } finally { st.pendOnce = null; }
@@ -2634,15 +2635,20 @@ function condOk0(st, p, c, srcUid, A = null) {
   if (c.t === "blocks_eq") return !!(st.blk && st.blk.turn === st.turn && (st.blk[p] || 0) === c.n);  // 部品 blocks_eq：このターンの自分のブロックがちょうど n 回目（5期 BS23-035「このターンの最初のブロック」）
   if (c.t === "attacks_eq") return !!(st.atk && st.atk.turn === st.turn && (st.atk[p] || 0) === c.n);  // 部品 attacks_eq：このターンの自分のアタックがちょうど n 回目（3期 ガンナー・ハンゾウ「最初のアタック」）
   if (c.t === "uhit") return !!A && (A.ctx.uhit || 0) >= (c.n || 1);  // 部品 uhit：この効果のUトリガーがヒットした（n 回以上。6期）
+  if (c.t === "uhitCard" && A && A.ctx.uhit > 0 && srcUid && (() => { try { return hasState(st, p, cardAt(st, srcUid)[2], "uCrit"); } catch (e) { return false; } })()) return true;  // 部品 uCrit：このスピリットのヒットしたUトリガーは、クリティカルヒットとする（6期 BS29-063）
   if (c.t === "uhitCard") return !!A && (A.ctx.uHits || []).some(h => { const fa = face(h.no, h.side); return typeOk(fa.kind, c.type, c.f) && cardOk(st, p, null, fa, c.f || {}); });  // 部品 uhitCard：【クリティカルヒット】ヒットしたカードが type・f に合う（6期）
   if (c.t === "uguard") return !!A && A.ctx.uDone && !(A.ctx.uhit > 0);  // 部品 uguard：この効果のUトリガーがガードされた（6期）
   if (c.t === "attacks_ge") return !!(st.atk && st.atk.turn === st.turn && (st.atk[p] || 0) >= c.n);
-  const pool = st.players[c.who === "op" ? other(p) : p].field.filter(fc => { const k = face(fc.no, fc.side).kind; return c.type === "both" ? ["spirit", "nexus", "token"].includes(k) : k === c.type || (c.type === "spirit" && k === "token") || (c.type === "spirit" && k === "ultimate" && !!c.f && (c.f.ult || c.f.spu)); });  // トークンもスピリット（2026-12-08 グリースチコラが「ソーディッシュ」を数えていなかった）
-  const ok = fc => cardOk(st, c.who === "op" ? other(p) : p, fc, face(fc.no, fc.side), c.f) && !(c.f.notSelf && fc.uid === srcUid);
+  const ultAsSp = ULT_COND && ULT_F && c.type === "spirit" && c.who !== "op" && ruleFlags(st, p, "ultAsSpirit").some(r => cardOk(st, p, null, ULT_F, r.f || {}));  // 部品 ultAsSpirit：このアルティメットを召喚するとき、自分のアルティメットをスピリットとしても数える（6期 BS26-065）
+  const pool = st.players[c.who === "op" ? other(p) : p].field.filter(fc => { const k = face(fc.no, fc.side).kind; return c.type === "both" ? ["spirit", "nexus", "token"].includes(k) : k === c.type || (c.type === "spirit" && k === "token") || (c.type === "spirit" && k === "ultimate" && (ultAsSp || (!!c.f && (c.f.ult || c.f.spu)))); });  // トークンもスピリット（2026-12-08 グリースチコラが「ソーディッシュ」を数えていなかった）
+  const minCost = ULT_COND && c.type === "spirit" ? Math.max(0, ...ruleFlags(st, p, "ultCondMinCost").map(r => r.v)) : 0;  // 部品 ultCondMinCost：コストN以下のスピリットでは、アルティメットの召喚条件を満たせない（6期 BS26-068）
+  const ok = fc => cardOk(st, c.who === "op" ? other(p) : p, fc, face(fc.no, fc.side), c.f) && !(c.f.notSelf && fc.uid === srcUid) && !(minCost && face(fc.no, fc.side).kind !== "ultimate" && (face(fc.no, fc.side).cost || 0) <= minCost);
   if (c.t === "all") return pool.length > 0 && pool.every(ok);
   if (c.t === "zone_cores") return (st.players[c.who === "op" ? other(p) : p].cores[c.zone] || 0) >= c.min;
   if (c.t === "cost_sum") return pool.filter(ok).reduce((a, fc) => a + (face(fc.no, fc.side).cost || 0), 0) >= c.min;  // 部品 cost_sum：（f の）自分のスピリットのコスト合計が min 以上（6期 P14-X07）
-  if (c.t === "count") { const k = pool.filter(ok).reduce((a, fc) => a + countWeight(st, p, c.who === "op" ? other(p) : p, fc), 0); if (c.max != null) return k <= c.max && k >= (c.min || 0); return (k >= c.min) !== !!c.none; }
+  if (c.t === "count") { let k = pool.filter(ok).reduce((a, fc) => a + countWeight(st, p, c.who === "op" ? other(p) : p, fc), 0);
+    if (ULT_COND && c.type === "spirit" && c.who !== "op") for (const nx of st.players[p].field) for (const [fl] of staticActive(st, p, nx)) if (fl.op === "flag" && fl.k === "nexusAsSpirit" && fl.tgt === "self" && cardOk(st, p, null, {kind: "spirit", cost: fl.cost, attributes: fl.color, symbols: [fl.color], families: [], levels: [[1, 1, 0]], abilities: [], name: "", effect: ""}, c.f, true)) k += fl.n;  // 部品 nexusAsSpirit：召喚条件では、このネクサスをコストcost・色colorのスピリットn体として数える（6期 BS27-074）
+    if (c.max != null) return k <= c.max && k >= (c.min || 0); return (k >= c.min) !== !!c.none; }
   return true;
 }
 // ターン1回の印：〔ターン1回〕はカードごと、「自身は同じカード名のこの効果を…」はカード名ごと
@@ -2780,6 +2786,8 @@ function fireEvent(st, ev, info) {
         if (e.byMe) ok = info.effect && info.by === q && (!e.srcKind || (info.src && info.src.kind === e.srcKind));
         if (e.byOp) ok = ok && info.effect && info.by !== q;
       }
+      if (ok && ev === "bounced" && info.zone && info.zone !== "hand" && (!e.deckToo || info.zone === "removed")) ok = false;  // 手札に戻った時だけ（デッキに戻ったときは deckToo の出来事だけ。6期 SD23-011）
+      if (ok && ev === "bounced" && e.srcKinds) ok = e.srcKinds.includes(info.srcKind);  // どの種類のカードの効果で戻ったか（相手のスピリット/マジックの効果で。SD23-011）
       if (ok && ev === "bounced" && e.byOp) ok = info.by !== q;
       if (ok && ev === "life_lost" && e.nMin) ok = (info.n || 0) >= e.nMin;  // 部品 life_lost nMin：1度にN以上減った（6期 BS26-069）
       if (ok && ev === "life_lost" && e.fxOnly) ok = !info.atk;  // 部品 life_lost fxOnly：相手の効果で（アタックではなく）ライフが減った（7期 BS46-018）
@@ -3311,6 +3319,7 @@ function runAuto0(st, w) {
         if (s.f.costLeTrash && fa.cost > pl.cores.trash + (pl.soul === "trash" ? 1 : 0)) return false;  // ディバインウィンド
         if (s.timing && !fa.abilities.some(a => a.kind === "magic" && a.timing.includes(s.timing))) return false;
         if (s.f.notSameName && fa.name === srcName) return false;
+        if (s.handTemoto && pl.hand.includes(c) && !c.temoto) return false;  // 部品 handTemoto：手札のうち手元のカードだけ（トラッシュは全部。「手元/トラッシュにある」6期 BSC18-035）
         if (s.f.temoto && !c.temoto) return false;  // 手元のカードだけ（7期。【アクセル】で手元に置いたもの）
         if (cardOk(st, p, null, fa, s.f)) return true;
         const nx = steps[A.pc + 1];  // 「自分が【Fチェンジ】を発揮する時、〜なら、コストNにできる」
@@ -3896,7 +3905,7 @@ function execStep(st, p, s, A) {
           if (who !== p && underSaveUse(st, who, fc)) continue;
           const zone = s.what === "bounce" && (st.turnRules || []).some(r => r.turn === st.turn && r.k === "bounceTop" && r.p === p) ? "deck_top" : {bounce: "hand", deck_bottom: "deck_bottom", deck_top: "deck_top", remove: "removed"}[s.what];  // 部品 turnRule bounceTop：自分の効果で手札に戻るスピリットはデッキの上へ（3期 ヴァニシングデイ）
           leaveField(st, who, fc.uid, zone); log(st, who, `${nm} を${{hand: "手札に戻した", deck_bottom: "デッキの下に戻した", deck_top: "デッキの上に戻した", removed: "除外した"}[zone]}`); n++;
-          if (zone === "hand") fireEvent(st, "bounced", {owner: who, card: fc, by: p, effect: true});  // 出来事 bounced：手札に戻った（2期 紅玉の火山弾）
+          fireEvent(st, "bounced", {owner: who, card: fc, by: p, effect: true, zone, srcKind: A.inline ? "spirit" : face(A.no, A.side).kind});  // 出来事 bounced：手札に戻った（2期 紅玉の火山弾）
         } else if (s.what === "discard") { /* 場のカードには無い */ } else {
           const to = s.what === "tapOrHeavy" ? (fc.state === "up" ? "tapped" : "heavy") : {tap: "tapped", heavy: "heavy", untap: "up"}[s.what];
           if (s.cost && fc.state !== "up") continue;
@@ -4049,7 +4058,7 @@ function execStep(st, p, s, A) {
         }
         const fa = face(at[2].no), lv1 = fa.kind === "nexus" || !fa.levels.length ? 0 : Math.max(1, Math.min(...fa.levels.map(x => x[1])));
         const souryou = !A.inline && (abilityOf(A.no, A.side, A.ab) || {}).kw === "操霊";
-        if (fa.kind === "ultimate" && !ultCondOk(st, p, fa, s)) { log(st, p, `${fa.name}：《召喚条件》を満たしていないので召喚できない`); continue; }  // 6期：効果で召喚するときも《召喚条件》がいる
+        if (fa.kind === "ultimate" && !ultCondOk(st, p, fa, Object.assign({burst: !!A.burst}, s))) { log(st, p, `${fa.name}：《召喚条件》を満たしていないので召喚できない`); continue; }  // 6期：効果で召喚するときも《召喚条件》がいる
         if (isSpK(fa.kind) && !A.inline && (abilityOf(A.no, A.side, A.ab) || {}).burst && ruleFlags(st, p, "noBurstSummon").length) { log(st, p, `${fa.name}：このターン、バースト効果ではスピリットを召喚できない`); continue; }  // 決まり noBurstSummon（4期 BS16-058）
         let cost = 0;
         if (!s.free) {  // 「コストを支払わずに」と書いていない召喚・配置はコストを払う（リザーブから）
