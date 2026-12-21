@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.102</title>
+<title>バトスピシミュ v5.103</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -3723,7 +3723,7 @@ function decorate() {
       const c = pl.hand.find(x => x.uid === el.dataset.hand); if (!c) continue;
       let ok = false;
       try { const f = Engine.face(c.no); if (pr.kind === "flash" && f.kind !== "magic" && Engine.kourinOpts(st, ME, c) && !Engine.kourinOpts(st, ME, c).why) ok = true;  // 煌臨できる手札も光らせる（7期〜）
-        else if (pr.kind === "main" || (f.kind === "magic" && f.flash) || (f.kind === "spirit" && Engine.flashSummonAb(st, ME, c))) { const [cost] = Engine.payCost(st, ME, c.no); ok = cost + (f.kind === "spirit" ? Engine.lv1Cost({no: c.no, side: "A"}) : 0) <= have;
+        else if (pr.kind === "main" || (f.kind === "magic" && f.flash) || ((f.kind === "spirit" || f.kind === "ultimate") && Engine.flashSummonAb(st, ME, c))) { const [cost] = Engine.payCost(st, ME, c.no); ok = cost + (f.kind === "spirit" || f.kind === "ultimate" ? Engine.lv1Cost({no: c.no, side: "A"}) : 0) <= have;
         // ソウルマジック：指定の色のシンボルがあり、ソウルコアがリザーブか場にあれば、コストに足りなくても使える（2026-12-07）
         if (!ok && f.kind === "magic" && Engine.soulMagicOk(st, ME, f) && (pl.soul === "reserve" || pl.field.some(x => x.uid === pl.soul))) ok = true; } } catch (e) {}
       el.classList.add(ok ? "canpay" : "cantpay");
@@ -4146,9 +4146,9 @@ async function handDrop(uid, where) {
   if (!V.prompt || V.prompt.player !== ME) return say("今はあなたの番ではない");
   if (where === "field") {
     if (fa.kind === "magic") { if (k !== "main" && k !== "flash") return say("マジックはメインステップかフラッシュタイミングで"); return playDialog(uid, "magic"); }
-    if (k !== "main" && !(k === "flash" && fa.kind === "spirit" && flashSummonable(uid, fa))) return say("召喚・配置はメインステップだけ（フラッシュでは【神速】など、今召喚できる効果を持つスピリットだけ）");
+    if (k !== "main" && !(k === "flash" && (fa.kind === "spirit" || fa.kind === "ultimate") && flashSummonable(uid, fa))) return say("召喚・配置はメインステップだけ（フラッシュでは【神速】など、今召喚できる効果を持つスピリットだけ）");
     if (isBraveFace(fa) && (k === "main" || k === "flash")) return braveFieldChoice(uid);
-    if (fa.kind === "spirit") return playDialog(uid, "summon");
+    if (fa.kind === "spirit" || fa.kind === "ultimate") return playDialog(uid, "summon");  // アルティメットも召喚（《召喚条件》は engine.js が見る）
     if (fa.kind === "nexus") return playDialog(uid, "place");
     return say("このカードはフィールドに出せない");
   }
@@ -4340,7 +4340,7 @@ function cardActions(p, z, c, fa) {
   const k = pr.kind, mine = p === ME, u = c.uid;
   let b = "";
   if (k === "main" && mine && z === "hand") {
-    if (fa.kind === "spirit") b += `<button class="main" onclick="playDialog('${u}','summon')">召喚</button>`;
+    if (fa.kind === "spirit" || fa.kind === "ultimate") b += `<button class="main" onclick="playDialog('${u}','summon')">召喚</button>`;  // アルティメットも
     if (fa.kind === "nexus") b += `<button class="main" onclick="playDialog('${u}','place')">配置</button>`;
     if (fa.kind === "magic") b += `<button class="main" onclick="playDialog('${u}','magic')">使用</button>`;
     if (hasBurst(fa)) b += `<button onclick="act({type:'burst_set',card:'${u}'})">バーストセット</button>`;
