@@ -4584,7 +4584,17 @@ function fixAbs(no, abs) {
 let SPLIT_ON = false;  // splitRenyo は 6期のカードを読むときだけ（ほかの期の結果を変えない）
 function parseFace(f) {
   SPLIT_ON = !!f.no && (isEra7(f.no) || isEra6(f.no) || isEra5(f.no) || /カウント|煌臨|魂状態|顕現|ミラージュ/.test(f.effect || ""));  // 連用形で分ける読み方は5期・6期だけ
-  try { return fusedLv(f, markBoth(parseFace0(f))); } finally { SPLIT_ON = false; }
+  try { return wuTrig(fusedLv(f, markBoth(parseFace0(f)))); } finally { SPLIT_ON = false; }
+}
+// 【WUトリガー】の効果で、本文が「ヒットしたUトリガー1回につき、…」から始まるもの（BS28-X03 アルティメット・ムゲンドラゴンほか）は、
+// 本文に「Uトリガーがヒットしたとき」が無いので、WUトリガー（相手のデッキの上から2枚）を行う手順が入らなかった。先頭に utrig n:2 を足す（2026-12-21）
+function wuTrig(abs) {
+  for (const a of abs || []) {  // TU＝3枚、QU＝4枚、OU＝8枚も同じ（BS38-X02・BS45-078・BS57-X09。前は1枚しかめくらないか、めくらなかった）
+    const m = (a.line || "").match(/^【([WTQOＷＴＱＯ])Uトリガー】/); if (!m || !Array.isArray(a.steps) || !a.steps.length) continue;
+    const n = {W: 2, T: 3, Q: 4, O: 8, Ｗ: 2, Ｔ: 3, Ｑ: 4, Ｏ: 8}[m[1]], i = a.steps.findIndex(t => t && t.op === "utrig");
+    if (i < 0) a.steps = [{op: "utrig", n}].concat(a.steps); else if (!a.steps[i].xu && a.steps[i].n === 1) a.steps[i] = Object.assign({}, a.steps[i], {n});
+  }
+  return abs;
 }
 // 「Xすることで、Y」：X と Y の両方を行えるときだけ宣言できる（総合ルール）。may の直後から ifdid までが X、その後ろが Y。
 // 文に「ことで」がある能力の、そういう形の may に both を付ける（engine の mayBothOk が使う前に確かめる）
