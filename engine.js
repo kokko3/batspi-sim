@@ -2640,6 +2640,7 @@ function condOk0(st, p, c, srcUid, A = null) {
   if (c.t === "self_brave_named") { const fc = pl.field.find(x => x.uid === srcUid); return !!fc && [fc.brv, fc.brv2].filter(Boolean).some(b => (c.names || []).includes(braveFace(b).name)); }  // 部品 self_brave_named：このスピリットに名前が names のブレイヴが合体している（5期 BS23-056）
   if (c.t === "blocks_eq") return !!(st.blk && st.blk.turn === st.turn && (st.blk[p] || 0) === c.n);  // 部品 blocks_eq：このターンの自分のブロックがちょうど n 回目（5期 BS23-035「このターンの最初のブロック」）
   if (c.t === "attacks_eq") return !!(st.atk && st.atk.turn === st.turn && (st.atk[p] || 0) === c.n);  // 部品 attacks_eq：このターンの自分のアタックがちょうど n 回目（3期 ガンナー・ハンゾウ「最初のアタック」）
+  if (c.t === "uhitBy") return !!(st.uHitBy && srcUid && st.uHitBy[srcUid] === st.turn);  // 部品 uhitBy：このターン、この効果のカードの Uトリガーがヒットしていた（6期 SD25-X02）
   if (c.t === "uhit") return !!A && (A.ctx.uhit || 0) >= (c.n || 1);  // 部品 uhit：この効果のUトリガーがヒットした（n 回以上。6期）
   if (c.t === "uhitCard" && A && A.ctx.uhit > 0 && srcUid && (() => { try { return hasState(st, p, cardAt(st, srcUid)[2], "uCrit"); } catch (e) { return false; } })()) return true;  // 部品 uCrit：このスピリットのヒットしたUトリガーは、クリティカルヒットとする（6期 BS29-063）
   if (c.t === "uhitCard") return !!A && (A.ctx.uHits || []).some(h => { const fa = face(h.no, h.side); return typeOk(fa.kind, c.type, c.f) && cardOk(st, p, null, fa, c.f || {}); });  // 部品 uhitCard：【クリティカルヒット】ヒットしたカードが type・f に合う（6期）
@@ -2773,7 +2774,7 @@ function fireEvent(st, ev, info) {
       else if (e.subj === "uTrashed") { const us = ev === "utrig" && info.owner === q && info.by !== q ? (info.cards || []).filter(u => { const c2 = st.players[q].trash.find(x => x.uid === u); return c2 && cardOk(st, q, null, face(c2.no, c2.side || "A"), f, true); }) : []; ok = us.length > 0; if (ok) info = Object.assign({}, info, {uTr: us}); }  // 部品 ev uTrashed：相手の Uトリガーでトラッシュに置かれた自分の f に合うカード（6期 BS30-008・BS30-021・SD28-004）
       else if (e.subj === "op") ok = info.owner !== q && (!e.f ? !(info.card && face(info.card.no, info.card.side).kind === "ultimate") : (!!info.card && cardOk(st, info.owner, info.card, face(info.card.no, info.card.side), e.f, true)));  // 「相手の…スピリット」にアルティメットは入らない（6期）
       else if (e.subj === "uGuardMe") ok = info.by === q && !info.hit && (!e.f || (!!info.card && cardOk(st, q, info.card, face(info.card.no, info.card.side), e.f, true)));  // 自分のUトリガーがガードされた（6期）。f：どのアルティメットのUトリガーか
-      else if (e.subj === "uHitMe") ok = info.by === q && !!info.hit && (!e.f || (!!info.card && cardOk(st, q, info.card, face(info.card.no, info.card.side), e.f, true)));  // 部品 uHitMe：自分の（f に合う）アルティメットの Uトリガーがヒットした（6期）
+      else if (e.subj === "uHitMe") ok = info.by === q && !!info.hit && (!e.minHits || (info.uHits || []).length >= e.minHits) && (!e.f || (!!info.card && cardOk(st, q, info.card, face(info.card.no, info.card.side), e.f, true)));  // 部品 uHitMe：自分の（f に合う）アルティメットの Uトリガーがヒットした（6期）
       else if (e.subj === "myNexus") ok = !e.selfOnly && info.owner === q && !!info.card && face(info.card.no, info.card.side).kind === "nexus" && (!e.byOpFx || (info.by !== q && info.how === "effect"));  // 部品：自分のネクサスが（相手の効果で）破壊された（2期）
       else if (e.subj === "anyNexus") ok = !!info.card && face(info.card.no, info.card.side).kind === "nexus";
       else if (e.subj === "opsp") {  // 自分が相手のスピリットを破壊した（BP の条件は破壊される前の BP で見る）
@@ -4345,6 +4346,7 @@ function execStep(st, p, s, A) {
         if (ab.uThen.draw) draw(st, q, ab.uThen.draw);
         if (ab.uThen.toHand) { const i = pl.trash.indexOf(c); if (i >= 0) { pl.trash.splice(i, 1); pl.hand.push(c); log(st, q, `${face(c.no).name} を手札に加えた`); } }
       }
+      if (hits.length && A.src) (st.uHitBy = st.uHitBy || {})[A.src] = st.turn;  // 部品 cond uhitBy：このターン、このカードの Uトリガーがヒットした（6期 SD25-X02）
       ctx.uDone = true; ctx.uhit = hits.length; ctx.uCards = got.map(c => c.uid); ctx.uHits = hits.map(c => ({no: c.no, side: c.side || "A"})); ctx.uCost = got.reduce((a, c) => a + cost2.get(c.uid), 0); ctx.did = hits.length > 0;
       if (got.length) fx(st, "mill", q, got.map(c => ({uid: c.uid, no: c.no, side: c.side || "A"})));
       log(st, p, `Uトリガー：${got.length ? got.map(c => `${face(c.no).name}（コスト${face(c.no).cost || 0}）`).join("・") : "デッキが無い"} → ${hits.length ? (s.n > 1 ? `${hits.length}回ヒット` : "ヒット") : "ガード"}（${face(A.no, A.side).name} のコスト${myCost}）`);

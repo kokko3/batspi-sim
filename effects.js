@@ -554,6 +554,7 @@ function sentence38(x) {
   if ((m = x.match(/^(.+を破壊)(し|でき)、破壊した(?:時|とき)、(.+)$/))) { const r1 = sentence(m[1] + (m[2] === "し" ? "する" : "できる")), r2 = sentence(m[3]); if (r1 && r2 && ![...r1, ...r2].some(t => t.op === "note")) return r1.concat([{op: "ifdid"}], r2); }  // 7期 BS58-001 ほか「相手のネクサス1つを破壊し、破壊したとき、1枚ドローする」
   if ((m = x.match(/^自分のデッキの上から(\d+)枚をトラッシュに置(く|ける)$/))) return (m[2] === "ける" ? [{op: "may", what: `自分のデッキの上から${m[1]}枚をトラッシュに置く`}] : []).concat([{op: "selfmill", n: +m[1]}]);  // 7期 BS58-042 ほか（破棄としてあつかう・近似）
   if ((m = x.match(/^(.*?)相手の(.*?)(⟦両⟧スピリット|スピリット)(\d+)体のコア(\d+)個をリザーブに置き、消滅した(?:時|とき)、(.+)$/))) { const f = parseDesc(m[1] + m[2]), r = sentence(m[6]); if (f && r && !r.some(t => t.op === "note")) return [{op: "sel", who: "op", type: "spirit", n: +m[4], upto: false, chooser: "me", f: m[3] === "スピリット" ? f : Object.assign({}, f, {spu: true})}, {op: "rmcore", tgt: "sel", n: +m[5], to: "reserve", keepSoul: false}, {op: "count", what: "vanishedNow", per: 1}, {op: "if", c: {t: "mult", min: 1}, skip: r.length}].concat(r); }  // 7期 BS54-015・BS59-011「相手のスピリット/アルティメット1体のコア2個をリザーブに置き、消滅したとき、1枚ドローする」
+  if ((m = x.match(/^Uトリガーがヒットしていた(?:時|とき)、指定したスピリットを破壊したら、(.+)$/))) { const r = sentence(m[1]); if (r && !r.some(t => t.op === "note")) return [{op: "turnTrig", ev: {ev: "destroyed_any", subj: "sel"}, text: "指定したスピリットを破壊したら、" + m[1], steps: [{op: "if", c: {t: "uhitBy"}, skip: r.length}].concat(r)}]; }  // 6期 SD25-X02（部品 cond uhitBy・turnTrig subj sel）
   return null;
 }
 function sentence(x) {
@@ -2460,6 +2461,7 @@ function normalize(eff, old = false, no = "") {
   t = joinHeads(t);
   if (old && isEra6(no)) t = era6Tail(t);
   if (!old && isEra7(no)) t = era7Tail(era7Words(seal7(t)));
+  if (!old && isEra7(no)) t = t.replace(/(ダブルヒット[:：])さらに、(Uトリガーが\d+回(?:以上)?ヒットしたら、)/g, "$1$2さらに、");  // 7期 P18-05「ダブルヒット：さらに、Uトリガーが2回ヒットしたら」
   if (!old && isEra7(no)) t = t.replace(/自分の((?:[「\[][^」\]\[]+[」\]]\/?)+)すべては、/g, (a, b) => "自分の" + b.replace(/「/g, "[").replace(/」/g, "]") + "スピリットすべては、");  // 7期 BSC23 ほか「自分の「ラビィ・ダーリン」すべては、相手の効果で破壊されない」
   if (!old && isEra7(no)) t = t.replace(/\n(この効果発揮後、このカードはオープンして手元に置く。)/g, "$1");  // 7期 BS59：【アクセル】の手元に置く行が本文の次の行にある
   if (!old && isEra7(no)) t = t.replace(/^((?:\[[^\]]*\])?(?:『[^』]*』)?)([^。\n]*?(?:がある|がいる))なら、手札にあるこの(?:スピリット|ブレイヴ)?カードをコスト(\d+)にする/gm, "$1手札のこのカードは、$2なら、コスト$3にする");  // 7期 BS54-008・BS56-006「相手のネクサスがあるなら、手札にあるこのカードをコスト3にする」
@@ -4683,6 +4685,8 @@ function wuTrig(abs) {
     const n = {W: 2, T: 3, Q: 4, O: 8, Ｗ: 2, Ｔ: 3, Ｑ: 4, Ｏ: 8}[m[1]], i = a.steps.findIndex(t => t && t.op === "utrig");
     if (i < 0) a.steps = [{op: "utrig", n}].concat(a.steps); else if (!a.steps[i].xu && a.steps[i].n === 1) a.steps[i] = Object.assign({}, a.steps[i], {n});
   }
+  // 『アタック時』の「このスピリットのWUトリガーがダブルヒットした時、…」（P18-05）：アタック時の効果どうしの順番によらず拾えるよう、出来事の効果にする
+  for (const a of abs || []) if (a.kind === "trigger" && Array.isArray(a.steps) && a.steps.length === 1 && a.steps[0].op === "turnTrig" && a.steps[0].ev && a.steps[0].ev.ev === "utrig" && a.steps[0].ev.subj === "uHitMe") { a.kind = "event"; a.ev = a.steps[0].ev; a.steps = a.steps[0].steps; a.trig = null; }
   return abs;
 }
 // 「Xすることで、Y」：X と Y の両方を行えるときだけ宣言できる（総合ルール）。may の直後から ifdid までが X、その後ろが Y。
@@ -5166,6 +5170,7 @@ function parseEvent7(c) {
   if (/^相手の効果(?:によって|で)自分のライフが減った$/.test(c)) return {ev: "life_lost", subj: "me", byOp: true, fxOnly: true};  // 7期 BS46-018
   if ((m = c.match(/^自分のカード名：「([^」]+)」がアタックした$/))) return {ev: "attack", subj: "mine", f: {names: [m[1]]}};  // 7期 BS47-069
   if ((m = c.match(/^自分の(.*?)効果で、?相手の(.*?)(スピリット\/アルティメット|スピリット)を破壊した$/))) { const sf = m[1] ? parseDesc(m[1]) : {}, f = m[2] ? parseDesc(m[2]) : {}; if (sf && f) return {ev: "destroyed_any", subj: "opsp", f: m[3] === "スピリット" ? f : Object.assign({}, f, {spu: true}), srcF: sf, srcMine: true}; }  // 7期 BS57-007 ほか「自分の赤の効果で相手のスピリット/アルティメットを破壊したとき」（srcKind なし＝スピリットでもマジックでも）
+  if (/^このスピリットのWUトリガーがダブルヒットした$/.test(c)) return {ev: "utrig", subj: "uHitMe", selfU: true, minHits: 2};  // 7期 P18-05（部品 uHitMe の minHits）
   if (/^ドローステップ以外で相手がドローした$/.test(c)) return {ev: "drew", subj: "opp", notDrawStep: true};  // BS41-039
   if (/^自分のネクサスを配置した$/.test(c)) return {ev: "placed", subj: "mine", f: {kindIs: "nexus"}};  // BS41-063
   if (/^相手の効果によって相手の手札が増えた$/.test(c)) return {ev: "hand_added", subj: "opp"};  // 推定：効果で増えたとき（ドローステップは除く）
@@ -5540,7 +5545,6 @@ const MANUAL7 = (typeof process !== "undefined" && process.env && process.env.NO
   "SD24-009": [[/相手のデッキを上から3枚オープンできる/, "相手のデッキをオープンして選ぶ仕組みが無い"]],
   "SD24-011": [[/“【強襲：1】/, "アルティメットに【強襲】を与える仕組みが無い"]],
   "SD24-012": [[/トラッシュにあるこのネクサスカードは、一切の効果を受けない/, "トラッシュのカードが効果を受けない仕組みが無い"]],
-  "SD25-X02": [[/指定したスピリットを破壊したら/, "指定したスピリットを破壊した時の効果の仕組みが無い"]],
   "SD26-015": [[/合体しているスピリット\/アルティメットがBP比べで/, "このターン中の BP比べの出来事を置く仕組み（合体の絞りつき）が無い"]],
   "SD27-002": [[/オープンして手元に置くことで/, "手札のカードを手元に置く仕組みが無い"]],
   "SD27-003": [[/軽減すべてを満たしたものとして扱う/, "軽減を満たしたものとして扱う仕組みが無い"]],
@@ -8153,7 +8157,6 @@ const MANUAL7 = (typeof process !== "undefined" && process.env && process.env.NO
   "P18-01": [[/シュ\]【チェンジ】コスト4赤白青（この効/, "この見出しの書き方が読めない"], [/ル中、アタックしている自分のスピリットを/, "この文を自動で処理する部品が無い"]],
   "P18-03": [[/ピリット1体をこのスピリットの下に煌臨元/, "《煌臨》に関わるこの効果の読み取りが無い"], [/リットの煌臨元カード1枚をデッキの下に戻/, "《煌臨》に関わるこの効果の読み取りが無い"]],
   "P18-04": [[/リットを手札に戻すことで▷手札にある系統/, "この文を自動で処理する部品が無い"]],
-  "P18-05": [[/たUトリガー1回につき、最もコストの低い/, "シンボルを変える・数えるこの効果の仕組みが無い"], [/リットのWUトリガーがダブルヒットした時/, "この出来事の読み取りが無い"]],
   "P18-06": [[/ド\/スピリットはカード名に「ゲーマー」を/, "この文を自動で処理する部品が無い"], [/シュ\]【チェンジ】コスト4白白（この効果/, "この見出しの書き方が読めない"], [/らコア1個を自分のトラッシュに置く。この/, "この文を自動で処理する部品が無い"], [/ラッシュのコア5個以上なら、このスピリッ/, "この文を自動で処理する部品が無い"]],
   "P18-07": [[/お互い、効果でボイドからコアを増やせない/, "この文を自動で処理する部品が無い"]],
   "P18-08": [[/覇皇」\/「爪鳥」を持つ自分のバースト1つ/, "バーストに関わるこの効果の読み取りが無い"]],
