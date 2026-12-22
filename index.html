@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.112</title>
+<title>バトスピシミュ v5.113</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -544,7 +544,7 @@ body.paying .prompt, body.paying #prompt { visibility:hidden; }
 .uTrig .fxRow { padding-bottom:16px; }
 .uCost.hit { color:#ff8a5a; } .uCost.guard { color:#9aa3ad; }
 .uBeam { position:absolute; left:-60%; width:220%; height:4px; margin-top:-2px; transform-origin:0 50%; background:linear-gradient(90deg, #fff0 0%, #bff3ff 40%, #fff 75%, #fff0 100%); box-shadow:0 0 10px #8fe8ff, 0 0 20px #fff; pointer-events:none; }
-.uHole { position:absolute; width:46%; aspect-ratio:1; border-radius:50%; background:radial-gradient(circle, #fff 0%, #fff6c0 25%, #ffb04a88 55%, #ff6a2a00 72%); pointer-events:none; }
+.uHole { mix-blend-mode:screen; position:absolute; width:46%; aspect-ratio:1; border-radius:50%; background:radial-gradient(circle, #fff 0%, #fff6c0 25%, #ffb04a88 55%, #ff6a2a00 72%); pointer-events:none; }
 .uFrag { position:absolute; inset:0; background-size:100% 100%; border-radius:5px; pointer-events:none; }
 .uGuardTag { position:absolute; left:50%; top:50%; font:900 14px/1 system-ui, sans-serif; color:#e6ebf0; background:#2b3036d9; border:2px solid #9aa3ad; border-radius:6px; padding:4px 6px; letter-spacing:2px; white-space:nowrap; }
 .uRes { position:fixed; left:50%; top:42%; z-index:5; text-align:center; pointer-events:none; white-space:nowrap; }
@@ -580,7 +580,7 @@ body.paying .prompt, body.paying #prompt { visibility:hidden; }
   background:linear-gradient(#ffb04a, #ffb04a) 50% 0/2px 18% no-repeat, linear-gradient(#ffb04a, #ffb04a) 50% 100%/2px 18% no-repeat, linear-gradient(#ffb04a, #ffb04a) 0 50%/18% 2px no-repeat, linear-gradient(#ffb04a, #ffb04a) 100% 50%/18% 2px no-repeat; }
 .uReticle.g { border-color:#9fb3c8; box-shadow:0 0 10px #9fb3c888; background:linear-gradient(#9fb3c8, #9fb3c8) 50% 0/2px 18% no-repeat, linear-gradient(#9fb3c8, #9fb3c8) 50% 100%/2px 18% no-repeat, linear-gradient(#9fb3c8, #9fb3c8) 0 50%/18% 2px no-repeat, linear-gradient(#9fb3c8, #9fb3c8) 100% 50%/18% 2px no-repeat; }
 .uBeam { height:5px; margin-top:-2.5px; background:linear-gradient(90deg, #fff0 0%, #ffb04a 30%, #fff 70%, #fff0 100%); box-shadow:0 0 12px #ffb04a, 0 0 24px #fff; }
-.uWave { position:absolute; width:180%; aspect-ratio:1; border-radius:50%; border:3px solid #ffe8b0; box-shadow:0 0 16px #ff9a3a, inset 0 0 12px #ff9a3a; pointer-events:none; }
+.uWave { mix-blend-mode:screen; position:absolute; width:180%; aspect-ratio:1; border-radius:50%; border:3px solid #ffe8b0; box-shadow:0 0 16px #ff9a3a, inset 0 0 12px #ff9a3a; pointer-events:none; }
 .uCrack { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
 .uCrack path { fill:none; stroke:#fff7d6; stroke-width:1.2; stroke-dasharray:200; vector-effect:non-scaling-stroke; filter:drop-shadow(0 0 2px #ffb04a); }
 .uShield { position:absolute; left:50%; top:50%; width:120%; aspect-ratio:1; border-radius:50%; pointer-events:none; border:2px solid #c8d4e8; box-shadow:0 0 18px #9fb3c8, inset 0 0 22px #c8d4e866; background:radial-gradient(circle, #c8d4e800 55%, #c8d4e833 70%, #c8d4e800 72%); }
@@ -1062,13 +1062,13 @@ function fxUtrig(layer, e, delay, cw) {
   const n = Math.max(1, e.cards.length), T = utrigTimes(n), k = uSp(), mine = e.by === ME, t0 = performance.now();
   const at = ms => t0 + ms;
   const dim = document.createElement("div"); dim.className = "uDim"; layer.appendChild(dim);
-  dim.animate([{opacity: 0}, {opacity: 1, offset: .08}, {opacity: 1, offset: .88}, {opacity: 0}], {duration: T.end, delay, fill: "both"}).onfinish = () => dim.remove();
+  dim.animate([{opacity: 0}, {opacity: 1, offset: .08}, {opacity: 1, offset: .95}, {opacity: 0}], {duration: T.end, delay, fill: "both"}).onfinish = () => dim.remove();
   const box = document.createElement("div"); box.className = "fxOpen uTrig" + (mine ? "" : " op");
   const w = uCardW(n), h = Math.round(w * 1.4);
   box.innerHTML = `<div class="uHead"><span class="uLbl">${esc(e.label || "Uトリガー")}</span><span class="uWho">${mine ? "" : "相手の "}${esc(e.name || "")}</span></div><div class="sub">コスト<b>${esc(String(e.my))}</b>より低いカードがヒット</div><div class="fxRow">` +
     e.cards.map((c, j) => `<div class="uCard" style="width:${w}px;height:${h}px"><img src="${imgSrc(c.no)}" style="width:${w}px;height:${h}px"><div class="uCost">コスト${(e.costs || [])[j] ?? "?"}</div></div>`).join("") + "</div>";
   layer.appendChild(box);
-  box.animate([{opacity: 0, transform: "translate(-50%,-50%) scale(.92)"}, {opacity: 1, transform: "translate(-50%,-50%) scale(1)", offset: .06}, {opacity: 1, transform: "translate(-50%,-50%) scale(1)", offset: .9}, {opacity: 0, transform: "translate(-50%,-50%) scale(1.03)"}], {duration: T.end, delay, easing: "ease-out", fill: "both"}).onfinish = () => box.remove();
+  box.animate([{opacity: 0, transform: "translate(-50%,-50%) scale(.92)"}, {opacity: 1, transform: "translate(-50%,-50%) scale(1)", offset: .06}, {opacity: 1, transform: "translate(-50%,-50%) scale(1)", offset: .95}, {opacity: 0, transform: "translate(-50%,-50%) scale(1.03)"}], {duration: T.end, delay, easing: "ease-out", fill: "both"}).onfinish = () => box.remove();
   const head = box.querySelector(".uLbl");
   if (head) head.animate([{transform: "translateX(-30px) skewX(-18deg)", opacity: 0, letterSpacing: ".5em"}, {transform: "translateX(0) skewX(-12deg)", opacity: 1, letterSpacing: ".06em"}], {duration: 320 * k, delay: delay + 40 * k, easing: "cubic-bezier(.2,.8,.2,1)", fill: "both"});
   const cards = [...box.querySelectorAll(".uCard")];
