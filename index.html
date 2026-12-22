@@ -1044,7 +1044,8 @@ function fxOpen(layer, cards, title, delay, cw) {
 //      ガードならグレーアウトかな。ヒット、ダブルヒット、クロスヒット、等も各個文字を変えた演出が欲しい」「クリティカルヒットも出して」）
 //   真ん中にめくったカードを並べる（オープンと同じ形）→ 1枚ずつ判定：ヒットは光の弾が撃ち抜いてカードが砕ける／ガードは灰色＋「ガード」
 //   → 結果の文字（ヒット・ダブルヒット・トリプルヒット・クァドラプルヒット・クロスヒット・ガード）を、それぞれ違う動きで出す
-const uSp = () => fastMode() ? .55 : 1;
+const U_SLOW = (() => { try { return +new URLSearchParams(location.search).get("uslow") || 1; } catch (e) { return 1; } })();  // 見本をゆっくり流す（?utrig=demo&uslow=4。見た目の確認用）
+const uSp = () => (fastMode() ? .55 : 1) * U_SLOW;
 const utrigTimes = n => { const k = uSp(), rev = (380 + n * 150) * k, per = 320 * k, res = rev + n * per + 220 * k; return {rev, per, res, end: res + 1150 * k}; };
 const utrigd = e => utrigTimes(Math.max(1, e.cards.length)).end;
 const ucritd = () => 1500 * uSp();
