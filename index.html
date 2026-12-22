@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.111</title>
+<title>バトスピシミュ v5.112</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -560,6 +560,41 @@ body.paying .prompt, body.paying #prompt { visibility:hidden; }
 .uCrit { border-color:#ffd84a; box-shadow:0 0 30px #ffd84a99, 0 6px 30px #000c; }
 .uCrit img { box-shadow:0 0 14px #ffd84a, 0 3px 10px #000b; }
 @media (max-width:600px) { .uRes .tx { font-size:30px; } .uRes.double .tx, .uRes.triple .tx, .uRes.quad .tx, .uRes.crit .tx { font-size:32px; } .uRes.guard .tx { font-size:26px; } }
+/* Uトリガーの演出の手直し（2026-12-22 ユーザー「もう少しかっこよく」） */
+.uDim { position:fixed; inset:0; background:radial-gradient(ellipse at 50% 42%, #0000 0%, #000a 55%, #000d 100%); }
+.fxOpen.uTrig { padding:10px 14px 12px; border:none; border-radius:4px; background:linear-gradient(180deg, #161c2cf2, #0b0f18f5); box-shadow:0 0 0 1px #ff8a3a55, 0 0 30px #ff6a2a44, 0 10px 40px #000e; clip-path:polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px); }
+.fxOpen.uTrig.op { box-shadow:0 0 0 1px #5ab4ff55, 0 0 30px #3a8aff44, 0 10px 40px #000e; }
+.fxOpen.uTrig::before { content:""; position:absolute; left:0; right:0; top:0; height:3px; background:linear-gradient(90deg, #ff3b1f00, #ff6a2a, #ffd36a, #ff6a2a, #ff3b1f00); }
+.fxOpen.uTrig.op::before { background:linear-gradient(90deg, #1f6bff00, #3a8aff, #a8e0ff, #3a8aff, #1f6bff00); }
+.uHead { display:flex; align-items:baseline; justify-content:center; gap:10px; margin-bottom:2px; white-space:nowrap; }
+.uLbl { display:inline-block; font:900 italic 22px/1.1 system-ui, sans-serif; letter-spacing:.06em; color:#fff; transform:skewX(-12deg); -webkit-text-stroke:1px #ff8a3a; text-shadow:0 0 10px #ff6a2a, 0 2px 0 #7a1d00; }
+.uTrig.op .uLbl { -webkit-text-stroke:1px #5ab4ff; text-shadow:0 0 10px #3a8aff, 0 2px 0 #0a2a6a; }
+.uWho { font:700 12px/1.2 system-ui, sans-serif; color:#cfd8e6; max-width:46vw; overflow:hidden; text-overflow:ellipsis; }
+.uTrig .sub { color:#9fb3c8; font:600 11px/1.3 system-ui, sans-serif; margin:2px 0 10px; }
+.uTrig .sub b { color:#ffd36a; font-size:13px; }
+.uCard { overflow:visible; }
+.uCard img { box-shadow:0 0 0 1px #ffffff33, 0 6px 16px #000c; }
+.uCost { bottom:-4px; font:900 12px/1.4 system-ui, sans-serif; letter-spacing:.04em; }
+.uCost.hit { color:#ff9a5a; text-shadow:0 0 6px #ff5a1f, 0 1px 2px #000; }
+.uReticle { position:absolute; left:50%; top:50%; width:86%; aspect-ratio:1; border-radius:50%; border:2px solid #ffb04a; box-shadow:0 0 10px #ff8a3a, inset 0 0 10px #ff8a3a88; pointer-events:none;
+  background:linear-gradient(#ffb04a, #ffb04a) 50% 0/2px 18% no-repeat, linear-gradient(#ffb04a, #ffb04a) 50% 100%/2px 18% no-repeat, linear-gradient(#ffb04a, #ffb04a) 0 50%/18% 2px no-repeat, linear-gradient(#ffb04a, #ffb04a) 100% 50%/18% 2px no-repeat; }
+.uReticle.g { border-color:#9fb3c8; box-shadow:0 0 10px #9fb3c888; background:linear-gradient(#9fb3c8, #9fb3c8) 50% 0/2px 18% no-repeat, linear-gradient(#9fb3c8, #9fb3c8) 50% 100%/2px 18% no-repeat, linear-gradient(#9fb3c8, #9fb3c8) 0 50%/18% 2px no-repeat, linear-gradient(#9fb3c8, #9fb3c8) 100% 50%/18% 2px no-repeat; }
+.uBeam { height:5px; margin-top:-2.5px; background:linear-gradient(90deg, #fff0 0%, #ffb04a 30%, #fff 70%, #fff0 100%); box-shadow:0 0 12px #ffb04a, 0 0 24px #fff; }
+.uWave { position:absolute; width:180%; aspect-ratio:1; border-radius:50%; border:3px solid #ffe8b0; box-shadow:0 0 16px #ff9a3a, inset 0 0 12px #ff9a3a; pointer-events:none; }
+.uCrack { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+.uCrack path { fill:none; stroke:#fff7d6; stroke-width:1.2; stroke-dasharray:200; vector-effect:non-scaling-stroke; filter:drop-shadow(0 0 2px #ffb04a); }
+.uShield { position:absolute; left:50%; top:50%; width:120%; aspect-ratio:1; border-radius:50%; pointer-events:none; border:2px solid #c8d4e8; box-shadow:0 0 18px #9fb3c8, inset 0 0 22px #c8d4e866; background:radial-gradient(circle, #c8d4e800 55%, #c8d4e833 70%, #c8d4e800 72%); }
+.uGuardTag { font:900 italic 13px/1 system-ui, sans-serif; letter-spacing:.14em; color:#e6ebf0; background:#1a1e24e6; border:1px solid #8a939d; border-left:4px solid #c8d4e8; border-radius:2px; padding:5px 8px 5px 6px; transform-origin:center; }
+.uRes .tx { position:relative; font-style:italic; transform:skewX(-8deg); }
+.uRes.guard .tx { font-style:normal; transform:none; }
+.uBand { position:absolute; left:50%; top:50%; width:150%; min-width:320px; height:64%; z-index:-1; transform-origin:center; background:linear-gradient(90deg, #0000, #0b0f18e6 15%, #0b0f18e6 85%, #0000); border-top:2px solid #ff6a3a; border-bottom:2px solid #ff6a3a; box-shadow:0 0 18px #ff6a3a66; }
+.uRes.double .uBand { border-color:#ff2b5a; box-shadow:0 0 18px #ff2b5a66; }
+.uRes.triple .uBand { border-color:#c64bff; box-shadow:0 0 18px #c64bff66; }
+.uRes.quad .uBand, .uRes.crit .uBand { border-color:#ffd84a; box-shadow:0 0 24px #ffd84a88; }
+.uRes.cross .uBand { border-color:#4fe3ff; box-shadow:0 0 18px #4fe3ff66; }
+.uRes.guard .uBand { border-color:#8a939d; box-shadow:none; }
+.uRes.guard .tx { border:none; background:none; }
+.uShine { position:absolute; top:-10%; left:0; width:28%; height:120%; background:linear-gradient(90deg, #fff0, #fffc, #fff0); mix-blend-mode:screen; pointer-events:none; }
 #netBadge{position:fixed;right:8px;bottom:8px;z-index:50;font-size:12px;padding:3px 8px;border-radius:10px;background:#244;color:#cfe;pointer-events:none}
 #netBadge.ng{background:#622;color:#fdd}
 .btnlike{display:inline-block;padding:4px 10px;border:1px solid #888;border-radius:6px;cursor:pointer;background:#2a2f3a;color:#eee}
@@ -1015,47 +1050,75 @@ const utrigd = e => utrigTimes(Math.max(1, e.cards.length)).end;
 const ucritd = () => 1500 * uSp();
 const uguardd = () => 1100 * uSp();
 const U_RES_CLS = {ヒット: "hit", ダブルヒット: "double", トリプルヒット: "triple", クァドラプルヒット: "quad", クロスヒット: "cross", ガード: "guard", クリティカルヒット: "crit"};
+// カードの大きさは画面の大きさだけで決める（盤面のカードの大きさに引きずられて小さくならないように。2026-12-22 ユーザー「画面の状態によってはカードのサイズがめっちゃ小さくなる」）
+function uCardW(n) {
+  const vw = Math.min(innerWidth, (document.documentElement && document.documentElement.clientWidth) || innerWidth), vh = innerHeight;
+  const byW = (Math.min(vw, 760) - 36) / n - 14, byH = vh * .34 / 1.4;
+  return Math.round(Math.max(Math.min(64, byW), Math.min(byW, byH, 150)));
+}
+// 後から作る（出すときまで要素を置かない。2026-12-22 ユーザー「ヒット前から点みたいなのが出てる」）
+const uLater = (ms, fn) => setTimeout(fn, Math.max(0, ms - performance.now()));
 function fxUtrig(layer, e, delay, cw) {
-  const n = Math.max(1, e.cards.length), T = utrigTimes(n), k = uSp(), mine = e.by === ME;
-  const box = document.createElement("div"); box.className = "fxOpen uTrig";
-  const w = Math.max(44, Math.min(cw * 1.6, (Math.min(innerWidth, 640) - 48) / n - 10)), h = w * 1.4;
-  box.innerHTML = `<div class="ttl">${mine ? "" : "相手の"}${esc(e.label || "Uトリガー")}：${esc(e.name || "")}</div><div class="sub">コスト${e.my}より低いカードがヒット</div><div class="fxRow">` +
+  const n = Math.max(1, e.cards.length), T = utrigTimes(n), k = uSp(), mine = e.by === ME, t0 = performance.now();
+  const at = ms => t0 + ms;
+  const dim = document.createElement("div"); dim.className = "uDim"; layer.appendChild(dim);
+  dim.animate([{opacity: 0}, {opacity: 1, offset: .08}, {opacity: 1, offset: .88}, {opacity: 0}], {duration: T.end, delay, fill: "both"}).onfinish = () => dim.remove();
+  const box = document.createElement("div"); box.className = "fxOpen uTrig" + (mine ? "" : " op");
+  const w = uCardW(n), h = Math.round(w * 1.4);
+  box.innerHTML = `<div class="uHead"><span class="uLbl">${esc(e.label || "Uトリガー")}</span><span class="uWho">${mine ? "" : "相手の "}${esc(e.name || "")}</span></div><div class="sub">コスト<b>${esc(String(e.my))}</b>より低いカードがヒット</div><div class="fxRow">` +
     e.cards.map((c, j) => `<div class="uCard" style="width:${w}px;height:${h}px"><img src="${imgSrc(c.no)}" style="width:${w}px;height:${h}px"><div class="uCost">コスト${(e.costs || [])[j] ?? "?"}</div></div>`).join("") + "</div>";
   layer.appendChild(box);
-  box.animate([{opacity: 0}, {opacity: 1, offset: .06}, {opacity: 1, offset: .9}, {opacity: 0}], {duration: T.end, delay, fill: "both"}).onfinish = () => box.remove();
+  box.animate([{opacity: 0, transform: "translate(-50%,-50%) scale(.92)"}, {opacity: 1, transform: "translate(-50%,-50%) scale(1)", offset: .06}, {opacity: 1, transform: "translate(-50%,-50%) scale(1)", offset: .9}, {opacity: 0, transform: "translate(-50%,-50%) scale(1.03)"}], {duration: T.end, delay, easing: "ease-out", fill: "both"}).onfinish = () => box.remove();
+  const head = box.querySelector(".uLbl");
+  if (head) head.animate([{transform: "translateX(-30px) skewX(-18deg)", opacity: 0, letterSpacing: ".5em"}, {transform: "translateX(0) skewX(-12deg)", opacity: 1, letterSpacing: ".06em"}], {duration: 320 * k, delay: delay + 40 * k, easing: "cubic-bezier(.2,.8,.2,1)", fill: "both"});
   const cards = [...box.querySelectorAll(".uCard")];
-  cards.forEach((el, j) => el.animate([{transform: "rotateY(90deg) scale(.8)", opacity: 0}, {transform: "rotateY(0) scale(1)", opacity: 1}], {duration: 280 * k, delay: delay + 120 * k + j * 150 * k, easing: "ease-out", fill: "both"}));
-  cards.forEach((el, j) => { const at = delay + T.rev + j * T.per, hit = (e.hit || [])[j];
-    setTimeout(() => { if (!el.isConnected) return; el.querySelector(".uCost").classList.add(hit ? "hit" : "guard"); }, at);
-    if (hit) uShatter(el, at, w, h); else uGray(el, at);
+  cards.forEach((el, j) => el.animate([{transform: "translateY(-40px) rotateY(180deg) scale(.85)", opacity: 0, filter: "brightness(2)"}, {transform: "translateY(0) rotateY(90deg) scale(.95)", opacity: 1, offset: .45, filter: "brightness(1.6)"}, {transform: "translateY(0) rotateY(0) scale(1)", opacity: 1, filter: "brightness(1)"}], {duration: 380 * k, delay: delay + 140 * k + j * 150 * k, easing: "ease-out", fill: "both"}));
+  cards.forEach((el, j) => { const tj = delay + T.rev + j * T.per, hit = (e.hit || [])[j];
+    uLater(at(tj - 200 * k), () => { if (el.isConnected) uScan(el, hit); });
+    uLater(at(tj), () => { if (!el.isConnected) return; el.querySelector(".uCost").classList.add(hit ? "hit" : "guard"); if (hit) uShatter(el, w, h); else uGray(el); });
   });
-  uResult(e.result || "ガード", delay + T.res, e.guardBy ? "めくったカードの効果" : "", box);  // 文字は並べたカードの下に（カードの「ガード」の札と重ならないように）
+  uLater(at(delay + T.res), () => { if (box.isConnected) uResult(e.result || "ガード", 0, e.guardBy ? "めくったカードの効果" : "", box); });  // 文字は並べたカードの下に
   return T.end;
 }
-// ヒット：光の弾が斜めに撃ち抜く → 当たった所が光る → カードが破片になって飛び散る
-function uShatter(el, at, w, h) {
+// 判定の直前：照準の輪が縮んでカードに合う
+function uScan(el, hit) {
+  const k = uSp(), r = document.createElement("div"); r.className = "uReticle" + (hit ? "" : " g"); el.appendChild(r);
+  r.animate([{transform: "translate(-50%,-50%) scale(2.2) rotate(-60deg)", opacity: 0}, {transform: "translate(-50%,-50%) scale(1) rotate(0)", opacity: 1, offset: .7}, {transform: "translate(-50%,-50%) scale(.9) rotate(0)", opacity: 0}], {duration: 260 * k, easing: "ease-in", fill: "both"}).onfinish = () => r.remove();
+}
+// ヒット：光の弾が撃ち抜く → ひびが走る → 衝撃の輪 → カードが破片になって飛び散る
+function uShatter(el, w, h) {
   const k = uSp(), img = el.querySelector("img"), src = img ? img.src : "", cx = 42 + Math.random() * 16, cy = 38 + Math.random() * 20;
   const beam = document.createElement("div"); beam.className = "uBeam"; beam.style.top = cy + "%"; el.appendChild(beam);
-  beam.animate([{transform: "rotate(-14deg) scaleX(0)", opacity: 1}, {transform: "rotate(-14deg) scaleX(1)", opacity: 1, offset: .55}, {transform: "rotate(-14deg) scaleX(1)", opacity: 0}], {duration: 260 * k, delay: at, easing: "ease-in", fill: "both"}).onfinish = () => beam.remove();
+  beam.animate([{transform: "rotate(-14deg) translateX(-40%) scaleX(.2)", opacity: 0}, {transform: "rotate(-14deg) translateX(0) scaleX(1)", opacity: 1, offset: .35}, {transform: "rotate(-14deg) translateX(10%) scaleX(1)", opacity: 0}], {duration: 240 * k, easing: "ease-out", fill: "both"}).onfinish = () => beam.remove();
   const hole = document.createElement("div"); hole.className = "uHole"; Object.assign(hole.style, {left: cx + "%", top: cy + "%"}); el.appendChild(hole);
-  hole.animate([{transform: "translate(-50%,-50%) scale(0)", opacity: 0}, {transform: "translate(-50%,-50%) scale(1)", opacity: 1, offset: .3}, {transform: "translate(-50%,-50%) scale(2.2)", opacity: 0}], {duration: 420 * k, delay: at + 130 * k, fill: "both"}).onfinish = () => hole.remove();
-  const pts = [[0, 0], [33, 0], [70, 0], [100, 0], [100, 30], [100, 65], [100, 100], [62, 100], [30, 100], [0, 100], [0, 68], [0, 34]].map(([x, y]) => [x + (x % 100 ? (Math.random() - .5) * 14 : 0), y + (y % 100 ? (Math.random() - .5) * 14 : 0)]);
+  hole.animate([{transform: "translate(-50%,-50%) scale(.2)", opacity: 1}, {transform: "translate(-50%,-50%) scale(1)", opacity: 1, offset: .3}, {transform: "translate(-50%,-50%) scale(2.4)", opacity: 0}], {duration: 380 * k, delay: 70 * k, fill: "both"}).onfinish = () => hole.remove();
+  const ring = document.createElement("div"); ring.className = "uWave"; Object.assign(ring.style, {left: cx + "%", top: cy + "%"}); el.appendChild(ring);
+  ring.animate([{transform: "translate(-50%,-50%) scale(.1)", opacity: 1}, {transform: "translate(-50%,-50%) scale(1)", opacity: 0}], {duration: 460 * k, delay: 90 * k, easing: "cubic-bezier(.1,.8,.3,1)", fill: "both"}).onfinish = () => ring.remove();
+  const crack = document.createElementNS("http://www.w3.org/2000/svg", "svg"); crack.setAttribute("class", "uCrack"); crack.setAttribute("viewBox", "0 0 100 100"); crack.setAttribute("preserveAspectRatio", "none");
+  let d = ""; for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2 + Math.random() * .6; let x = cx, y = cy; d += `M${x} ${y}`; for (let s2 = 0; s2 < 3; s2++) { x += Math.cos(a + (Math.random() - .5) * .8) * (12 + Math.random() * 14); y += Math.sin(a + (Math.random() - .5) * .8) * (12 + Math.random() * 14); d += ` L${x.toFixed(1)} ${y.toFixed(1)}`; } }
+  crack.innerHTML = `<path d="${d}"/>`; el.appendChild(crack);
+  crack.animate([{opacity: 0, strokeDashoffset: 200}, {opacity: 1, strokeDashoffset: 0}], {duration: 120 * k, delay: 80 * k, fill: "both"});
+  el.animate([{transform: "translate(0,0)"}, {transform: "translate(-4px,2px)"}, {transform: "translate(3px,-2px)"}, {transform: "translate(0,0)"}], {duration: 160 * k, delay: 80 * k});
+  const pts = [[0, 0], [25, 0], [50, 0], [75, 0], [100, 0], [100, 25], [100, 50], [100, 75], [100, 100], [75, 100], [50, 100], [25, 100], [0, 100], [0, 75], [0, 50], [0, 25]].map(([x, y]) => [x + (x % 100 ? (Math.random() - .5) * 12 : 0), y + (y % 100 ? (Math.random() - .5) * 12 : 0)]);
   setTimeout(() => { if (!el.isConnected) return;
-    if (img) img.style.visibility = "hidden";
+    if (img) img.style.visibility = "hidden"; crack.remove();
     pts.forEach((a, i) => { const b = pts[(i + 1) % pts.length], f = document.createElement("div"); f.className = "uFrag";
       Object.assign(f.style, {backgroundImage: `url("${src}")`, clipPath: `polygon(${cx}% ${cy}%, ${a[0]}% ${a[1]}%, ${b[0]}% ${b[1]}%)`}); el.appendChild(f);
-      const mx = (a[0] + b[0]) / 2 - cx, my = (a[1] + b[1]) / 2 - cy, d = Math.hypot(mx, my) || 1, r = (40 + Math.random() * 50) / 100;
-      f.animate([{transform: "translate(0,0) rotate(0)", opacity: 1}, {transform: `translate(${mx / d * w * r}px,${my / d * h * r + h * .25}px) rotate(${(Math.random() - .5) * 120}deg) scale(.7)`, opacity: 0}], {duration: 650 * k, easing: "cubic-bezier(.15,.7,.4,1)", fill: "both"}).onfinish = () => f.remove();
+      const mx = (a[0] + b[0]) / 2 - cx, my = (a[1] + b[1]) / 2 - cy, dd = Math.hypot(mx, my) || 1, r = (50 + Math.random() * 70) / 100;
+      f.animate([{transform: "translate(0,0) rotate(0)", opacity: 1, filter: "brightness(1.8)"}, {transform: `translate(${mx / dd * w * r * .4}px,${my / dd * h * r * .4}px) rotate(${(Math.random() - .5) * 30}deg)`, opacity: 1, offset: .25, filter: "brightness(1.2)"}, {transform: `translate(${mx / dd * w * r * 1.3}px,${my / dd * h * r + h * .5}px) rotate(${(Math.random() - .5) * 200}deg) scale(.6)`, opacity: 0, filter: "brightness(1)"}], {duration: 760 * k, easing: "cubic-bezier(.15,.7,.4,1)", fill: "both"}).onfinish = () => f.remove();
     });
-    if (hype()) { const b = boxOf(el); sparks(b, "#ffe08a", 14, 0, 90); shake(5, 0); }
-  }, at + 150 * k);
+    const b = boxOf(el); sparks({x: b.x - b.w / 2 + b.w * cx / 100, y: b.y - b.h / 2 + b.h * cy / 100}, "#ffe08a", hype() ? 22 : 12, 0, 110);
+    if (hype()) shake(6, 0);
+  }, 200 * k);
 }
-// ガード：灰色に沈めて「ガード」の札
-function uGray(el, at) {
+// ガード：灰色に沈め、障壁の輪で弾いて「ガード」の札
+function uGray(el) {
   const k = uSp(), img = el.querySelector("img");
-  if (img) img.animate([{filter: "none", opacity: 1}, {filter: "grayscale(1) brightness(.55)", opacity: .75}], {duration: 300 * k, delay: at, fill: "both"});
-  const g = document.createElement("div"); g.className = "uGuardTag"; g.textContent = "ガード"; el.appendChild(g);
-  g.animate([{transform: "translate(-50%,-50%) scale(1.6)", opacity: 0}, {transform: "translate(-50%,-50%) scale(1)", opacity: 1}], {duration: 220 * k, delay: at + 60 * k, easing: "ease-out", fill: "both"});
+  if (img) img.animate([{filter: "none", opacity: 1}, {filter: "grayscale(1) brightness(1.4)", opacity: 1, offset: .15}, {filter: "grayscale(1) brightness(.5)", opacity: .7}], {duration: 360 * k, fill: "both"});
+  const sh = document.createElement("div"); sh.className = "uShield"; el.appendChild(sh);
+  sh.animate([{transform: "translate(-50%,-50%) scale(.6)", opacity: 0}, {transform: "translate(-50%,-50%) scale(1)", opacity: 1, offset: .35}, {transform: "translate(-50%,-50%) scale(1.15)", opacity: 0}], {duration: 520 * k, easing: "ease-out", fill: "both"}).onfinish = () => sh.remove();
+  const g = document.createElement("div"); g.className = "uGuardTag"; g.textContent = "GUARD"; el.appendChild(g);
+  g.animate([{transform: "translate(-50%,-50%) scale(1.8)", opacity: 0}, {transform: "translate(-50%,-50%) scale(1)", opacity: 1}], {duration: 200 * k, delay: 80 * k, easing: "ease-out", fill: "both"});
 }
 // 結果の文字：種類ごとに色と動きを変える
 function uResult(text, at, note, under) {
@@ -1074,6 +1137,10 @@ function uResult(text, at, note, under) {
     crit: [{transform: T("scale(3) rotate(-8deg)"), opacity: 0}, {transform: T("scale(1) rotate(-8deg)"), opacity: 1, offset: .12}, {transform: T("scale(1.12) rotate(-8deg)"), opacity: 1, offset: .5}, {transform: T("scale(1.05) rotate(-8deg)"), opacity: 1, offset: .8}, {transform: T("scale(1.5) rotate(-8deg)"), opacity: 0}],
   };
   el.animate(kf[cls] || kf.hit, {duration: dur, delay: at, easing: "ease-out", fill: "both"}).onfinish = () => el.remove();
+  const band = document.createElement("div"); band.className = "uBand"; el.appendChild(band);  // 文字の後ろに斜めの帯が切り込む（2026-12-22 ユーザー「もう少しかっこよく」）
+  band.animate([{transform: "translate(-50%,-50%) skewX(-20deg) scaleX(0)"}, {transform: "translate(-50%,-50%) skewX(-20deg) scaleX(1)", offset: .2}, {transform: "translate(-50%,-50%) skewX(-20deg) scaleX(1)", offset: .8}, {transform: "translate(-50%,-50%) skewX(-20deg) scaleX(1.1)", opacity: 0}], {duration: dur, delay: at, easing: "cubic-bezier(.2,.8,.2,1)", fill: "both"});
+  if (cls !== "guard") { const sh = document.createElement("span"); sh.className = "uShine"; el.querySelector(".tx").appendChild(sh);
+    sh.animate([{transform: "translateX(-120%) skewX(-20deg)"}, {transform: "translateX(260%) skewX(-20deg)"}], {duration: 520 * k, delay: at + 260 * k, easing: "ease-in-out", fill: "both"}); }
   if (cls === "cross") for (const r of [-35, 35]) { const sl = document.createElement("div"); sl.className = "uSlash"; el.appendChild(sl);
     sl.animate([{transform: `translate(-50%,-50%) rotate(${r}deg) scaleX(0)`, opacity: 1}, {transform: `translate(-50%,-50%) rotate(${r}deg) scaleX(1)`, opacity: 1, offset: .5}, {transform: `translate(-50%,-50%) rotate(${r}deg) scaleX(1)`, opacity: 0}], {duration: 360 * k, delay: at + (r > 0 ? 90 : 0) * k, easing: "ease-out", fill: "both"}); }
   const mid = {x: innerWidth / 2, y: innerHeight * .42};
@@ -1082,7 +1149,7 @@ function uResult(text, at, note, under) {
 }
 // 【クリティカルヒット】：ヒットしたカードを金色に光らせて「クリティカルヒット」
 function fxUcrit(layer, e, delay, cw) {
-  const k = uSp(), dur = ucritd(), cards = e.cards.slice(0, 4), w = Math.max(48, Math.min(cw * 1.7, 130));
+  const k = uSp(), dur = ucritd(), cards = e.cards.slice(0, 4), w = uCardW(Math.max(1, cards.length));
   let box = null;
   if (cards.length) { box = document.createElement("div"); box.className = "fxOpen uCrit";
     box.innerHTML = `<div class="ttl">${esc(e.name || "")}</div><div class="fxRow">` + cards.map(c => `<img src="${imgSrc(c.no)}" style="width:${w}px;height:${w * 1.4}px">`).join("") + "</div>";
