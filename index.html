@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.115</title>
+<title>バトスピシミュ v5.116</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -1954,7 +1954,9 @@ async function api(path, body) {
     const hpc = E.handPayOk(st, who, f) ? st.players[who].hand.filter(t => t.uid !== c.uid).map(t => t.uid) : [];
     const lv1 = f.kind !== "nexus" && f.levels.length ? Math.min(...f.levels.map(x => x[1])) : 0;
     const ex = !E.hasKeishou(f) ? [] : st.players[who].trash.filter(t => E.face(t.no).symbols.some(s => s.endsWith("EX"))).map(t => t.uid);
-    return {cost, red, base: f.cost, lv1, soul_magic: f.kind === "magic" ? E.soulMagicOk(st, who, f) : false, keishou_candidates: ex, alt_cost: (f.abilities || []).some(x => x.kind === "static" && (x.steps || []).some(t => t.op === "costmod" && t.onlyVia === "alt")) ? f.abilities.flatMap(x => x.steps || []).find(t => t.op === "costmod" && t.onlyVia === "alt").set : null, hand_pay_candidates: hpc, tap_help_candidates: ths.map(x => ({uid: x.uid, v: x.v}))};
+    // 【ソウル神速】（SD31-X01）：フラッシュの召喚で、リザーブのソウルコア1個でコストすべてを払える
+    const soul_full = st.prompt && st.prompt.kind === "flash" && st.players[who].soul === "reserve" && !!(E.flashSummonAb(st, who, c) || {}).soulFull;
+    return {soul_full, cost, red, base: f.cost, lv1, soul_magic: f.kind === "magic" ? E.soulMagicOk(st, who, f) : false, keishou_candidates: ex, alt_cost: (f.abilities || []).some(x => x.kind === "static" && (x.steps || []).some(t => t.op === "costmod" && t.onlyVia === "alt")) ? f.abilities.flatMap(x => x.steps || []).find(t => t.op === "costmod" && t.onlyVia === "alt").set : null, hand_pay_candidates: hpc, tap_help_candidates: ths.map(x => ({uid: x.uid, v: x.v}))};
   });
   if (p === "/api/search") {
     const kw = (q.q || "").trim();
@@ -3892,7 +3894,7 @@ function toggleChoose(u) {
   renderPrompt(); render();
 }
 function activateButtons(u, fa, k, z = "field") {
-  let abs = fa.abilities || []; if (z === "field") try { if (G.st) abs = Engine.fieldAbilities(G.st, u); } catch (e) {}  // 与えられた起動効果も
+  let abs = fa.abilities || []; try { if (G.st) abs = Engine.fieldAbilities(G.st, u); } catch (e) {}  // 与えられた起動効果も（手札はマジックとして使える効果も）
   return abs.filter(ab => ab.kind === "activated" && ((z === "hand") === (ab.zone === "hand")) && (k === "attack" ? ab.act.includes("アタック") : k === "main" ? !(ab.act.length === 1 && ab.act[0] === "アタック") : ab.act.includes("フラッシュ"))).map(ab => {  // 4期：手札から使う起動効果は手札のカードにだけ
     const t = (ab.text.split("▶")[1] || ab.text).replace(/\n/g, " ");
     return `<button onclick="act({type:'activate',card:'${u}',ability:${ab.id}})">起動：${esc(t.slice(0, 16))}${t.length > 16 ? "…" : ""}</button>`;
@@ -3933,6 +3935,7 @@ function decorate() {
       try { const f = Engine.face(c.no); if (pr.kind === "flash" && f.kind !== "magic" && Engine.kourinOpts(st, ME, c) && !Engine.kourinOpts(st, ME, c).why) ok = true;  // 煌臨できる手札も光らせる（7期〜）
         else if (pr.kind === "main" || (f.kind === "magic" && f.flash) || ((f.kind === "spirit" || f.kind === "ultimate") && Engine.flashSummonAb(st, ME, c))) { const [cost] = Engine.payCost(st, ME, c.no); ok = cost + (f.kind === "spirit" || f.kind === "ultimate" ? Engine.lv1Cost({no: c.no, side: "A"}) : 0) <= have;
         // ソウルマジック：指定の色のシンボルがあり、ソウルコアがリザーブか場にあれば、コストに足りなくても使える（2026-12-07）
+        if (!ok && pr.kind === "flash" && pl.soul === "reserve" && (Engine.flashSummonAb(st, ME, c) || {}).soulFull && pl.cores.reserve >= Engine.lv1Cost({no: c.no, side: "A"})) ok = true;  // 【ソウル神速】
         if (!ok && f.kind === "magic" && Engine.soulMagicOk(st, ME, f) && (pl.soul === "reserve" || pl.field.some(x => x.uid === pl.soul))) ok = true; } } catch (e) {}
       el.classList.add(ok ? "canpay" : "cantpay");
       if (ok && pr.kind === "flash") el.classList.add("flashok");
@@ -4654,7 +4657,7 @@ async function playDialog(uid, type, fuse = null) {  // fuse：ブレイヴの�
     ${(info.tap_help_candidates || []).length ? `<div class="mini pbKs">疲労させて払ったものとする：` +
       info.tap_help_candidates.map(k => `<label><input type="checkbox" class="th" value="${k.uid}" onchange="recost('${uid}', this)"> ${nameOf(k.uid)}（${k.v}コストまで）</label>`).join(" ") + `</div>` : ""}
     ${info.soul_magic ? `<label class="mini" hidden><input type="checkbox" id="pdSM"> ソウルマジック（ソウルコアだけで払う）</label>` : ""}
-    ${soulAt === "reserve" || pl.field.some(fc => fc.uid === soulAt) ? `<button id="pdSoulBtn" class="pdSoul" onclick="pdSoulBtn()">ソウルコアを使う${info.soul_magic ? "（ソウルマジック：ソウルコアだけで払う）" : ""}</button>` : ""}
+    ${soulAt === "reserve" || pl.field.some(fc => fc.uid === soulAt) ? `<button id="pdSoulBtn" class="pdSoul" onclick="pdSoulBtn()">ソウルコアを使う${info.soul_magic ? "（ソウルマジック：ソウルコアだけで払う）" : info.soul_full ? "（ソウル神速：ソウルコア1個でコストすべて）" : ""}</button>` : ""}
     <div class="pdMode"><button id="pdMpay" onclick="pdMode('pay')">払う</button>${noCores ? "" : `<button id="pdMput" onclick="pdMode('put')">このカードに置く</button>`}</div>
     <div id="pdTally" class="mini"></div>
     <div class="pbBtns"><button onclick="pdUndo()">1つ戻す</button><button onclick="pdAuto()">おまかせ</button><button onclick="pdClear()">0から</button>
@@ -4662,11 +4665,13 @@ async function playDialog(uid, type, fuse = null) {  // fuse：ブレイヴの�
     <div hidden>${srcs.map(v => `<input class="pay" data-loc="${v}" value="0"><input class="put" data-loc="${v}" value="0">`).join("")}
       <input type="checkbox" id="pdPS"><input type="checkbox" id="pdST"></div>`;
   document.body.appendChild(bar); document.body.classList.add("paying");
-  window.pdInfo = {uid, lv1: noCores ? 0 : info.lv1, noCores, soulAt, mode: "pay", hist: [], fuse};
+  window.pdInfo = {uid, lv1: noCores ? 0 : info.lv1, noCores, soulAt, mode: "pay", hist: [], fuse, soulFull: !!info.soul_full};
   bar.querySelectorAll("input[type=checkbox]").forEach(i => i.addEventListener("change", pdCheck));
   pdAuto();
   // ソウルマジックで使えるのにコストが足りないときは、初めからソウルマジックを選ぶ
   if ($("#pdSM") && $("#pdOk").disabled && /コアが足りない/.test($("#pdTally").textContent)) { $("#pdSM").checked = true; pdCheck(); }
+  // ソウル神速も同じ：普通に払えないときは、初めからソウルコア1個で払う
+  if (window.pdInfo.soulFull && $("#pdOk").disabled && /コアが足りない/.test($("#pdTally").textContent)) pdSoulBtn();
 }
 // 「ソウルコアで払う」：普通のコアが残っていても、支払いの1個をソウルコアにする（押すたびに入／切）
 // 「ソウルコアを使う」：ソウルマジックで使えるカードなら、ソウルマジック（ソウルコアだけで払う）の入／切。
@@ -4676,6 +4681,7 @@ function pdSoulBtn() {
   const sm = $("#pdSM");
   if (sm) { sm.checked = !sm.checked; if (sm.checked && $("#pdPS").checked) pdSoulOff(); pdCheck(); return; }
   I.forceSoul = !I.forceSoul;
+  if (I.soulFull) { pdAuto(); return; }  // ソウル神速：払い方が丸ごと変わるので組み直す
   if (I.forceSoul && !$("#pdPS").checked) pdSoulOn(); else if (!I.forceSoul && $("#pdPS").checked) pdSoulOff();
   pdCheck();
 }
@@ -4751,7 +4757,7 @@ function pdTap(loc, el) {
   else if (soulHere) { $(m === "pay" ? "#pdPS" : "#pdST").checked = true; I.hist.push(["soul", m]); }
   else { if (el) pdFlash(el); return; }
   // 支払いがちょうど揃ったら、置く方へ切り替える
-  if (m === "pay" && !I.noCores && pdPaid() === +$("#pdCost").textContent) I.mode = "put";
+  if (m === "pay" && !I.noCores && pdPaid() === pdNeed()) I.mode = "put";
   pdCheck();
 }
 function pdUndo() {
@@ -4768,6 +4774,8 @@ function pdClear(noForce) {
   if (window.pdInfo.forceSoul && !noForce) { $("#pdPS").checked = true; window.pdInfo.hist.push(["soul", "pay"]); }
   pdCheck();
 }
+// いま支払う数。ソウル神速でソウルコアを使うときは1個でコストすべて
+function pdNeed() { const c = +$("#pdCost").textContent, I = window.pdInfo; return I && I.soulFull && I.forceSoul ? Math.min(1, c) : c; }
 function pdSum(cls) { return [...document.querySelectorAll("#payBar " + cls)].reduce((n, i) => n + (+i.value || 0), 0); }
 function pdPaid() { return pdSum(".pay") + ($("#pdPS")?.checked ? 1 : 0); }
 // 場のスピリットが Lv1 を保つのに要るコア（ソウルコアが乗っていればその分を引く）
@@ -4778,11 +4786,13 @@ function pdKeep(fc) {
 // おまかせ：リザーブから払い、残りから Lv1 分を置く。足りなければソウルコア、それでも足りなければ場のスピリットから（Lv1 を保てる分だけ）
 function pdAuto() {
   pdClear(true);
-  const I = window.pdInfo, pl = V.players[ME], cost = +$("#pdCost").textContent;
+  const I = window.pdInfo, pl = V.players[ME], cost = pdNeed();
   const avail = [["reserve", pl.cores.reserve, 0]].concat(pl.field.map(fc => [fc.uid, fc.cores, pdKeep(fc)]));
   const take = (m, n) => { for (const [loc, have, keep] of avail) { if (n <= 0) break; const i = pdIn(loc, m), o = pdIn(loc, m === "pay" ? "put" : "pay");
     const used = +i.value + +o.value, k = Math.min(Math.max(0, have - used - keep), n); i.value = +i.value + k; n -= k; for (let j = 0; j < k; j++) I.hist.push([loc, m]); } return n; };
-  let need = cost, put = I.lv1, r = Math.min(need, pl.cores.reserve);
+  let need = cost, put = I.lv1;
+  if (I.soulFull && I.forceSoul && need > 0) { $("#pdPS").checked = true; I.hist.push(["soul", "pay"]); need = 0; }  // ソウル神速：先にソウルコアを払いに使う
+  let r = Math.min(need, pl.cores.reserve);
   need -= r - take("pay", r);
   if (!I.noCores) { r = Math.min(put, Math.max(0, pl.cores.reserve - pdSum(".pay"))); put -= r - take("put", r); if (put > 0 && I.soulAt === "reserve") { $("#pdST").checked = true; I.hist.push(["soul", "put"]); put--; } }
   if (need > 0 && I.soulAt === "reserve" && !$("#pdST").checked) { $("#pdPS").checked = true; I.hist.push(["soul", "pay"]); need--; }
@@ -4795,7 +4805,7 @@ function pdAuto() {
 // 帯の合計と、場に出す「払2 置1」の札。払う数がコストと同じで、置く数が Lv1 コスト以上なら決定できる
 function pdCheck() {
   const I = window.pdInfo; if (!I || !$("#payBar")) return;
-  const cost = +$("#pdCost").textContent, pay = pdPaid(), put = pdSum(".put") + ($("#pdST").checked ? 1 : 0);
+  const cost = pdNeed(), pay = pdPaid(), put = pdSum(".put") + ($("#pdST").checked ? 1 : 0);
   const sm = $("#pdSM")?.checked, lv1 = I.lv1, pl = V.players[ME];
   const msg = [];
   if (!sm && pay !== cost) msg.push(pay < cost ? `支払いあと ${cost - pay}` : `支払いが ${pay - cost} 多い`);
