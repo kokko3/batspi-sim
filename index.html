@@ -1051,7 +1051,7 @@ const uSp = () => (fastMode() ? .55 : 1) * U_SLOW;
 const U_AIM = 750;  // 照準がコストへ動く時間（ms）
 const utrigTimes = n => { const k = uSp(), rev = (370 + n * 150 + 450 + U_AIM) * k, per = (U_AIM + 300) * k, res = rev + (n - 1) * per + 700 * k; return {rev, per, res, end: res + 1300 * k, aim: U_AIM * k}; };
 // 照準と着弾はカード左上のコスト（カード画像に描かれた数字）に向ける（2026-12-24 ユーザー「照準はコスト部分に向かう様に移動させて」）
-const U_COST_X = 11, U_COST_Y = 7;  // カード画像に対する割合（%）
+const U_COST_X = 10, U_COST_Y = 6;  // カード画像に対する割合（%）
 const utrigd = e => utrigTimes(Math.max(1, e.cards.length)).end;
 const ucritd = () => 1500 * uSp();
 const uguardd = () => 1100 * uSp();
