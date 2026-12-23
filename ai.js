@@ -47,6 +47,9 @@ function braveHost(st, p, bf, except = null) {
 function fuseAction(st, p) {
   for (const b of st.players[p].field) { const bf = E.face(b.no, b.side || "A"); if (!bf.brave) continue;
     const h = braveHost(st, p, bf, b.uid); if (h) return {type: "fuse", brave: b.uid, target: h.uid}; }
+  for (const fc of st.players[p].field) { if (!fc.brv || !E.face(fc.brv.no, fc.brv.side || "A").twin) continue;  // 左右合体：もう片方にも合体させる
+    if (st.players[p].field.some(x => x !== fc && x.brv && x.brv.uid === fc.brv.uid)) continue;
+    const h = braveHost(st, p, E.face(fc.brv.no, fc.brv.side || "A"), fc.uid); if (h && !h.brv) return {type: "fuse", brave: fc.uid, target: h.uid}; }
   return null;
 }
 // 《継召》：トラッシュの EX シンボルを持つカードを、コストが下がるあいだ1枚ずつ除外に使う

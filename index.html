@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.117</title>
+<title>バトスピシミュ v5.118</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -1047,7 +1047,11 @@ function fxOpen(layer, cards, title, delay, cw) {
 //   → 結果の文字（ヒット・ダブルヒット・トリプルヒット・クァドラプルヒット・クロスヒット・ガード）を、それぞれ違う動きで出す
 const U_SLOW = (() => { try { return +new URLSearchParams(location.search).get("uslow") || 1; } catch (e) { return 1; } })();  // 見本をゆっくり流す（?utrig=demo&uslow=4。見た目の確認用）
 const uSp = () => (fastMode() ? .55 : 1) * U_SLOW;
-const utrigTimes = n => { const k = uSp(), rev = (380 + n * 150) * k, per = 320 * k, res = rev + n * per + 220 * k; return {rev, per, res, end: res + 1150 * k}; };
+// めくり終わってから一拍置き、照準がコストへ動いてから判定する（2026-12-24 ユーザー「カードが出てから砕けるまでが早すぎてよくわからん」）
+const U_AIM = 750;  // 照準がコストへ動く時間（ms）
+const utrigTimes = n => { const k = uSp(), rev = (370 + n * 150 + 450 + U_AIM) * k, per = (U_AIM + 300) * k, res = rev + (n - 1) * per + 700 * k; return {rev, per, res, end: res + 1300 * k, aim: U_AIM * k}; };
+// 照準と着弾はカード左上のコスト（カード画像に描かれた数字）に向ける（2026-12-24 ユーザー「照準はコスト部分に向かう様に移動させて」）
+const U_COST_X = 11, U_COST_Y = 7;  // カード画像に対する割合（%）
 const utrigd = e => utrigTimes(Math.max(1, e.cards.length)).end;
 const ucritd = () => 1500 * uSp();
 const uguardd = () => 1100 * uSp();
@@ -1076,21 +1080,30 @@ function fxUtrig(layer, e, delay, cw) {
   const cards = [...box.querySelectorAll(".uCard")];
   cards.forEach((el, j) => el.animate([{transform: "translateY(-40px) rotateY(180deg) scale(.85)", opacity: 0, filter: "brightness(2)"}, {transform: "translateY(0) rotateY(90deg) scale(.95)", opacity: 1, offset: .45, filter: "brightness(1.6)"}, {transform: "translateY(0) rotateY(0) scale(1)", opacity: 1, filter: "brightness(1)"}], {duration: 380 * k, delay: delay + 140 * k + j * 150 * k, easing: "ease-out", fill: "both"}));
   cards.forEach((el, j) => { const tj = delay + T.rev + j * T.per, hit = (e.hit || [])[j];
-    uLater(at(tj - 200 * k), () => { if (el.isConnected) uScan(el, hit); });
+    uLater(at(tj - T.aim), () => { if (el.isConnected) uScan(el, hit, T.aim); });
     uLater(at(tj), () => { if (!el.isConnected) return; el.querySelector(".uCost").classList.add(hit ? "hit" : "guard"); if (hit) uShatter(el, w, h); else uGray(el); });
   });
   uLater(at(delay + T.res), () => { if (box.isConnected) uResult(e.result || "ガード", 0, e.guardBy ? "めくったカードの効果" : "", box); });  // 文字は並べたカードの下に
   return T.end;
 }
-// 判定の直前：照準の輪が縮んでカードに合う
-function uScan(el, hit) {
+// 判定の前：照準がカードの真ん中に出て、コストの位置へ動きながら縮み、合ったところで止まる
+function uScan(el, hit, aim) {
   const k = uSp(), r = document.createElement("div"); r.className = "uReticle" + (hit ? "" : " g"); el.appendChild(r);
-  r.animate([{transform: "translate(-50%,-50%) scale(2.2) rotate(-60deg)", opacity: 0}, {transform: "translate(-50%,-50%) scale(1) rotate(0)", opacity: 1, offset: .7}, {transform: "translate(-50%,-50%) scale(.9) rotate(0)", opacity: 0}], {duration: 260 * k, easing: "ease-in", fill: "both"}).onfinish = () => r.remove();
+  const cx = U_COST_X + "%", cy = U_COST_Y + "%";
+  r.animate([
+    {left: "50%", top: "45%", transform: "translate(-50%,-50%) scale(1.7) rotate(-120deg)", opacity: 0},
+    {left: "50%", top: "45%", transform: "translate(-50%,-50%) scale(1) rotate(-40deg)", opacity: 1, offset: .22},
+    {left: cx, top: cy, transform: "translate(-50%,-50%) scale(.42) rotate(0)", opacity: 1, offset: .72, easing: "ease-out"},
+    {left: cx, top: cy, transform: "translate(-50%,-50%) scale(.3) rotate(0)", opacity: 1, offset: .86},
+    {left: cx, top: cy, transform: "translate(-50%,-50%) scale(.34) rotate(0)", opacity: 1, offset: .93},
+    {left: cx, top: cy, transform: "translate(-50%,-50%) scale(.28) rotate(0)", opacity: 0}
+  ], {duration: aim + 140 * k, easing: "cubic-bezier(.45,0,.3,1)", fill: "both"}).onfinish = () => r.remove();
+  const c = el.querySelector(".uCost"); if (c) c.animate([{opacity: 1}, {opacity: .45, offset: .5}, {opacity: 1}], {duration: 260 * k, delay: aim * .72, iterations: 2});
 }
 // ヒット：光の弾が撃ち抜く → ひびが走る → 衝撃の輪 → カードが破片になって飛び散る
 function uShatter(el, w, h) {
-  const k = uSp(), img = el.querySelector("img"), src = img ? img.src : "", cx = 42 + Math.random() * 16, cy = 38 + Math.random() * 20;
-  const beam = document.createElement("div"); beam.className = "uBeam"; beam.style.top = cy + "%"; el.appendChild(beam);
+  const k = uSp(), img = el.querySelector("img"), src = img ? img.src : "", cx = U_COST_X + (Math.random() - .5) * 2, cy = U_COST_Y + (Math.random() - .5) * 2;
+  const beam = document.createElement("div"); beam.className = "uBeam"; beam.style.top = (cy + Math.tan(14 * Math.PI / 180) * (cx + 60) * w / h) + "%";  // 斜めの弾がコストの位置を通るように el.appendChild(beam);
   beam.animate([{transform: "rotate(-14deg) translateX(-40%) scaleX(.2)", opacity: 0}, {transform: "rotate(-14deg) translateX(0) scaleX(1)", opacity: 1, offset: .35}, {transform: "rotate(-14deg) translateX(10%) scaleX(1)", opacity: 0}], {duration: 240 * k, easing: "ease-out", fill: "both"}).onfinish = () => beam.remove();
   const hole = document.createElement("div"); hole.className = "uHole"; Object.assign(hole.style, {left: cx + "%", top: cy + "%"}); el.appendChild(hole);
   hole.animate([{transform: "translate(-50%,-50%) scale(.2)", opacity: 1}, {transform: "translate(-50%,-50%) scale(1)", opacity: 1, offset: .3}, {transform: "translate(-50%,-50%) scale(2.4)", opacity: 0}], {duration: 380 * k, delay: 70 * k, fill: "both"}).onfinish = () => hole.remove();
@@ -1961,7 +1974,7 @@ async function api(path, body) {
     const ex = !E.hasKeishou(f) ? [] : st.players[who].trash.filter(t => E.face(t.no).symbols.some(s => s.endsWith("EX"))).map(t => t.uid);
     // 【ソウル神速】（SD31-X01）：フラッシュの召喚で、リザーブのソウルコア1個でコストすべてを払える
     const soul_full = st.prompt && st.prompt.kind === "flash" && st.players[who].soul === "reserve" && !!(E.flashSummonAb(st, who, c) || {}).soulFull;
-    return {soul_full, cost, red, base: f.cost, lv1, soul_magic: f.kind === "magic" ? E.soulMagicOk(st, who, f) : false, keishou_candidates: ex, alt_cost: (f.abilities || []).some(x => x.kind === "static" && (x.steps || []).some(t => t.op === "costmod" && t.onlyVia === "alt")) ? f.abilities.flatMap(x => x.steps || []).find(t => t.op === "costmod" && t.onlyVia === "alt").set : null, hand_pay_candidates: hpc, tap_help_candidates: ths.map(x => ({uid: x.uid, v: x.v}))};
+    return {soul_full, cost, red, base: f.cost, lv1, soul_magic: f.kind === "magic" ? E.soulMagicOk(st, who, f) : false, keishou_candidates: ex, alt_cost: (f.abilities || []).some(x => x.kind === "static" && (x.steps || []).some(t => t.op === "costmod" && t.onlyVia === "alt")) ? f.abilities.flatMap(x => x.steps || []).find(t => t.op === "costmod" && t.onlyVia === "alt").set : null, hand_pay_candidates: hpc, tap_help_candidates: ths.map(x => ({uid: x.uid, v: x.v, how: x.how, max: x.max}))};
   });
   if (p === "/api/search") {
     const kw = (q.q || "").trim();

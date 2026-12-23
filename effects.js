@@ -210,7 +210,7 @@ function parseCond(c) {
   if ((m = c.match(/^それが、?(.+?を持つ|コスト[\d\/]+)$/))) { const f = parseDesc(/持つ$/.test(m[1]) ? m[1] : m[1] + "の"); return f && {t: "sel_f", f}; }
   if ((m = c.match(/^(スピリット|ネクサス)を戻した$/))) return {t: "sel_kind", kind: m[1] === "スピリット" ? "spirit" : "nexus"};
   if ((m = c.match(/^(\d+)枚戻した$/))) return {t: "sel_ge", n: +m[1]};
-  if ((m = c.match(/^自分の([赤紫緑白黄青])シンボルがある$/))) return {t: "sym_ge", c: m[1], n: 1};
+  if ((m = c.match(/^自分の([赤紫緑白黄青神])シンボルがある$/))) return {t: "sym_ge", c: m[1], n: 1};  // 神：9期 W5【連鎖：条件《神シンボル》】（SD44）
   if ((m = c.match(/^カード名の異なる(.*?)自分のスピリットが(\d+)体以上(?:いる)?$/))) { const f = parseDesc(m[1]); return f && {t: "distinct_ge", f, n: +m[2]}; }  // 6期 BSC16-034・BSC16-033
   if ((m = c.match(/^フィールドに(.*?)自分のブレイヴがある$/))) { const f = parseDesc(m[1]); return f && {t: "brave_field", f}; }  // 6期 BS29-012：合体しているブレイヴもスピリット状態のブレイヴも
   if ((m = c.match(/^自分の((?:[赤紫緑白黄青]\/)?極)シンボルがある$/))) { const cs = m[1].split("/"); return {t: "sym_ge", c: cs[0], anyOf: cs, n: 1}; }  // 6期【連鎖：条件《赤/究極シンボル》】「赤・究極」：赤か究極のシンボル
@@ -603,7 +603,9 @@ function sentence0(x) {
   x = x.replace(/（[^）]*）/g, "").trim();
   if ((m = x.match(/^(.*?)自分の(.*?)スピリットすべて(?:を、?|のLvを、?)Lv(\d+)として扱う$/))) { const f = parseDesc(m[1] + m[2]); return f && [{op: "flag", tgt: "all", who: "me", k: "lvAsAll", v: +m[3], f, dur: "static"}]; }  // 6期 BS25-005
   if (!x) return [];
-  { const r7c = sentence7c(x); if (r7c) return r7c; }  // 7期（烈火伝）の手動扱い→自動（2026-12-22〜。sentence7c）
+  { const r7c = sentence7c(x); if (r7c) return r7c; }
+  { const r9w5 = sentence9W5(x); if (r9w5) return r9w5; }  // 9期 担当 W5 の言い回し（SD40〜SD44）  // 7期（烈火伝）の手動扱い→自動（2026-12-22〜。sentence7c）
+  { const r9w8 = sentence9W8(x); if (r9w8) return r9w8; }  // 9期 担当 W8（CB04）の文
   { const r9 = sentence9(x); if (r9) return r9; }  // 6期の手動扱い→自動（FIX9 の下の sentence9）
   // 「このバースト発動時に破壊された、自分のトラッシュにある〜カード1枚を指定する／（コストを支払わずに）召喚する」（部品 burstCardSel。4期〜6期）
   if ((m = x.match(/^このバースト発動時に破壊された、自分のトラッシュ(?:に?ある|の)(.*?)(スピリット|アルティメット)カード1枚を(指定する|召喚する|、?コストを支払わずに召喚する)(?:。ただし、『(?:このスピリットの|このアルティメットの)?召喚時』効果は発揮されない)?$/))) {
@@ -648,6 +650,7 @@ function sentence0(x) {
   if ((m = x.match(/^(?:このバトル中、)?(?:このスピリットが)?相手の(⟦両⟧)?スピリットにブロックされたら、(.+)$/))) { const r = sentence(m[2]); return r && !r.some(t => t.op === "note") ? [{op: "delay", ev: "blocked", tgt: "self", dur: "battle", byF: m[1] ? {spu: true} : {}, steps: r}] : null; }  // 部品 delay blocked
   if ((m = x.match(/^このスピリットのシンボルは([赤紫緑白黄青\/]+)としても扱う$/))) return [{op: "flag", tgt: "self", k: "symColorAs", v: m[1].replace(/\//g, ""), dur: "static"}];  // 6期
   if ((m = x.match(/^このスピリットの色とシンボルは([赤紫緑白黄青\/]+)として(?:も)?扱う$/))) { const v = m[1].replace(/\//g, ""); return [{op: "flag", tgt: "self", k: "colorAs", v, dur: "static"}, {op: "flag", tgt: "self", k: "symColorAs", v, dur: "static"}]; }  // 部品 symColorAs
+  if ((m = x.match(/^このネクサスの色とシンボルは([赤紫緑白黄青\/]+)として(?:も)?扱う$/))) { const v = m[1].replace(/\//g, ""); return [{op: "flag", tgt: "self", k: "colorAs", v, dur: "static"}, {op: "flag", tgt: "self", k: "symColorAs", v, dur: "static"}]; }  // 9期 W6（CB01-053）：ネクサスの色とシンボル
   if ((m = x.match(/^自分の究極シンボルすべてを([赤紫緑白黄青\/]+)のシンボルとしても扱う$/))) return [{op: "flag", tgt: "rule", who: "me", k: "ultSymAs", v: m[1].replace(/\//g, ""), dur: "static"}];  // 部品 ultSymAs
   if ((m = x.match(/^(.*?)自分の(.*?)⟦極⟧スピリットカードの召喚条件を無視する$/))) { const f = parseDesc(m[1] + m[2] + "⟦極⟧"); return f && [{op: "flag", tgt: "rule", who: "me", k: "ultNoCond", f, dur: "static"}]; }  // 部品 ultNoCond
   if ((m = x.match(/^このターン中、(.+)$/))) { const r = sentence(m[1]); if (r && r.length && r.every(t => t.op === "flag" && t.tgt === "rule")) return r; }  // 決まりの文は、手順として行うとこのターン中の決まりになる（engine.js flag）
@@ -1482,8 +1485,9 @@ function sentence0(x) {
 
 // 本文（複数の文）→ 手順。▶ の前はコスト
 // 読めない文は note（そこで止めて、その文だけ手動で処理してもらう）にする。読めた手順が1つも無ければ null
-const REAL = new Set(["rsvAllTrash", "soulMark", "soulGone", "selfToReserve", "qidouKill", "openBoth", "openBottom", "skipRefreshNext", "pool", "uguardIt", "uTrTo", "skipRefresh", "tcPay", "underMoveKill", "redistApply", "braveSplit", "openDuel", "burstPeekColor", "trashToDeck", "discardAlt", "guardKill", "borrowUtrig", "endExtra", "opDeckPeek", "bpCmpMark", "markCores", "underSelf", "bunMerge", "burstHand", "evFire", "costmod", "uTrTo", "tenkai", "extraTurn", "selfUtrig", "scry", "duel", "braveOff", "myunit", "myunitWhen", "song", "winGame", "deckPeek", "kouPick", "kouBack", "mirageDiscard", "godPay", "cnt", "kouDiscard", "magicField", "utrig", "xu", "xuHit", "under", "burstFlash", "coreTake", "noflash", "tenshouAlt", "sel", "tsel", "hsel", "act", "bp", "bpall", "rmcore", "addcore", "draw", "life", "mill", "open", "pick", "pay", "hand",
+const REAL = new Set(["evoW7", "evoDoneW7", "selAccW7", "opDoW7", "rsvAllTrash", "soulMark", "soulGone", "selfToReserve", "qidouKill", "openBoth", "openBottom", "skipRefreshNext", "pool", "uguardIt", "uTrTo", "skipRefresh", "tcPay", "underMoveKill", "redistApply", "braveSplit", "openDuel", "burstPeekColor", "trashToDeck", "discardAlt", "guardKill", "borrowUtrig", "endExtra", "opDeckPeek", "bpCmpMark", "markCores", "underSelf", "bunMerge", "burstHand", "evFire", "costmod", "uTrTo", "tenkai", "extraTurn", "selfUtrig", "scry", "duel", "braveOff", "myunit", "myunitWhen", "song", "winGame", "deckPeek", "kouPick", "kouBack", "mirageDiscard", "godPay", "cnt", "kouDiscard", "magicField", "utrig", "xu", "xuHit", "under", "burstFlash", "coreTake", "noflash", "tenshouAlt", "sel", "tsel", "hsel", "act", "bp", "bpall", "rmcore", "addcore", "draw", "life", "mill", "open", "pick", "pay", "hand",
   "stayMagic", "pickMod", "hitOnceGame", "flag", "summon", "token", "usemagic", "delay", "movecore", "soulto", "selfmill", "rsv2life", "magicback", "selev", "runkw", "unblockEvBp", "pickcolor", "soulmove", "handall", "lifeguard", "num", "selfback", "cancelfx", "choice", "symas", "endbattle", "kouboh", "designate", "skipRefresh", "rsvmove", "deadCoreMove", "turnRule", "coreToVoid", "revive", "burstSet", "burstDiscard", "burstReveal", "skipMainNext", "battleRule", "braveKill", "fushiFree", "turnTrig", "bunshin", "temoto"]);
+for (const x of ["repW6", "repEndW6", "countEachW6", "selKillerW6", "copyKillMagicW6", "batchUseW6", "reviveBatchW6", "runTrigW6", "sideCoreW6"]) REAL.add(x);  // 9期 W6 の手順
 function splitText(text) {  // 。と▶で切る（“”の中は切らない）
   const out = []; let cur = "", q = 0;
   for (const ch of text) {
@@ -1797,10 +1801,20 @@ function parseLine0(line, idx) {
     const temoto = /この効果発揮後、このカードはオープンして手元に置く/.test(m[4]), rest = m[4].replace(/この効果発揮後、このカードはオープンして手元に置く。?/, "").trim();
     const st0 = rest ? body(rest) : [];
     ab.kind = "activated"; ab.zone = "hand"; ab.act = [m[1]]; ab.accel = true; ab.text = s;
-    ab.steps = st0 && [{op: "pay", n: +m[2], reds: [...m[3]].filter(ch => "赤紫緑白黄青".includes(ch))}].concat(st0, temoto ? [{op: "temotoSelf"}] : []);
+    ab.steps = st0 && [{op: "pay", n: +m[2], reds: [...m[3]].filter(ch => "赤紫緑白黄青神◇".includes(ch))}].concat(st0, temoto ? [{op: "temotoSelf"}] : []);  // 神・◇ も軽減シンボルに数える（9期 W5 SD44。engine symbolMatches が神シンボル・◇を見る）
     if (!ab.steps) ab.kind = "other";
     return ab;
   }
+  // 9期 W8【チェンジ】：［フラッシュ/メイン］【チェンジ】コストN色色（この効果は手札から使用できる）本文。この効果発揮後、このカードを破棄するか、〈対象〉と回復状態で入れ替える。（バトル中ならバトルを続ける。）
+  //   → 手札から使う起動効果（zone hand・change）。手順：pay（コストN・軽減シンボル。手札のコストを変える効果は受けない：Q&A CB04-027）→ 本文 → changeSelW8（入れ替える自分のスピリットを選ぶ。選ばなければ破棄）→ changeDoW8
+  if ((m = s.match(/^\[(フラッシュ|メイン)\]【チェンジ】コスト[:：]?(\d+)([赤紫緑白黄青◇神]*)[（(]この効果は手札から使用できる[）)](.*?)この効果発揮後、このカードを破棄するか、(.+?)と回復状態で入れ替える。(?:バトル中ならバトルを続ける。?)?$/))) {
+    const tf = changeDescW8(m[5]), st0 = m[4].trim() ? changeBodyW8(body(m[4].trim())) : [];
+    ab.kind = "activated"; ab.zone = "hand"; ab.act = [m[1]]; ab.change = true; ab.text = s;
+    ab.steps = st0 && tf && [{op: "pay", n: +m[2], reds: [...m[3]].filter(ch => "赤紫緑白黄青".includes(ch))}].concat(st0, [{op: "changeSelW8", f: tf}, {op: "changeDoW8"}]);
+    if (!ab.steps) ab.kind = "other";
+    return ab;
+  }
+  { const r9 = change9W5(s, ab); if (r9) return r9; }  // 9期 担当 W5【チェンジ】（SD42）
   // 6期《召喚条件：…》：アルティメットを召喚できる条件（engine.js ultCondOk）。「AとB」は両方・「A か、B」はどちらか
   if ((m = s.match(/^《召喚条件[:：](.+)》$/))) {
     ab.kind = "summonCond"; ab.text = s; if (m[1] === "無し") { ab.steps = []; return ab; }
@@ -1949,6 +1963,7 @@ function parseLine0(line, idx) {
   if (ab.act && ab.act.includes("アタック") && steps && steps.some(t => t.op === "act" && t.what === "deck_bottom" && t.tgt === "self" && t.pre)) { const tag = arr => { for (const t of arr) { if (t.op === "summon") t.via = "onstage"; if (t.steps) tag(t.steps); } }; tag(steps); }  // 6期【オンステージ】（「アタックするかわりにデッキの下に戻すことで▷召喚」）：召喚したスピリットに via onstage（「【オンステージ】で召喚された時」）
   if (ab.kw === "ショーアップ" && steps) { const tag = arr => { for (const t of arr) { if (t.op === "summon") t.via = "showup"; if (t.steps) tag(t.steps); } }; tag(steps); }  // 7期【ショーアップ】：この効果で召喚したスピリットに via showup（「【ショーアップ】で召喚していた時」用）
   if (ab.kw === "招雷" && steps) { const tag = arr => { for (const t of arr) { if (t.op === "summon") t.via = "shourai"; if (t.steps) tag(t.steps); } }; tag(steps); }  // 6期【招雷】：この効果で召喚したスピリットに via shourai（「【招雷】で召喚された」用）
+  if (steps && /【フレンド[：:]/.test(line) && steps.some(t => t.op === "open") && steps.some(t => t.op === "summon")) { friendSteps(steps); ab.friend = true; }  // 8期【フレンド】
   if (ab.act) { ab.kind = "activated"; ab.steps = steps; return ab; }
   if (ab.trig) {
     // 期間つきでなく、本文に「〜時、」が無いものだけ自動にする
@@ -2397,7 +2412,7 @@ const isEra6 = no => !!no && (ERA6.test(no) || ERA6_PROMO.test(no));
 // 7期（ソウルコア編〜。BS31 以降・SD29〜・BSC20〜・P15〜。煌臨・契約・創界神・ミラージュ・顕現が入る。2026-12-15 ユーザー「7期実装とデバッグ」）
 // 7期の範囲の終わりは未確認（BS31〜BS59 を候補として並べ、弾単位で整備して公開する）。isEra7＝候補すべて（読めない行の洗い出し用）。
 // ERA7_OPEN＝デバッグが済んで公開した弾の接頭辞（例 "BS31"）。エターナル7期（eternal7）のデッキにはこの弾のカードだけが入る（弾を足す＝公開）。
-const ERA7 = /^(?:BS(?:3[1-9]|[45]\d)|SD(?:29|3\d)|BSC(?:2\d|3\d))-/;
+const ERA7 = /^(?:BS(?:3[1-9]|[45]\d)|SD(?:29|3\d|4[0-4])|BSC(?:2\d|3\d)|CB0[124])-/;  // 9期（煌臨編）の SD40〜SD44・CB01・CB02・CB04 を 2026-12-23 に足した（packs.sort_order で煌臨編の範囲）
 const ERA7_PROMO = /^P1[5-9]-/;
 const isEra7 = no => !!no && (ERA7.test(no) || ERA7_PROMO.test(no));
 const ERA7_OPEN = ["BS31", "BS32", "BS33", "BS34", "BS35", "BS36", "BS37", "BS38", "BS39", "BS40", "BS41", "BS42", "BS43", "BS44", "BS45", "BS46", "BS47", "BS48", "BS49", "BS50", "BS51", "BS52", "BS53", "BS54", "BS55", "BS56", "BS57", "BS58", "BS59", "BSC22", "BSC23", "BSC24", "BSC25", "BSC26", "BSC28", "BSC29", "BSC30", "BSC31", "BSC32", "BSC33", "BSC34", "BSC35", "BSC37", "BSC39", "P16", "P17", "P18", "P19", "SD29", "SD30", "SD31", "SD32", "SD33", "SD34", "SD35", "SD36", "SD37", "SD38", "SD39", "BSC20", "BSC21", "P15"];  // BS33〜BS37 は 2026-12-19 v5.70 で公開（読めない行 0・カードごとの試験の失敗は《封印時》の場面など8件）／SD29〜SD39・BSC20・BSC21・P15 は v5.71 で公開（手動の理由は文の型から付けた。試験の失敗3＝《封印時》・【煌臨中】の場面）
@@ -2469,6 +2484,7 @@ function normalize(eff, old = false, no = "") {
   if (old && (isEra4(no) || isEra56(no))) for (const [a, b] of OLD4) t = t.replace(a, b);
   // 5期【連鎖：条件《色シンボル》】（自分の色シンボルがあるとき、下の効果を続けて発揮する）色：効果 → 直前の文の続き「自分の色シンボルがあるなら、効果」（前の効果が不発でも続く。2026-12-14）
   if (old && isEra56(no)) t = t.replace(/『(召喚時|破壊時|アタック時|ブロック時)』効果を持(つ|たない)/g, "$1効果を持$2");  // 見出しの『召喚時』と区別する（5期）
+  if (isEra7(no)) t = norm9W5(t);  // 9期 担当 W5：【連鎖：条件《神シンボル》】・【アクセル】コストの文字（SD44）・【チェンジ】の見出しと本文をつなぐ（SD42）
   if ((old && isEra56(no)) || isEra7(no)) { t = t.replace(/L[ｖv]/g, "Lv").replace(/\n*【連鎖：条件《([赤紫緑白黄青\/究極]+)シンボル》】(?:\n[（(][^）)\n]*[）)])?\n?((?:(?:[赤紫緑白黄青]+(?:・究極)*|究極(?:・究極)*)：[^\n]*\n(?=(?:[赤紫緑白黄青]+(?:・究極)*|究極(?:・究極)*)：))*(?:[赤紫緑白黄青]+(?:・究極)*|究極(?:・究極)*)：[^\n]*)/g, (m, cs, body) => body.trim().split("\n").map(l => l.trim().replace(/^([赤紫緑白黄青]*(?:・?究極)*)：(.*)$/, (x, k, rest) => { const k0 = k.replace(/・?究極/g, ""), uN = (k.match(/究極/g) || []).length, pre = uN ? `自分の${k0 ? k0 + "/" : ""}極シンボルが${uN > 1 ? uN + "つ以上" : ""}あるなら、` : "自分の" + [...new Set(k)].map(c => { const n = [...k].filter(y => y === c).length; return n > 1 ? `${c}シンボルが${n}つ以上あるなら、` : `${c}シンボルがあるなら、`; }).join("自分の"); return pre + rest.split("。").map((x, i) => i === 0 || x === "" || /^(?:または、|ただし、|この効果は)/.test(x) ? x : pre + x.replace(/^その後、/, "")).join("。"); })  // 2文目以降も同じ条件の中に入れる（「その後、」は外す。5期 BS19-X03・BS20-033）
     ).join("")); }  // 6期「白白：」＝白シンボル2つ以上
   if (old && isEra34(no)) for (const [a, b] of OLD3) t = t.replace(a, b);
@@ -2542,7 +2558,7 @@ function era7Tail(t) {
     const ln = L[i].trim();
     if (!ln) continue;
     if (/^[（(][^\n]*[）)]$/.test(ln)) { L[i] = ""; continue; }
-    if ((/^[\[『【《〔◆]/.test(ln) && !/^【起導】でこのバースト/.test(ln) && !/^【ソウルドライブ】/.test(ln)) || last < 0 || /^《召喚条件[:：][^\n]*》$/.test(L[last].trim()) || (!/。/.test(L[last]) && !/【アクセル】コスト[^\n]*）$/.test(L[last]) && !/、$/.test(L[last].trim()) && !/^(?:【セット中】)?\[フラッシュ\]『[^』]+』$/.test(L[last].trim()) && !/（この効果は、フィールドにいるなら、使用できない）$/.test(L[last].trim()))) { last = i; continue; }
+    if ((/^[\[『【《〔◆]/.test(ln) && !/^【起導】でこのバースト/.test(ln) && !/^【ソウルドライブ】/.test(ln)) || last < 0 || /^《召喚条件[:：][^\n]*》$/.test(L[last].trim()) || (!/。/.test(L[last]) && !/【アクセル】コスト[^\n]*）$/.test(L[last]) && !/【チェンジ】コスト[^\n]*[）)]$/.test(L[last]) && !/、$/.test(L[last].trim()) && !/^(?:【セット中】)?\[フラッシュ\]『[^』]+』$/.test(L[last].trim()) && !/（この効果は、フィールドにいるなら、使用できない）$/.test(L[last].trim()))) { last = i; continue; }
     L[last] = L[last].replace(/\s+$/, "") + ln; L[i] = "";
   }
   let out = L.join("\n");
@@ -4869,7 +4885,18 @@ function fixAbs(no, abs) {
 let SPLIT_ON = false;  // splitRenyo は 6期のカードを読むときだけ（ほかの期の結果を変えない）
 function parseFace(f) {
   SPLIT_ON = !!f.no && (isEra7(f.no) || isEra6(f.no) || isEra5(f.no) || /カウント|煌臨|魂状態|顕現|ミラージュ/.test(f.effect || ""));  // 連用形で分ける読み方は5期・6期だけ
-  try { return wuTrig(fusedLv(f, markBoth(parseFace0(f)))); } finally { SPLIT_ON = false; }
+  try { return braveSides(f, wuTrig(fusedLv(f, markBoth(parseFace0(f))))); } finally { SPLIT_ON = false; }
+}
+// 左右合体ブレイヴ（8期 W4）：【右合体時】の下の効果は side "R"、【左合体時】の下は "L"（両方書きの見出しは side なし）。その側の文だけを残して読み、同じ行の能力に印を付ける
+function braveSides(f, abs) {
+  const raw = f.effect || "";
+  if (!/ブレイヴ/.test(f.category || "") || !/【[左右]合体[時中]】/.test(raw)) return abs;
+  const L = raw.split("\n"); let cur = null;
+  const sec = L.map(l => { const m = l.match(/^【([^】]*合体[時中])】/); if (m) cur = m[1].includes("/") ? null : m[1][0] === "右" ? "R" : m[1][0] === "左" ? "L" : null; return cur; });
+  const lines = s => new Set(parseFace0(Object.assign({}, f, {effect: L.map((l, i) => sec[i] === s ? l : "").join("\n")})).map(a => a.line));
+  const R = lines("R"), Lf = lines("L");
+  for (const a of abs) if (R.has(a.line) !== Lf.has(a.line)) a.side = R.has(a.line) ? "R" : "L";
+  return abs;
 }
 // 【WUトリガー】の効果で、本文が「ヒットしたUトリガー1回につき、…」から始まるもの（BS28-X03 アルティメット・ムゲンドラゴンほか）は、
 // 本文に「Uトリガーがヒットしたとき」が無いので、WUトリガー（相手のデッキの上から2枚）を行う手順が入らなかった。先頭に utrig n:2 を足す（2026-12-21）
@@ -4922,9 +4949,9 @@ function parseFace0(f) {
   for (const a of out) if (a.asMagic && a.steps && a.steps[0] && a.steps[0].op === "pay") a.steps[0] = {op: "pay", n: f.cost || 0, reds: [...(f.reduction || "")].filter(ch => "赤紫緑白黄青".includes(ch))};  // asMagic：カード自身のコスト・軽減シンボルを払う
   if ((isEra7(f.no) || isEra6(f.no)) && MANUAL7[f.no]) manual7(f.no, out);  // 6期・7期：手動扱いの効果（理由つき。MANUAL7）
   if (/【連鎖：/.test(f.effect || "")) for (const a of out) for (const t of a.steps || []) if (t.op === "if" && t.c && t.c.t === "sym_ge" && !t.chain) t.chain = t.c.c;  // 【連鎖】の色シンボルの条件に印（engine.js：発揮したら出来事 chain。BS23-027・033）
-  if (/ブレイヴ/.test(f.category || "")) { for (const a of out) if (/《合体時》/.test(a.line || "")) a.fused = true; }  // ブレイヴの《合体時》：合体スピリットの効果（engine.js fieldAbs）
-  else if (/スピリット|アルティメット/.test(f.category || "")) { for (const a of out) if (/^\s*《合体時》/.test(a.line || "")) a.fused = true; }  // スピリット自身の《合体時》：合体している間だけ（engine.js fieldAbs。3期 天王神龍スレイ・カエルスで見つけた）
-  for (let i = 0; i + 1 < out.length; i++) if (/^\s*《合体時》(?:\s*【[^】]*】)*\s*$/.test(out[i].line || "") && !/^\s*(《|\[Lv|［Lv)/.test(out[i + 1].line || "")) out[i + 1].fused = true;  // 見出しだけの《合体時》の行に続く、見出しの無い次の行も合体時の効果（5期 BS21-063・BS22-061・BS22-063 ほか10枚）
+  if (/ブレイヴ/.test(f.category || "")) { for (const a of out) if (/《合体時》|^\s*【合体中】/.test(a.line || "")) a.fused = true; }  // 【合体中】（9期〜の書き方。《合体時》と同じ扱い。9期 W5 SD44-RV003・RV004）  // ブレイヴの《合体時》：合体スピリットの効果（engine.js fieldAbs）
+  else if (/スピリット|アルティメット/.test(f.category || "")) { for (const a of out) if (/^\s*(?:《合体時》|【合体中】)/.test(a.line || "")) a.fused = true; }  // スピリット自身の《合体時》：合体している間だけ（engine.js fieldAbs。3期 天王神龍スレイ・カエルスで見つけた）
+  for (let i = 0; i + 1 < out.length; i++) if (/^\s*(?:《合体時》|【合体中】)(?:\s*【[^】]*】)*\s*$/.test(out[i].line || "") && !/^\s*(《|\[Lv|［Lv)/.test(out[i + 1].line || "")) out[i + 1].fused = true;  // 見出しだけの《合体時》の行に続く、見出しの無い次の行も合体時の効果（5期 BS21-063・BS22-061・BS22-063 ほか10枚）
   return out;
 }
 
@@ -4990,6 +5017,8 @@ function sentence7(x) {
   if (/^相手の(?:⟦[両極]⟧)?スピリットは、?可能ならブロックする$/.test(x)) return [{op: "flag", tgt: "self", k: "forceBlock", v: {bf: {}}, dur: "battle"}];
   if ((m = x.match(/^このカードは系統：「([^」]+)」を持つ$/))) return [{op: "flag", tgt: "self", k: "famAlso", v: m[1], dur: "static", anyZone: true}];  // 部品 famAlso（engine.js makeFace が families に足す）
   if ((m = x.match(/^このカードはカード名：「([^」]+)」としても扱う$/))) return [{op: "flag", tgt: "self", k: "nameAs", v: m[1], dur: "static", anyZone: true}];
+  if ((m = x.match(/^このスピリット\/スピリットカードはカード名：「([^」]+)」としても扱う$/))) return [{op: "flag", tgt: "self", k: "nameAs", v: m[1], dur: "static", anyZone: true}];  // 9期 W6（CB01-015 ほか）：手札・トラッシュでも
+  if (/^このカードはデッキに何枚でも入れることができる$/.test(x)) return [{op: "flag", tgt: "self", k: "deckAny", dur: "static", anyZone: true}];  // 9期 W6（CB01-032）：デッキを組むときの決まり（engine.js checkDeck）
   if ((m = x.match(/^このネクサスのシンボルは([赤紫緑白黄青])としても扱う$/))) return [{op: "flag", tgt: "self", k: "symColorAs", v: m[1], dur: "static"}];
   if ((m = x.match(/^(.*?)自分の(.*?)スピリットすべては、?相手の効果では、?(?:フィールドから)?手札\/デッキに戻らない$/))) { const f = parseDesc(m[1] + m[2]); return f && [{op: "flag", tgt: "rule", who: "me", k: "noBounceField", deck: true, opOnly: true, f, dur: "static", text: "相手の効果では手札/デッキに戻らない"}]; }  // 部品 noBounceField の opOnly（相手の効果だけ）
   if ((m = x.match(/^自分の((?:スピリット|ブレイヴ|マジック)(?:\/(?:スピリット|ブレイヴ|マジック))*)の「BP破壊効果」の上限を\+(\d+)する$/))) return [{op: "flag", tgt: "rule", who: "me", k: "bpDestroyUp", v: +m[2], kinds: m[1].split("/").map(k => KIND7[k]), dur: "static", text: `BP破壊効果の上限+${m[2]}`}];  // 部品 bpDestroyUp（engine.js sel：直後が破壊の「BP○○以下」の指定の上限を足す）
@@ -5462,22 +5491,8 @@ const MANUAL7 = (typeof process !== "undefined" && process.env && process.env.NO
   // ===== 7期 SD29〜SD39・BSC20・BSC21・P15（2026-12-19。理由は文の型から付けた）
   "SD33-010": [[/札にある本来のコストが8以上のスピリット/, "コストを書き換える仕組みが無い"]],
   "SD33-011": [[/果で自分のスピリットが消滅した時、自分の/, "この出来事の読み取りが無い"]],
-  "SD34-008": [[/札かトラッシュにある系統：「異魔神」を持/, "この文を自動で処理する部品が無い"], [/リットが合体しているブレイヴの《合体時》/, "合体に関わるこの効果の読み取りが無い"]],
-  "SD34-010": [[/ピリット\/アルティメットのコア4個を、相/, "この文を自動で処理する部品が無い"], [/相手のスピリット1体のコア2個を相手のト/, "アタック・ブロックの代償の仕組みが無い"]],
-  "SD34-011": [[/ッキの上から5枚をオープンできる。その中/, "この文を自動で処理する部品が無い"], [/揮した自分のスピリットすべては、自分のト/, "この文を自動で処理する部品が無い"]],
-  "SD34-012": [[/ラッシュにあるコスト3以下のスピリットカ/, "この文を自動で処理する部品が無い"]],
   "SD34-013": [[/両⟧自分のスピリット1体を指定する。それ/, "バーストに関わるこの効果の読み取りが無い"]],
-  "SD35-008": [[/遊精」\/「爪鳥」を持つ自分のスピリットが/, "この出来事の読み取りが無い"]],
-  "SD35-011": [[/らコアを自分のリザーブに置かないことで▷/, "この文を自動で処理する部品が無い"]],
-  "SD35-013": [[/ン中、自分のスピリット1体をBP\+300/, "この出来事の読み取りが無い"]],
-  "SD35-014": [[/ッキの上から3枚をオープンする。その中の/, "バーストに関わるこの効果の読み取りが無い"]],
   "SD35-015": [[/【連鎖：条件《白シンボル》】/, "【連鎖】の色の条件の書き方が読めない"]],
-  "SD35-X01": [[/\[フラッシュ\]《神速封印》/, "《封印》に関わるこの効果の読み取りが無い"], [/るこのスピリットカードは、召喚コストの支/, "手札・トラッシュ・デッキから誘発する召喚の仕組みが無い"]],
-  "SD36-002": [[/ルティメットカードを召喚する時、このスピ/, "この文を自動で処理する部品が無い"], [/リットに赤と緑のシンボル1つずつを追加す/, "シンボルを変える・数えるこの効果の仕組みが無い"]],
-  "SD36-004": [[/\/緑のスピリットが持つ『召喚時』効果すべ/, "この文を自動で処理する部品が無い"]],
-  "SD36-005": [[/このネクサスの色とシンボルは緑としても扱う/, "シンボルを変える・数えるこの効果の仕組みが無い"], [/ルティメットカードを召喚する時、このネク/, "この文を自動で処理する部品が無い"]],
-  "SD36-X02": [[/リットのソウルコアをゲームから除外すると/, "【ソウルドライブ】の読み取りが足りない"], [/リットの【ソウルドライブ】の効果発揮後、/, "【ソウルドライブ】の読み取りが足りない"]],
-  "SD36-X03": [[/ーがヒットした時、相手のスピリット\/アル/, "リフレッシュステップを追加で行う仕組みが無い"]],
   "SD37-002": [[/砲撃】\/【煌砲撃】でオープンするカードを/, "【砲撃】を変える効果の仕組みが無い"]],
   "SD37-006": [[/ラッシュの《煌臨》を持つスピリットカード/, "《煌臨》に関わるこの効果の読み取りが無い"]],
   "SD37-007": [[/】の自分のスピリットすべては、相手によっ/, "《煌臨》に関わるこの効果の読み取りが無い"]],
@@ -5518,89 +5533,14 @@ const MANUAL7 = (typeof process !== "undefined" && process.env && process.env.NO
   // ===== BS29（2026-12-19）
   "BS29-X02": [[/究極・究極/, "【究極・究極】の仕組みが無い"]],
   // 7期 BS38（2026-12-19 v5.73）：仕組みを先に作ったあとの残り（理由は scratch/int/automan.js の型）
-  "BS38-002": [[/寅の十二神皇リボル・ティーガ\]の効果でオ/, "オープンされたカードを召喚する仕組みが無い"]],
-  "BS38-006": [[/寅の十二神皇リボル・ティーガ\]の効果でオ/, "オープンされたカードを召喚する仕組みが無い"]],
-  "BS38-012": [[/の異なる、カード名に「四騎龍」と入ってい/, "この文を自動で処理する部品が無い"]],
-  "BS38-016": [[/るこのスピリットカードは、系統：「死竜」/, "手札・トラッシュ・デッキから誘発する召喚の仕組みが無い"]],
-  "BS38-037": [[/札にある\[申の十二神皇ハヌマーリン\]を召/, "手元のカードを使う効果の仕組みが無い"]],
-  "BS38-039": [[/漂精」を持つ自分のスピリットがコスト4以/, "この文を自動で処理する部品が無い"]],
   "BS38-046": [[/トの低い相手のスピリット\/アルティメット/, "この文を自動で処理する部品が無い"]],
-  "BS38-047": [[/ッキを上から、アタックしているスピリット/, "バーストに関わるこの効果の読み取りが無い"]],
-  "BS38-051": [[/ザーブのソウルコアをゲームから除外すると/, "【ソウルドライブ】の読み取りが足りない"]],
-  "BS38-053": [[/ーがヒットした時、相手のスピリットすべて/, "XUトリガーの仕組みが無い"], [/ガーがヒットした時、疲労状態の相手のスピ/, "XUトリガーの仕組みが無い"]],
-  "BS38-057": [[/たUトリガー1回につき、自分の手札\/トラ/, "この文を自動で処理する部品が無い"]],
-  "BS38-061": [[/トリガーがヒットした時、ヒットしたUトリ/, "この出来事の読み取りが無い"]],
-  "BS38-068": [[/ピリット1体を指定する。それのコア1個を/, "この出来事の読み取りが無い"]],
-  "BS38-069": [[/ピリット1体を破壊する。自分はデッキから/, "この文を自動で処理する部品が無い"]],
-  "BS38-072": [[/ピリット1体を回復させる。このターン中、/, "この出来事の読み取りが無い"]],
   "BS38-076": [[/ーする。その後、自分の手札2枚を破棄する/, "バーストに関わるこの効果の読み取りが無い"]],
   "BS38-CP01": [[/イヴの左右に系統：「神皇」を持つスピリッ/, "異魔神ブレイヴの左右の合体の仕組みが無い"]],
   "BS38-CP02": [[/イヴの左右に系統：「神皇」を持つスピリッ/, "異魔神ブレイヴの左右の合体の仕組みが無い"]],
   "BS38-CP03": [[/イヴの左右に系統：「神皇」\/「十冠」を持/, "異魔神ブレイヴの左右の合体の仕組みが無い"]],
-  "BS38-CP04": [[/スト発動時に消滅\/破壊された、自分のトラ/, "【起導】に関わるこの効果の読み取りが無い"]],
-  "BS38-CP06": [[/のバーストは、\[相手のスピリット\/アルテ/, "バーストに関わるこの効果の読み取りが無い"], [/ている自分のバーストが、相手によって破棄/, "バーストに関わるこの効果の読み取りが無い"]],
-  "BS38-CP08": [[/札にある、系統：「異合」を持つスピリット/, "この文を自動で処理する部品が無い"]],
   "BS38-RV X01": [[/リットは異魔神ブレイヴを左右に1つずつ合/, "異魔神ブレイヴの左右の合体の仕組みが無い"]],
-  "BS38-RV X02": [[/でトラッシュに置かれる、ソウルコア以外の/, "《封印》に関わるこの効果の読み取りが無い"]],
-  "BS38-RV X03": [[/神皇」\/「十冠」を持つ自分のスピリットが/, "この出来事の読み取りが無い"], [/レイヴとの合体時、このスピリットのアタッ/, "異魔神ブレイヴの左右の合体の仕組みが無い"]],
-  "BS38-RV X05": [[/神皇」\/「十冠」を持つ自分のスピリットが/, "この出来事の読み取りが無い"]],
   "BS38-RV X06": [[/以上のスピリット状態の自分の異魔神ブレイ/, "異魔神ブレイヴの左右の合体の仕組みが無い"]],
-  "BS38-RV007": [[/\]【アクセル】コスト4紫紫（この効果は手/, "【アクセル】を変える・使う効果の仕組みが無い"]],
-  "BS38-RV010": [[/シュ\]【ソウル神速】『お互いのアタックス/, "【ソウル神速】の仕組みが無い"], [/るこのスピリットカードは、リザーブのソウ/, "手札・トラッシュ・デッキから誘発する召喚の仕組みが無い"]],
-  "BS38-RV012": [[/リットカードが手元にあるなら、お互いのデ/, "手元のカードを使う効果の仕組みが無い"]],
-  "BS38-RV015": [[/で召喚したスピリット1体につき、ボイドか/, "《封印》に関わるこの効果の読み取りが無い"]],
-  "BS38-RV025": [[/たスピリットを分離し、そのスピリットだけ/, "合体に関わるこの効果の読み取りが無い"]],
-  "BS38-RV028": [[/以下のスピリット\/アルティメットがアタッ/, "この出来事の読み取りが無い"]],
-  "BS38-RV031": [[/イフのコア1個を自分のトラッシュに置くこ/, "《封印》に関わるこの効果の読み取りが無い"]],
-  "BS38-RV033": [[/復した赤\/緑\/白\/青のスピリットすべてを/, "この文を自動で処理する部品が無い"]],
-  "BS38-RV035": [[/召喚時』効果は発揮されない。自分が封印中/, "《封印》に関わるこの効果の読み取りが無い"]],
-  "BS38-RV037": [[/ピリット\/アルティメット1体を疲労させる/, "この文を自動で処理する部品が無い"]],
-  "BS38-RV038": [[/ン中、相手の効果と、相手のコスト4以上の/, "《封印》に関わるこの効果の読み取りが無い"]],
-  "BS38-RV039": [[/ン中、スピリット\/アルティメット1体は効/, "効果を失わせるこの書き方の読み取りが無い"]],
-  "BS38-X01": [[/シュ\]【アクセル】コスト4赤赤白（この効/, "【アクセル】を変える・使う効果の仕組みが無い"]],
-  "BS38-X04": [[/\[《バースト封印》：自分のライフ減少後\]/, "《封印》に関わるこの効果の読み取りが無い"], [/イフが3以下なら、このスピリットカードを/, "ソウルコアの扱いのこの読み取りが無い"]],
-  "BS38-X05": [[/神皇」\/「十冠」を持つ自分のスピリットが/, "《封印》に関わるこの効果の読み取りが無い"]],
-  "BS38-X06": [[/リットのソウルコアをゲームから除外すると/, "【ソウルドライブ】の読み取りが足りない"]],
-  "BS38-XX01": [[/リットのソウルコアをゲームから除外すると/, "【ソウルドライブ】の読み取りが足りない"]],
-  "BS38-XX02": [[/札にあるスピリットカード\/マジックカード/, "【アクセル】を変える・使う効果の仕組みが無い"]],
   // 7期 BS39（2026-12-20 v5.74）：仕組みを先に作ったあとの残り（理由は scratch/int/automan.js の型を見直したもの）
-  "BS39-007": [[/ウルコアが除外されているなら、自分の\[獄/, "【ソウルドライブ】の読み取りが足りない"]],
-  "BS39-009": [[/スト発動時に効果で召喚された相手のスピリ/, "バーストに関わるこの効果の読み取りが無い"]],
-  "BS39-012": [[/手札1枚を同時に破棄する。相手の破棄した/, "手札を同時に破棄してコストを比べる仕組みが無い"]],
-  "BS39-014": [[/の相手のスピリット\/アルティメット1体を/, "破壊したスピリットのシンボルを得る仕組みが無い"]],
-  "BS39-017": [[/ルティメットカードを召喚する時、このスピ/, "究極シンボルを足す仕組みが無い"]],
-  "BS39-018": [[/マジックのバースト効果で、メイン\/フラッ/, "バーストに関わるこの効果の読み取りが無い"]],
-  "BS39-021": [[/爪鳥」\/「遊精」を持つ自分のスピリットが/, "フィールドに残る置き換えの仕組みが無い"]],
-  "BS39-023": [[/果名に「神速」と入っている効果を持つスピ/, "コストを書き換える仕組みが無い"]],
-  "BS39-025": [[/コスト3以下のスピリットカード\/アルティ/, "軽減シンボルによる軽減を止める仕組みが無い"]],
-  "BS39-031": [[/リットカードは、自分の\[未の十二神皇グロ/, "手札・トラッシュ・デッキから誘発する召喚の仕組みが無い"], [/ッキが破棄された時、破棄されたスピリット/, "自分のデッキが破棄された時の出来事の仕組みが無い"]],
-  "BS39-036": [[/リットにソウルコアが置かれているなら、自/, "【増食】を変える・使う効果の仕組みが無い"]],
-  "BS39-037": [[/ピリット1体をデッキの下に戻すことで▷相/, "相手のトラッシュのカードを召喚する仕組みが無い"]],
-  "BS39-040": [[/リットカードを召喚する時、系統：「漂精」/, "コストを書き換える仕組みが無い"]],
-  "BS39-042": [[/神皇」\/「十冠」を持つ自分のスピリット1/, "フィールドのスピリットのコストを変える仕組みが無い"]],
-  "BS39-045": [[/効果でアルティメットカードを召喚する時、/, "効果での召喚に条件を付ける仕組みが無い"]],
-  "BS39-053": [[/イヴの左右に系統：「爪鳥」\/「遊精」を持/, "異魔神ブレイヴの左右の合体の仕組みが無い"]],
-  "BS39-058": [[/リットを最高Lvとして扱う。このブレイヴ/, "異魔神ブレイヴの左右の合体の仕組みが無い"]],
-  "BS39-061": [[/札にある系統：「神皇」を持つスピリットカ/, "軽減シンボルの色を変える仕組みが無い"]],
-  "BS39-062": [[/「神速」と入っている効果を使用するとき、/, "ネクサスのコアをリザーブにあるものとして扱う仕組みが無い"]],
-  "BS39-063": [[/以下の相手のスピリット\/アルティメットの/, "ライフの減り方を変える仕組みが無い"], [/サスにソウルコアが置かれているなら、自分/, "シンボルを変える・数えるこの効果の仕組みが無い"]],
-  "BS39-064": [[/でオープンされたこのネクサスカードは、コ/, "【増食】を変える・使う効果の仕組みが無い"]],
-  "BS39-065": [[/強奪】で、相手のスピリットカードも選べる/, "【アクセル】を変える・使う効果の仕組みが無い"]],
-  "BS39-RV003": [[/この「BP破壊効果」の上限を\+3000する/, "「BP破壊効果」の上限を変える仕組みが無い"]],
-  "BS39-RV006": [[/ているこのカードは相手によって破棄されな/, "セットしたバーストの耐性の仕組みが無い"], [/神皇」\/「妖蛇」を持つ自分のスピリットす/, "フィールドに残る置き換えの仕組みが無い"]],
-  "BS39-RV010": [[/了時、自分の合体スピリットのブレイヴ1つ/, "合体に関わるこの効果の読み取りが無い"]],
-  "BS39-RV019": [[/リットが相手の効果の対象になるとき、この/, "この絞りの耐性の仕組みが無い"]],
-  "BS39-RV033": [[/「装甲」と入っている効果を持つ自分のスピ/, "【装甲】の指定の色を見る耐性の仕組みが無い"]],
-  "BS39-RV X02": [[/ピリット\/アルティメットすべてのコア1個/, "「次の自分のスタートステップまで」の期間の仕組みが無い"]],
-  "BS39-RV X03": [[/系統：「遊精」\/「爪鳥」\/「異魔神」を持/, "系統を持たないカードを疲労状態で召喚させる仕組みが無い"], [/ト\/アルティメットすべてのコアは、取り除/, "コアを取り除けなくする仕組みが無い"]],
-  "BS39-RV X04": [[/神皇」を持つ自分のスピリットすべてに“【/, "この絞りの耐性の仕組みが無い"]],
-  "BS39-RV X06": [[/リットの効果で相手のデッキからスピリット/, "この出来事の読み取りが無い"], [/リットが回復状態の間、相手のライフを減ら/, "回復状態の間ライフを減らせない制限の仕組みが無い"]],
-  "BS39-X01": [[/神皇」\/「十冠」を持つ自分のスピリットと/, "数を決めて好きなだけ破壊し、指定アタックとライフを減らす組み合わせの仕組みが無い"]],
-  "BS39-X02": [[/神皇」を持つ自分のスピリットがアタックし/, "ブロックにコストを課す仕組みが無い"]],
-  "BS39-X03": [[/シュ\]【雷神速】『お互いのアタックステッ/, "【雷神速】の仕組みが無い"], [/支払うことで▷系統：「神皇」を持つ自分の/, "このスピリットのコアの数以下からブロックされない仕組みが無い"]],
-  "BS39-X04": [[/リットは、このスピリットの色の相手のスピ/, "この絞りの耐性の仕組みが無い"], [/リットは自分の手元にあるブレイヴカードの/, "手元のカードを使う効果の仕組みが無い"], [/元にある系統：「異魔神」を持つブレイヴカ/, "異魔神ブレイヴの左右の合体の仕組みが無い"]],
-  "BS39-X05": [[/札の【アクセル】\/マジックカードをコスト/, "【アクセル】を変える・使う効果の仕組みが無い"]],
-  "BS39-X06": [[/札すべてを見て、その中のマジックカード1/, "相手のマジックの効果を使う仕組みが無い"], [/3回まで、相手の手札が減った時、系統：「/, "相手の手札が減った時の出来事の仕組みが無い"]],
   // 7期 BS40（2026-12-20 v5.75）：仕組みを先に作ったあとの残り（理由は scratch/int/automan.js の型を見直したもの）
   "BS40-005": [[/リットカードが効果名に「砲撃」を含む効果/, "効果名に「砲撃」を含む効果でオープンされた時の出来事の仕組みが無い"]],
   "BS40-006": [[/の「BP\+」を無視して、BP合計8000/, "ブレイヴの「BP+」を除いたBPの合計の仕組みが無い"]],
@@ -7416,54 +7356,6 @@ const MANUAL7 = (typeof process !== "undefined" && process.env && process.env.NO
   "BSC26-X03": [[/スピリット\/アルティメットすべてのコアは/, "この文を自動で処理する部品が無い"]],
   "BSC26-X04": [[/アが置かれている自分の白のスピリットは相/, "ソウルコアの扱いのこの読み取りが無い"]],
   "BSC26-X05": [[/\/白のスピリットが回復した時、このスピリ/, "この出来事の読み取りが無い"]],
-  "BSC28-001": [[/札にある系統：「衣装」を持つ「レイ・オー/, "この文を自動で処理する部品が無い"]],
-  "BSC28-002": [[/ンド】で召喚された時、相手のスピリット1/, "この出来事の読み取りが無い"]],
-  "BSC28-003": [[/ンド】で召喚された時、ボイドからコア2個/, "この出来事の読み取りが無い"], [/詩姫」を持つコスト5以下の自分のスピリッ/, "この出来事の読み取りが無い"]],
-  "BSC28-006": [[/リットの【フレンド】でスピリットカードを/, "この文を自動で処理する部品が無い"]],
-  "BSC28-007": [[/リットの【フレンド】でスピリットを召喚し/, "この出来事の読み取りが無い"]],
-  "BSC28-010": [[/ニーハーツ】を持つ自分のスピリット1体に/, "この文を自動で処理する部品が無い"]],
-  "BSC28-011": [[/で破壊された時、このスピリットは疲労状態/, "フィールドに残る置き換えの仕組みが無い"]],
-  "BSC28-012": [[/ブロックするならスピリット2体か、アルテ/, "この出来事の読み取りが無い"]],
-  "BSC28-016": [[/ムの【フレンド】でオープンされたこのスピ/, "バーストに関わるこの効果の読み取りが無い"], [/リットカードをコストを支払わずに疲労状態/, "バーストに関わるこの効果の読み取りが無い"]],
-  "BSC28-017": [[/リットの【フレンド】発揮後、同じ【フレン/, "この文を自動で処理する部品が無い"]],
-  "BSC28-019": [[/詩姫」を持つスピリット1体につき、ボイド/, "この文を自動で処理する部品が無い"], [/マリモ・イーディス\]スピリットすべては、/, "この絞りの耐性の仕組みが無い"]],
-  "BSC28-020": [[/ンド】で召喚された時、コスト8以下の相手/, "この出来事の読み取りが無い"]],
-  "BSC28-021": [[/ムの【フレンド】でオープンされたこのスピ/, "バーストに関わるこの効果の読み取りが無い"], [/リットカードをコストを支払わずに疲労状態/, "バーストに関わるこの効果の読み取りが無い"]],
-  "BSC28-022": [[/ライトゴシック】を持つ自分のスピリットの/, "この出来事の読み取りが無い"], [/歌】を持つマジックカードがあるなら、この/, "フィールドに残る置き換えの仕組みが無い"]],
-  "BSC28-023": [[/リットの【フレンド】でオープンされた「レ/, "コストを書き換える仕組みが無い"]],
-  "BSC28-024": [[/ィールドにある【歌】を持つマジックカード/, "シンボルを変える・数えるこの効果の仕組みが無い"]],
-  "BSC28-025": [[/ィールドに【歌】を持つマジックカードが3/, "この文を自動で処理する部品が無い"]],
-  "BSC28-027": [[/ィールドにある【歌】を持つマジックカード/, "この文を自動で処理する部品が無い"]],
-  "BSC28-028": [[/ド】を持つ自分のスピリットすべてに“『破/, "この文を自動で処理する部品が無い"]],
-  "BSC28-030": [[/ムの【フレンド】でオープンされたこのスピ/, "この文を自動で処理する部品が無い"]],
-  "BSC28-031": [[/00以下の相手のスピリット1体を破壊する/, "この文を自動で処理する部品が無い"]],
-  "BSC28-032": [[/ィールドにある【歌】を持つマジックカード/, "この出来事の読み取りが無い"]],
-  "BSC28-033": [[/ムの【フレンド】でオープンされたこのスピ/, "この文を自動で処理する部品が無い"]],
-  "BSC28-034": [[/フレンド】でオープンされた【プリティアニ/, "コストを書き換える仕組みが無い"]],
-  "BSC28-037": [[/ソリューツ】を持つ自分のスピリットが効果/, "この出来事の読み取りが無い"]],
-  "BSC28-038": [[/フレンド】でオープンされたこのスピリット/, "この文を自動で処理する部品が無い"]],
-  "BSC28-040": [[/ローリア・シープス」すべては疲労状態でブ/, "この文を自動で処理する部品が無い"]],
-  "BSC28-041": [[/タックによって自分のライフが減るとき、こ/, "ライフの減り方を変える仕組みが無い"]],
-  "BSC28-044": [[/ムの【フレンド】でこのスピリットカードが/, "この出来事の読み取りが無い"], [/ニーハーツ】を持つ自分のスピリットが効果/, "この出来事の読み取りが無い"]],
-  "BSC28-045": [[/フレンド】でオープンされたこのスピリット/, "この文を自動で処理する部品が無い"]],
-  "BSC28-046": [[/フレンド】でオープンされたこのスピリット/, "この文を自動で処理する部品が無い"]],
-  "BSC28-048": [[/フレンド】でオープンされたこのブレイヴカ/, "合体に関わるこの効果の読み取りが無い"], [/べ破壊された時、このスピリットは同じ状態/, "フィールドに残る置き換えの仕組みが無い"]],
-  "BSC28-049": [[/フレンド】でオープンされたこのブレイヴカ/, "合体に関わるこの効果の読み取りが無い"]],
-  "BSC28-050": [[/リットのBP以下の相手のスピリット1体を/, "合体に関わるこの効果の読み取りが無い"]],
-  "BSC28-051": [[/フレンド】でオープンされたこのネクサスカ/, "この文を自動で処理する部品が無い"], [/フレンド】で破棄されるカードを手札に加え/, "この文を自動で処理する部品が無い"], [/フレンド】でスピリットカードがオープンさ/, "コストを書き換える仕組みが無い"]],
-  "BSC28-052": [[/フレンド】でオープンされたこのネクサスカ/, "この文を自動で処理する部品が無い"], [/制服」を持つ疲労状態の自分のスピリットす/, "この出来事の読み取りが無い"]],
-  "BSC28-053": [[/フレンド】でオープンされたこのネクサスカ/, "この文を自動で処理する部品が無い"]],
-  "BSC28-055": [[/ル中、自分のスピリット1体はブロックされ/, "ソウルコアの扱いのこの読み取りが無い"]],
-  "BSC28-056": [[/ーする。その後、自分の手札1枚をデッキの/, "この文を自動で処理する部品が無い"]],
-  "BSC28-057": [[/ル中、相手のスピリットのアタックでは、自/, "ライフの減り方を変える仕組みが無い"]],
-  "BSC28-CP01": [[/リットの【フレンド】でオープンされたカー/, "この文を自動で処理する部品が無い"]],
-  "BSC28-CP02": [[/1回、1コスト支払うことで▷系統：「詩姫/, "合体に関わるこの効果の読み取りが無い"]],
-  "BSC28-X01": [[/ンド】で召喚された時、自分のライフが5に/, "この出来事の読み取りが無い"]],
-  "BSC28-X02": [[/ムの【フレンド】でオープンされたこのスピ/, "バーストに関わるこの効果の読み取りが無い"], [/ラッシュにある系統：「衣装」を持つスピリ/, "バーストに関わるこの効果の読み取りが無い"], [/ピリット2体をデッキの上と下に1体ずつ戻/, "この文を自動で処理する部品が無い"]],
-  "BSC28-X03": [[/の異なる自分のスピリットが3体以上いるな/, "この文を自動で処理する部品が無い"]],
-  "BSC28-X04": [[/ィールドに【歌】を持つマジックカードがあ/, "この文を自動で処理する部品が無い"], [/リアス・ウロヴォルン」が相手によって破壊/, "この出来事の読み取りが無い"]],
-  "BSC28-X05": [[/\[フラッシュ\]/, "この見出しの書き方が読めない"], [/元にあるこのスピリットカードは、【プリテ/, "手元のカードを使う効果の仕組みが無い"], [/果でスピリットカードを召喚する時、回復状/, "この文を自動で処理する部品が無い"]],
-  "BSC28-X06": [[/フレンド】でオープンされたこのスピリット/, "この文を自動で処理する部品が無い"]],
   "BSC29-001": [[/召喚した時、自分の手札にある系統：「異魔/, "異魔神ブレイヴの左右の合体の仕組みが無い"]],
   "BSC29-002": [[/召喚した時、自分の手札にある系統：「異魔/, "異魔神ブレイヴの左右の合体の仕組みが無い"]],
   "BSC29-003": [[/召喚した時、自分の手札にある系統：「異魔/, "異魔神ブレイヴの左右の合体の仕組みが無い"]],
@@ -8048,6 +7940,15 @@ function parseEvent6(c) {
 }
 // ===== 7期（烈火伝：BS31〜34・BSC20〜24・SD29〜32・P15）の手動扱い（MANUAL7）を自動にする（2026-12-22〜。tasks/20261206-個人-3/era7-manual.md・PARTS.md「7期 手動→自動」）
 // sentence7c：文の読み方（sentence0 の先頭で見る）。FIX7C：カードごとの手直し（fixAbs と同じ形。7期のカードだけに使う）
+// 8期【フレンド】の手順：オープン→カード／場の効果（friendOpen・friendTake・friendPm）→召喚（疲労状態・via friend）→残り（friendRest・friendTop）→friendDone
+function friendSteps(st) {
+  const i = st.findIndex(t => t.op === "open");
+  st.splice(i + 1, 0, {op: "friendOpen"}, {op: "if", c: {t: "friend_opt"}, skip: 2}, {op: "may", what: "オープンしたカードの効果を使う（手札に加える／コストを支払わずに召喚・配置する）", skip: 1}, {op: "friendTake"}, {op: "if", c: {t: "friend_pm"}, skip: 2}, {op: "may", what: "ネクサスのソウルコアをトラッシュに置いて、オープンしたカードのコストを±1する", skip: 1}, {op: "friendPm"});
+  for (let k = 0; k < st.length; k++) if (st[k].op === "summon") st[k] = Object.assign({}, st[k], {via: "friend", tapped: true});
+  const r = st.findIndex(t => t.op === "rest" && t.to === "trash");
+  if (r >= 0) st.splice(r, 1, {op: "if", c: {t: "friend_top"}, skip: 2}, {op: "may", what: "オープンしたカードをデッキの上に戻す", skip: 1}, {op: "friendTop"}, {op: "friendRest"});
+  st.push({op: "friendDone"});
+}
 function sentence7c(x) {
   let m;
   if (!x) return null;
@@ -8508,15 +8409,248 @@ const FIX7C_W6 = {
 
 
 // ---- 8期（十二神皇編） 担当 W1（BSC28）の定義（FIX7C と同じ書き方。ほかの担当の表は触らない） ----
+// 補助（W1）：K8S＝常時、K8F＝「【フレンド】でオープンされたこのカードは〜」（zone friend）、K8ST＝場の常時フラグ、K8V＝【オンステージ】/【フレンド】で召喚されたとき
+const K8S = (steps, o) => () => Object.assign({kind: "static", trig: null, ev: null, steps}, o || {});
+const K8F = (act, o) => () => ({kind: "static", zone: "friend", trig: null, lv: null, period: null, steps: [Object.assign({op: "flag", tgt: "self", k: "friendOpen", act, dur: "static"}, o || {})]});
+const K8ST = (tgt, k, o) => Object.assign({op: "flag", tgt, who: "me", k, dur: "static"}, o || {});
+const K8V = (...steps) => () => ({steps: KIF7({t: "or", a: {t: "via", how: "onstage"}, b: {t: "via", how: "friend"}}, ...steps)});
+const K8EV = (ev, steps, o) => () => Object.assign({kind: "event", trig: null, ev, steps}, o || {});
+const K8LIFE = {op: "life", n: 1, to: "void"};
+const K8BURST = (...f) => () => ({kind: "event", trig: null, steps: [{op: "may", what: "バーストを発動する", burst: true}, {op: "burstOpen"}, ...f]});
+const K8BURSTD = (...f) => () => Object.assign(K8BURST(...f)(), {zone: "burst", sburst: true, ev: {ev: "destroyed_any", subj: "mine", byOpAny: true, f: {fam: ["詩姫"]}}});  // 見出しが読めていないバースト「相手による系統：「詩姫」を持つ自分のスピリット破壊後」
+const K8SELF = tapped => [{op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚", free: true, tapped}];
+const K8KILL = [[6, "相手のライフのコア1個をボイドに置く", [K8LIFE]], [4, "相手のアルティメット1体をデッキの下に戻す", [KSEL7("op", "ultimate", 1), KACT7("deck_bottom")]], [3, "相手のスピリット1体かネクサス1つをデッキの下に戻す", [KSEL7("op", "both", 1), KACT7("deck_bottom")]], [2, "相手の合体しているブレイヴ1つをデッキの下に戻す", null]];
+const K8CP02 = () => {  // BSC28-CP02：体数が多い効果から順に「使う？」と聞き、1つだけ発揮する
+  const blocks = K8KILL.map(([n, what, a]) => ({n, what, a: a || KB7("相手の合体しているブレイヴ1つをデッキの下に戻す。")}));
+  let out = [];
+  for (let i = blocks.length - 1; i >= 0; i--) { const b = blocks[i], body = [{op: "may", what: `系統「詩姫」${b.n}体以上：${b.what}`, skip: b.a.length + 1}, ...b.a, {op: "jump", n: out.length}]; out = [{op: "if", c: {t: "count", who: "me", type: "spirit", f: {fam: ["詩姫"]}, min: b.n}, skip: body.length}, ...body, ...out]; }
+  return {once: true, steps: [{op: "pay", n: 1}, ...out]};
+};
 const FIX7C_8W1 = {
+  "BSC28-001": [[/レイ・オーバ」1枚を、コストを支払わずに召喚/, KT7(() => [{op: "hsel", f: {fam: ["衣装"], nameHas: "レイ・オーバ"}, type: "spirit", n: 1, upto: true}, {op: "summon", tgt: "sel", how: "召喚", free: true}])]],
+  "BSC28-002": [[/で召喚された時、相手のスピリット1体を手札に戻し/, K8V(KSEL7("op", "spirit", 1), KACT7("bounce"), {op: "draw", n: 2})]],
+  "BSC28-003": [[/で召喚された時、ボイドからコア2個ずつ/, K8V(KSEL7("me", "spirit", 2, {kw: "シャイニーハーツ"}), {op: "addcore", from: "void", n: 2, to: "sel"})],
+    [/効果で召喚された時、相手のスピリット1体を疲労/, K8EV({ev: "summoned", subj: "mine", f: {fam: ["詩姫"], costMax: 5, byFx: true}}, [KSEL7("op", "spirit", 1), KACT7("tap")])]],
+  "BSC28-006": [[/回復状態で召喚する/, K8S([K8ST("self", "friendUntapped")])]],
+  "BSC28-007": [[/スピリットを召喚した時、BP7000以下/, K8EV({ev: "friend_summon", subj: "self"}, [KSEL7("op", "spirit", 1, {bpMax: 7000}), KACT7("destroy")])]],
+  "BSC28-010": [[/BP-5000/, KT7(() => [KSEL7("op", "spirit", 1), {op: "bp", tgt: "sel", d: -5000, dur: "turn"}, {op: "count", what: "field", who: "me", type: "spirit", f: {kw: "シャイニーハーツ"}, per: 1}, {op: "bp", tgt: "sel", d: -2000, mult: true, dur: "turn"}, {op: "if", c: {t: "sel_f", f: {bpMax: 0}}, skip: 1}, KACT7("destroy")])],
+    [/この効果の「BP-効果」を/, K8S([])]],
+  "BSC28-011": [[/疲労状態で自分のフィールドに残る/, K8S([K8ST("self", "stayRule", {v: {from: ["destroy"], via: "bp", byU: "notUlt", state: "tapped", cost: {k: "none"}}})])]],
+  "BSC28-012": [[/ブロックするならスピリット2体か、アルティメット2体/, KT7(() => [{op: "flag", tgt: "self", k: "blockPair", v: 1, dur: "battle"}, {op: "flag", tgt: "self", k: "blockPairSame", v: 1, dur: "battle"}])]],
+  "BSC28-016": [[/次のＳバーストをただちに発動/, K8F("burst", {team: true})],
+    [/このスピリットカードをコストを支払わずに疲労状態/, K8BURST(...K8SELF(true), KSEL7("op", "spirit", 1, {bpMax: 8000}), KACT7("bounce"))]],
+  "BSC28-017": [[/同じ【フレンド】をもう1度だけ/, K8S([K8ST("self", "friendAgain")])]],
+  "BSC28-019": [[/詩姫」を持つスピリット1体につき、ボイドからコア1個/, KT7(() => [{op: "count", what: "field", who: "any", type: "spirit", f: {fam: ["詩姫"]}, per: 1}, {op: "addcore", from: "void", n: 1, to: "self", multN: 5}])],
+    [/【トワイライトゴシック】を持つ相手のスピリットの効果を受けない/, K8S([K8ST("all", "immuneTeam", {v: "トワイライトゴシック", f: {nameHas: "マリモ・イーディス"}})])]],
+  "BSC28-020": [[/で召喚された時、コスト8以下の相手のスピリットすべて/, K8V(KSEL7("op", "spirit", 0, {costMax: 8}, {all: true}), KACT7("bounce"))]],
+  "BSC28-021": [[/次のＳバーストをただちに発動/, K8F("burst", {team: true})],
+    [/このスピリットカードをコストを支払わずに疲労状態/, K8BURSTD(...K8SELF(true), KSEL7("any", "spirit", 0, {kwNot: "アブソリューツ"}, {all: true}), KACT7("bounce"))]],
+  "BSC28-022": [[/で破棄されるマジックカードを手札に加える/, K8S([K8ST("all", "friendKeep", {f: {kindIs: "magic"}, srcTeam: "トワイライトゴシック", again: true})])],
+    [/同じ状態で自分のフィールドに残る/, K8S([{op: "if", c: {t: "song_on", who: "me"}, skip: 1}, K8ST("self", "stayRule", {v: {from: ["destroy"], via: "any", state: "same", cost: {k: "none"}}})])]],
+  "BSC28-023": [[/レイ・オーバ」は、コスト4として扱う/, K8S([K8ST("self", "friendCostAs", {v: 4, f: {nameHas: "レイ・オーバ"}})])]],
+  "BSC28-024": [[/黄のシンボル1つを追加/, K8S([1, 2, 3, 4, 5, 6].flatMap(n => KIF7({t: "songs_ge", n}, K8ST("all", "sym", {v: ["黄"], f: {kw: "トワイライトゴシック"}}))))]],
+  "BSC28-025": [[/3枚以上あるなら、自分のトラッシュのコア2個/, KT7(() => KIF7({t: "songs_ge", n: 3}, {op: "may", what: "トラッシュのコア2個をこのスピリットに置いて回復する", both: true}, {op: "addcore", from: "trash", n: 2, to: "self"}, {op: "ifdid"}, {op: "act", what: "untap", tgt: "self"}))]],
+  "BSC28-027": [[/手札に戻すことで▷このスピリットを回復/, KT7(() => [{op: "song", who: "me", act: "hand"}, {op: "ifdid"}, {op: "act", what: "untap", tgt: "self"}])]],
+  "BSC28-028": [[/このスピリットの【フレンド】を発揮する”を与える/, K8S([K8ST("all", "grant", {f: {kw: "フレンド"}, v: {id: 9601, granted: true, kind: "trigger", trig: ["destroyed"], lv: null, period: null, line: "『破壊時』このスピリットの【フレンド】を発揮する", text: "このスピリットの【フレンド】を発揮する", steps: [{op: "friendRun", tgt: "self"}]}})])]],
+  "BSC28-030": [[/オープンされたこのスピリットカードは、手札に加える/, K8F("hand", {team: true})]],
+  "BSC28-031": [[/【フレンド】1つを発揮させる/, KT7(() => [{op: "may", what: "BP5000以下の相手のスピリット1体を破壊して、【フレンド】を発揮させる", both: true}, KSEL7("op", "spirit", 1, {bpMax: 5000}), KACT7("destroy"), {op: "ifdid"}, KSEL7("me", "spirit", 1, {kw: "フレンド"}), {op: "friendRun", tgt: "sel"}])]],
+  "BSC28-032": [[/デッキの下に戻す。この効果で/, KT7(() => [{op: "count", what: "songs", per: 1}, KSEL7("op", "spirit", 1, {}, {nMult: true}), KACT7("deck_bottom"), {op: "ifdid"}, {op: "noDrawNext"}])]],
+  "BSC28-033": [[/オープンされたこのスピリットカードは、手札に加える/, K8F("hand", {team: true})]],
+  "BSC28-034": [[/コスト3として扱う/, K8S([K8ST("all", "friendCostAs", {v: 3, f: {kw: "プリティアニマルズ"}})])]],
+  "BSC28-037": [[/効果で召喚された時、BP5000以下/, K8EV({ev: "summoned", subj: "mine", f: {kwIn: ["プリティアニマルズ", "アブソリューツ"], byFx: true}}, [KSEL7("op", "spirit", 1, {bpMax: 5000}), KACT7("destroy")])]],
+  "BSC28-038": [[/オープンされたこのスピリットカードは、手札に加える/, K8F("hand")]],
+  "BSC28-040": [[/疲労状態でブロックできる/, K8S([K8ST("all", "blockTapped", {f: {nameHas: "ローリア・シープス"}})])]],
+  "BSC28-041": [[/デッキの下に戻すことで▷自分のライフは減らない/, K8EV({ev: "attack", subj: "op"}, [{op: "may", what: "このアタックでライフが減るとき、このスピリットをデッキの下に戻して減らさないようにする"}, {op: "flag", tgt: "self", k: "lifeGuardSelfBottom", dur: "battle"}])]],  // 推定：使うかはアタックされた時に聞く
+  "BSC28-044": [[/このスピリットカードがオープンされた時/, K8F("life", {team: true, need: {name: "リオル・ティーダ", fam: "制服"}})],
+    [/効果で召喚された時、相手のライフのコア1個をリザーブ/, K8EV({ev: "summoned", subj: "mine", f: {kw: "シャイニーハーツ", byFx: true}}, [{op: "life", n: 1, to: "reserve"}])]],
+  "BSC28-045": [[/コストを支払わずに疲労状態で召喚できる/, K8F("summon", {tapped: true})]],
+  "BSC28-046": [[/手札に加えることができる/, K8F("hand")]],
+  "BSC28-048": [[/手札に加えることができる/, K8F("hand")],
+    [/同じ状態で自分のフィールドに残る/, K8S([K8ST("self", "stayRule", {v: {from: ["destroy"], via: "bp", state: "same", cost: {k: "none"}}})], {period: "アタック中"})]],
+  "BSC28-049": [[/手札に加えることができる/, K8F("hand")]],
+  "BSC28-050": [[/このスピリットのBP以下の相手のスピリット1体を指定できる/, KT7(() => [KSEL7("op", "spirit", 1, {bpLeSelf: true}, {upto: true}), KACT7("bounce"), ...KIF7({t: "self_f", f: {fam: ["詩姫"]}}, {op: "hsel", f: {}, type: null, n: 1, upto: true}, KACT7("deck_top"))])]],
+  "BSC28-051": [[/コストを支払わずに配置できる/, K8F("place")],
+    [/破棄されるカードを手札に加える/, K8S([K8ST("all", "friendKeep")])],
+    [/コストを\+1か-1する/, K8S([K8ST("all", "friendCostPm")])]],
+  "BSC28-052": [[/コストを支払わずに配置できる/, K8F("place")],
+    [/破壊されたとき手札に戻ることができる|破壊された時手札に戻ることができる/, K8S([K8ST("all", "dieToHand", {f: {fam: ["制服"], state: "tapped"}, v: {}})])]],
+  "BSC28-053": [[/コストを支払わずに配置できる/, K8F("place")]],
+  "BSC28-055": [[/自分のスピリット1体はブロックされない/, () => ({steps: [KSEL7("me", "spirit", 1), {op: "flag", tgt: "sel", k: "unblockable", dur: "battle"}, {op: "flag", tgt: "sel", k: "noLife", dur: "battle"}, ...KIF7(KPAID7, KSEL7("op", "spirit", 1), KACT7("tap")), {op: "may", what: "このマジックカードを自分のフィールドに置く"}, {op: "magicField"}]})]],
+  "BSC28-056": [[/手札1枚をデッキの上に戻すことができる/, () => ({steps: [{op: "draw", n: 1}, {op: "hsel", f: {}, type: null, n: 1, upto: true}, KACT7("deck_top"), {op: "may", what: "このマジックカードを自分のフィールドに置く"}, {op: "magicField"}]})]],
+  "BSC28-057": [[/このカードのフラッシュ効果を発揮/, K8BURST({op: "lifeguard", f: {}, max: 0, dur: "battle"}, {op: "choice", q: "どちらにする？", a: "このカードをフィールドに置く（置かないこともできる）", b: "コストを支払ってフラッシュ効果を発揮する", skipA: 3}, {op: "may", what: "このマジックカードを自分のフィールドに置く"}, {op: "magicField"}, {op: "jump", n: 5}, {op: "pay", n: 4, reds: ["黄", "黄"]}, KSEL7("me", "spirit", 1, {fam: ["衣装"]}), KACT7("untap"), {op: "may", what: "このマジックカードを自分のフィールドに置く"}, {op: "magicField"})]],
+  "BSC28-CP01": [[/デッキの上に戻すことができる/, K8S([K8ST("self", "friendTop")])]],
+  "BSC28-CP02": [[/次の効果の内どれか1つ/, K8CP02]],
+  "BSC28-X01": [[/自分のライフが5になるように/, K8V({op: "addcore", from: "void", to: "life", untilN: 5})]],
+  "BSC28-X02": [[/次のＳバーストをただちに発動/, K8F("burst", {team: true})],
+    [/スピリットカード2枚を手札に加えるか/, K8BURSTD({op: "choice", q: "トラッシュの「衣装」2枚をどうする？", a: "手札に加える", b: "デッキの上に戻す", skipA: 3}, {op: "tsel", f: {fam: ["衣装"]}, type: "spirit", n: 2, upto: false}, KACT7("bounce"), {op: "jump", n: 2}, {op: "tsel", f: {fam: ["衣装"]}, type: "spirit", n: 2, upto: false}, KACT7("deck_top"), ...K8SELF(false))],
+    [/デッキの上と下に1体ずつ戻す/, KT7(() => [KSEL7("op", "spirit", 1), KACT7("deck_top"), KSEL7("op", "spirit", 1), KACT7("deck_bottom")])]],
+  "BSC28-X03": [[/相手のスピリットすべてはブロックできない/, K8S(KIF7({t: "teamKinds_ge", n: 3}, K8ST("all", "noBlock", {who: "op"})))]],
+  "BSC28-X04": [[/相手の各ステップの開始時/, K8EV({ev: "step_start", subj: "op"}, KIF7({t: "song_on", who: "me"}, KSEL7("op", "spirit", 1, {bpLeSelf: true}), KACT7("deck_bottom")))],
+    [/相手によって破壊された時、相手のライフ/, () => ({kind: "event", trig: null, ev: {ev: "destroyed_any", subj: "mine", f: {nameHas: "リアス・ウロヴォルン"}, byWho: "op"}, steps: [K8LIFE], extra: [{kind: "trigger", trig: ["destroyed_by_op"], lv: [2, 3], period: "お互いのアタックステップ", steps: [K8LIFE]}]})]],
+  "BSC28-X05": [[/^\[フラッシュ\]$/, K8S([])],
+    [/コスト3として召喚できる/, K8S(KIF7({t: "count", who: "me", type: "spirit", f: {kwIn: ["プリティアニマルズ", "シャイニーハーツ"]}, min: 3}, {op: "costmod", set: 3}, {op: "flashSummon", period: "お互いのアタックステップ"}))],
+    [/回復状態で召喚する/, K8S([K8ST("all", "friendUntapped")])]],
+  "BSC28-X06": [[/コストを支払わずに召喚できる/, K8F("summon")]],
 };
 
 // ---- 8期（十二神皇編） 担当 W2（BS38・SD36）の定義（FIX7C と同じ書き方。ほかの担当の表は触らない） ----
 const FIX7C_8W2 = {
+  // --- 《封印》まわり ---
+  "BS38-RV X02": [
+    [/それのコア1個をトラッシュに置く/, a => ({steps: a.steps.map(t => t.op === "rmcore" ? Object.assign({}, t, {voidSealed: true}) : t)})],  // 《封印時》の行はここで処理
+    [/^《封印時》この効果でトラッシュに置かれる/, () => ({kind: "keyword", steps: []})],
+  ],
+  "BS38-RV015": [
+    [/^\[バースト：自分のライフ減少後\]/, () => {
+      const addOne = k => KIF7({t: "mult", min: k}, KSEL7("me", "spirit", 1, {}), {op: "addcore", from: "void", n: 1, to: "sel"});  // 1体につき1個（召喚は最大3体）
+      return {steps: [{op: "may", what: "バーストを発動する", burst: true}, {op: "burstOpen"}, {op: "open", n: 3}, {op: "pick", f: {fam: ["十冠"], costMax: 6}, type: "spirit", n: 99, upto: true, to: "sel"}, {op: "summon", tgt: "sel", how: "召喚", free: true}, {op: "rest", to: "trash"},
+        ...KIF7({t: "sealed"}, {op: "count", what: "summonN", per: 1}, addOne(1), addOne(2), addOne(3)), {op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚", free: true}]}; }],
+    [/^《封印時》この効果で召喚した/, () => ({kind: "keyword", steps: []})],
+  ],
+  "BS38-RV031": [[/ただちにバトルを終了させる/, () => ({steps: [{op: "may", what: "自分のライフのコア1個を自分のトラッシュに置く", both: true}, {op: "life", who: "me", n: 1, to: "trash", noBurst: true}, {op: "ifdid"}, {op: "endbattle"}]})]],
+  "BS38-RV035": [[/効果は発揮されない/, () => ({kind: "static", trig: null, pre: null, steps: [{op: "flag", tgt: "rule", who: "both", k: "noSummonTrig", dur: "static"}, ...KIF7({t: "sealed"}, {op: "flag", tgt: "rule", who: "both", k: "noDestroyTrig", dur: "static"})]})]],
+  "BS38-RV038": [[/ライフは0にならない/, () => ({steps: [
+    {op: "turnRule", r: {k: "lifeNoZero", who: "me", v: {fxKinds: ["spirit", "magic", "nexus", "ultimate", "brave", "token"], atkCostMin: 4}}, text: "このターン中、相手の効果と、コスト4以上の相手のアタックでは、自分のライフは0にならない"},
+    ...KIF7({t: "and", a: {t: "sealed"}, b: {t: "turn_of", who: "op"}}, {op: "delay", ev: "battle_end", tgt: "self", free: true, once: true, dur: "turn", steps: [{op: "addcore", from: "void", n: 1, to: "life"}], text: "《封印時》このバトル終了時、ボイドからコア1個を自分のライフに置く"})]})]],
+  "BS38-X04": [
+    [/^\[《バースト封印》/, () => ({kind: "event", zone: "burst", burst: "自分のライフ減少後", trig: null, ev: {ev: "life_lost", subj: "me"}, steps: [{op: "may", what: "バーストを発動する", burst: true}, {op: "burstOpen"},
+      ...KIF7({t: "life_le", n: 3}, {op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚", free: true}, {op: "may", what: "自分のスピリットのソウルコアを自分のライフに置く"}, {op: "soulmove", to: "life", from: "any", f: {}})]})],
+    [/^自分のライフが3以下なら、このスピリットカード/, () => ({kind: "keyword", steps: []})],
+  ],
+  "BS38-X05": [[/同じ状態でフィールドに残す/, () => ({kind: "static", trig: null, ev: null, pre: null, steps: [{op: "flag", tgt: "all", who: "me", k: "stayRule", f: {fam: ["神皇", "十冠"]}, v: {from: ["destroy"], via: "fx", state: "same", cost: {k: "none"}}, dur: "static"}]})]],
+  // --- 召喚・手札・デッキ ---
+  "BS38-002": [[/効果でオープンされたこのスピリットカード/, () => ({kind: "static", zone: "deck", steps: [{op: "flag", tgt: "rule", k: "onOpened", act: "summon", srcName: ["寅の十二神皇リボル・ティーガ"]}]})]],
+  "BS38-006": [[/効果でオープンされたこのスピリットカード/, () => ({kind: "static", zone: "deck", steps: [{op: "flag", tgt: "rule", k: "onOpened", act: "summon", srcName: ["寅の十二神皇リボル・ティーガ"]}]})]],
+  "BS38-012": [[/四騎龍/, () => ({steps: KIF7({t: "distinct_ge", f: {nameHas: "四騎龍"}, n: 4}, KSEL7("op", "spirit", 1, {}), {op: "may", what: "相手のスピリット1体のコアすべてをトラッシュに置いて、相手のライフのコア1個をリザーブに置く", both: true}, {op: "rmcore", tgt: "sel", until: 0, to: "trash", keepSoul: false}, {op: "ifdid"}, {op: "life", n: 1, to: "reserve"})})]],
+  "BS38-016": [[/コストを支払わずに召喚できる/, KHAND7({ev: "vanished", subj: "opp", effSrcF: {fam: ["死竜", "妖蛇"]}})]],
+  "BS38-037": [[/そのコストを-1する/, () => ({kind: "static", steps: [{op: "flag", tgt: "rule", who: "me", k: "handCostTemoto", f: {names: ["申の十二神皇ハヌマーリン"]}, dur: "static"}]})]],
+  "BS38-039": [[/BPを比べずにブロックされなかった/, () => ({kind: "static", steps: [{op: "flag", tgt: "all", who: "me", k: "passThrough", v: {foeCostMin: 4}, f: {fam: ["漂精"]}, dur: "static"}]})]],
+  "BS38-047": [[/アタックしているスピリット\/アルティメットのコストと同じ枚数|アタックしている⟦両⟧スピリットのコストと同じ枚数/, () => ({steps: [{op: "may", what: "バーストを発動する", burst: true}, {op: "burstOpen"}, {op: "count", what: "atkerCost", per: 1}, {op: "mill", n: 1, mult: true},
+    {op: "count", what: "milledKind", kind: "ultimate", per: 1}, ...KIF7({t: "mult", min: 1}, KSEL7("op", "spirit", 1, {spu: true}), KACT7("destroy")), {op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚", free: true}]})]],
+  "BS38-051": [[/ソウルコアをゲームから除外すると/, () => ({steps: KIF7({t: "soul_in_reserve"}, {op: "may", what: "【ソウルドライブ】リザーブのソウルコアをゲームから除外する"}, {op: "soulmove", from: "reserve", to: "removed"}, {op: "ifdid"}, KSEL7("op", "spirit", 1, {spu: true}), {op: "rmcore", tgt: "sel", until: 0, to: "reserve", keepSoul: false}, {op: "count", what: "rmGot", per: 1}, {op: "tsel", f: {color: "紫"}, type: "spirit", n: 1, upto: true, mult: true}, {op: "summon", tgt: "sel", how: "召喚", free: true}, {op: "sdDone"})})]],
+  // --- Uトリガー ---
+  "BS38-053": [
+    [/^【Uトリガー】/, () => ({steps: [{op: "utrig", n: 1}, ...KIF7({t: "uhit", whole: true}, {op: "sel", who: "op", type: "spirit", all: true, f: {}}, KACT7("tap")),
+      ...KIF7({t: "life_le", n: 3}, {op: "utrig", n: 1, xu: true}, ...KIF7({t: "uhit", whole: true}, {op: "count", what: "field", who: "op", type: "spirit", f: {state: "tapped"}, per: 1}, {op: "flag", tgt: "self", k: "sym", v: "極", vMult: true, dur: "battle"}))]})],  // 推定：追加するシンボルはこのバトルの間
+    [/^【XUトリガー】/, () => ({kind: "keyword", steps: []})],
+  ],
+  "BS38-057": [[/ヒットしたUトリガー1回につき/, () => ({steps: [{op: "utrig", n: 2}, {op: "count", what: "uhit", per: 1}, {op: "hsel", f: {fam: ["漂精"]}, type: "spirit", n: 1, upto: true, alsoTrash: true, mult: true}, {op: "summon", tgt: "sel", how: "召喚", free: true},
+    {op: "if", c: {t: "uhit", n: 2}, skip: 1}, {op: "flag", tgt: "self", k: "unblockable", dur: "battle"}]})]],
+  "BS38-061": [[/1枚ドローする。この効果は重複しない/, () => ({kind: "event", trig: null, noStack: true, ev: {ev: "utrig", subj: "uHitMe"}, steps: [{op: "count", what: "evHits", per: 1}, {op: "draw", n: 1, mult: true}]})]],
+  "SD36-X03": [[/回復できない/, () => ({steps: [{op: "utrig", n: 1}, ...KIF7({t: "uhit", whole: true}, KSEL7("op", "spirit", 2, {spu: true}), KACT7("tap"), {op: "skipRefresh"})]})]],
+  // --- マジック ---
+  "BS38-068": [[/スピリットが2体消滅していた時/, () => ({steps: [KSEL7("op", "spirit", 1, {}), {op: "rmcore", tgt: "sel", n: 1, to: "reserve", keepSoul: false}, {op: "count", what: "vanishedNow", per: 1},
+    ...KIF7({t: "mult", min: 1}, KSEL7("op", "spirit", 1, {}), {op: "rmcore", tgt: "sel", n: 2, to: "reserve", keepSoul: false}, {op: "count", what: "vanishedNow", per: 1},
+      ...KIF7({t: "mult", min: 1}, KSEL7("op", "spirit", 1, {spu: true}), {op: "rmcore", tgt: "sel", n: 3, to: "reserve", keepSoul: false}))]})]],  // 2体目も消滅したら＝「2体消滅していた」
+  "BS38-069": [[/破壊したスピリットのLvと同じ枚数/, () => ({steps: [KSEL7("me", "spirit", 1, {}), {op: "count", what: "selLv", per: 1}, KACT7("destroy"), {op: "ifdid"}, {op: "draw", n: 1, mult: true}]})]],
+  "BS38-072": [[/BP比べで相手の/, () => ({steps: [KSEL7("me", "spirit", 1, {}), KACT7("untap"), {op: "turnTrig", ev: {ev: "bp_win", subj: "sel", sole: true}, steps: [KSEL7("op", "spirit", 2, {spu: true}), KACT7("bounce")], text: "このマジックで回復したスピリットがBP比べで相手のスピリット/アルティメットだけを破壊した時、相手のスピリット/アルティメット2体を手札に戻す"}]})]],
+  "BS38-RV037": [[/5回行うまで/, () => ({steps: [KSEL7("op", "spirit", 1, {spu: true}), KACT7("tap"), {op: "noUntapEnds", n: 5}, {op: "deckCores", n: 5}]})]],
+  "BS38-RV039": [[/効果すべてを失い、新たに得ることもない/, () => ({steps: [KSEL7("any", "spirit", 1, {spu: true}), {op: "flag", tgt: "sel", k: "silence", dur: "turn"}]})]],
+  // --- ネクサス・常時 ---
+  "BS38-RV028": [[/コアすべてを持ち主のトラッシュに置く/, () => ({kind: "event", trig: null, ev: {ev: "attack", subj: "anyUnit", f: {coresMax: 2, spu: true}}, steps: [{op: "rmcore", tgt: "evsel", until: 0, to: "trash", keepSoul: false}]})]],
+  "BS38-RV033": [[/効果で回復した/, () => ({kind: "event", trig: null, ev: {ev: "untapped", subj: "anyUnit", f: {colorIn: ["赤", "緑", "白", "青"]}}, steps: [{op: "act", what: "destroy", tgt: "evsel"}]})]],  // 推定：お互いのスピリット
+  "BS38-CP06": [
+    [/アタック後\]にも発動できる/, () => ({kind: "static", steps: [{op: "flag", tgt: "rule", who: "me", k: "burstAlias", from: "*", to: "attack", color: "白", lifeAs: {name: "丑の十二神皇アバランシュ・バイソン", v: 3}, dur: "static"}]})],
+    [/バースト条件を無視して発動できる/, () => ({kind: "static", steps: [{op: "flag", tgt: "rule", who: "me", k: "burstOnBreakRule", f: {fam: ["神皇"]}, dur: "static"}]})],
+  ],
+  "BS38-RV012": [[/このスピリットカードが手元にある/, () => ({kind: "static", zone: "temoto", steps: [{op: "flag", tgt: "rule", who: "me", k: "millCap", v: 3, all: true, dur: "static"}]})]],
+  "BS38-RV010": [
+    [/【ソウル神速】/, () => ({kind: "static", steps: [{op: "flashSummon", period: "お互いのアタックステップ", reserveOnly: true, soulFull: true, text: "【ソウル神速】"}]})],
+    [/リザーブのソウルコア1個で召喚コストすべて/, () => ({kind: "keyword", steps: []})],
+  ],
+  "BS38-RV025": [[/そのスピリットだけを手札に戻す/, () => ({pre: null, steps: [{op: "act", what: "bounce", tgt: "self"}]})]],
+  "BS38-RV007": [[/系統：「星魂」を持つ紫のブレイヴカード/, () => ({kind: "activated", zone: "hand", accel: true, act: ["メイン"], trig: null, steps: [{op: "pay", n: 4, reds: ["紫", "紫"]},
+    {op: "tsel", f: {color: "紫", anyOf: [{fam: ["十冠"]}, {fam: ["星魂"], brave: true}], braveOk: true}, type: "spirit", n: 1, upto: false}, {op: "summon", tgt: "sel", how: "召喚", free: true}, {op: "temotoSelf"}]})]],
+  "BS38-RV X03": [
+    [/ブロックするならスピリット2体か/, () => ({pre: null, steps: [{op: "flag", tgt: "evsel", k: "blockPair", v: 2, dur: "battle"}, {op: "flag", tgt: "evsel", k: "blockPairSame", dur: "battle"}]})],
+    [/異魔神ブレイヴとの合体時/, () => ({kind: "event", trig: null, pre: null, ev: {ev: "life_hit", subj: "self"}, steps: KIF7({t: "self_f", f: {braveFam: ["異魔神"]}}, {op: "life", n: 1, to: "reserve"}, ...KIF7({t: "uses_lt", key: "キャンサード", n: 1}, {op: "act", what: "untap", tgt: "self"}, {op: "useMark", key: "キャンサード"}))})],
+  ],
+  "BS38-RV X05": [[/同じ系統を持つスピリットカード/, () => ({kind: "event", trig: null, ev: {ev: "summoned", subj: "mine", f: {fam: ["神皇", "十冠"]}, paidSummon: true}, steps: [{op: "hsel", f: {famSameEv: true}, type: "spirit", n: 1, upto: true}, {op: "summon", tgt: "sel", how: "召喚", free: true}]})]],
+  "BS38-X01": [[/手元に置かずに、コストを支払わずに召喚できる/, () => ({steps: [{op: "pay", n: 4, reds: ["赤", "赤", "白"]}, KSEL7("op", "spirit", 1, {spu: true, symMin: 2}), KACT7("destroy"), {op: "draw", n: 1},
+    ...KALT7({t: "count", who: "me", type: "spirit", f: {fam: ["神皇"]}, min: 1}, [{op: "may", what: "手元に置かずに、このカードをコストを支払わずに召喚する"}, {op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚", free: true}, {op: "ifdid"}], [])]})]],
+  "BS38-X06": [[/自分の手札にあるバースト効果を持つカードを/, () => ({pre: null, steps: KIF7({t: "self_soul"}, {op: "may", what: "【ソウルドライブ】このスピリットのソウルコアをゲームから除外する"}, {op: "soulmove", from: "self", to: "removed"}, {op: "ifdid"}, {op: "hsel", f: {hasBurst: true}, type: null, n: 99, upto: true}, {op: "burstHandAll"}, {op: "sdDone"})})]],
+  "BS38-XX01": [[/アルティメットカードが3枚出るまで/, () => ({pre: null, steps: KIF7({t: "self_soul"}, {op: "may", what: "【ソウルドライブ】このスピリットのソウルコアをゲームから除外する"}, {op: "soulmove", from: "self", to: "removed"}, {op: "ifdid"}, {op: "open", untilN: {kind: "ultimate", n: 3}}, {op: "pick", f: {ult: true}, type: null, n: 99, upto: false, to: "sel"}, {op: "summon", tgt: "sel", how: "召喚", free: true, noCond: true}, {op: "rest", to: "trash"}, {op: "sdDone"})})]],
+  "BS38-XX02": [[/オープンして手元に置く/, () => ({pre: null, steps: [{op: "hsel", f: {notTemoto: true, anyOf: [{kind: "spirit"}, {kind: "magic"}]}, type: null, n: 3, upto: true}, {op: "temotoOpen"}, {op: "draw", n: 1, mult: true}, {op: "accelFree"}]})]],
+  "BS38-CP04": [[/このバースト発動時に消滅\/破壊された/, () => ({kind: "event", zone: "burst", trig: null, ev: {ev: "destroyed_any", ev2: "vanished", subj: "mine", byOpAny: true, ult: true}, steps: [{op: "may", what: "バーストを発動する", burst: true}, {op: "burstOpen"},
+    ...KALT7({t: "qidou"}, [KSEL7("op", "spirit", 1, {spu: true, state: "tapped"}), KACT7("destroy")], [{op: "selBurstCard"}, {op: "summon", tgt: "sel", how: "召喚", free: true}]),
+    {op: "may", what: "コストを支払って、このカードのフラッシュ効果を発揮する", payCost: "self"}, {op: "burstFlash", timing: "flash"}]})]],
+  "BS38-CP08": [[/系統：「異合」を持つスピリットカードと/, () => ({pre: null, steps: [{op: "hsel", f: {fam: ["異合"]}, type: "spirit", n: 1, upto: true}, {op: "summon", tgt: "sel", how: "召喚", free: true}, {op: "hsel", f: {fam: ["殻人"]}, type: "spirit", n: 1, upto: true}, {op: "summon", tgt: "sel", how: "召喚", free: true}]})]],
+  // --- SD36 ---
+  "SD36-002": [
+    [/召喚条件に数えることができる/, () => ({kind: "static", steps: [{op: "flag", tgt: "self", k: "asSpiritForUlt", dur: "static"}]})],
+    [/赤と緑のシンボル1つずつを追加する/, () => ({kind: "static", steps: [{op: "flag", tgt: "self", k: "sym", v: "赤", dur: "static"}, {op: "flag", tgt: "self", k: "sym", v: "緑", dur: "static"}]})],
+  ],
+  "SD36-004": [[/効果すべてを『アタック時』効果に変更する/, () => ({kind: "static", steps: [{op: "flag", tgt: "rule", who: "me", k: "summonAsAttack", f: {colorIn: ["赤", "緑"]}, dur: "static"}]})]],
+  "SD36-005": [
+    [/色とシンボルは緑としても扱う/, () => ({kind: "static", steps: [{op: "flag", tgt: "self", k: "colorAs", v: "緑", dur: "static"}, {op: "flag", tgt: "self", k: "symColorAs", v: "緑", dur: "static"}]})],
+    [/このネクサスを疲労させることで▷召喚条件を無視する/, () => ({kind: "static", steps: [{op: "flag", tgt: "self", k: "ultNoCondTap", dur: "static"}]})],
+  ],
+  "SD36-X02": [
+    [/相手のスピリットすべてを破壊する/, () => ({pre: null, steps: KIF7({t: "self_soul"}, {op: "may", what: "【ソウルドライブ】このスピリットのソウルコアをゲームから除外する"}, {op: "soulmove", from: "self", to: "removed"}, {op: "ifdid"}, KSEL7("op", "spirit", 0, {}, {all: true}), KACT7("destroy"), {op: "longRule", ks: ["noSummonF"], who: "op", ends: 99, untilStart: true, text: "相手はスピリットカードを召喚できない"}, {op: "sdDone"})})],
+    [/【ソウルドライブ】1つを発揮させる/, () => ({kind: "event", trig: null, once: "gameName", ev: {ev: "soulDrive", subj: "self"}, steps: [{op: "sdEach", one: true, notName: "獄炎の四魔卿ブラム・ザンド"}]})],
+  ],
 };
 
 // ---- 8期（十二神皇編） 担当 W3（BS39・SD34・SD35）の定義（FIX7C と同じ書き方。ほかの担当の表は触らない） ----
 const FIX7C_8W3 = {
+  "BS39-007": [[/獄炎の四魔卿ブラム・ザンド/, KT7(() => [{op: "sdEach", name: "獄炎の四魔卿ブラム・ザンド"}])]],  // 【ソウルドライブ】の本体は SD36-X02 の定義を使う
+  "BS39-009": [[/効果で召喚された相手のスピリット/, () => ({kind: "event", zone: "burst", trig: null, ev: {ev: "summoned", ev2: "brave_summoned", subj: "op", byEffect: true}, steps: [{op: "may", what: "バーストを発動する", burst: true}, {op: "burstOpen"}, {op: "selFxSummoned"}, KACT7("destroy"), {op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚", free: true}]})]],  // 推定：直前の効果で召喚されたもの（直接合体したブレイヴは含まない）
+  "BS39-012": [[/手札1枚を同時に破棄する/, KT7(() => [{op: "hsel", f: {}, type: null, n: 1, upto: false}, {op: "selSave"}, {op: "hsel", who: "op", chooser: "op", f: {}, type: null, n: 1, upto: false}, {op: "discardCompare"}, {op: "ifdid"}, KSEL7("op", "spirit", 1, {spu: true, coresMax: 2}), KACT7("destroy")])]],
+  "BS39-014": [[/持つシンボルすべてを/, KT7(() => [KSEL7("op", "spirit", 1, {spu: true, state: "tapped"}), {op: "destroyTakeSym"}])]],
+  "BS39-017": [[/究極シンボル1つ/, () => ({kind: "static", steps: [{op: "flag", tgt: "rule", who: "me", k: "summonSym", f: {ult: true}, v: "極", dur: "static"}]})]],
+  "BS39-018": [[/マジックのバースト効果で/, () => ({kind: "static", steps: [{op: "flag", tgt: "rule", who: "both", k: "noBurstFlash", dur: "static"}]})]],
+  "BS39-021": [[/破壊されたスピリット1体ごとに/, () => ({kind: "static", steps: [{op: "flag", tgt: "all", who: "me", k: "stayRule", f: {fam: ["爪鳥", "遊精"]}, v: {from: ["destroy"], via: "any", state: "tapped", cost: {k: "pay", n: 1}}, dur: "static"}]})]],  // 推定：払えるときは自動で払う
+  "BS39-023": [[/「神速」と入っている効果を持つスピリットカード/, () => ({kind: "static", steps: [{op: "flag", tgt: "rule", who: "me", k: "shinTapCost", dur: "static"}]})]],
+  "BS39-025": [[/軽減シンボルによるコストの軽減はできなくなる/, () => ({kind: "static", steps: [{op: "flag", tgt: "rule", who: "both", k: "noRed", type: "spirit", f: {costMax: 3, spu: true}, dur: "static"}]})]],
+  "BS39-031": [[/未の十二神皇グロリアス・シープ/, () => ({kind: "event", zone: "trash", trig: null, lv: null, ev: {ev: "milled_own", subj: "self", srcName: "未の十二神皇グロリアス・シープ"}, steps: [{op: "may", what: "このカードをコストを支払わずに召喚する"}, {op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚", free: true}]})],
+    [/破棄されたスピリットカード2枚につき/, () => ({kind: "event", trig: null, ev: {ev: "milled", subj: "me"}, steps: [{op: "count", what: "evSpirits", per: 2}, KSEL7("op", "spirit", 1, {spu: true}, {mult: true}), KACT7("bounce")]})]],  // 推定：相手の効果で破棄されたときだけ
+  "BS39-036": [[/【増食】でスピリットを召喚した時/, () => ({kind: "event", trig: null, ev: {ev: "summoned", subj: "mine", f: {via: "zoushoku"}}, steps: KIF7(KSOUL7, {op: "selEv"}, {op: "addcore", from: "void", n: 1, to: "sel"})})]],
+  "BS39-037": [[/相手のトラッシュにあるスピリットカード1枚を/, KT7(() => [{op: "may", what: "相手のスピリット1体をデッキの下に戻す", both: true}, KSEL7("op", "spirit", 1, {}), {op: "act", what: "deck_bottom", tgt: "sel"}, {op: "ifdid"}, {op: "tsel", who: "op", f: {}, type: "spirit", n: 1, upto: false}, {op: "summonOwner"}])]],
+  "BS39-040": [[/スピリット5体までを好きなだけ破壊/, () => ({kind: "static", steps: [{op: "costmod", destroyHelp: {f: {fam: ["漂精"]}, v: 2, max: 5}}]})]],
+  "BS39-042": [[/このスピリットのコストを\+1/, () => ({kind: "static", steps: [{op: "count", what: "field", who: "me", type: "spirit", f: {fam: ["神皇", "十冠"]}, per: 1}, {op: "flag", tgt: "self", k: "costPlus", v: 1, mult: true, dur: "static"}]})]],
+  "BS39-045": [[/デッキの下に戻さなければ召喚できない/, () => ({kind: "static", steps: [{op: "flag", tgt: "rule", who: "both", k: "ultSummonBottom", dur: "static"}]})]],
+  "BS39-053": [[/このブレイヴの左右に系統：「爪鳥」/, KT7(() => KIF7({t: "twin_both", self: true, f: {fam: ["爪鳥", "遊精"]}}, {op: "may", what: "疲労状態の相手のスピリット1体を破壊して、相手のライフのコア1個をリザーブに置く", both: true}, KSEL7("op", "spirit", 1, {spu: true, state: "tapped"}), KACT7("destroy"), {op: "ifdid"}, {op: "life", n: 1, to: "reserve"}))]],  // 推定：左右の2体とも系統が合うとき
+  "BS39-058": [[/このスピリットを最高Lvとして扱う/, KT7(() => [{op: "flag", tgt: "self", k: "lvAs", v: "max", dur: "turn"}, ...KIF7({t: "twin_both", self: true, f: {fam: ["異合", "剣獣"]}}, {op: "hsel", who: "op", f: {}, type: "spirit", n: 1, upto: false}, {op: "act", what: "discard", tgt: "sel"})])]],
+  "BS39-061": [[/軽減シンボルは紫としても扱う/, () => ({kind: "static", steps: [{op: "flag", tgt: "rule", who: "me", k: "redAs", type: "spirit", also: true, v: "紫", f: {fam: ["神皇"]}, dur: "static"}]})]],
+  "BS39-062": [[/リザーブにあるものとして扱う/, () => ({kind: "static", steps: [{op: "flag", tgt: "self", k: "shinsokuSrc", v: "self", dur: "static"}]})]],
+  "BS39-063": [[/ライフは合計1までしか減らされない/, () => ({kind: "static", steps: [{op: "flag", tgt: "rule", who: "me", k: "lifeCapLow", v: 4, dur: "static"}]})],  // 推定：「合計1」はそのターンの合計
+    [/シンボルを白のシンボル3つにする/, () => ({kind: "static", steps: KIF7(KSOUL7, {op: "flag", tgt: "self", k: "symSummonSet", f: {anyOf: [{kindIs: "spirit"}, {brave: true}]}, v: ["白", "白", "白"], dur: "static"})})]],
+  "BS39-064": [[/オープンされたこのネクサスカード/, () => ({kind: "static", steps: [{op: "flag", tgt: "self", k: "zoushokuPlace", dur: "static"}]})]],
+  "BS39-065": [[/【強奪】で、相手のスピリットカードも選べる/, () => ({kind: "static", steps: [{op: "flag", tgt: "rule", who: "me", k: "goudatsuAccel", dur: "static"}]})]],
+  "BS39-RV X02": [[/すべてのコア1個ずつを相手のトラッシュに置く/, KT7(() => [{op: "sel", who: "op", type: "spirit", all: true, f: {spu: true}}, {op: "rmcore", tgt: "sel", n: 1, to: "trash", keepSoul: false}, ...KIF7({t: "sealed"}, {op: "longFlag", flag: {k: "noSummonF", who: "op", ult: true, f: {kindIs: "ultimate"}}})])]],  // 推定：封じるのは手札からの召喚
+  "BS39-RV X03": [[/疲労状態で召喚する/, () => ({kind: "static", steps: [{op: "flag", tgt: "rule", who: "both", k: "summonTapped", f: {famNot: ["遊精", "爪鳥", "異魔神"]}, dur: "static"}]})],
+    [/コアは、取り除くことができない/, () => ({kind: "static", steps: [{op: "flag", tgt: "all", who: "both", k: "coreLock", f: {spu: true}, dur: "static"}]})]],
+  "BS39-RV X04": [[/【超装甲：赤\/紫\/緑\/青】/, () => ({kind: "static", steps: [{op: "flag", tgt: "all", who: "me", k: "armor", v: "赤紫緑青", kws: ["超装甲"], f: {fam: ["神皇"]}, dur: "static"}]})]],
+  "BS39-RV X06": [[/スピリットカードが破棄された時/, () => ({kind: "event", trig: null, ev: {ev: "milled", subj: "opp", srcSelf: true, kindIn: "spirit"}, steps: [KSEL7("me", "spirit", 1, {fam: ["神皇"], state: "tapped"}), KACT7("untap")]})],
+    [/回復状態の間、相手のライフを減らせない/, () => ({kind: "static", trig: null, steps: KIF7({t: "self_state", up: true}, {op: "flag", tgt: "self", k: "noLife", dur: "static"})})]],
+  "BS39-RV003": [[/BP7000以下の/, KT7(() => [...KALT7({t: "sealed"}, [KSEL7("op", "spirit", 1, {spu: true, bpMax: 10000})], [KSEL7("op", "spirit", 1, {spu: true, bpMax: 7000})]), KACT7("destroy"), {op: "ifdid"}, {op: "draw", n: 1}])],
+    [/の上限を\+3000する/, () => ({kind: "static", steps: []})]],  // 上の手順の中で行う
+  "BS39-RV006": [[/相手によって破棄されない/, () => ({kind: "static", steps: [{op: "flag", tgt: "self", k: "setSafe", dur: "static"}]})],
+    [/BPを比べ破壊された時、回復状態/, () => ({kind: "static", steps: [{op: "flag", tgt: "all", who: "me", k: "stayRule", f: {fam: ["神皇", "妖蛇"]}, v: {from: ["destroy"], via: "bp", state: "up", cost: {k: "none"}}, dur: "static"}]})]],  // 推定：「できる」は自動
+  "BS39-RV010": [[/ブレイヴ1つを分離させ/, KT7(() => [{op: "delay", ev: "battle_end", tgt: "self", steps: [{op: "may", what: "合体スピリットのブレイヴ1つを分離して、自分のスピリット1体に合体させる"}, KSEL7("me", "spirit", 1, {fused: true}), {op: "selSave"}, KSEL7("me", "spirit", 1, {notSel0: true}), {op: "braveMove"}]}])]],
+  "BS39-RV019": [[/このスピリットを疲労させることで/, () => ({kind: "static", steps: [{op: "flag", tgt: "self", k: "evadeByTap", dur: "static"}]})]],  // 推定：回復状態なら自動
+  "BS39-RV033": [[/「装甲」と入っている効果を持つ/, () => ({kind: "static", steps: [{op: "flag", tgt: "rule", who: "me", k: "armorBrave", dur: "static"}]})]],
+  "BS39-X01": [[/と同じ数まで、このスピリットのBP以下/, KT7(() => [{op: "count", what: "field", who: "me", type: "spirit", f: {fam: ["神皇", "十冠"]}, per: 1}, KSEL7("op", "spirit", 1, {spu: true, bpLeSelf: true}, {upto: true, mult: true}), KACT7("destroy"), {op: "countGone"}, {op: "blockedLife"}, KSEL7("op", "spirit", 1, {spu: true}, {upto: true}), {op: "designate"}])]],
+  "BS39-X02": [[/ボイドに置かなければ、ブロックできない/, () => ({kind: "static", steps: [{op: "flag", tgt: "all", who: "me", k: "blockLifeVoid", v: 1, f: {fam: ["神皇"]}, dur: "static"}]})]],
+  "BS39-X03": [[/【雷神速】/, () => ({kind: "static", steps: [{op: "flashSummon", period: "お互いのアタックステップ", c: {t: "sealed"}, fixCost: 4, costAs: true, text: "【雷神速】"}]})],  // 推定：置くコアはリザーブ以外からでもよい
+    [/コスト4として召喚できる/, () => ({kind: "static", steps: []})],  // 【雷神速】の説明（上で処理。前の読み取りは《封印》していなくても使えた）
+    [/【雷飛翔】/, () => ({kind: "activated", act: ["フラッシュ"], trig: ["attack"], steps: [{op: "pay", n: 1, reds: []}, KSEL7("me", "spirit", 1, {fam: ["神皇"]}), KACT7("untap"), {op: "flag", tgt: "self", k: "unblockBy", v: {coresLeAtk: true}, dur: "battle"}]})]],
+  "BS39-X04": [[/手元にあるブレイヴカードの色すべて/, () => ({kind: "static", steps: [{op: "flag", tgt: "self", k: "temotoBraveColor", dur: "static"}]})],
+    [/ブレイヴカードすべてのシンボルと/, () => ({kind: "static", trig: null, steps: [{op: "flag", tgt: "self", k: "temotoBraveFx", dur: "static"}]})]],  // 推定：左右の効果は《合体時》としてまとめて得る
+  "BS39-X05": [[/【アクセル】\/マジックカードをコストを支払わずに/, () => ({kind: "static", steps: [{op: "flag", tgt: "rule", who: "me", k: "handFree", dur: "static"}]})]],
+  "BS39-X06": [[/その中のマジックカード1枚を破棄する/, KT7(() => [{op: "hsel", who: "op", f: {}, type: null, n: 1, upto: false, goudatsu: true}, {op: "act", what: "discard", tgt: "sel"}, {op: "may", what: "破棄したカードの効果を、コストを支払わずに発揮する"}, {op: "stealUse"}])],
+    [/相手の手札が減った時/, () => ({kind: "event", trig: null, ev: {ev: "hand_down", subj: "opp", maxTurn: 3}, steps: [KSEL7("me", "spirit", 1, {fam: ["神皇", "十冠"], state: "tapped"}), KACT7("untap")]})]],
+  "SD34-008": [[/系統：「異魔神」を持つブレイヴカード1枚を、コストを支払わずに召喚/, KT7(() => [{op: "hsel", f: {brave: true, fam: ["異魔神"]}, type: null, n: 1, upto: true, alsoTrash: true}, {op: "summon", tgt: "sel", how: "召喚", free: true}, {op: "ifdid"}, {op: "draw", n: 2}])],
+    [/合体しているブレイヴの《合体時》効果で/, () => ({kind: "event", trig: null, ev: {ev: "destroyed_any", subj: "op", braveSelf: true}, steps: [{op: "life", n: 1, to: "reserve"}]})]],  // 破壊だけ（消滅はどの効果で起きたか分からないので見ない）
+  "SD34-010": [[/コア2個を相手のトラッシュに置かなければブロックできない/, KT7(() => [{op: "flag", tgt: "self", k: "blockSpCoreTrash", v: 2, dur: "battle"}])]],
+  "SD34-011": [[/トラッシュではなく、手札に戻す/, () => ({kind: "static", trig: null, steps: [{op: "flag", tgt: "all", who: "me", k: "dieToHand", byOp: true, f: {hasTrig: "destroyed_by_op"}, dur: "static"}]})]],
+  "SD34-012": [[/コスト3以下のスピリットカード1枚を/, KT7(() => [{op: "tsel", f: {costMax: 3}, type: "spirit", n: 1, upto: false}, {op: "summon", tgt: "sel", how: "召喚", free: true}, {op: "delay", ev: "battle_end", tgt: "sel", steps: [{op: "act", what: "destroy", tgt: "sel"}]}])]],
+  "SD35-008": [[/スピリット2体か、アルティメット2体/, () => ({kind: "static", steps: [{op: "flag", tgt: "all", who: "me", k: "blockPair", v: 1, f: {fam: ["遊精", "爪鳥"]}, dur: "static"}, {op: "flag", tgt: "all", who: "me", k: "blockPairSame", f: {fam: ["遊精", "爪鳥"]}, dur: "static"}]})]],
+  "SD35-011": [[/コアを自分のリザーブに置かないことで/, KT7(() => [{op: "may", what: "ボイドからコアを置かないことで、デッキから1枚ドローする"}, {op: "uncore"}])]],
+  "SD35-013": [[/BP\+3000し/, () => ({steps: [KSEL7("me", "spirit", 1, {}), {op: "bp", tgt: "sel", d: 3000, dur: "turn"}, {op: "delay", ev: "bp_win", tgt: "sel", dur: "turn", steps: [{op: "act", what: "untap", tgt: "sel"}]}]})]],
+  "SD35-014": [[/緑のブレイヴカードと/, () => ({steps: [{op: "may", what: "バーストを発動する", burst: true}, {op: "burstOpen"}, {op: "open", n: 3}, {op: "pick", f: {brave: true, color: "緑"}, type: "spirit", n: 3, upto: true, to: "sel"}, {op: "summon", tgt: "sel", how: "召喚", free: true}, {op: "pick", f: {color: "緑", fam: ["神皇", "十冠"]}, type: "spirit", n: 3, upto: true, to: "sel"}, {op: "summon", tgt: "sel", how: "召喚", free: true}, {op: "rest", to: "deck_top"}, {op: "may", what: "コストを支払って、このカードのフラッシュ効果を発揮する", payCost: "self"}, {op: "burstFlash", timing: "flash"}]})]],
+  "SD35-X01": [[/《神速封印》/, () => ({kind: "static", steps: []})],
+    [/リザーブから使用することで召喚できる/, KFLASH(() => [{op: "may", what: "自分のスピリットのソウルコアを自分のライフに置く"}, {op: "soulmove", to: "life", from: "any", f: {}}])]],
 };
 
 // ---- 8期（十二神皇編） 担当 W4（BS35・BS36）の定義（FIX7C と同じ書き方。ほかの担当の表は触らない） ----
@@ -8531,7 +8665,442 @@ const FIX7C_8W5 = {
 const FIX7C_8W6 = {
 };
 
-for (const t of [FIX7C_W1, FIX7C_W2, FIX7C_W3, FIX7C_W4, FIX7C_W5, FIX7C_W6, FIX7C_8W1, FIX7C_8W2, FIX7C_8W3, FIX7C_8W4, FIX7C_8W5, FIX7C_8W6]) for (const [no, v] of Object.entries(t)) FIX7C[no] = (FIX7C[no] || []).concat(v);
+// ---- 9期（煌臨編） 担当 K（煌臨の共通部品＋BS40・BS41・SD37〜41・P17・CB の煌臨の行）の定義（FIX7C と同じ書き方。ほかの担当の表は触らない） ----
+const FIX7C_9K = {
+};
+
+// ---- 9期（煌臨編） 担当 K2（BS42・BS43・BSC30・BSC31 の煌臨の行）の定義（FIX7C と同じ書き方。ほかの担当の表は触らない） ----
+const FIX7C_9K2 = {
+};
+
+// ---- 9期（煌臨編） 担当 W1（BS40・BS41・SD37〜39）の定義（FIX7C と同じ書き方。ほかの担当の表は触らない） ----
+const FIX7C_9W1 = {
+};
+
+// ---- 9期（煌臨編） 担当 W2（BS42・P17）の定義（FIX7C と同じ書き方。ほかの担当の表は触らない） ----
+const FIX7C_9W2 = {
+};
+
+// ---- 9期（煌臨編） 担当 W3（BS43・BSC30）の定義（FIX7C と同じ書き方。ほかの担当の表は触らない） ----
+const FIX7C_9W3 = {
+};
+
+// ---- 9期（煌臨編） 担当 W4（BSC31）の定義（FIX7C と同じ書き方。ほかの担当の表は触らない） ----
+// 【フレンド：…】（汎用・9期 W4）：「自分のデッキを上から1枚オープンできる。そのカードが〜コストXのスピリットカードのとき、コストを支払わずに疲労状態で召喚できる。残ったカードは破棄する」
+// 読み取りは open→pick→summon→rest のまま、open に friend（キーワードのコストの条件）、pick に friendCost（コストの条件は open の friend で見る）、summon に via friend・tapped、rest に friend をつける。
+// 「このスピリットと自分の手札にある系統：「衣装」を持つ（系統：「制服」を持たない）「X」1枚を、同じ状態で入れ替えることができる。入れ替えるとき、Y」（engine.js swapHandW4。「X」は二つ名つきのカード名を含む）
+const W4SWAP = (name, fo, y) => () => ({steps: [{op: "hsel", f: Object.assign({names: [name]}, fo), type: "spirit", n: 1, upto: true}, {op: "swapHandW4"}].concat(y ? [{op: "ifdid"}].concat(sentence(y)) : [])});
+// 【マイユニット：海】のコスト「系統：「私服」を持つ回復状態の自分のスピリット1体をこのスピリットの右隣に並べることで」（既存の部品 myunit）
+const W4MU = [{op: "may", what: "系統：「私服」を持つ回復状態の自分のスピリット1体をこのスピリットの右隣に並べる", both: true}, KSEL7("me", "spirit", 1, {fam: ["私服"], state: "up", notSelf: true}), {op: "myunit"}, {op: "ifdid"}];
+// 『アタック時』の「ブロックされなかった時、Y」：このバトルの間だけの誘発（ev unblocked・thisBattleW4）
+const W4UNB = (text, steps) => ({op: "turnTrig", ev: {ev: "unblocked", subj: "self", thisBattleW4: true}, text: "ブロックされなかった時、" + text, steps});
+const W4SYM = (c) => ({op: "flag", tgt: "self", k: "sym", v: c, dur: "battle"});
+// 「このスピリットを手札に戻すことで▷自分の手札にある系統：「制服」を持たない「X」1枚を、コストを支払わずに召喚する」
+const W4BACK = name => [{op: "may", what: `このスピリットを手札に戻して、手札の「${name}」（制服を持たない）を召喚する`, both: true}, {op: "selSrc"}, KACT7("bounce"), {op: "ifdid"}, {op: "hsel", f: {names: [name], famNot: ["制服"]}, type: "spirit", n: 1, upto: false}, {op: "summon", tgt: "sel", how: "召喚", free: true}];
+// 【歌】のバーストの最後「その後、このマジックカードを自分のフィールドに置ける。または、コストを支払うことで▷このカードのフラッシュ効果を発揮する」：どちらかを選ぶ
+const W4SONGEND = steps => { const i = steps.findIndex(t => t.op === "may" && /フィールドに置く/.test(t.what || "")); return steps.slice(0, i).concat([{op: "choice", q: "このマジックカードをどうする？", a: "自分のフィールドに置く", b: "コストを支払って、フラッシュ効果を発揮する", skipA: 2}, {op: "magicField"}, {op: "jump", n: 2}, {op: "may", what: "コストを支払って、このカードのフラッシュ効果を発揮する", payCost: "self"}, {op: "burstFlash", timing: "flash"}]); };
+const FIX7C_9W4 = {
+  // 「この効果で自分のネクサスを戻した時」＝戻したネクサスが自分のもの（sel_op でない）
+  "BSC31-006": [[/それが「バンリ・ソラ」\/「バンリ・ゼル」\/「ゼクシア・テンマ」なら/, () => ({steps: [{op: "may", what: "デッキの上から1枚をオープンする"}, {op: "open", n: 1}, {op: "pick", f: {names: ["バンリ・ソラ", "バンリ・ゼル", "ゼクシア・テンマ"]}, type: "spirit", n: 1, upto: true, to: "sel"}, {op: "summon", tgt: "sel", how: "召喚", free: true}, {op: "rest", to: "hand"}]})]],
+  "BSC31-008": [[/ブレイヴの「BP\+」を無視して、BP6000以下の相手のスピリットすべてを手札に戻す/, () => ({steps: [KSEL7("op", "spirit", 0, {bpMaxNoBraveW4: 6000}, {all: true}), KACT7("bounce")]})],
+    [/コスト8以上の自分のスピリット3体をデッキの下に戻すことで▷相手は、次のターンの『相手のアタックステップ』を行えない/, () => ({steps: KIF7({t: "count", who: "me", type: "spirit", f: {kw: "シャイニーハーツ", costMin: 8}, min: 3}, {op: "may", what: "【シャイニーハーツ】を持つコスト8以上の自分のスピリット3体をデッキの下に戻して、相手の次のアタックステップを行えなくする"}, KSEL7("me", "spirit", 3, {kw: "シャイニーハーツ", costMin: 8}), KACT7("deck_bottom"), {op: "ifdid"}, {op: "noDrawNext", ks: ["noAttackStep"], text: "相手はアタックステップを行えない"})})]],
+  "BSC31-010": [[/効果で召喚された時、BP20000以下の相手のスピリット\/アルティメット1体を破壊する/, () => ({steps: KIF7({t: "self_byfx"}, KSEL7("op", "spirit", 1, {bpMax: 20000, spu: true}), KACT7("destroy"))})]],
+  "BSC31-017": [[/トラッシュにあるこのスピリットカードは、【ダブルビビッド】を持つ自分のスピリットが、コストを支払って召喚された時、手札に戻る/, () => ({kind: "event", zone: "trash", trig: null, lv: null, ev: {ev: "summoned", subj: "mine", f: {kw: "ダブルビビッド"}, paidSummon: true}, steps: [{op: "selSrc"}, KACT7("bounce")]})],
+    [/このスピリットをデッキの下に戻すことで▷自分のトラッシュにある「アメディス・ソーニャック」1枚を/, () => ({steps: [{op: "may", what: "このスピリットをデッキの下に戻して、トラッシュの「アメディス・ソーニャック」を召喚する", both: true}, {op: "selSrc"}, KACT7("deck_bottom"), {op: "ifdid"}, {op: "tsel", f: {names: ["アメディス・ソーニャック"]}, type: "spirit", n: 1, upto: false}, {op: "summon", tgt: "sel", how: "召喚", free: true}]})]],
+  "BSC31-021": [[/手札にあるこのスピリットカードは、系統：「私服」を持つ自分のスピリットがいるなら、召喚コストの支払いと上に置くコアをリザーブから使用することで召喚できる/, () => ({kind: "static", lv: null, steps: [{op: "flashSummon", period: "お互いのアタックステップ", c: {t: "count", who: "me", type: "spirit", f: {fam: ["私服"]}, min: 1}, reserveOnly: true}]})],
+    [/【歌】を持つマジックカード1枚につき、このスピリットをBP\+1000する/, () => ({kind: "static", steps: [{op: "count", what: "songs", per: 1}, {op: "bp", tgt: "self", d: 1000, mult: true}]})]],
+  "BSC31-022": [[/アタックしている自分のスピリットをデッキの下に戻すことで▷自分の手札にある「レイ・オーバ」1枚を/, () => ({steps: [{op: "may", what: "アタックしている自分のスピリットをデッキの下に戻して、手札の「レイ・オーバ」を召喚する", both: true}, KSEL7("me", "spirit", 1, {battle: "アタック"}), KACT7("deck_bottom"), {op: "ifdid"}, {op: "hsel", f: {names: ["レイ・オーバ"]}, type: "spirit", n: 1, upto: false}, {op: "summon", tgt: "sel", how: "召喚", free: true}]})]],
+  // 「次の『相手のターン』で相手は効果でドローできない」＝noExtraDraw（ドローステップ以外のドロー）を次の相手のターンだけ
+  "BSC31-024": [[/この効果でコスト5以下のスピリットを戻した時、次の『相手のターン』で相手は効果でドローできない/, () => ({steps: [KSEL7("op", "spirit", 1, {}, {upto: true}), KACT7("bounce"), ...KIF7({t: "and", a: {t: "did"}, b: {t: "sel_f", f: {costMax: 5}}}, {op: "noDrawNext", ks: ["noExtraDraw"], text: "相手は効果でドローできない"})]})]],
+  "BSC31-025": [[/オープンしてフィールドに置くことで▷1枚ドロー/, () => ({steps: [{op: "may", what: "手札の【歌】を置いて、1枚ドローする", both: true}, {op: "hsel", f: {song: true}, type: "magic", n: 1, upto: false}, {op: "songPut"}, {op: "ifdid"}, {op: "draw", n: 1}]})]],
+  // 「コスト3以下のカード1枚につき、相手のスピリットのコア1個をリザーブに置く」：1枚ごとに選び直せる（同じスピリットでもよい）
+  "BSC31-028": [[/相手のデッキを上から3枚オープンする。その中のコスト3以下のカード1枚につき/, () => ({steps: [{op: "openOpW4", n: 3}, {op: "count", what: "openOpW4", f: {costMax: 3}, per: 1}].concat(...[1, 2, 3].map(n => KIF7({t: "mult", min: n}, KSEL7("op", "spirit", 1, {}), {op: "rmcore", tgt: "sel", n: 1, to: "reserve", keepSoul: false}))).concat([{op: "restOpW4", to: "deck_bottom"}])})]],
+  "BSC31-029": [[/【歌】を持つマジックカードが5枚以上あるなら、相手のデッキを上から3枚オープンできる/, () => ({steps: KIF7({t: "songs_ge", n: 5}, {op: "may", what: "相手のデッキを上から3枚オープンする"}, {op: "openOpW4", n: 3}, {op: "count", what: "openOpW4", f: {costMax: 5}, per: 1}, {op: "hand", who: "op", n: 1, to: "trash", random: true, mult: true}, {op: "restOpW4", to: "deck_bottom"})})]],
+  "BSC31-030": [[/その中の「フラム・サンドリア」\/「イルマ・イマージュ」\/「ルーナ・ヴァンディル」\/「マグノリリア・マイザー」すべてを手札に加える/, () => ({steps: [{op: "may", what: "デッキの上から4枚をオープンする"}, {op: "open", n: 4}, {op: "pick", f: {names: ["フラム・サンドリア", "イルマ・イマージュ", "ルーナ・ヴァンディル", "マグノリリア・マイザー"]}, type: "spirit", n: 99, upto: false, to: "hand"}, {op: "rest", to: "trash"}]})]],
+  "BSC31-031": [[/【歌】を持つマジックカードが3枚以上あるなら、自分の手札のカード名に「四魔女」を含むスピリットカード1枚を/, () => ({steps: KIF7({t: "songs_ge", n: 3}, {op: "hsel", f: {nameHas: "四魔女"}, type: "spirit", n: 1, upto: true}, {op: "summon", tgt: "sel", how: "召喚", free: true})})]],
+  "BSC31-032": [[/その中のカード名に「四魔女」を含むスピリットカードと【歌】を持つマジックカードすべてを手札に加える/, () => ({steps: [{op: "may", what: "デッキの上から3枚をオープンする"}, {op: "open", n: 3}, {op: "pick", f: {anyOf: [{nameHas: "四魔女", kindIs: "spirit"}, {song: true, kindIs: "magic"}]}, type: null, n: 99, upto: false, to: "hand"}, {op: "rest", to: "trash"}]})]],
+  "BSC31-033": [[/自分の手札にある【歌】を持つマジックカードをコストを支払わずに使用できる/, () => ({kind: "static", steps: [{op: "flag", tgt: "rule", who: "me", k: "magicFreeSongW4", dur: "static"}]})],
+    [/【トワイライトゴシック】を持つ自分のスピリットすべては、相手のスピリット\/アルティメットの効果を受けない/, () => ({kind: "static", steps: KIF7({t: "song_on"}, {op: "flag", tgt: "all", who: "me", k: "armor", v: "赤紫緑白黄青", kinds: ["spirit", "ultimate"], f: {kw: "トワイライトゴシック"}, dur: "static"})})]],
+  // 【アクセル】コスト3T：DB の「T」は軽減シンボル（黄）の誤りと見る（推定。このカードは黄・軽減シンボル黄1つ）
+  "BSC31-040": [[/このスピリットはカード名：「フォーミュリア・エグゼシータ」か「ゲイル・フェニーク」としても扱う/, () => ({kind: "static", steps: [{op: "flag", tgt: "self", k: "nameAs", v: "フォーミュリア・エグゼシータ", dur: "static"}, {op: "flag", tgt: "self", k: "nameAs", v: "ゲイル・フェニーク", dur: "static"}]})]],
+  "BSC31-043": [[/このスピリットを手札に戻すことで▷自分の手札にある系統：「制服」を持たない「フォーミュリア・エグゼシータ」1枚を/, () => ({steps: W4BACK("フォーミュリア・エグゼシータ")})]],
+  "BSC31-044": [[/このスピリットを手札に戻すことで▷自分の手札にある系統：「制服」を持たない「ゲイル・フェニーク」1枚を/, () => ({steps: W4BACK("ゲイル・フェニーク")})]],
+  "BSC31-047": [[/この効果で召喚したスピリットのコスト以下の相手のスピリット\/アルティメット1体を手札に戻す/, () => ({steps: [{op: "hsel", f: {fam: ["詩姫", "天霊"], costMax: 6}, type: "spirit", n: 1, upto: true}, {op: "summon", tgt: "sel", how: "召喚", free: true}, {op: "ifdid"}, {op: "selSave"}, KSEL7("op", "spirit", 1, {spu: true, costLeSel0: true}), KACT7("bounce")]})]],
+  "BSC31-051": [[/ドローするかわりに、自分のデッキの上から2枚をオープンできる/, () => ({steps: [{op: "may", what: "ドローするかわりに、デッキの上から2枚をオープンする"}, {op: "undraw"}, {op: "ifdid"}, {op: "open", n: 2}, {op: "pick", f: {fam: ["私服"]}, type: "spirit", n: 99, upto: false, to: "hand"}, {op: "rest", to: "deck_bottom"}]})]],
+  "BSC31-052": [[/コスト3以下の相手のスピリットがアタックするとき、相手は、相手の手札1枚を破棄しなければアタックできない/, () => ({kind: "static", steps: [{op: "flag", tgt: "all", who: "op", k: "atkHandTaxW4", v: 1, f: {costMax: 3}, dur: "static"}]})],
+    [/【歌】を持つマジックカードがあるなら、【トワイライトゴシック】を持つ自分のスピリットすべてをBP\+3000する/, () => ({kind: "static", steps: KIF7({t: "song_on"}, {op: "bpall", f: {kw: "トワイライトゴシック"}, d: 3000})})]],
+  "BSC31-054": [[/自分の「フォーミュリア・エグゼシータ」と「ゲイル・フェニーク」すべては、相手の効果ではフィールドから手札\/デッキに戻らない/, () => ({kind: "static", steps: [{op: "flag", tgt: "rule", who: "me", k: "noBounceField", deck: true, opOnly: true, f: {names: ["フォーミュリア・エグゼシータ", "ゲイル・フェニーク"]}, dur: "static", text: "相手の効果では手札/デッキに戻らない"}]})]],
+  "BSC31-056": [[/または、コストを支払うことで▷このカードのフラッシュ効果を発揮する/, ab => ({steps: W4SONGEND(ab.steps)})]],
+  "BSC31-057": [[/または、コストを支払うことで▷このカードのフラッシュ効果を発揮する/, ab => ({steps: W4SONGEND(ab.steps)})]],
+  "BSC31-CP03": [[/相手のデッキを上から3枚オープンできる。その中のマジックカード1枚につき/, () => ({steps: [{op: "may", what: "相手のデッキを上から3枚オープンする"}, {op: "openOpW4", n: 3}, {op: "count", what: "openOpW4", type: "magic", f: {}, per: 1}, KSEL7("op", "spirit", 1, {spu: true}, {nMult: true}), {op: "act", what: "bounce", tgt: "sel", mult: true}, {op: "restOpW4", to: "deck_top"}]})]],
+  "BSC31-CP04": [[/自分のスピリットの効果でスピリットの数を数えるとき、このスピリットをスピリット2体として数える/, () => ({kind: "static", steps: [{op: "flag", tgt: "self", k: "countAs2CondW4", dur: "static"}]})],
+    [/系統：「詩姫」を持つ自分のスピリットの体数により、次の効果を発揮する/, () => ({kind: "static", steps: KIF7({t: "count", who: "me", type: "spirit", f: {fam: ["詩姫"]}, min: 3}, {op: "flag", tgt: "rule", who: "me", k: "lifeGuardF", f: {symMin: 2}, dur: "static"}).concat(KIF7({t: "count", who: "me", type: "spirit", f: {fam: ["詩姫"]}, min: 6}, {op: "flag", tgt: "rule", who: "op", k: "noHandUseW4", dur: "static"}))})]],
+  // 「この効果は重複しない」：同じ名前のカードが何枚あっても、1回置かれるごとに1枚だけ（推定）
+  "BSC31-X03": [[/自分のフィールドに【歌】を持つマジックカードが置かれた時、コストを支払わずに召喚できる/, () => ({kind: "event", zone: "hand", zones: ["hand", "trash"], trig: null, lv: null, ev: {ev: "songPlacedW4", subj: "me", oneOfW4: true}, steps: [{op: "may", what: "このカードをコストを支払わずに召喚する"}, {op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚", free: true}]})]],
+  "BSC31-X06": [[/系統：「私服」を持つ自分のスピリットがBPを比べるとき、自分の手札1枚を破棄することで▷BPを比べずにブロックされなかったものとして扱う/, () => ({kind: "static", steps: [{op: "flag", tgt: "rule", who: "me", k: "passByDiscardW4", f: {fam: ["私服"]}, dur: "static"}]})]],
+  "BSC31-002": [[/同じ状態で入れ替えることができる/, W4SWAP("エマ・ジーン", {fam: ["衣装"]})]],
+  "BSC31-003": [[/同じ状態で入れ替えることができる/, W4SWAP("グリーフィア・ダルク", {fam: ["衣装"]})]],
+  "BSC31-007": [[/同じ状態で入れ替えることができる/, W4SWAP("ライザ・ダイノーブ", {famNot: ["制服"]}, "BP4000以下の相手のスピリット1体を破壊する")]],
+  "BSC31-036": [[/同じ状態で入れ替えることができる/, W4SWAP("ローリア・シープス", {fam: ["衣装"]})]],
+  "BSC31-039": [[/同じ状態で入れ替えることができる/, W4SWAP("マウ・チュッチュ", {famNot: ["制服"]})]],
+  "BSC31-004": [[/右隣に並べることで▷ブロックされなかった時、このスピリットに黄シンボル1つを追加する/, () => ({steps: W4MU.concat([W4UNB("このスピリットに黄のシンボル1つを追加する", [W4SYM("黄")])])})]],
+  "BSC31-012": [[/右隣に並べることで▷相手は、ブロックするならスピリット2体か、アルティメット2体でないとブロックできない/, () => ({steps: W4MU.concat([{op: "flag", tgt: "self", k: "blockPair", v: 1, dur: "battle"}, {op: "flag", tgt: "self", k: "blockPairSame", v: 1, dur: "battle"}])})],
+    [/^\[Lv2\]『アタック時』ブロックされなかった時、自分の手札にある「キャンディ・サード」1枚を/, () => ({steps: [W4UNB("自分の手札の「キャンディ・サード」1枚をコストを支払わずに召喚できる", [{op: "hsel", f: {names: ["キャンディ・サード"]}, type: "spirit", n: 1, upto: true}, {op: "summon", tgt: "sel", how: "召喚", free: true}])]})]],
+  "BSC31-CP01": [[/このスピリットをBP\+10000する。ブロックされなかった時、このスピリットに黄シンボル1つを追加する/, () => ({steps: [{op: "bp", tgt: "self", d: 10000, dur: "static"}, W4UNB("このスピリットに黄のシンボル1つを追加する", [W4SYM("黄")])]})]],
+  "BSC31-005": [[/自分の【フレンド】でオープンされたこのスピリットカードは、コスト5としても扱う/, K8F("costAlsoW4", {v: 5})],  // 8期の【フレンド】の部品を広げた（act costAlsoW4：元のコストでも v でも条件に合えばよい）
+    [/同じ状態で入れ替えることができる/, W4SWAP("センリ・タイガ", {fam: ["衣装"]}, "BP10000以下の相手のスピリット1体を手札に戻す")]],
+  "BSC31-009": [[/このスピリットの【フレンド】でスピリットカードを召喚する時、回復状態で召喚する/, K8S([K8ST("self", "friendUntapped")])]],
+  "BSC31-013": [[/自分の【フレンド】でオープンされたこのスピリットカードは、コストを支払わずに疲労状態で召喚できる/, K8F("summon", {tapped: true})],
+    [/自分の【フレンド】で破棄されるカードを手札に加える/, K8S([K8ST("all", "friendKeep")])]],
+  "BSC31-019": [[/このスピリットの【フレンド】を【フレンド：4\/5\/6\/7\/8\/9】に変更する/, K8S([K8ST("self", "friendSetW4", {v: [4, 5, 6, 7, 8, 9]})])]],  // 8期の【フレンド】の部品を広げた（pick のコストの条件を costIn v に差しかえる）
+  "BSC31-027": [[/このスピリットの【フレンド】でスピリットを召喚した時、このスピリットを回復させる/, K8EV({ev: "friend_summon", subj: "self", srcSpW4: true}, [{op: "act", what: "untap", tgt: "self"}])]],
+  "BSC31-038": [[/自分の【フレンド】でオープンされたこのスピリットカードは、手札に加えられる/, K8F("hand")]],
+  "BSC31-042": [[/自分の【フレンド】でオープンされたこのスピリットカードは、次のＳバーストをただちに発動する/, K8F("burst")]],
+  "BSC31-049": [[/自分の【フレンド】でオープンされたこのブレイヴカードは、手札に加えられる/, K8F("hand")]],
+  "BSC31-053": [[/自分の【フレンド】でオープンされたこのネクサスカードは、コストを支払わずに配置できる/, K8F("place")]],
+};
+// 同じカードの2つ目以降の行（上の表に足す）
+const W4MORE = {
+  // 「このスピリットをデッキの上か下に戻すことで」：どちらに戻すか選ぶ
+  "BSC31-013": [[/このスピリットをデッキの上か下に戻すことで▷自分の手札にある「ゼクシア・テンマ」1枚を/, () => ({steps: [{op: "may", what: "このスピリットをデッキの上か下に戻して、手札の「ゼクシア・テンマ」を召喚する", both: true}, {op: "selSrc"}, {op: "choice", q: "このスピリットをどちらに戻す？", a: "デッキの上", b: "デッキの下", skipA: 2}, KACT7("deck_top"), {op: "jump", n: 1}, KACT7("deck_bottom"), {op: "ifdid"}, {op: "hsel", f: {names: ["ゼクシア・テンマ"]}, type: "spirit", n: 1, upto: false}, {op: "summon", tgt: "sel", how: "召喚", free: true}]})]],
+  "BSC31-CP01": [[/^\[フラッシュ\]【アクセル】コスト3黄黄/, () => ({kind: "activated", zone: "hand", act: ["フラッシュ"], accel: true, trig: null, lv: null, period: null, steps: [{op: "pay", n: 3, reds: ["黄", "黄"]}, KSEL7("op", "spirit", 0, {bpMax: 3000}, {all: true}), KACT7("deck_bottom"), {op: "draw", n: 1}, {op: "temotoSelf"}]})]],
+  "BSC31-004": [[/自分か相手のネクサス1つをデッキの下に戻す。この効果で自分のネクサスを戻した時/, () => ({steps: [{op: "sel", who: "any", type: "nexus", n: 1, upto: false, chooser: "me", f: {}}, KACT7("deck_bottom"), ...KIF7({t: "and", a: {t: "did"}, b: {t: "not", c: {t: "sel_op"}}}, KSEL7("op", "spirit", 1, {}), KACT7("bounce"))]})]],
+  "BSC31-036": [[/このバトル中、アタックしている自分のスピリットとこのスピリットをBP\+3000する/, () => ({steps: [KSEL7("me", "spirit", 1, {battle: "アタック"}), {op: "bp", tgt: "sel", d: 3000, dur: "battle"}, {op: "bp", tgt: "self", d: 3000, dur: "battle"}]})]],
+  "BSC31-038": [[/【アクセル】コスト3T/, () => ({kind: "activated", zone: "hand", act: ["フラッシュ"], accel: true, trig: null, lv: null, period: null, steps: [{op: "pay", n: 3, reds: ["黄"]}, KSEL7("op", "spirit", 2, {}), {op: "bp", tgt: "sel", d: -3000, dur: "turn"}, {op: "selBp0", ult: false}, KACT7("destroy"), {op: "temotoSelf"}]})]],
+  "BSC31-039": [[/自分のトラッシュにある「フォーミュリア・エグゼシータ」と「ゲイル・フェニーク」1枚ずつを手札に戻す/, () => ({steps: [{op: "tsel", f: {names: ["フォーミュリア・エグゼシータ"]}, type: null, n: 1, upto: false}, KACT7("bounce"), {op: "tsel", f: {names: ["ゲイル・フェニーク"]}, type: null, n: 1, upto: false}, KACT7("bounce")]})]],
+};
+for (const [k, v] of Object.entries(W4MORE)) FIX7C_9W4[k] = (FIX7C_9W4[k] || []).concat(v);
+
+// ---- 9期（煌臨編） 担当 W5（SD40〜SD44）の定義（FIX7C と同じ書き方。ほかの担当の表は触らない） ----
+// norm9W5：normalize で 7期以降のカードに使う読み替え（2026-12-23 9期 W5）
+function norm9W5(t) {
+  t = t.replace(/【アクセル】コスト(\d+)([RDG]+)（/g, (z, n, L) => `【アクセル】コスト${n}${[...L].map(ch => ({R: "赤", D: "白", G: "神"})[ch]).join("")}（`);  // SD44：DB の軽減シンボルが文字になっている（R＝赤・D＝白・G＝神。カードの軽減の欄と色から推定）
+  // 【連鎖：条件《神シンボル》】神：効果 →「自分の神シンボルがあるなら、効果」（色の【連鎖】と同じ読み方。2文目以降も同じ条件の中に入れ、「その後、」は外す）
+  t = t.replace(/\n*【連鎖[:：]条件《(神+)シンボル》】(?:\n[（(][^）)\n]*[）)])?\n?((?:神+[:：][^\n]*\n(?=神+[:：]))*神+[:：][^\n]*)/g, (m, cs, b) => b.trim().split("\n").map(l => l.trim().replace(/^(神+)[:：](.*)$/, (x, k, rest) => { const pre = k.length > 1 ? `自分の神シンボルが${k.length}つ以上あるなら、` : "自分の神シンボルがあるなら、"; return pre + rest.split("。").map((y, i) => i === 0 || y === "" || /^(?:または、|ただし、|この効果は)/.test(y) ? y : pre + y.replace(/^その後、/, "")).join("。"); })).join(""));
+  t = t.replace(/^([\[［](?:フラッシュ|メイン)[\]］]【チェンジ】コスト[^\n]*（この効果は手札から使用できる）)\n/gm, "$1");  // 【チェンジ】の見出しと本文は1つの能力
+  return t;
+}
+// change9W5：［フラッシュ］【チェンジ】コストN色（この効果は手札から使用できる）本文。この効果発揮後、このカードを破棄するか、〜の自分のスピリットと回復状態で入れ替える。バトル中ならバトルを続ける。
+//   → 手札から使う起動効果（【アクセル】と同じ形）。手順：pay → 本文 → 入れ替える相手を選ぶ（選ばなければ破棄）→ changeW5
+function change9W5(s, ab) {
+  const m = s.match(/^\[(フラッシュ|メイン)\]【チェンジ】コスト[:：]?(\d+)([赤紫緑白黄青◇神]*)（この効果は手札から使用できる）(.*?)この効果発揮後、このカードを破棄するか、(.+?)の自分のスピリットと回復状態で入れ替える。?(?:バトル中ならバトルを続ける。?)?$/);
+  if (!m) return null;
+  const st0 = m[4].trim() ? body(m[4].trim()) : [], f = parseDesc(m[5] + "の");
+  ab.kind = "activated"; ab.zone = "hand"; ab.act = [m[1]]; ab.change = true; ab.text = s;
+  ab.steps = st0 && f ? [{op: "pay", n: +m[2], reds: [...m[3]].filter(ch => "赤紫緑白黄青神◇".includes(ch))}].concat(st0, [{op: "sel", who: "me", type: "spirit", n: 1, upto: true, chooser: "me", f: Object.assign({}, f, {changeW5: true})}, {op: "changeW5"}]) : null;
+  if (!ab.steps) ab.kind = "other";
+  return ab;
+}
+// sentence9W5：文の読み方（sentence の 7期の分岐の次で見る）
+function sentence9W5(x) {
+  let m;
+  if (!x) return null;
+  // 「このバトル中、アタックしている自分のスピリットをBP+Nする」（SD42-007 の【チェンジ】）
+  if ((m = x.match(/^(このバトル中|このターン中)、アタックしている自分のスピリットをBP\+(\d+)する$/))) return [{op: "sel", who: "me", type: "spirit", n: 1, upto: false, chooser: "me", f: {battle: "アタック"}}, {op: "bp", tgt: "sel", d: +m[2], dur: m[1] === "このバトル中" ? "battle" : "turn"}];
+  // 「お互い、バースト効果以外でコストを支払わずにスピリットカードを召喚できない」（SD43-003・SD44-002）：noFreeSummon の spOnlyW5（ブレイヴカードは止めない）
+  if (/^お互い、バースト効果以外でコストを支払わずにスピリットカードを召喚できない$/.test(x)) return [{op: "flag", tgt: "rule", who: "both", k: "noFreeSummon", spOnlyW5: true, dur: "static"}];
+  // 「自分のライフが3以下なら、このカードをコスト4にする」（SD44-003・006・X01。DB の「〜の間」を normalize が「なら」にしたもの）：既存 costmod
+  if ((m = x.match(/^(.+?)なら、このカードをコスト(\d+)にする$/))) { const c = parseCond(m[1]); if (c) return [{op: "costmod", c, set: +m[2]}]; }
+  // 「その中のカード名：「A」/「B」1枚を、コストを支払わずに配置する」（SD43-009・SD44-010）
+  if ((m = x.match(/^その中のカード名[:：]((?:「[^」]+」\/?)+)(\d+)枚を、?コストを支払わずに(配置|召喚)(する|できる)$/))) return [{op: "pick", f: {names: [...m[1].matchAll(/「([^」]+)」/g)].map(y => y[1])}, type: null, n: +m[2], upto: m[4] === "できる", to: "sel"}, {op: "summon", tgt: "sel", how: m[3], free: true}];
+  // 「自分の手札（/手元）にある〜ブレイヴカード1枚を（、）1コスト支払って召喚できる」（SD43-005・SD44-RV002。手元のカードも手札にある）
+  if ((m = x.match(/^自分の手札(?:\/手元)?にある(.*?)ブレイヴカード(\d+)枚を、?(\d+)コスト支払って召喚(する|できる)$/))) { const f = m[1] ? parseDesc(m[1]) : {}; if (f) return [{op: "hsel", f: Object.assign({}, f, {brave: true}), type: "spirit", n: +m[2], upto: m[4] === "できる"}, {op: "summon", tgt: "sel", how: "召喚", fixCost: +m[3]}]; }
+  // 「このバースト発動時に消滅/破壊された、自分のトラッシュにある〜スピリットカード1枚をNコスト支払って召喚できる」（SD43-010）：既存 burstCardSel
+  if ((m = x.match(/^このバースト発動時に(?:消滅\/破壊|破壊)された、自分のトラッシュにある(.*?)スピリットカード1枚を、?(\d+)コスト支払って召喚(する|できる)$/))) { const f = m[1] ? parseDesc(m[1]) : {}; if (f) return (m[3] === "できる" ? [{op: "may", what: "このバースト発動時に消滅/破壊されたスピリットカードを召喚する", skip: 2}]  /* 使わなくても「その後」の文へ続く */ : []).concat([{op: "burstCardSel", f: Object.assign({}, f, {kindIs: "spirit"})}, {op: "summon", tgt: "sel", how: "召喚", fixCost: +m[2]}]); }
+  return null;
+}
+PERMOD.push([/^この「BP破壊効果」の上限を\+(\d+)する$/, "sel", "f.bpMax", 1]);  // 9期 W5 SD42-010「〜1体につき、この「BP破壊効果」の上限を+1000する」
+const K9W5_SD41_002 = () => [{op: "may", what: "手札2枚を破棄して、このカードをコストを支払わずに召喚する", both: true}, {op: "hsel", f: {notSrcW5: true}, type: null, n: 2, upto: false}, {op: "act", what: "discard", tgt: "sel"}, {op: "ifdid"}, {op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚", free: true}];
+const K9W5_X01 = () => [{op: "count", what: "selfsym", per: 1}, {op: "life", n: 1, to: "reserve", mult: true}, {op: "act", what: "untap", tgt: "self"}];
+const FIX7C_9W5 = {
+  "SD40-001": [[/ライフのコア1個をボイドに置かなければ召喚できない/, () => ({kind: "static", steps: [{op: "flag", tgt: "rule", who: "both", k: "summonLifeW5", f: {fam: ["神皇", "十冠", "異魔神"]}, v: 1, dur: "static"}]})],  // 「この効果でバーストは発動できない」：ボイドに置くだけで、ライフが減った出来事を起こさない
+    [/相手の効果を受けないが、アタック\/ブロックできず、シンボルを失う/, () => ({kind: "static", steps: [{op: "flag", tgt: "self", k: "armor", v: "赤紫緑白黄青", dur: "static"}, {op: "flag", tgt: "self", k: "noAttack", dur: "static"}, {op: "flag", tgt: "self", k: "noBlock", dur: "static"}, {op: "flag", tgt: "self", k: "symSet", v: [], dur: "static"}]})]],
+  "SD40-002": [[/ブレイヴの「BP\+」を無視して、BP5000以下/, KT7(() => [{op: "may", what: "BP5000以下の相手のスピリット1体を破壊して1枚ドローする", both: true}, KSEL7("op", "spirit", 1, {bpMax: 5000, bpNoBraveW5: true}), KACT7("destroy"), {op: "ifdid"}, {op: "draw", n: 1}])]],
+  "SD40-005": [[/【アクセル】を持つ自分のスピリットか、ソウルコアが置かれている/, () => ({kind: "event", trig: null, ev: {ev: "attack", subj: "mine", f: {anyOf: [{hasAccel: true}, {soul: true, fam: ["忍風"]}]}}, steps: [KSEL7("op", "spirit", 1, {spu: true, state: "tapped"}), KACT7("bounce")]})]],
+  "SD40-X01": [[/バトルしているそのスピリットが消滅\/破壊された時/, KT7(() => [KSEL7("op", "spirit", 1, {}, {upto: true}), {op: "designate"}, {op: "ifdid"},
+    {op: "turnTrig", ev: {ev: "destroyed_any", subj: "sel"}, inBattle: true, once: true, text: "バトルしているそのスピリットが破壊された時、このスピリットのシンボル1つにつき、相手のライフのコア1個をリザーブに置き、このスピリットを回復させる", steps: K9W5_X01()},
+    {op: "turnTrig", ev: {ev: "vanished", subj: "sel"}, inBattle: true, once: true, text: "バトルしているそのスピリットが消滅した時、このスピリットのシンボル1つにつき、相手のライフのコア1個をリザーブに置き、このスピリットを回復させる", steps: K9W5_X01()}])]],
+  "SD41-002": [[/手札\/トラッシュにあるこのスピリットカードは、自分の手札2枚を破棄することで/, () => ({kind: "activated", zone: "hand", act: ["フラッシュ"], period: "お互いのアタックステップ", trig: null, lv: null, once: true, steps: K9W5_SD41_002(),
+    extra: [{kind: "activated", zone: "trash", act: ["フラッシュ"], period: "お互いのアタックステップ", lv: null, once: true, steps: K9W5_SD41_002()}]})]],  // 手札とトラッシュの2つの起動効果（ターンに1回はそれぞれで数える・推定）
+  "SD41-006": [[/自分のライフのコア1個を自分のトラッシュに置くことで/, KT7(() => [{op: "may", what: "自分のライフのコア1個をトラッシュに置いて2枚ドローする", both: true}, {op: "life", who: "me", n: 1, to: "trash", noBurst: true}, {op: "ifdid"}, {op: "draw", n: 2}])],
+    [/スピリット\/相手のネクサス1つを指定する。それのコア1個をリザーブに置く/, KT7(() => [KSEL7("op", "both", 1, {}), {op: "rmcore", tgt: "sel", n: 1, to: "reserve", keepSoul: false}])]],  // DB「相手のスピリット/ネクサスのコア1個を相手のリザーブに置く」
+  "SD41-RV X01": [[/ブレイヴがあるなら、このスピリットカードのコストを4にする/, () => ({kind: "static", steps: [{op: "costmod", c: {t: "brave_field", who: "any"}, set: 4}]})],  // 「ブレイヴがある間」：お互いのフィールド（合体中も・推定）
+    [/このスピリットと相手のスピリットすべては合体できない/, () => ({kind: "static", steps: [{op: "flag", tgt: "self", k: "noFuse", splitW5: true, dur: "static"}, {op: "flag", tgt: "all", who: "op", k: "noFuse", splitW5: true, f: {}, dur: "static"}, {op: "flag", tgt: "rule", who: "op", k: "noBraveSpirit", dur: "static"}]})]],
+  "SD41-X01": [[/コスト0\/1\/3\/6\/9のスピリットカード1枚ずつ/, KT7(() => [{op: "tsel", f: {costIn: [0, 1, 3, 6, 9]}, type: "spirit", n: 5, upto: true, oneEachCost: true}, {op: "summon", tgt: "sel", how: "召喚", free: true}])],
+    [/相手は、相手のスピリット1体を破壊しなければブロックできない/, () => ({steps: [{op: "selev"}, {op: "flag", tgt: "sel", k: "blockKillTax", dur: "turn"}]})]],
+  "SD41-X02": [[/カード名に「魔界」を含まないスピリットすべてのコア2個ずつ/, () => ({steps: [{op: "may", what: "バーストを発動する", burst: true}, {op: "burstOpen"}, {op: "sel", who: "any", type: "spirit", all: true, chooser: "me", f: {nameNotHasW5: "魔界"}}, {op: "rmcore", tgt: "sel", n: 2, to: "reserve", keepSoul: false},
+    ...KIF7({t: "turn_of", who: "me"}, {op: "count", what: "vanishedNow", per: 1}, {op: "addcore", from: "void", n: 1, to: "reserve", mult: true}), {op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚", free: true}]})]],  // 『自分のターン』で発動していた＝いま自分のターン
+  "SD42-008": [[/自分の赤のスピリットが相手の効果で消滅\/破壊された時、コストを支払わずに召喚/, KHAND7({ev: "destroyed_any", ev2: "vanished", subj: "mine", f: {color: "赤"}, how: "相手の効果で"})]],
+  "SD42-011": [[/相手のライフが減るとき、相手のライフのコアはリザーブではなくトラッシュに置かれる/, KT7(() => [{op: "turnRule", r: {k: "lifeLostToTrashW5", who: "op", battle: true}, text: "このバトル中、相手のライフが減るとき、相手のライフのコアはリザーブではなくトラッシュに置かれる"}])]],  // 期間の書かれていない『アタック時』の効果：そのバトルの間（PARTS 14章のユーザー判断）
+  "SD42-012": [[/自分の【チェンジ】で入れ替えるとき、このブレイヴをコスト0にする/, () => ({kind: "static", steps: [{op: "flag", tgt: "self", k: "changeCost0W5", dur: "static"}]})]],
+  "SD43-RV001": [[/自分が創界神ネクサスを配置した時、1枚ドローする/, () => ({kind: "event", trig: null, ev: {ev: "placed", subj: "mine", f: {god: true}}, steps: [{op: "draw", n: 1}]})]],
+  "SD43-RV003": [[/この効果で戻したスピリットがブレイヴのコストを無視してコスト4以下なら/, KT7(() => [KSEL7("op", "spirit", 1, {}), KACT7("bounce"), ...KIF7({t: "and", a: {t: "did"}, b: {t: "sel_f", f: {costMax: 4}}}, KSEL7("me", "spirit", 1, {fam: ["星魂", "神星", "光導"]}), KACT7("untap"))])]],  // 手札に戻ったカードのコスト＝ブレイヴのコストを含まない
+  "SD43-X01": [[/指定してアタックできる。そうした時、ブロックした相手の/, KT7(() => [KSEL7("op", "spirit", 1, {spu: true, state: "up"}, {upto: true}), {op: "designate"}, {op: "ifdid"}, {op: "delay", ev: "blocked", tgt: "self", dur: "battle", text: "ブロックした相手のスピリット/アルティメット1体を破壊する", steps: [KSEL7("op", "spirit", 1, {spu: true, blockingSelf: true}), KACT7("destroy")]}])]],
+  "SD43-X02": [[/さらに、自分の白の創界神ネクサスがあるなら、アタックしているこのスピリットはブロックされない/, () => ({steps: [{op: "bp", tgt: "self", d: 5000, dur: "static"}, {op: "flag", tgt: "self", k: "unblockableWhileW5", v: {c: {t: "count", who: "me", type: "nexus", f: {color: "白", god: true}, min: 1}}, dur: "static"}]})]],  // 「〜がある間」：ブロックの時に見る（unblockableWhileW5）
+  "SD44-005": [[/この効果でスピリットをデッキの下に戻した時、ボイドからコア1個を自分の赤1色の創界神ネクサスに置く/, ab => ({steps: ab.steps.flatMap(t => t.op === "note" ? [{op: "if", c: {t: "did"}, skip: 2}, KSEL7("me", "nexus", 1, {god: true, color: "赤", nColors: 1}), {op: "addcore", from: "void", n: 1, to: "sel"}] : [t])})]],
+  "SD44-008": [[/相手が、バースト効果以外でコストを支払わずにスピリットを召喚した時/, () => ({kind: "event", trig: null, ev: {ev: "summoned", subj: "op", f: {freeNoBurstW5: true}}, steps: [{op: "addcore", from: "void", n: 1, to: "life"}]})]],  // 1体につき＝召喚された出来事ごとに1個
+  "SD44-009": [[/バースト効果で発揮させた時、かわりに、2枚ドローする/, () => ({steps: [{op: "alt", c: {t: "viaBurstW5"}, patch: {op: "draw", n: 2}}, {op: "draw", n: 1}]})]],
+  "SD44-CP01": [[/このネクサスの「BP破壊効果」の上限を\+10000する/, () => ({kind: "static", steps: [{op: "flag", tgt: "self", k: "killBpSelf", v: 10000, dur: "static"}, {op: "flag", tgt: "rule", who: "me", k: "killBpPlus", v: 5000, kindsW5: ["spirit", "god", "magic"], notSrcW5: true, dur: "static"}]})]],  // 数値で指定した BP 破壊だけ（Q24232）。バースト効果も（Q24231）
+  "SD44-CP02": [[/相手が、バースト効果以外でコストを支払わずにスピリット\/ブレイヴを召喚した時/, () => ({kind: "event", trig: null, ev: {ev: "summoned", ev2: "brave_summoned", subj: "op", f: {freeNoBurstW5: true}}, steps: [{op: "addcore", from: "void", n: 4, to: "self"}]})]],
+  "SD44-RV003": [[/相手は、相手のライフのコア1個を相手のリザーブに置かなければ、マジックカード\/【アクセル】を使用できない/, KT7(() => [{op: "turnRule", r: {k: "useLifeTaxW5", who: "op", battle: true, kinds: ["magic", "accel"]}, text: "このバトル中、相手は、ライフのコア1個をリザーブに置かなければ、マジックカード/【アクセル】を使用できない"}])]],  // アタックしている間（Q29460）
+  "SD44-RV004": [[/このスピリットの【連鎖】は、条件を無視して発揮する/, () => ({kind: "static", steps: [{op: "flag", tgt: "self", k: "chainIgnore", dur: "static"}]})]],  // 【合体中】：合体しているスピリットの【連鎖】（Q21644）
+  "SD44-X01": [[/系統：「剣使」を持つ自分のスピリットすべては、ブレイヴ2つまでと合体できる/, () => ({kind: "static", steps: [{op: "flag", tgt: "all", who: "me", k: "brave2", f: {fam: ["剣使"]}, dur: "static"}]})]],
+  "SD44-X02": [[/自分のトラッシュのソウルコア以外のコア2個を自分の白の創界神ネクサス1つに置ける/, ab => ({steps: ab.steps.flatMap(t => t.op === "note" ? [{op: "may", what: "トラッシュのコア2個を白の創界神ネクサスに置く", skip: 2}, KSEL7("me", "nexus", 1, {god: true, color: "白"}), {op: "addcore", from: "trash", n: 2, to: "sel"}] : [t])})]],  // トラッシュのソウルコアは置かない（addcore from trash はふつうのコアだけ）
+};
+
+// ---- 9期（煌臨編） 担当 W6（CB01）の定義（FIX7C と同じ書き方。ほかの担当の表は触らない） ----
+const FIX7C_9W6 = {
+  // 名前の部分一致は nameHas（nameAs も見る）。「1枚ずつを相手に見せる」は hsel＋countEachW6、「〜につき、相手のスピリット1体を指定する。それの…」は repW6 で毎回選び直す
+  "CB01-013": [[/BP15000以上の相手のスピリット1体を破壊する。この効果でスピリットを破壊できなかった時/, KT7(() => [KSEL7("op", "spirit", 1, {bpMin: 15000}), KACT7("destroy"), ...KIF7({t: "not", c: {t: "did"}}, {op: "draw", n: 1})])]],  // 破壊できるなら必ず破壊（公式 Q12817）
+  "CB01-015": [[/シンボル1つの相手のスピリット\/アルティメット1体を破壊する。さらに/, KT7(() => [KSEL7("op", "spirit", 1, {spu: true, symEq: 1}), KACT7("destroy"), ...SRPAY("trash"), KSEL7("me", "spirit", 1, {}), KACT7("untap")])]],
+  "CB01-016": [[/「ガッツ星人」を含むスピリットカードすべてを召喚できる/, KT7(() => [{op: "may", what: "トラッシュのカード名に「ガッツ星人」を含むスピリットカードすべてを召喚する（コストは支払う）"}, {op: "tsel", f: {nameHas: "ガッツ星人"}, type: "spirit", n: 99, upto: true}, {op: "summon", tgt: "sel", how: "召喚", free: false, noTrig: true}])],  // コストは支払う（公式 Q12824）。推定：コアが足りないときは選んだものだけ
+    [/「奇機械怪獣デアボリック」のコストを-1する/, () => ({kind: "static", steps: [{op: "flag", tgt: "rule", who: "me", k: "costTax", type: "spirit", f: {nameExact: "奇機械怪獣デアボリック"}, v: -1, dur: "static"}]})]],
+  "CB01-018": [[/「奇機械怪獣デアボリック」のコストを-1する/, () => ({kind: "static", steps: [{op: "flag", tgt: "rule", who: "me", k: "costTax", type: "spirit", f: {nameExact: "奇機械怪獣デアボリック"}, v: -1, dur: "static"}]})]],
+  "CB01-019": [[/「奇機械怪獣デアボリック」のコストを-1する/, () => ({kind: "static", steps: [{op: "flag", tgt: "rule", who: "me", k: "costTax", type: "spirit", f: {nameExact: "奇機械怪獣デアボリック"}, v: -1, dur: "static"}]})]],
+  "CB01-020": [[/「ゼットン」を含むスピリットカード1枚を指定する。それを手札に戻すことができる/, KT7(() => [{op: "tsel", f: {nameHas: "ゼットン"}, type: "spirit", n: 1, upto: false}, {op: "may", what: "それを手札に戻す"}, {op: "selSave"}, KACT7("bounce"), {op: "ifdid"}, KSEL7("op", "spirit", 1, {state: "tapped", costLeSel0: true}), KACT7("destroy")])]],
+  "CB01-022": [[/コア2個以下の相手のスピリット1体を破壊するか、手札に戻す/, KT7(() => [KSEL7("op", "spirit", 1, {coresMax: 2}), {op: "choice", q: "どちらにする？", a: "破壊する", b: "手札に戻す", skipA: 2}, KACT7("destroy"), {op: "jump", n: 1}, KACT7("bounce")])]],
+  "CB01-023": [[/「怪獣」\/「星人」を含む自分のスピリット1体を破壊できる/, KT7(() => [{op: "may", what: "カード名に「怪獣」/「星人」を含む自分のスピリット1体を破壊する"}, KSEL7("me", "spirit", 1, {anyOf: [{nameHas: "怪獣"}, {nameHas: "星人"}]}), KACT7("destroy"), {op: "ifdid"}, {op: "count", what: "selCost", per: 1}, {op: "repW6", k: 2}, KSEL7("op", "spirit", 1, {}), {op: "rmcore", tgt: "sel", n: 1, to: "reserve", keepSoul: false}, {op: "repEndW6", k: 2}])]],
+  "CB01-024": [[/100枚までをデッキの下に戻す/, KT7(() => [{op: "tsel", f: {anyOf: [{nameHas: "怪獣"}, {nameHas: "星人"}]}, type: "spirit", n: 100, upto: true}, {op: "trashToDeck", to: "bottom"}, {op: "ifdid"}, {op: "count", what: "sel", per: 1}, {op: "repW6", k: 2}, KSEL7("op", "spirit", 1, {}), {op: "rmcore", tgt: "sel", n: 2, to: "reserve", keepSoul: false}, {op: "repEndW6", k: 2}])]],  // 推定：「好きな順番で」は選んだ順
+  "CB01-025": [[/この効果で破棄されたカード名に「閻魔」を含むスピリットカード1枚につき/, KT7(() => [{op: "selfmill", n: 5}, {op: "count", what: "milledFW6", type: "spirit", f: {nameHas: "閻魔"}, per: 1}, ...KIF7({t: "mult", min: 1}, KSEL7("op", "spirit", 0, {}, {all: true}), {op: "rmcore", tgt: "sel", n: 1, mult: true, to: "reserve", keepSoul: false})])]],
+  "CB01-031": [[/自分か相手のデッキの上から5枚を破棄する/, KT7(() => [{op: "choice", q: "どちらのデッキを上から5枚破棄する？", a: "自分のデッキ", b: "相手のデッキ", skipA: 2}, {op: "selfmill", n: 5}, {op: "jump", n: 1}, {op: "mill", n: 5}, ...KIF7({t: "milled_f", f: {}, kind: "magic"}, KSEL7("op", "spirit", 1, {}), KACT7("destroy"))])]],
+  "CB01-032": [[/「ガタノゾーア」\/「ゾイガー」を含むスピリットカード1枚を手札に加える/, KT7(() => [{op: "may", what: "自分のデッキの上から2枚をオープンする"}, {op: "open", n: 2}, {op: "pick", f: {anyOf: [{nameHas: "ガタノゾーア"}, {nameHas: "ゾイガー"}]}, type: "spirit", n: 1, upto: false, to: "hand"}, {op: "rest", to: "trash"}])]],
+  "CB01-039": [[/「怪獣」\/「超獣」を含むスピリットカード1枚を破棄できる/, KT7(() => [{op: "may", what: "手札のカード名に「怪獣」/「超獣」を含むスピリットカード1枚を破棄する"}, {op: "hsel", f: {anyOf: [{nameHas: "怪獣"}, {nameHas: "超獣"}]}, type: "spirit", n: 1, upto: false}, {op: "selSave"}, KACT7("discard"), {op: "ifdid"}, KSEL7("op", "spirit", 0, {costLeSel0: true}, {all: true}), KACT7("destroy")])]],
+  "CB01-040": [[/「セブン」\/「ゼロ」を含むカード1枚ずつを相手に見せることができる/, KT7(() => [{op: "hsel", f: {anyOf: [{nameHas: "セブン"}, {nameHas: "ゼロ"}]}, type: null, n: 2, upto: true, reveal: true}, {op: "countEachW6", names: ["セブン", "ゼロ"]}, {op: "addcore", from: "void", n: 1, mult: true, to: "self"}])]],
+  "CB01-041": [[/「初代ウルトラマン」\/「ティガ」を含むカード1枚ずつを相手に見せることができる/, KT7(() => [{op: "hsel", f: {anyOf: [{nameHas: "初代ウルトラマン"}, {nameHas: "ティガ"}]}, type: null, n: 2, upto: true, reveal: true}, {op: "countEachW6", names: ["初代ウルトラマン", "ティガ"]}, {mult: true, op: "sel", who: "op", type: "spirit", n: 1, upto: false, chooser: "me", f: {costMax: 6}}, KACT7("destroy")])]],
+  "CB01-042": [[/この効果で破壊したスピリットのコスト以下のマジックカードを使用できない/, KT7(() => [KSEL7("op", "spirit", 1, {costLowOp: true}), {op: "selSave"}, KACT7("destroy"), {op: "flag", tgt: "rule", who: "op", k: "magicBanTurn", f: {costLeSel0: true}, dur: "turn", text: "相手は、この効果で破壊したスピリットのコスト以下のマジックカードを使用できない"}])]],  // 破壊したスピリットが効果で残っても使えない（公式 Q12856）。推定：対象がいなければ何も起きない
+  "CB01-043": [[/「ギンガ」\/「エックス」を含むカード1枚ずつを相手に見せることができる/, KT7(() => [{op: "hsel", f: {anyOf: [{nameHas: "ギンガ"}, {nameHas: "エックス"}]}, type: null, n: 2, upto: true, reveal: true}, {op: "countEachW6", names: ["ギンガ", "エックス"]}, {op: "draw", n: 2}, {op: "hsel", f: {}, type: null, n: 2, minusMultW6: true, upto: false}, KACT7("discard")])]],
+  "CB01-045": [[/相手のバースト1つの内容を見ることができる。そのカードのコスト以下/, KT7(() => [{op: "may", what: "相手のバースト1つの内容を見る"}, {op: "burstReveal", who: "op", peek: true}, {op: "ifdid"}, KSEL7("op", "spirit", 1, {costLeBurstSeenW6: true}), KACT7("destroy"), {op: "ifdid"}, {op: "burstDiscard", who: "op"}])]],
+  "CB01-046": [[/「ガタノゾーア」\/「ゾイガー」を含む自分のスピリットがアタックした時/, KEV7({ev: "attack", subj: "mine", f: {anyOf: [{nameHas: "ガタノゾーア"}, {nameHas: "ゾイガー"}]}}, () => [KSEL7("op", "spirit", 1, {costMax: 6}), KACT7("destroy")])],
+    [/相手のソウルコアがトラッシュ以外にあるなら、相手は手札の【アクセル】\/マジックカードを使用できない/, () => ({kind: "static", steps: KIF7({t: "opSoulOnW6"}, {op: "flag", tgt: "rule", who: "op", k: "magicBanTurn", dur: "static"}, {op: "flag", tgt: "rule", who: "op", k: "accelBan", dur: "static"})})]],
+  "CB01-048": [[/相手は、相手の手札1枚を破棄しなければブロックできない/, KT7(() => [KSEL7("me", "spirit", 1, {battle: "アタック"}), {op: "flag", tgt: "sel", k: "blockHandTax", dur: "battle"}])]],  // アタックしている自分のスピリットに付ける（タワーに集まる邪悪で発揮しても、そのバトルで効く：公式 Q23705）
+  "CB01-049": [[/「ゾフィー」\/「ベリアル」を含むカード1枚ずつを相手に見せることができる/, KT7(() => [{op: "hsel", f: {anyOf: [{nameHas: "ゾフィー"}, {nameHas: "ベリアル"}]}, type: null, n: 2, upto: true, reveal: true}, {op: "countEachW6", names: ["ゾフィー", "ベリアル"]}, {op: "repW6", k: 2}, KSEL7("op", "spirit", 1, {}), {op: "rmcore", tgt: "sel", n: 2, to: "reserve", keepSoul: false}, {op: "repEndW6", k: 2}])]],
+  "CB01-005": [[/自分の効果でネクサスを破壊した時、2枚ドローする/, () => ({kind: "event", trig: null, pre: KSOUL7, ev: {ev: "destroyed_any", subj: "anyNexus", byWho: "me", fxW6: true}, steps: [{op: "draw", n: 2}]})]],  // 自分のネクサスでも（公式 Q12804）
+  "CB01-008": [[/相手のスピリット\/アルティメットに消滅\/破壊された時/, () => ({kind: "trigger", trig: ["destroyed"], steps: KIF7({t: "or", a: {t: "and", a: {t: "died_bp"}, b: {t: "died_byop"}}, b: {t: "died_opfx", srcKinds: ["spirit", "ultimate"]}}, {op: "selKillerW6"}, KACT7("destroy")),
+      extra: [{kind: "event", zone: "trash", lv: null, ev: {ev: "vanished", subj: "self", byOp: true, srcKinds: ["spirit", "ultimate"]}, steps: [{op: "selKillerW6", from: "vanish"}, KACT7("destroy")]}]})],
+    [/相手のマジックの効果で消滅\/破壊された時、そのマジックの同じ効果/, () => ({kind: "trigger", trig: ["destroyed"], steps: KIF7({t: "died_opfx", srcKind: "magic"}, {op: "may", what: "そのマジックの同じ効果を、コストを支払わずに発揮する"}, {op: "copyKillMagicW6"}),
+      extra: [{kind: "event", zone: "trash", lv: null, ev: {ev: "vanished", subj: "self", byOp: true, srcKinds: ["magic"]}, steps: KIF7({t: "vanLvW6", min: 2}, {op: "may", what: "そのマジックの同じ効果を、コストを支払わずに発揮する"}, {op: "copyKillMagicW6", from: "vanish"})}]})]],  // 消滅のときは、消滅する直前の Lv を見る（「Lv2だったこのスピリット」公式 Q12805。vanLvW6）
+  "CB01-011": [[/このスピリットをブロックしている相手のスピリットの効果すべては発揮されない/, KT7(() => [{op: "flag", tgt: "self", k: "muteBlockerW6", dur: "battle"}])]],
+  "CB01-014": [[/「魔王獣」を含む自分のスピリットが破壊された時、自分の手札1枚を破棄することで/, KT7(() => KIF7({t: "batchFreeW6"}, {op: "may", what: "自分の手札1枚を破棄して、そのスピリットを疲労状態でフィールドに残す", both: true}, {op: "hsel", f: {}, type: null, n: 1, upto: false}, KACT7("discard"), {op: "ifdid"}, {op: "revive", tgt: "ev", mode: "all", tapped: true}, {op: "batchUseW6"}))]],  // 同時に何体破壊されても残せるのは1体（公式 Q12821）
+  "CB01-021": [[/「ウルトラマン」を含む自分か相手のスピリットがいるなら、コストを支払わずに召喚できる/, () => ({kind: "static", lv: null, steps: [{op: "flashSummon", period: "相手のアタックステップ", c: {t: "or", a: {t: "count", who: "me", type: "spirit", f: {nameHas: "ウルトラマン"}, min: 1}, b: {t: "count", who: "op", type: "spirit", f: {nameHas: "ウルトラマン"}, min: 1}}, fixCost: 0, text: "手札にあるこのスピリットカードは、カード名に「ウルトラマン」を含む自分か相手のスピリットがいるなら、コストを支払わずに召喚できる"}]})]],
+  "CB01-038": [[/手札にあるこのスピリットカードは、カード名に「ウルトラマン」を含む自分のスピリットが相手の効果で破壊された時/, () => ({kind: "event", zone: "hand", trig: null, lv: null, ev: {ev: "destroyed_any", subj: "mine", f: {nameHas: "ウルトラマン"}, how: "相手の効果で"}, steps: [{op: "may", what: "手札のこのカードをコストを支払わずに召喚する"}, {op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚", free: true}, {op: "ifdid"}, {op: "may", what: "破壊された自分のスピリットすべてを疲労状態でフィールドに残す"}, {op: "reviveBatchW6", byOp: true, f: {nameHas: "ウルトラマン"}}],
+      extra: [{kind: "static", lv: null, steps: [{op: "flag", tgt: "self", k: "nameAs", v: "ウルトラマン", dur: "static", anyZone: true}]}]})]],  // 推定：「破壊された自分のスピリットすべて」は、同じ相手の効果で同時に破壊された、カード名に「ウルトラマン」を含む自分のスピリット
+  "CB01-051": [[/この効果で破棄したカードの持つ『アタック時』効果1つを発揮する/, KT7(() => [{op: "hsel", f: {nameHas: "魔王獣"}, type: "spirit", n: 1, upto: true}, KACT7("discard"), {op: "ifdid"}, {op: "runTrigW6", trig: "attack"}])]],  // そのスピリットカードの効果として発揮する（公式 Q23704）
+  "CB01-052": [[/この効果で破壊したスピリットのコスト1につき、召喚するスピリットカードのコストを-1する/, () => ({kind: "static", once: false, steps: [{op: "flag", tgt: "self", k: "summonHelpW6", how: "killUnfused", f: {nameHas: "ゼットン"}, dur: "static"}]})]],
+  "CB01-053": [[/「怪獣」\/「星人」を含む自分のスピリットが相手の効果で破壊された時、自分のデッキを上から6枚破棄することで/, () => ({kind: "event", trig: null, ev: {ev: "destroyed_any", subj: "mine", f: {anyOf: [{nameHas: "怪獣"}, {nameHas: "星人"}]}, how: "相手の効果で"}, steps: KIF7({t: "deck_ge", who: "me", n: 6}, {op: "may", what: "自分のデッキを上から6枚破棄して、破壊されたスピリットを疲労状態でフィールドに残す", both: true}, {op: "selfmill", n: 6}, {op: "ifdid"}, {op: "revive", tgt: "ev", mode: "all", tapped: true})})]],  // 推定：デッキが6枚未満なら払えない
+  "CB01-054": [[/自分が分身スピリットを出すとき、リザーブではなく、ボイドからコア1個をそのカードに置ける/, () => ({kind: "static", steps: [{op: "flag", tgt: "rule", who: "me", k: "bunshinVoid", dur: "static"}]})],  // リザーブにコアが無くても置ける（公式 Q23703）。2つあっても1個（重複しない：Q23713）。推定：置けるときはいつも使う
+    [/「バルタン星人」を含む自分のスピリットすべてのLv2コストを-1する/, () => ({kind: "static", steps: [{op: "flag", tgt: "all", who: "me", k: "lvCostLvW6", v: {lv: 2, d: -1}, f: {nameHas: "バルタン星人"}, dur: "static"}]})]],
+  "CB01-056": [[/このネクサスを疲労させることで▷そのスピリットカードの軽減すべてを満たしたものとして扱う/, () => ({kind: "static", steps: [{op: "flag", tgt: "self", k: "summonHelpW6", how: "tapRedAll", f: {nameHas: "ウルトラマン"}, dur: "static"}]})]],
+  "CB01-060": [[/この効果でスピリットが消滅しなかった時、そのスピリットを疲労させる/, KT7(() => [KSEL7("op", "spirit", 1, {}), {op: "rmcore", tgt: "sel", n: 1, to: "reserve", keepSoul: false}, {op: "count", what: "vanishedNow", per: 1}, ...KIF7({t: "mult", min: 0, max: 0}, KACT7("tap")), ...KIF7(KPAID7, {op: "may", what: "自分のスピリット1体の【分身】を発揮する"}, KSEL7("me", "spirit", 1, {kw: "分身"}), {op: "runkw", of: "sel", kw: "分身"})])]],
+  "CB01-X01": [[/「魔王獣」を含む自分のスピリットカードが持つ『アタック時』効果すべてを、このスピリットが得る/, () => ({kind: "static", steps: [{op: "flag", tgt: "self", k: "gainTrashTrigW6", v: {f: {nameHas: "魔王獣"}, type: "spirit", trig: "attack"}, dur: "static"}]})]],  // このスピリットの効果として発揮する（公式 Q12877）
+  "CB01-X04": [[/このスピリットカードを召喚する時、自分はボイドからコア3個をデッキの横に置く/, () => ({kind: "event", trig: null, lv: null, ev: {ev: "summoned", subj: "self"}, steps: [{op: "sideCoreW6", set: 3}]})],  // 2体いればそれぞれ別（公式 Q12884）
+    [/デッキの横にあるコア1個をボイドか自分のネクサスに置く/, KT7(() => [{op: "sideCoreW6", take: 1}, {op: "ifdid"}, {op: "choice", q: "デッキの横のコア1個をどこに置く？", a: "ボイド", b: "自分のネクサス", skipA: 1}, {op: "jump", n: 2}, KSEL7("me", "nexus", 1, {}), {op: "addcore", from: "void", n: 1, to: "sel"}, ...KIF7({t: "sideZeroW6"}, KSEL7("op", "spirit", 1, {spu: true}), KACT7("destroy"), {op: "act", what: "bounce", tgt: "self"})])]],
+  "CB01-X02": [[/相手のスピリットとアルティメット1体ずつと/, KT7(() => [KSEL7("op", "spirit", 1, {spu: true, fused: true}), {op: "braveKill"}, KSEL7("op", "spirit", 1, {}), KSEL7("op", "ultimate", 1, {}, {add: true}), KACT7("destroy"), KSEL7("op", "nexus", 1, {}), KACT7("destroy")])]],  // 推定：同時に選ぶ順番の都合で、合体しているブレイヴを先に破壊する
+  "CB01-X03": [[/この効果でリザーブに置くコアを\+1個する/, KT7(() => [{op: "count", what: "field", who: "me", type: "spirit", f: {anyOf: [{nameHas: "バルタン星人"}, {fam: ["分身"]}]}, per: 1}, KSEL7("op", "spirit", 1, {}), {op: "rmcore", tgt: "sel", n: 2, plusMultW6: true, to: "reserve", keepSoul: false}])]],
+  "CB01-X05": [[/最高Lvではない⟦両⟧相手のスピリットからブロックされない/, KT7(() => [{op: "flag", tgt: "self", k: "sym", v: "青", dur: "static"}, {op: "flag", tgt: "self", k: "unblockBy", by: {notMaxLv: true}, dur: "battle"}])]],
+  "CB01-X06": [[/「ギンガ」\/「ビクトリー」\/「エックス」を含むカード1枚ずつを相手に見せることができる/, KT7(() => [{op: "hsel", f: {anyOf: [{nameHas: "ギンガ"}, {nameHas: "ビクトリー"}, {nameHas: "エックス"}]}, type: null, n: 3, upto: true, reveal: true}, {op: "countEachW6", names: ["ギンガ", "ビクトリー", "エックス"]}, {mult: true, op: "sel", who: "op", type: "spirit", n: 1, upto: false, chooser: "me", f: {costMax: 10}}, KACT7("destroy")])]],
+};
+
+// ---- 9期（煌臨編） 担当 W7（CB02）の定義（FIX7C と同じ書き方。ほかの担当の表は触らない） ----
+// 【進化：X】『自分のアタックステップ開始時』／【超進化：X】『このスピリットのアタック(/ブロック)時』（CB02 デジモン）：
+//   召喚するカードを先に手札から選び（提示）、このスピリットを手札に戻してから、そのカードをコストを支払わずに召喚する（Q&A CB11-002「提示したら、このスピリットを手札に戻し…召喚の解決」）。
+//   選べるカードが無ければ使えない（選ばなければ使わない）。手札に戻すときの相手の evoTaxW7（CB02-057）は engine の evoW7。召喚の後に出来事 evolvedW7（CB02-062・064）。
+//   アタック中の【超進化】は、アタックしていたスピリットが手札に戻るのでバトルは終わる（召喚したスピリットは回復状態。推定：エンジンのアタッカーが離れたときの処理に任せる）
+const W7EVO = [/【超?進化：[^】]*】/, ab => {
+  const k = /【超進化/.test(ab.line) ? "超進化" : "進化", r = KB7("自分の" + ab.text.split("▷")[1]), h = r.find(t => t.op === "hsel");
+  if (!h || r.length !== 2) throw new Error("W7EVO: 読めない " + ab.text);
+  return {kind: "trigger", steps: [Object.assign({}, h, {n: 1, upto: true}), {op: "ifdid"}, {op: "evoW7", k}, {op: "ifdid"}, {op: "summon", tgt: "sel", how: "召喚", free: true, via: k === "進化" ? "evo" : "sevo"}, {op: "evoDoneW7", k}]};
+}];
+const W7NAME = nm => ({t: "count", who: "me", type: "spirit", f: {names: [nm]}, min: 1});  // 「自分のカード名：「X」がいるなら」
+const W7OPEN = (n, k, f) => [{op: "open", n}, {op: "pick", f, type: "spirit", n: k, upto: false, to: "hand"}, {op: "rest", to: "trash"}];
+const W7HANDCLR = [/手札にあるこのスピリットカードの色を無いものとして扱う/, () => ({kind: "static", zone: "hand", trig: null, lv: null, steps: [{op: "flag", tgt: "self", k: "handColorNoneW7", dur: "static"}]})];
+const W7DECKANY = [/このカードはデッキに何枚でも入れることができる/, () => ({kind: "static", trig: null, lv: null, steps: [{op: "flag", tgt: "self", k: "deckAny", dur: "static"}]})];
+// 「相手は、相手のスピリットのコア1個を相手のトラッシュに置かなければブロックできない」（アタックした時に、そのスピリットに付ける。ネクサスのコアは使えない）
+const W7BLK = [/相手のスピリットのコア1個を相手のトラッシュに置かなければブロックできない/, () => ({steps: [{op: "selev"}, {op: "flag", tgt: "sel", k: "blockSpCoreTrash", v: 1, dur: "turn"}]})];
+// 『相手によるこのスピリットの消滅/破壊時』：読み取りは『相手による破壊時』にまとめるが、engine は消滅では destroyed_by_op を起こさないので、
+//   相手の効果での消滅を、トラッシュで受ける出来事（vanished・self・byOp。BS25-020 と同じ形）として足す（Q&A Q4742：消滅時も発揮する）。
+//   CB02-042 は Lv1-Lv2（Lv3 が無い）、CB02-049 は Lv1-Lv3 なので、消滅のときの Lv の条件はいつも満たす
+const W7OPDIE = steps => ({kind: "trigger", trig: ["destroyed_by_op"], steps, extra: [{kind: "event", zone: "trash", trig: null, lv: null, period: null, ev: {ev: "vanished", subj: "self", byOp: true}, steps}]});
+const FIX7C_9W7 = {
+  "CB02-001": [[/手札に加えるカードを2枚にする/, () => ({steps: KALT7(W7NAME("ガブモン"), W7OPEN(2, 2, {fam: ["成熟期", "完全体"]}), W7OPEN(2, 1, {fam: ["成熟期", "完全体"]}))})], W7EVO],
+  "CB02-002": [W7EVO], "CB02-003": [W7EVO], "CB02-004": [W7EVO], "CB02-005": [W7EVO], "CB02-006": [W7EVO], "CB02-010": [W7EVO],
+  "CB02-011": [[/オープンするカードを3枚にする/, () => ({steps: KALT7(W7NAME("アグモン"), W7OPEN(3, 1, {fam: ["成熟期", "完全体"]}), W7OPEN(2, 1, {fam: ["成熟期", "完全体"]}))})], W7EVO],
+  "CB02-012": [W7EVO], "CB02-013": [W7EVO], "CB02-014": [W7EVO],
+  "CB02-015": [[/それぞれ1個になるように/, ab => ({steps: ab.steps.flatMap(t => t.op === "note" ? [KSEL7("op", "spirit", 0, {}, {all: true}), {op: "rmcore", tgt: "sel", until: 1, to: "reserve", keepSoul: false}] : [t])})],
+    [/「ゴツモン」がいるなら/, () => ({steps: KIF7(W7NAME("ゴツモン"), {op: "draw", n: 2})})]],
+  // 「自分のスピリットが相手の効果でフィールドを離れるとき」：離れるスピリットそれぞれについて1回（推定。このスピリット自身も含む）
+  "CB02-016": [[/自分のスピリットが相手の効果でフィールドを離れるとき/, () => ({kind: "static", steps: [{op: "flag", tgt: "rule", who: "me", k: "leaveFxW7", f: {}, v: [KSEL7("op", "spirit", 1, {}), {op: "rmcore", tgt: "sel", n: 1, to: "trash", keepSoul: false}], text: "自分のスピリットが相手の効果でフィールドを離れるとき、相手のスピリットのコア1個を相手のトラッシュに置く", dur: "static"}]})]],
+  "CB02-017": [[/相手のスピリットが消滅された時/, () => ({kind: "event", trig: null, ev: {ev: "vanished", subj: "op"}, steps: [{op: "act", what: "untap", tgt: "self"}]})]],
+  "CB02-018": [W7BLK, [/内容を見ないで破棄できる/, ab => ({steps: [{op: "may", what: "相手の手札1枚を内容を見ないで破棄する"}, {op: "hand", who: "op", n: 1, to: "trash", random: true}].concat(ab.steps.filter(t => t.op !== "note"))})]],
+  "CB02-019": [W7BLK],
+  "CB02-020": [W7EVO], "CB02-021": [W7EVO],
+  // 【進化】で召喚された時：【進化】したスピリットは「手札に戻る待機状態」で、まだ手札に無い（Q&A Q12926）ので、破棄する手札から除く
+  "CB02-022": [[/【進化】で召喚された時/, () => ({kind: "trigger", pre: {t: "via", how: "evo"}, steps: [{op: "may", what: "手札すべて（最低1枚）を破棄して、相手の手札1枚につき1枚ドローする", both: false}, {op: "handall", who: "me", to: "trash", exceptEvoW7: true}, {op: "ifdid"}, {op: "count", what: "ophand", per: 1}, {mult: true, op: "draw", n: 1}]})], W7EVO],
+  "CB02-023": [W7EVO], "CB02-024": [W7EVO],
+  "CB02-026": [[/系統：「究極体」を持つ自分のスピリットすべてのシンボルを、緑のシンボル2つにする/, () => ({steps: [{op: "may", what: "3コスト支払う", both: true}, {op: "pay", n: 3, pre: true}, {op: "ifdid"}, {op: "flag", tgt: "all", who: "me", k: "symSet", v: ["緑", "緑"], f: {fam: ["究極体"]}, text: "このターン中、系統：「究極体」を持つ自分のスピリットすべてのシンボルを緑のシンボル2つにする", dur: "turn"}]})]],
+  "CB02-027": [W7EVO], "CB02-028": [W7EVO], "CB02-029": [W7EVO], "CB02-030": [W7EVO],
+  // 「1体ずつ」：系統ごとに1体（同じスピリットを2回は選べない。推定）
+  "CB02-034": [[/1体ずつを手札に戻す/, () => ({steps: ["成長期", "成熟期", "完全体"].flatMap(fm => [KSEL7("op", "spirit", 1, {fam: [fm]}), KACT7("bounce")])})]],
+  // 「最もコアの多いスピリット」：お互いのスピリットの中で（自分のも含む。アルティメットは含まない）。並んだら選ぶ。「好きな順番で」の順番は選ばない（推定）
+  "CB02-036": [[/最もコアの多いスピリット1体をデッキの下に戻す/, () => ({steps: [KSEL7("any", "spirit", 1, {coreTopAllW7: true}), KACT7("deck_bottom")]})]],
+  "CB02-037": [W7EVO], "CB02-038": [W7EVO], "CB02-039": [W7EVO], "CB02-040": [W7EVO], "CB02-041": [W7EVO],
+  "CB02-042": [[/『相手による破壊時』自分の手札にあるカード名：「テイルモン」\/「エンジェウーモン」/, () => W7OPDIE([{op: "hsel", f: {names: ["テイルモン", "エンジェウーモン"]}, type: "spirit", n: 1, upto: true}, {op: "summon", tgt: "sel", how: "召喚", free: true}])], W7EVO],
+  // 「この効果を4回発揮し」：1回ごとに相手のスピリット1体を指定して BP-5000（同じスピリットも選べる）。そのあと、指定したもののうち BP0 のものすべてをデッキの下へ（「好きな順番で」の順番は選ばない。推定）
+  "CB02-043": [[/この効果を4回発揮し/, () => ({steps: [0, 1, 2, 3].flatMap(() => [KSEL7("op", "spirit", 1, {}), {op: "bp", tgt: "sel", d: -5000, dur: "turn"}, {op: "selAccW7"}]).concat([{op: "selAccW7", bp0: true}, KACT7("deck_bottom")])})],
+    [/相手のスピリットすべてのLv2BPを1000にする/, () => ({kind: "static", steps: [{op: "flag", tgt: "all", who: "op", k: "lvBpAs", lvs: [2], v: 1000, f: {}, dur: "static"}]})]],
+  "CB02-044": [W7EVO, [/相手は、コストを支払わずにスピリットカードを召喚できない/, () => ({kind: "static", steps: [{op: "flag", tgt: "rule", who: "op", k: "noFreeFxSummon", dur: "static"}]})]],
+  "CB02-045": [W7EVO],
+  "CB02-046": [W7EVO, [/お互い、手札の【アクセル】を使用できない/, () => ({kind: "static", steps: [{op: "flag", tgt: "rule", who: "both", k: "accelBan", dur: "static"}]})]],
+  "CB02-047": [W7EVO, [/マジックカード\/【アクセル】を持つスピリットカードが破棄された時/, ab => ({steps: ab.steps.flatMap(t => t.op === "note" ? KIF7({t: "milled_f", f: {anyOf: [{kindIs: "magic"}, {kindIs: "spirit", kw: "アクセル"}]}}, KSEL7("op", "spirit", 1, {costMax: 5}), KACT7("destroy")) : [t])})]],
+  "CB02-048": [W7EVO, [/次の『自分のリフレッシュステップ』で回復できない/, ab => ({steps: ab.steps.flatMap(t => t.op === "note" ? [{op: "ifdid"}, {op: "selSrc"}, {op: "skipRefresh"}] : [t])})]],
+  "CB02-049": [[/『相手による破壊時』ブレイヴのコストを無視して/, () => W7OPDIE(KB7("ブレイヴのコストを無視して、コスト6以下の相手のスピリットすべてを破壊する。"))]],
+  "CB02-051": [[/お互い、手札の【アクセル】を使用できない/, () => ({kind: "static", steps: [{op: "flag", tgt: "rule", who: "both", k: "accelBan", dur: "static"}]})],
+    [/お互い、手札のマジックカードを使用できない/, () => ({kind: "static", steps: [{op: "flag", tgt: "rule", who: "both", k: "magicBanTurn", dur: "static"}]})]],
+  "CB02-053": [W7HANDCLR, W7EVO], "CB02-054": [W7EVO], "CB02-055": [W7EVO],
+  "CB02-056": [W7HANDCLR, W7EVO, [/「インフェルモン」\/「ディアボロモン」すべてを手札に戻す/, () => ({steps: [{op: "tsel", f: {names: ["インフェルモン", "ディアボロモン"]}, type: null, n: 99, upto: false}, {op: "act", what: "bounce", tgt: "sel"}]})]],
+  // 【進化】/【超進化】するとき、相手は、そのスピリットのコア1個を相手のトラッシュに置かなければならない（engine evoW7 が手札に戻す前に置く。0個になれば消滅して手札に戻せない：Q&A Q12996）
+  "CB02-057": [W7HANDCLR, [/【進化】\/【超進化】するとき/, () => ({kind: "static", steps: [{op: "flag", tgt: "rule", who: "op", k: "evoTaxW7", v: 1, dur: "static"}]})]],
+  // 相手が、相手の手札の系統：「成熟期」を持つスピリットカード1枚を、コストを払って召喚できる（『召喚時』効果は発揮されない。払いはリザーブから。推定）
+  "CB02-058": [[/相手は、手札にある系統：「成熟期」を持つスピリットカード1枚を召喚できる/, ab => ({steps: ab.steps.filter(t => t.op !== "note").concat([{op: "ifdid"}, {op: "opDoW7", text: "手札にある系統：「成熟期」を持つスピリットカード1枚を召喚できる（『召喚時』効果は発揮されない）", steps: [{op: "hsel", f: {fam: ["成熟期"]}, type: "spirit", n: 1, upto: true}, {op: "summon", tgt: "sel", how: "召喚", noTrig: true}]}])})]],
+  "CB02-059": [[/破棄したカード1枚につき、相手はデッキから1枚ドローできる/, ab => ({steps: ab.steps.flatMap(t => t.op === "note" ? [{op: "count", what: "sel", per: 1}, {op: "opDoW7", text: "破棄したカード1枚につき、デッキから1枚ドローできる", steps: [{op: "if", c: {t: "mult", min: 1}, skip: 2}, {op: "may", what: "破棄したカード1枚につき、デッキから1枚ドローする"}, {mult: true, op: "draw", n: 1}]}] : [t])})]],
+  "CB02-060": [W7DECKANY, [/自分の手札にあるカード名：「ディアボロモン」を、コストを支払わずに好きなだけ召喚する/, () => ({kind: "trigger", steps: [{op: "hsel", f: {names: ["ディアボロモン"]}, type: "spirit", n: 99, upto: true}, {op: "summon", tgt: "sel", how: "召喚", free: true}]})]],
+  "CB02-061": [W7DECKANY, [/系統：「成長期」を持つスピリットカードを召喚する時、このネクサスのシンボルは/, () => ({kind: "static", steps: [{op: "flag", tgt: "self", k: "symSummonSet", f: {fam: ["成長期"], kindIs: "spirit"}, v: ["赤紫緑白黄青"], dur: "static"}]})]],
+  "CB02-062": [[/系統：「成熟期」を持つスピリットカードを召喚する時、このネクサスのシンボルは/, () => ({kind: "static", steps: [{op: "flag", tgt: "self", k: "symSummonSet", f: {fam: ["成熟期"], kindIs: "spirit"}, v: ["赤紫緑白黄青"], dur: "static"}]})],
+    [/自分のスピリットが【超進化】した時/, () => ({kind: "event", trig: null, ev: {ev: "evolvedW7", subj: "mine", evoK: "超進化"}, steps: [KSEL7("me", "spirit", 1, {}), {op: "addcore", from: "void", n: 1, to: "sel"}]})]],
+  "CB02-064": [[/自分の紫のスピリットが【進化】した時/, () => ({kind: "event", trig: null, ev: {ev: "evolvedW7", subj: "mine", f: {color: "紫"}, evoK: "進化"}, steps: [KSEL7("op", "spirit", 1, {}), {op: "rmcore", tgt: "sel", n: 1, to: "reserve", keepSoul: false}]})],
+    [/Lvコストを-1する。ただし、Lvコストは0にならない/, () => ({kind: "static", steps: [{op: "flag", tgt: "all", who: "me", k: "lvCostMinusW7", v: 1, f: {fam: ["成熟期", "完全体", "究極体"], color: "紫"}, dur: "static"}]})]],
+  "CB02-066": [[/ブレイヴの「BP\+」を無視して、BP10000以下/, ab => ({steps: ab.steps.flatMap(t => t.op === "note" ? [KSEL7("op", "spirit", 1, {bpMax: 10000, noBrvBpW7: true}), KACT7("destroy")] : [t])})]],
+  "CB02-067": [[/コアを置く場所を相手のトラッシュにする/, () => ({steps: KALT7({t: "count", who: "me", type: "spirit", f: {nameHas: "ヴァンデモン"}, min: 1},
+    [KSEL7("op", "spirit", 3), {op: "rmcore", tgt: "sel", n: 1, to: "trash", keepSoul: false}, {op: "count", what: "vanishedNow", per: 1}, {mult: true, op: "draw", n: 1}],
+    [KSEL7("op", "spirit", 3), {op: "rmcore", tgt: "sel", n: 1, to: "reserve", keepSoul: false}, {op: "count", what: "vanishedNow", per: 1}, {mult: true, op: "draw", n: 1}])})]],
+  "CB02-069": [[/この効果でスピリットをデッキの上に戻した時/, ab => ({steps: ab.steps.flatMap(t => t.op === "note" ? [{op: "ifdid"}, {op: "flag", tgt: "rule", who: "me", k: "lifeGuardF", f: {fam: ["完全体", "究極体"]}, text: "このターン中、系統：「完全体」/「究極体」を持つ相手のスピリットのアタックでは、自分のライフは減らされない", dur: "static"}] : [t])})]],
+  "CB02-070": [[/Lv2の相手のスピリットすべてか、Lv3の相手のスピリットすべてを疲労させる/, ab => ({steps: ab.steps.flatMap(t => t.op === "note" ? [{op: "choice", q: "どちらを疲労させる？", a: "Lv2の相手のスピリットすべて", b: "Lv3の相手のスピリットすべて", skipA: 3}, KSEL7("op", "spirit", 0, {lv: 2}, {all: true}), KACT7("tap"), {op: "jump", n: 2}, KSEL7("op", "spirit", 0, {lv: 3}, {all: true}), KACT7("tap")] : [t])})]],
+  "CB02-X01": [[/BP合計15000まで相手のスピリット\/アルティメットを好きなだけ破壊する/, () => ({kind: "trigger", steps: [{op: "sel", who: "op", type: "spirit", n: 99, upto: true, chooser: "me", f: {spu: true}, sum: {k: "bp", max: 15000, noBrvW7: true}}, KACT7("destroy")]})],
+    [/バトル終了時、自分のトラッシュにあるソウルコアをこのスピリットに置くことで/, () => ({kind: "trigger", steps: [{op: "delay", ev: "battle_end", tgt: "self", dur: "battle", text: "バトル終了時、トラッシュのソウルコアをこのスピリットに置いて、相手のライフのコア1個をボイドに置く", steps: KIF7({t: "soul_trash"}, {op: "may", what: "トラッシュのソウルコアをこのスピリットに置いて、相手のライフのコア1個をボイドに置く"}, {op: "soulmove", from: "trash", to: "self"}, {op: "ifdid"}, {op: "life", n: 1, to: "void"})}]})]],
+  // 「相手のスピリット/アルティメット/リザーブのコア2個」：相手のスピリット/アルティメットのコアの少ないものから、足りなければリザーブから（推定：選ばずに自動）
+  "CB02-X03": [[/相手のスピリット\/アルティメット\/リザーブのコア2個を相手のトラッシュに置くことで/, () => ({kind: "trigger", steps: [{op: "may", what: "相手のスピリット/アルティメット/リザーブのコア2個を相手のトラッシュに置いて、このスピリットを回復させる"}, {op: "coreTake", who: "op", from: ["fieldSU", "reserve"], n: 2, to: "trash", need: true, pick: "few", keepSoul: false}, {op: "ifdid"}, {op: "act", what: "untap", tgt: "self"}]})]],
+  // 天霊が相手の効果でフィールドを離れるとき、ライフのコアを置いて残る：置く数は、残るのに要る最小の数（破壊・手札/デッキに戻る：1個、消滅：Lv1を保つ数）。ライフを0にはしない（推定：自動で使う）
+  "CB02-X06": [[/系統：「天霊」を持つ自分のスピリットが相手の効果でフィールドを離れるとき/, () => ({kind: "static", steps: [{op: "flag", tgt: "all", who: "me", k: "stayRule", f: {fam: ["天霊"]}, v: {from: ["destroy", "vanish", "leave"], via: "fx", state: "same", cost: {k: "lifeNeedW7", keep: 1}}, dur: "static"}]})]],
+  "CB02-X07": [[/このスピリットは、相手の効果でコアを取り除かれない/, () => ({kind: "static", steps: [{op: "flag", tgt: "self", k: "noOpCoreMove", dur: "static"}]})]],
+  "CB02-X08": [[/このスピリットのLv1につき5枚破棄し、バースト効果を持つカードが破棄された時/, () => ({kind: "trigger", steps: [{op: "mill", n: "lv", mul: 5}, ...KIF7({t: "milled_f", f: {hasBurst: true}}, KSEL7("op", "spirit", 1, {}), KACT7("destroy"))]})],
+    [/効果で破壊されたスピリットの効果は発揮されない/, () => ({kind: "static", steps: [{op: "flag", tgt: "rule", who: "me", k: "killNoTrigW7", f: {fam: ["完全体", "究極体"]}, dur: "static"}]})]],
+};
+
+// ---- 9期（煌臨編） 担当 W8（CB04）の定義（FIX7C と同じ書き方。ほかの担当の表は触らない） ----
+// 【チェンジ】の入れ替える対象の文 →絞り（engine.js cardOk の chgW8 が見る）。「Xの自分の（色の）スピリット」・「Aか、B」
+function changeDescW8(t) {
+  const one = x => { const m = x.match(/^(.*?)の?自分の(?:([赤紫緑白黄青](?:\/[赤紫緑白黄青])*)の)?スピリット$/); if (!m) return null; const f = m[1] ? parseDesc(m[1] + "の") : {}; if (!f) return null; if (m[2]) f.colors = m[2].split("/"); return f; };
+  const parts = t.split(/か、/).map(one); if (!parts.every(Boolean)) return null;
+  return {chgW8: parts.length === 1 ? parts[0] : {anyOf: parts}};
+}
+// 【チェンジ】の本文：本文の途中で止まっても（「〜することで」が行えない・「できる」を使わない）、そのあとの破棄/入れ替えは行う（ifdid・skip の無い may を本文の終わりまでの飛ばしにする）
+function changeBodyW8(steps) {
+  if (!steps) return steps;
+  return steps.map((t, i) => t.op === "ifdid" ? {op: "if", c: {t: "did"}, skip: steps.length - 1 - i} : t.op === "may" && t.skip == null && !t.burst ? Object.assign({}, t, {skip: steps.length - 1 - i}) : t);
+}
+// 9期 担当 W8 の文（sentence0 から）
+function sentence9W8(x) {
+  let m;
+  if (!x) return null;
+  // 【チェンジ】に関わるブレイヴ（CB04-056〜065）：「自分の【チェンジ】で入れ替えるとき、このブレイヴをコスト0にする」（《合体時》）・「スピリット状態のこのブレイヴは、カード名：「X」の【チェンジ】で入れ替えられる」
+  if (/^自分の【チェンジ】で入れ替える(?:とき|時)、このブレイヴをコスト0にする$/.test(x)) return [{op: "flag", tgt: "self", k: "changeBrave0W8", dur: "static"}];
+  if ((m = x.match(/^スピリット状態のこのブレイヴは、カード名[:：]「([^」]+)」の【チェンジ】で入れ替えられる$/))) return [{op: "flag", tgt: "self", k: "changeTgtW8", v: m[1], dur: "static"}];
+  // 「このバトル中／このターン中、アタックしている自分のスピリットをBP+Nする」（CB04-003 ほか【チェンジ】の本文）
+  if ((m = x.match(/^(このバトル中|このターン中)、アタックしている自分のスピリット(?:すべて)?をBP([+-])(\d+)する$/))) return [{op: "sel", who: "me", type: "spirit", all: true, chooser: "me", f: {battle: "アタック"}}, {op: "bp", tgt: "sel", d: (m[2] === "-" ? -1 : 1) * m[3], dur: m[1] === "このバトル中" ? "battle" : "turn"}];
+  // 「このバトル中、アタックしている自分のスピリットを最高Lvとして扱う」（P18-01 の【チェンジ】の本文）
+  if ((m = x.match(/^(このバトル中|このバトルの間|このターン中)、アタックしている自分のスピリット(?:すべて)?を(?:そのスピリットが持つ)?最高Lvとして扱う$/))) return [{op: "sel", who: "me", type: "spirit", all: true, chooser: "me", f: {battle: "アタック"}}, {op: "flag", tgt: "sel", k: "lvAs", v: "max", dur: m[1] === "このターン中" ? "turn" : "battle"}];
+  // 「この効果発揮後、このスピリットは手札に戻る」（CB04-005）：効果のあとに続けて行う（推定：破壊できなくても戻る）
+  if ((m = x.match(/^この効果発揮後、(このスピリットは手札に戻る)$/))) return sentence(m[1]);
+  // 「このカードはデッキに何枚でも入れることができる」（CB04-014）：デッキを組むときの決まり（engine.js checkDeck）
+  if (/^このカードはデッキに何枚でも入れることができる$/.test(x)) return [{op: "flag", tgt: "self", k: "deckAny", dur: "static"}];
+  // 「破棄したカードの〈絞り〉とき、Y」（CB04-015）：直前に破棄したカード（ctx.sel）が絞りに合うなら
+  if ((m = x.match(/^破棄したカードの(.+?)(?:とき|時|なら)、(.+)$/))) { const f = parseDesc(m[1]), r = f && sentence(m[2]); if (r && r.length && !r.some(t => t.op === "note")) return [{op: "if", c: {t: "sel_f", f}, skip: r.length}].concat(r); }
+  // 「相手は、相手の手札1枚を破棄しなければブロックできない」（CB04-022『アタック時』）：このバトルの間
+  if (/^相手は、?相手の手札1枚を破棄しなければブロックできない$/.test(x)) return [{op: "flag", tgt: "self", k: "blockHandTax", dur: "battle"}];
+  // 「自分の手札/トラッシュにあるカード名：「X」1枚を、コストを支払わずに召喚できる」（CB04-022）
+  if ((m = x.match(/^自分の(手札|トラッシュ|手札\/トラッシュ)にあるカード名[:：]「([^」]+)」1枚を、?コストを支払わずに召喚できる$/))) return [m[1] === "トラッシュ" ? {op: "tsel", f: {names: [m[2]]}, type: null, n: 1, upto: true} : Object.assign({op: "hsel", f: {names: [m[2]]}, type: null, n: 1, upto: true}, m[1] === "手札/トラッシュ" ? {alsoTrash: true} : {}), {op: "summon", tgt: "sel", how: "召喚", free: true}];
+  // 「自分のカード名：「X」1体につき、相手の手札にあるカードすべてをコスト+N する」（CB04-027。常時）：costTax の mult
+  if ((m = x.match(/^自分のカード名[:：]「([^」]+)」1体につき、相手の手札にあるカードすべてをコスト\+(\d+)する$/))) return [{op: "count", what: "field", who: "me", type: "spirit", f: {names: [m[1]]}, per: 1}, {op: "flag", tgt: "rule", who: "op", k: "costTax", f: {}, v: +m[2], mult: true, dur: "static"}];
+  // 「〈絞り〉自分のスピリットすべてのコアは0個にならない」（CB04-030）：効果でもコストの支払いでも（Q&A CB04-030）
+  if ((m = x.match(/^(.*?)自分のスピリットすべてのコアは0個にならない$/))) { const f = m[1] ? parseDesc(m[1]) : {}; if (f) return [{op: "flag", tgt: "all", who: "me", k: "coreZeroNoW8", f, dur: "static"}]; }
+  // 「このスピリットは可能なら必ずアタックする」（CB04-047）
+  if (/^このスピリットは可能なら(?:ば)?必ずアタックする$/.test(x)) return [{op: "flag", tgt: "self", k: "mustAttack", dur: "static"}];
+  // 「自分の手札（にある）の〈絞り〉スピリットカード1枚の【チェンジ】を（、）コストを支払わずに使用できる」（CB04-069）
+  if ((m = x.match(/^自分の手札(?:にある|の)(.*?)スピリットカード1枚の【チェンジ】を、?コストを支払わずに使用できる$/))) { const f = m[1] ? parseDesc(m[1]) : {}; if (f) return [{op: "hsel", f: Object.assign({hasChangeW8: true}, f), type: "spirit", n: 1, upto: true}, {op: "useChangeW8", free: true}]; }
+  // 「自分の手札にある〈絞り〉スピリットカードを、コストを支払わずに好きなだけ召喚できる」（CB04-054）
+  if ((m = x.match(/^自分の手札(?:にある|の)(.*?)スピリットカードを、?コストを支払わずに好きなだけ召喚できる$/))) { const f = m[1] ? parseDesc(m[1]) : {}; if (f) return [{op: "hsel", f, type: "spirit", n: 99, upto: true}, {op: "summon", tgt: "sel", how: "召喚", free: true}]; }
+  // 「カード名に「A」/「B」を含む自分のスピリット1体につき、N枚ドローする」（CB04-054）
+  if ((m = x.match(/^カード名に((?:「[^」]+」\/?)+)を含む自分のスピリット1体につき、(.+)$/))) { const ns = [...m[1].matchAll(/「([^」]+)」/g)].map(z => z[1]), r = sentence(m[2]); if (r && r.length === 1 && !r.some(t => t.op === "note")) return [{op: "count", what: "field", who: "me", type: "spirit", f: {anyOf: ns.map(n => ({nameHas: n}))}, per: 1}, Object.assign({mult: true}, r[0])]; }
+  // 「相手は、相手のリザーブのコアN個を相手のトラッシュに置かなければマジックカードを使用できない」（CB04-055。常時）：magicRule rsvTaxW8
+  if ((m = x.match(/^相手は、?相手のリザーブのコア(\d+)個を相手のトラッシュに置かなければマジックカードを使用できない$/))) return [{op: "flag", tgt: "rule", who: "op", k: "magicRule", v: {rsvTaxW8: +m[1]}, dur: "static"}];
+  // 「〈絞り〉自分のスピリットがアタックしているなら、そのスピリットの色を無いものとして扱う」（CB04-067。常時）：colorNone（tgt all）
+  if ((m = x.match(/^(.*?)自分のスピリットがアタックしているなら、そのスピリットの色を無いものとして扱う$/))) { const f = m[1] ? parseDesc(m[1]) : {}; if (f) return [{op: "flag", tgt: "all", who: "me", k: "colorNone", f: Object.assign({battle: "アタック"}, f), dur: "static"}]; }
+  // 「その中のカード名に「A」/「B」を含む〈種類〉カード1枚ずつを手札に加える」（CB04-068）：名前ごとに1枚ずつ
+  if ((m = x.match(/^その中のカード名に((?:「[^」]+」\/?)+)を含む(スピリット|ブレイヴ|ネクサス|マジック)?カード1枚ずつを手札に加える$/))) { const ns = [...m[1].matchAll(/「([^」]+)」/g)].map(z => z[1]), ty = {スピリット: "spirit", ブレイヴ: "brave", ネクサス: "nexus", マジック: "magic"}[m[2]] || null; return ns.map(n => ({op: "pick", f: {nameHas: n}, type: ty, n: 1, upto: true, to: "hand"})); }
+  // 「ボイドからコアを自分のリザーブに置かないことで▷Y」（CB04-069『自分のコアステップ』）：コアステップで置いたコアを置かなかったことにする（既存の coreStepUndo）
+  if ((m = x.match(/^ボイドからコアを自分のリザーブに置かないことで▷(.+)$/))) { const r = sentence(m[1]); if (r && r.length && !r.some(t => t.op === "note")) return [{op: "may", what: "コアステップのコアを置かずに、" + m[1]}, {op: "coreStepUndo"}, {op: "ifdid"}].concat(r); }
+  // 「自分はデッキから、この効果で破壊したスピリットのLvと同じ枚数ドローする」（CB04-X02）
+  if (/^(?:自分は)?デッキから、この効果で破壊したスピリットのLvと同じ枚数ドローする$|^自分はデッキから、この効果で破壊したスピリットのLvと同じ枚数ドローする$/.test(x)) return [{op: "count", what: "selKilledLvW8", per: 1}, {op: "draw", n: 1, mult: true}];
+  // 「このターン中／このバトル中、自分のスピリットすべてのシンボルを〈色〉のシンボルN つにする」（CB04-X02 の【チェンジ】）：そのとき自分のフィールドにいるスピリットすべて
+  if ((m = x.match(/^(このターン中|このバトル中)、自分のスピリットすべてのシンボルを([赤紫緑白黄青])のシンボル(\d+)つにする$/))) return [{op: "sel", who: "me", type: "spirit", all: true, chooser: "me", f: {}}, {op: "flag", tgt: "sel", k: "symSet", v: m[2].repeat(+m[3]), dur: m[1] === "このターン中" ? "turn" : "battle"}];
+  // 「『自分のエンドステップ』にこの効果で召喚したスピリットを手札に戻す」（CB04-053）：このカードがいなくても戻す（Q&A CB04-053）
+  if (/^『自分のエンドステップ』にこの効果で召喚したスピリットを手札に戻す$/.test(x)) return [{op: "delay", ev: "end_step", free: true, steps: [{op: "act", what: "bounce", tgt: "sel"}]}];
+  // 「疲労状態の相手の合体スピリットのブレイヴ1つをデッキの下に戻す」（CB04-012）
+  if ((m = x.match(/^(疲労状態の)?相手の合体スピリットのブレイヴ(\d+)つを(手札に戻す|デッキの下に戻す|デッキの上に戻す|破壊する)$/))) return [{op: "sel", who: "op", type: "spirit", n: +m[2], upto: false, chooser: "me", f: Object.assign({fused: true}, m[1] ? {state: "tapped"} : {})}, Object.assign({op: "braveKill"}, m[3] === "破壊する" ? {} : {to: {手札に戻す: "hand", デッキの下に戻す: "deck_bottom", デッキの上に戻す: "deck_top"}[m[3]]})];
+  return null;
+}
+for (const k of ["changeSelW8", "changeDoW8", "useChangeW8", "swapSelfW8", "ctxOtherW8"]) REAL.add(k);
+const FIX7C_9W8 = {
+  // 手札で誘発：相手のスピリット（のアタックか効果）によって自分のライフが減ったとき、コストを支払わずに召喚できる（3枚あれば3枚とも：Q&A CB04-016）
+  "CB04-016": [[/相手のスピリットによって自分のライフが減った/, () => ({kind: "event", zone: "hand", trig: null, lv: null, ev: {ev: "life_lost", subj: "me", byOp: true, bySpW8: true}, steps: [{op: "may", what: "手札のこのカードをコストを支払わずに召喚する"}, {op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚", free: true}]})]],
+  // トラッシュで誘発：『自分のエンドステップ』にコストを支払って召喚できる（Q&A CB04-017。BS25-012 と同じ文）
+  "CB04-017": [[/『自分のエンドステップ』に召喚できる/, () => ({kind: "event", zone: "trash", trig: null, lv: null, ev: {ev: "end_step", subj: "me"}, steps: [{op: "may", what: "トラッシュのこのカードを、コストを支払って召喚する"}, {op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚", free: false}]})]],
+  // 「この効果で相手のスピリットのコアを0個にはできない」：rmcore の floor1
+  "CB04-020": [[/この効果で相手のスピリットのコアを0個にはできない/, ab => ({steps: ab.steps.filter(t => t.op !== "note").map(t => t.op === "rmcore" ? Object.assign({}, t, {floor1: true}) : t)})]],
+  // 「〜が相手の効果で破壊されたとき、そのスピリット1体を疲労状態でフィールドに残す」：決まり stayRule（相手の効果・同時に破壊された中の1体だけ：Q&A CB04-021）
+  "CB04-021": [[/そのスピリット1体を疲労状態でフィールドに残す/, () => ({kind: "static", ev: null, steps: [{op: "flag", tgt: "all", who: "me", k: "stayRule", f: {nameHas: "ドーパント"}, v: {from: ["destroy"], via: "fx", state: "tapped", oneW8: true, cost: {k: "none"}}, dur: "static"}]})]],
+  // 《合体時》『自分のアタックステップ』自分のスピリットがアタックしたとき、相手は相手のスピリット1体を破壊しなければブロックできない（そのアタックの間：推定）
+  "CB04-024": [[/相手は、相手のスピリット1体を破壊しなければブロックできない/, () => ({steps: [{op: "selev"}, {op: "flag", tgt: "sel", k: "blockKillTax", dur: "battle"}]})]],
+  // 常時（Lv3）：このスピリットの効果で相手のリザーブに置かれるコアはトラッシュへ
+  "CB04-023": [[/このスピリットの効果で相手のリザーブに置かれるコアすべては相手のトラッシュに置かれる/, () => ({kind: "static", steps: [{op: "flag", tgt: "self", k: "rsvToTrashSelfW8", dur: "static"}]})]],
+  // 「相手のスピリットが相手の効果で召喚されたか、入れ替わったとき、そのスピリットすべてを疲労させる」：出来事 summoned（byFxW8）と changeW8 の2つ
+  "CB04-031": [[/相手の効果で召喚されたか、入れ替わった/, () => ({kind: "event", trig: null, ev: {ev: "summoned", subj: "op", byFxW8: true}, steps: [{op: "selev"}, {op: "act", what: "tap", tgt: "sel"}],
+    extra: [{kind: "event", trig: null, lv: [1, 2, 3], ev: {ev: "changeW8", subj: "op", byFxW8: true}, steps: [{op: "selev"}, {op: "act", what: "tap", tgt: "sel"}]}]})]],
+  // ［フラッシュ］『お互いのアタックステップ』トラッシュのこのカードを【神速】と同じように（コストも置くコアもリザーブから）召喚できる
+  "CB04-034": [[/自分のトラッシュにあるこのスピリットカードは、召喚コストの支払いと上に置くコアをリザーブから/, () => ({kind: "activated", zone: "trash", act: ["フラッシュ"], period: "お互いのアタックステップ", trig: null, steps: [{op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚", free: false, rsvOnlyW8: true}]})]],
+  // 煌臨時：相手の手札すべてを見て、スピリットカード1枚につき相手のスピリット/アルティメット1体を疲労、それ以外1枚につきボイドからコア1個
+  "CB04-035": [[/相手の手札すべてを見て/, () => ({steps: [{op: "count", what: "opHandKindW8", per: 1}, {op: "sel", who: "op", type: "spirit", n: 1, mult: true, upto: false, chooser: "me", f: {spu: true}}, {op: "act", what: "tap", tgt: "sel"}, {op: "count", what: "opHandKindW8", notSpirit: true, per: 1}, {op: "addcore", from: "void", n: 1, to: "self", mult: true}]})]],
+  // 「このスピリットのコア2個か、ソウルコア1個を自分のトラッシュに置くことで▷相手のスピリット1体を手札に戻す」：どちらで払うかを選ぶ
+  "CB04-041": [[/このスピリットのコア2個か、ソウルコア1個/, () => { const a = KB7("このスピリットのコア2個を自分のトラッシュに置くことで、相手のスピリット1体を手札に戻す。"), b = KB7("このスピリットのソウルコアを自分のトラッシュに置くことで、相手のスピリット1体を手札に戻す。"); return {steps: [{op: "choice", q: "どちらを自分のトラッシュに置く？", a: "このスピリットのコア2個", b: "このスピリットのソウルコア", skipA: a.length + 1}].concat(a, [{op: "jump", n: b.length}], b)}; }]],
+  // 『破壊時』このスピリット（トラッシュにある）をデッキの上に戻せる
+  "CB04-043": [[/このスピリットをデッキの上に戻すことができる/, () => ({steps: [{op: "may", what: "このスピリットをデッキの上に戻す"}, {op: "selSrc"}, {op: "act", what: "deck_top", tgt: "sel", fromTrash: true}]})]],
+  // 『アタック時』デッキの上から3枚をオープンでき、その中のスピリットカード1枚の【チェンジ】をコストを支払わずに使える。残りは【チェンジ】の前に破棄（Q&A CB04-050）
+  "CB04-050": [[/その中のスピリットカード1枚の【チェンジ】を/, () => ({steps: [{op: "may", what: "デッキの上から3枚をオープンする"}, {op: "open", n: 3}, {op: "pick", f: {hasChangeW8: true}, type: "spirit", n: 1, upto: true, to: "sel"}, {op: "useChangeW8", free: true}, {op: "rest", to: "trash"}]})]],
+  // 『自分のアタックステップ開始時』トラッシュのコア2個までを仮面のスピリットに好きなように置く。このスピリット以外に置いたら BP5000以下の相手のスピリット1体を破壊
+  "CB04-051": [[/コア2個までを系統：「仮面」を持つ自分のスピリットに好きなだけ置く/, () => { const one = [KSEL7("me", "spirit", 1, {fam: ["仮面"]}, {upto: true}), {op: "addcore", from: "trash", n: 1, to: "sel"}, {op: "ctxOtherW8", k: "otherW8"}]; return {steps: one.concat(one, [{op: "if", c: {t: "ctxW8", k: "otherW8"}, skip: 2}, KSEL7("op", "spirit", 1, {bpMax: 5000}), {op: "act", what: "destroy", tgt: "sel"}])}; }]],
+  // ［Lv3］『アタック時』このスピリットの効果で相手のスピリットを破壊したとき回復：このスピリットのアタック中の出来事（効果の順番によらない）
+  "CB04-052": [[/このスピリットの効果で相手のスピリットを破壊した/, () => ({kind: "event", trig: null, ev: {ev: "destroyed_any", subj: "op", srcSelfW8: true}, pre: {t: "self_f", f: {battle: "アタック"}}, steps: [{op: "act", what: "untap", tgt: "self"}]})]],
+  // セットしているこのバーストは、カード名に「ビルド」/「クローズ」を含む自分のスピリットがアタックしたとき、ただちに発動できる（engine burstOnAtkW8）
+  "CB04-055": [[/セットしているこのバーストは、カード名に「ビルド」/, () => ({kind: "static", zone: "burst", trig: null, lv: null, steps: [{op: "flag", tgt: "self", k: "burstOnAtkW8", f: {anyOf: [{nameHas: "ビルド"}, {nameHas: "クローズ"}]}, dur: "static"}]})]],
+  // 《合体時》『アタック時』このスピリットを手札/トラッシュの「仮面ライダーネガ電王 ネガフォーム」と同じ状態で入れ替えられる
+  "CB04-057": [[/と同じ状態で入れ替えることができる/, () => ({steps: [{op: "may", what: "このスピリットを手札/トラッシュの「仮面ライダーネガ電王 ネガフォーム」と入れ替える"}, {op: "hsel", f: {names: ["仮面ライダーネガ電王 ネガフォーム"]}, type: "spirit", n: 1, upto: false, alsoTrash: true}, {op: "swapSelfW8", keepState: true}]})]],
+  // 《合体時》『アタック時』このバトル中、相手はバーストを発動できない。さらに「エクストリーム」を含むスピリットとの合体時、このスピリットに緑シンボル1つ（このバトル中：推定）
+  "CB04-058": [[/相手はバーストを発動できない。さらに/, () => ({steps: [{op: "battleRule", k: "noBurst", text: "このバトル中、相手はバーストを発動できない"}, {op: "if", c: {t: "self_f", f: {nameHas: "エクストリーム"}}, skip: 1}, {op: "flag", tgt: "self", k: "sym", v: "緑", dur: "battle"}]})]],
+  // 《合体時》『アタック時』「ビルド」を含むスピリットとの合体時、このスピリット（ブレイヴの色も含む：Q&A CB04-065）と同じ色の相手のスピリット1体を破壊
+  "CB04-065": [[/このスピリットと同じ色の相手のスピリット1体を破壊する/, () => ({steps: [{op: "if", c: {t: "self_f", f: {nameHas: "ビルド"}}, skip: 2}, KSEL7("op", "spirit", 1, {colorSelfW8: true}), {op: "act", what: "destroy", tgt: "sel"}]})]],
+  // 「クウガ」を含む自分のスピリットが相手の効果で破壊されたとき、手札1枚を破棄して、そのスピリットすべてを疲労状態で残す（破棄は1回：handDiscardW8）
+  "CB04-066": [[/自分の手札1枚を破棄することで▷そのスピリットすべてを疲労状態でフィールドに残す/, () => ({kind: "static", ev: null, steps: [{op: "flag", tgt: "all", who: "me", k: "stayRule", f: {nameHas: "クウガ"}, v: {from: ["destroy"], via: "fx", state: "tapped", cost: {k: "handDiscardW8"}}, dur: "static"}]})]],
+  // ［Lv2］系統：「道化」を持つ自分のブレイヴが相手によってフィールドを離れるとき、手元に置ける
+  "CB04-070": [[/系統：「道化」を持つ自分のブレイヴが相手によってフィールドを離れる/, () => ({kind: "static", steps: [{op: "flag", tgt: "rule", who: "me", k: "braveTemotoW8", f: {fam: ["道化"]}, dur: "static"}]})]],
+  // 『自分のドローステップ』ドローするかわりに、デッキの上から2枚を見て1枚を手札に、残りはデッキの上か下（推定：引いたカードをデッキの上に戻して見る。見たカードはオープンと同じに扱う）
+  "CB04-071": [[/ドローするかわりに、自分のデッキの上から2枚のカードの内容を見る/, () => ({steps: [{op: "may", what: "ドローするかわりに、デッキの上から2枚を見て1枚を手札に加える"}, {op: "undraw"}, {op: "ifdid"}, {op: "open", n: 2}, {op: "pick", f: {}, type: null, n: 1, upto: false, to: "hand"}, {op: "choice", q: "残ったカードをどこに戻す？", a: "デッキの上", b: "デッキの下", skipA: 2}, {op: "rest", to: "deck_top"}, {op: "jump", n: 1}, {op: "rest", to: "deck_bottom"}]})],
+    [/このネクサスのシンボルを白のシンボル3つにする/, () => ({kind: "static", steps: [{op: "flag", tgt: "self", k: "symSummonSet", v: ["白", "白", "白"], f: {fam: ["仮面", "道化"], braveOk: true}, dur: "static"}]})]],
+  // ［Lv3：フラッシュ］手札のスピリットカード1枚の【チェンジ】をコストを支払わずに使い、入れ替えずにコストを支払わずに召喚する（入れ替えられるスピリットがいなければ召喚できない：Q&A CB04-X03）
+  "CB04-X03": [[/そのカードを入れ替えずに、コストを支払わずに召喚する/, () => ({steps: [{op: "hsel", f: {hasChangeW8: true}, type: "spirit", n: 1, upto: true}, {op: "useChangeW8", free: true, asSummon: true}]})]],
+  // このスピリットは白のブレイヴ4つまでと合体できる（2つ以上はすべて白を含むブレイヴ：Q&A CB04-X06）
+  "CB04-X06": [[/このスピリットは白のブレイヴ4つまでと合体できる/, () => ({kind: "static", steps: [{op: "flag", tgt: "self", k: "braveNW8", v: 4, bf: {color: "白"}, dur: "static"}]})]],
+};
+
+for (const t of [FIX7C_W1, FIX7C_W2, FIX7C_W3, FIX7C_W4, FIX7C_W5, FIX7C_W6, FIX7C_8W1, FIX7C_8W2, FIX7C_8W3, FIX7C_8W4, FIX7C_8W5, FIX7C_8W6, FIX7C_9K, FIX7C_9K2, FIX7C_9W1, FIX7C_9W2, FIX7C_9W3, FIX7C_9W4, FIX7C_9W5, FIX7C_9W6, FIX7C_9W7, FIX7C_9W8]) for (const [no, v] of Object.entries(t)) FIX7C[no] = (FIX7C[no] || []).concat(v);
 function fix7c(no, abs) { const save = FIX[no]; FIX[no] = FIX7C[no]; try { return fixAbs(no, abs); } finally { if (save) FIX[no] = save; else delete FIX[no]; } }
 root.EffectParser = {parseFace, sentence, parseDesc, parseEvent: c => parseEvent(c), parseCond: c => parseCond(c), normalize, isOldCard, isEra1, isEra2, isEra3, isEra4, isEra5, isEra6, isEra7, isEra7Open, isEraArcOpen, eraOfArc, ERA7_OPEN, eternalReady, isEternalFormat, faceReady, abReady, body, with6: fn => { SPLIT_ON = true; try { return fn(); } finally { SPLIT_ON = false; } }};
 })(typeof window !== "undefined" ? window : globalThis);
