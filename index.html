@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.116</title>
+<title>バトスピシミュ v5.117</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -594,6 +594,8 @@ body.paying .prompt, body.paying #prompt { visibility:hidden; }
 .uRes.cross .uBand { border-color:#4fe3ff; box-shadow:0 0 18px #4fe3ff66; }
 .uRes.guard .uBand { border-color:#8a939d; box-shadow:none; }
 .uRes.guard .tx { border:none; background:none; }
+#uDemoCap { position:fixed; left:50%; top:8px; transform:translateX(-50%); z-index:70; background:#0b0f18ee; color:#fff; border:1px solid #ff8a3a88; border-radius:6px; padding:6px 12px; font:700 13px/1.4 system-ui, sans-serif; white-space:nowrap; }
+#uDemoCap button { margin-left:8px; font:700 12px system-ui, sans-serif; padding:3px 10px; border-radius:4px; border:none; background:#ff8a3a; color:#111; pointer-events:auto; }
 #netBadge{position:fixed;right:8px;bottom:8px;z-index:50;font-size:12px;padding:3px 8px;border-radius:10px;background:#244;color:#cfe;pointer-events:none}
 #netBadge.ng{background:#622;color:#fdd}
 .btnlike{display:inline-block;padding:4px 10px;border:1px solid #888;border-radius:6px;cursor:pointer;background:#2a2f3a;color:#eee}
@@ -1382,7 +1384,10 @@ async function utrigDemo() {
     {k: "utrig", cards: [C(hi2)], label: "Uトリガー", name: "アルティメット（見本）", my: 6, costs: [cOf(hi2)], hit: [false], result: "ガード", by: "op"},
     {k: "uguard", cards: [], name: "トリガーカウンターのカード（見本）"},
   ];
-  for (const e of seq) { e.by = e.by === "op" ? "op" : me; const d = e.k === "utrig" ? fxUtrig(L, e, 0, 70) : e.k === "ucrit" ? fxUcrit(L, e, 0, 70) : fxUguard(e, 0); await new Promise(r => setTimeout(r, d + 500)); }
+  const NAMES = ["ヒット", "ガード", "ダブルヒット", "WUトリガーで片方ガード", "トリプルヒット", "クァドラプルヒット", "クロスヒット（XUトリガー）", "クリティカルヒット", "相手の Uトリガーがガード", "トリガーカウンターでガード"];
+  let cap = document.getElementById("uDemoCap"); if (!cap) { cap = document.createElement("div"); cap.id = "uDemoCap"; document.body.appendChild(cap); }  // テストページ：今どの見本かを上に出す（2026-12-22 ユーザー「テストページを見たい」）
+  for (const [i, e] of seq.entries()) { cap.textContent = `Uトリガー演出の見本 ${i + 1}/${seq.length}：${NAMES[i] || ""}`; e.by = e.by === "op" ? "op" : me; const d = e.k === "utrig" ? fxUtrig(L, e, 0, 70) : e.k === "ucrit" ? fxUcrit(L, e, 0, 70) : fxUguard(e, 0); await new Promise(r => setTimeout(r, d + 700)); }
+  cap.innerHTML = `Uトリガー演出の見本：おわり <button onclick="utrigDemo()">もう一度</button>`;
 }
 setTimeout(() => { try { if (new URLSearchParams(location.search).get("utrig")) utrigDemo().catch(e => console.warn("utrig", e)); } catch (e) {} }, 1800);
 
