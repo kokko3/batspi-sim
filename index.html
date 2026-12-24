@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.119</title>
+<title>バトスピシミュ v5.120</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -36,7 +36,12 @@ input, select, textarea { background:#11131a; color:var(--text); border:1px soli
 .card .cores .sbadge { font-style:normal; color:#a0127a; }
 .card img.brv { position:absolute; left:-4px; top:-6px; width:44%; height:auto; border-radius:3px; outline:2px solid #e0a33a; box-shadow:0 1px 4px rgba(0,0,0,.6); }
 .card img.brv.brv2 { left:auto; right:-4px; }
+.card img.brv.posL { left:-4px; right:auto; } .card img.brv.posR { left:auto; right:-4px; }
 .card img.brv[data-brv] { cursor:grab; touch-action:none; }
+.card .lr { position:absolute; left:-4px; top:42%; z-index:2; color:#fff; border:2px solid #fff; border-radius:6px; padding:2px 6px; font-size:13px; font-weight:700; line-height:1.3; white-space:nowrap; min-width:0; min-height:0; margin:0; box-shadow:0 1px 4px rgba(0,0,0,.6); }
+.card .lr.sideL { background:#1565c0; } .card .lr.sideR { background:#c62828; }
+.card .lr.lr2 { top:62%; }
+.card .lr.sideL { left:-4px; right:auto; top:42%; } .card .lr.sideR { left:auto; right:-4px; top:42%; }  /* 左右の合体は、左の札と絵を左、右を右に置く */
 .hand .card, .hand .card img { width:80px; } .hand .card img { height:116px; }
 .back { width:46px; height:66px; border-radius:4px; background:repeating-linear-gradient(45deg,#3a2230,#3a2230 4px,#2a1822 4px,#2a1822 8px); border:1px solid #5a2a33; }
 #prompt { padding:8px 10px; border-bottom:1px solid var(--line); background:#232838; }
@@ -562,6 +567,11 @@ body.paying .prompt, body.paying #prompt { visibility:hidden; }
 @media (max-width:600px) { .uRes .tx { font-size:30px; } .uRes.double .tx, .uRes.triple .tx, .uRes.quad .tx, .uRes.crit .tx { font-size:32px; } .uRes.guard .tx { font-size:26px; } }
 /* Uトリガーの演出の手直し（2026-12-22 ユーザー「もう少しかっこよく」） */
 .uDim { position:fixed; inset:0; background:radial-gradient(ellipse at 50% 42%, #0000 0%, #000a 55%, #000d 100%); }
+.fxOpen.fxDisc { border-color:#ff6a5a; box-shadow:0 0 24px #ff4a3a66, 0 6px 30px #000c; z-index:2; }
+.fxOpen.fxDisc .ttl { color:#ffb4a8; font-size:17px; }
+.fxOpen.fxDisc .fxRow { flex-wrap:wrap; max-width:92vw; }
+.fxOpen.fxDisc figure { margin:0; }
+.fxOpen.fxDisc figcaption { color:#fff; font:600 12px/1.3 system-ui, sans-serif; margin-top:4px; }
 .fxOpen.uTrig { padding:10px 14px 12px; border:none; border-radius:4px; background:linear-gradient(180deg, #161c2c, #0b0f18); box-shadow:0 0 0 1px #ff8a3a55, 0 0 30px #ff6a2a44, 0 10px 40px #000e; clip-path:polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px); }
 .fxOpen.uTrig.op { box-shadow:0 0 0 1px #5ab4ff55, 0 0 30px #3a8aff44, 0 10px 40px #000e; }
 .fxOpen.uTrig::before { content:""; position:absolute; left:0; right:0; top:0; height:3px; background:linear-gradient(90deg, #ff3b1f00, #ff6a2a, #ffd36a, #ff6a2a, #ff3b1f00); }
@@ -989,6 +999,11 @@ function animFx(s, layer, evs, base = 0) {
       t += fxUcrit(layer, e, t, cw);
     } else if (e.k === "uguard") {
       t += fxUguard(e, t);
+    } else if (handDisc(e)) {  // 手札の破棄：何が捨てられたか、真ん中に大きく名前つきで出す（2026-12-24 ユーザー指示）
+      fxDiscard(layer, e, t);
+      const from = anc(e.p, "hand"), to = anc(e.p, "trash");
+      if (from && to) e.cards.slice(0, 8).forEach((c, j) => flyThing(layer, c, from, to, cw, t + discd(e) - 500 + j * 90, 480));
+      t += discd(e);
     } else if (e.k === "mill" || e.k === "discard" || e.k === "add") {
       const from = anc(e.p, e.k === "discard" ? "hand" : "deck"), to = anc(e.p, e.k === "add" ? "hand" : "trash");
       if (from) fxText(layer, from, `${who}${e.k === "add" ? "手札に加えた" : "破棄 " + n + "枚"}`, e.k === "add" ? "draw" : "mill", t);
@@ -1040,6 +1055,15 @@ function fxOpen(layer, cards, title, delay, cw) {
   const dur = 1100 + cards.length * 60;
   box.animate([{opacity: 0}, {opacity: 1, offset: .12}, {opacity: 1, offset: .85}, {opacity: 0}], {duration: dur, delay, fill: "both"}).onfinish = () => box.remove();
   box.querySelectorAll("img").forEach((im, j) => im.animate([{transform: "rotateY(90deg) scale(.8)"}, {transform: "rotateY(0) scale(1)"}], {duration: 260, delay: delay + 80 + j * 60, easing: "ease-out", fill: "both"}));
+}
+const handDisc = e => (e.k === "discard" && e.hand) || (e.k === "move" && e.from === "hand" && e.to === "trash" && !e.used);
+const discd = e => (fastMode() ? 1200 : 2400) + Math.min(e.cards.length, 8) * 80;
+function fxDiscard(layer, e, delay) {
+  const box = document.createElement("div"); box.className = "fxOpen fxDisc";
+  const n = e.cards.length, vw = Math.min(innerWidth, 760), w = Math.round(Math.max(56, Math.min(150, (vw - 40) / Math.min(n, 5) - 10, innerHeight * .36 / 1.4)));
+  box.innerHTML = `<div class="ttl">${e.p === ME ? "あなた" : "相手"}の手札を ${n}枚 破棄</div><div class="fxRow">` + e.cards.map(c => `<figure style="width:${w}px"><img src="${imgSrc(c.no)}" style="width:${w}px;height:${Math.round(w * 1.4)}px"><figcaption>${esc(cardName(c))}</figcaption></figure>`).join("") + "</div>";
+  layer.appendChild(box);
+  box.animate([{opacity: 0}, {opacity: 1, offset: .08}, {opacity: 1, offset: .9}, {opacity: 0}], {duration: discd(e), delay, fill: "both"}).onfinish = () => box.remove();
 }
 // ---- Uトリガーの演出（2026-12-21 ユーザー「オープンみたいにめくる演出を出して、ヒットなら撃ち抜くみたいな演出でカードを砕けさせて欲しい。
 //      ガードならグレーアウトかな。ヒット、ダブルヒット、クロスヒット、等も各個文字を変えた演出が欲しい」「クリティカルヒットも出して」）
@@ -1198,7 +1222,7 @@ function fxWait(evs, base = 0) {  // カードの uid → 動かし始めを遅�
     if (e.k === "effect" || e.k === "magic") { t += efd(); continue; }
     if (e.k === "step") { if (!window.skipStages && stepBand(e)) t += stepd(e); continue; }
     if (t) for (const c of e.cards || []) if (w[c.uid] == null) w[c.uid] = t;
-    if (e.k === "open") t += 1000 + e.cards.length * 60; else if (e.k === "draw") t += 120; else if (e.k === "move") t += 150; else if (e.k === "destroy" || e.k === "vanish") t += 80;
+    if (handDisc(e)) t += discd(e); else if (e.k === "open") t += 1000 + e.cards.length * 60; else if (e.k === "draw") t += 120; else if (e.k === "move") t += 150; else if (e.k === "destroy" || e.k === "vanish") t += 80;
     else if (e.k === "mill" || e.k === "discard" || e.k === "add") t += 200 + Math.min(e.cards.length, 8) * 110;
     else if (e.k === "utrig") t += utrigd(e); else if (e.k === "ucrit") t += ucritd(); else if (e.k === "uguard") t += uguardd();
   }
@@ -4178,10 +4202,18 @@ function cardHtml(c, pl) {
   if (V.prompt && V.prompt.kind === "choose" && V.prompt.player === ME && V.prompt.cands.includes(c.uid)) { cls.push("cand"); if (chosen.includes(c.uid)) cls.push("chosen"); }
   let extra = "";
   if (pl) {
-    extra = (c.brv ? `<img class="brv" ${pl === V.players[ME] ? `data-brv="${c.uid}" draggable="true"` : 'draggable="false"'} loading="lazy" src="${imgSrc(c.brv.no)}" alt="" title="合体しているブレイヴ">` : "") + (c.brv2 ? `<img class="brv brv2" draggable="false" loading="lazy" src="${imgSrc(c.brv2.no)}" alt="" title="合体しているブレイヴ（2つ目）">` : "") + `<span class="cores">${pl.soul === c.uid && !c.cores ? "" : c.cores}${pl.soul === c.uid ? '<i class="sbadge" title="ソウルコア">' + (c.cores ? "+S" : "S") + '</i>' : ""}</span><span class="badge">Lv${c.lv}${c.bp != null ? " BP" + c.bp : ""}${c.brv ? " 合体" : ""}</span>`;
+    extra = (c.brv ? `<img class="brv${posLr(c.brv)}" ${pl === V.players[ME] ? `data-brv="${c.uid}" data-bu="${c.brv.uid}" draggable="true"` : 'draggable="false"'} loading="lazy" src="${imgSrc(c.brv.no)}" alt="" title="合体しているブレイヴ">` : "") + (c.brv2 ? `<img class="brv brv2${posLr(c.brv2)}" ${pl === V.players[ME] ? `data-brv="${c.uid}" data-bu="${c.brv2.uid}" draggable="true"` : 'draggable="false"'} loading="lazy" src="${imgSrc(c.brv2.no)}" alt="" title="合体しているブレイヴ（2つ目）">` : "") + lrTag(c, c.brv, pl, "") + lrTag(c, c.brv2, pl, " lr2") + `<span class="cores">${pl.soul === c.uid && !c.cores ? "" : c.cores}${pl.soul === c.uid ? '<i class="sbadge" title="ソウルコア">' + (c.cores ? "+S" : "S") + '</i>' : ""}</span><span class="badge">Lv${c.lv}${c.bp != null ? " BP" + c.bp : ""}${c.brv ? " 合体" : ""}</span>`;
   }
   const dzA = pl ? dz(pl === V.players.p1 ? "p1" : "p2", c.uid) : "";
   return `<div class="${cls.join(" ")}" data-uid="${c.uid}" ${dzA} onclick="pick('${c.uid}')"><img draggable="false" src="${img}" alt="">${extra}</div>`;
+}
+const posLr = b => b && b.lr ? (b.lr === "R" ? " posR" : " posL") : "";
+// 左右合体（異魔神ブレイヴ）の「右」「左」の札。自分のメインステップなら押して付け替える
+const canLr = () => V.prompt && V.prompt.player === ME && V.prompt.kind === "main";
+function lrTag(c, b, pl, cls) {
+  if (!b || !b.lr) return "";
+  const t = b.lr === "R" ? "右合体" : "左合体"; cls += b.lr === "R" ? " sideR" : " sideL";  // 色でも分かるように：左＝青・右＝赤
+  return pl === V.players[ME] && canLr() ? `<button class="lr${cls}" title="押すと左右を入れ替える" onclick="event.stopPropagation();act({type:'brave_lr',card:'${c.uid}',brave:'${b.uid}'})">${t} ⇄</button>` : `<span class="lr${cls}">${t}</span>`;
 }
 function battleInfo() {
   const b = V.battle; let s = "";
@@ -4214,7 +4246,7 @@ function renderPrompt() {
     h = `<div class="what">あなたの番：${PROMPT_JA[pr.kind]}${pr.reason ? "<br>「" + esc(pr.reason) + "」" : ""}</div><div class="btns">`;
     if (pr.kind === "order") h += `<button class="main" onclick="act({type:'order',choice:'first'})">先攻</button><button onclick="act({type:'order',choice:'second'})">後攻</button>`;
     if (pr.kind === "mulligan") h += `<button onclick="act({type:'mulligan',redraw:true})">引き直す</button><button class="main" onclick="act({type:'mulligan',redraw:false})">このまま</button>`;
-    if (pr.kind === "main") h += `<button onclick="coreMoveDialog()">コア移動</button><button onclick="effectStart()">効果を使う</button><button class="main" onclick="act({type:'end_step'})">${V.step === "main2" ? "ターン終了" : "メインステップ終了"}</button>`;
+    if (pr.kind === "main") h += `<button onclick="coreMoveDialog()">コア移動</button><button onclick="effectStart()">効果を使う</button>${(V.earlyActs || []).map(x => `<button onclick="act({type:'${x.type}',card:'${x.uid}'})">${esc(x.name)}：${x.label}</button>`).join("")}<button class="main" onclick="act({type:'end_step'})">${V.step === "main2" ? "ターン終了" : "メインステップ終了"}</button>`;
     if (pr.kind === "attack") h += `<button onclick="effectStart()">効果を使う</button><button class="main" onclick="act({type:'end_step'})">アタックステップ終了</button>`;
     if (pr.kind === "flash") h += `<button onclick="effectStart()">効果を使う</button><button class="main" onclick="act({type:'pass'})">パス</button>`;
     if (pr.kind === "block") h += `<button class="main" onclick="act({type:'no_block'})">ブロックしない</button>`;
@@ -4270,12 +4302,12 @@ function canMoveCores(sp, dp) {
   if (pr.kind === "main" && sp === ME && dp === ME) return "";
   return pr.kind === "main" ? "メインステップで動かせるのは自分のコアだけ（相手のコアは効果処理の窓で）" : "コアを動かせるのはメインステップか効果処理の窓の中だけ";
 }
-let dragSrc = null, dragHand = null, dragPeek = null, dragBrv = false;
+let dragSrc = null, dragHand = null, dragPeek = null, dragBrv = false, dragBrvUid = null;
 // ---------------- ブレイヴをカードに重ねて合体（2026-12-12 ユーザー指示「コア移動と同じくカードを重ねれば良い形に」）
 // ・スピリット状態のブレイヴを自分のスピリットへ落とす：合体。合体できないときは理由を出して、いつものコア移動へ
 // ・合体スピリットのブレイヴ（左上の小さい絵）をほかの自分のスピリットへ落とす：交換（付け替え）。リザーブへ落とす：分離
 async function faceOfField(uid) { const fc = V.players[ME].field.find(x => x.uid === uid); if (!fc) return null; try { return (await card(fc.no)).faces[fc.side || "A"] || (await card(fc.no)).faces.A; } catch (e) { return null; } }
-const isHostFace = fa => fa && !isBraveFace(fa) && (fa.kind === "spirit" || /スピリット/.test(fa.category || ""));
+const isHostFace = fa => fa && !isBraveFace(fa) && (fa.kind === "spirit" || /スピリット/.test(fa.category || "") || /創界神/.test(JSON.stringify(fa.families || "")));
 // スピリット状態のブレイヴを、ブレイヴの付いた合体スピリットに落とす：ブレイヴの交換になる（合体中のブレイヴはスピリット状態になり、コアを引き継ぐ）
 function fuseWhyX(host, bf, fieldBrave) {
   let w = Engine.fuseBlock(G.st, ME, host, bf) || "";
@@ -4316,18 +4348,24 @@ async function braveCardDrop(src, dst, x, y) {
   if (why) { coreDropPop(src, dst, x, y, `合体できない：${why}（コアを動かすならこのまま）`); return true; }
   await act({type: "fuse", brave: sl, target: dl}); return true;
 }
+// 分離の選び方（Lv1 がコア0個のブレイヴ＝異魔神は、そのままフィールドに残る）
+async function splitDialog(u, bu) {
+  const fc = V.players[ME].field.find(c => c.uid === u); if (!fc || !fc.brv) return;
+  const br = [fc.brv, fc.brv2].find(x => x && x.uid === bu) || fc.brv2 || fc.brv, bd = await card(br.no), need = braveLv1(br.no), n = Math.min(need, V.players[ME].cores.reserve || 0);
+  const go = cores => `closeDlg();act({type:'split',card:'${u}',brave:'${br.uid}',cores:${cores}})`;
+  dlg(`<h3>${esc(bd?.name || "ブレイヴ")} を分離</h3><p>` +
+    (!need ? `<button class="main" onclick="${go("{}")}">分離してフィールドに残す</button> ` :
+      (n >= need ? `<button class="main" onclick="${go(`{reserve:${n}}`)}">リザーブのコア${n}個で残す</button> ` : "") + `<button onclick="${go("{}")}">ブレイヴはトラッシュへ</button> `) +
+    `<button onclick="closeDlg()">やめる</button></p>`);
+}
 // 合体スピリットのブレイヴの絵を落としたとき
-async function braveImgDrop(hostUid, el, x, y) {
+async function braveImgDrop(hostUid, el, x, y, bu) {
   if (!V.prompt || V.prompt.player !== ME || V.prompt.kind !== "main") return say("ブレイヴの合体・交換・分離はメインステップだけ");
-  const loc = el && el.dataset.cloc; if (!loc) return;
+  const onField = el && !el.dataset.cloc && el.dataset.play === "field", loc = el && (onField ? `${ME}|reserve` : el.dataset.cloc); if (!loc) return;  // 自分の Field の空いた所に落とす＝分離
   const [dp, dl] = loc.split("|"); if (dp !== ME || dl === hostUid) return;
-  if (dl === "reserve") {  // 分離：いつもの分離ボタンと同じ2つから選ぶ
-    const fc = V.players[ME].field.find(c => c.uid === hostUid); if (!fc || !fc.brv) return;
-    const n = Math.min(braveLv1(fc.brv.no), V.players[ME].cores.reserve || 0), u = hostUid;
-    return dlg(`<h3>${esc(cardCache[fc.brv.no]?.name || "ブレイヴ")} を分離</h3><p>` +
-      (n ? `<button onclick="closeDlg();act({type:'split',card:'${u}',cores:{reserve:${n}}})">リザーブのコア${n}個で残す</button> ` : "") +
-      `<button onclick="closeDlg();act({type:'split',card:'${u}',cores:{}})">ブレイヴはトラッシュへ</button> <button onclick="closeDlg()">やめる</button></p>`);
-  }
+  if (dl === "reserve") return splitDialog(hostUid, bu);
+  const h2 = V.players[ME].field.find(c => c.uid === dl);  // もう片方の合体先に落とす（左右合体）＝左右の入れ替え
+  if (h2 && [h2.brv, h2.brv2].some(x => x && x.uid === bu && x.lr)) return act({type: "brave_lr", card: dl, brave: bu});
   const df = await faceOfField(dl); if (!isHostFace(df)) return say("ブレイヴを付け替えられるのは自分のスピリットだけ");
   const why = fuseWhy(hostUid, dl); if (why) return say("合体できない：\n" + why);
   act({type: "fuse", brave: hostUid, target: dl});
@@ -4394,7 +4432,7 @@ const onDragStart = e => {
   if (pk) { dragPeek = pk.dataset.peek; dragSrc = null; pk.classList.add("dragging"); e.dataTransfer.setData("text/plain", dragPeek); e.dataTransfer.effectAllowed = "move"; return; }
   dragPeek = null;
   const bv = e.target.closest("[data-brv]");
-  if (bv) { dragSrc = `${ME}|${bv.dataset.brv}`; dragBrv = true; bv.classList.add("dragging"); e.dataTransfer.setData("text/plain", dragSrc); e.dataTransfer.effectAllowed = "move"; return; }
+  if (bv) { dragSrc = `${ME}|${bv.dataset.brv}`; dragBrv = true; dragBrvUid = bv.dataset.bu; bv.classList.add("dragging"); e.dataTransfer.setData("text/plain", dragSrc); e.dataTransfer.effectAllowed = "move"; return; }
   dragBrv = false;
   const el = e.target.closest("[data-cloc]"); if (!el) return;
   dragSrc = el.dataset.cloc; el.classList.add("dragging");
@@ -4412,7 +4450,7 @@ const onDragOver = e => {
   if (dragPeek) { const t = e.target.closest("[data-handdrop]"); if (t) dropOn(t); return; }
   const atk = e.target.closest("[data-atk]");
   if (atk && dragSrc && !dragBrv && isMyFieldCard(dragSrc) && attackMode()) return dropOn(atk);
-  const el = e.target.closest("[data-cloc]"); if (!el || !dragSrc || el.dataset.cloc === dragSrc) return;
+  const el = e.target.closest("[data-cloc]") || (dragBrv && e.target.closest('[data-play="field"]')); if (!el || !dragSrc || el.dataset.cloc === dragSrc) return;
   e.preventDefault(); e.dataTransfer.dropEffect = "move";
   document.querySelectorAll(".dropok").forEach(x => x !== el && x.classList.remove("dropok")); el.classList.add("dropok");
 };
@@ -4425,7 +4463,7 @@ const onDrop = e => {
     const u = dragHand; dragHand = null; return handDrop(u, t.dataset.play);
   }
   if (dragPeek) { const t = e.target.closest("[data-handdrop]"); const u = dragPeek; dragPeek = null; if (!t) return; e.preventDefault(); t.classList.remove("dropok"); return peekToHand(u); }
-  if (dragBrv) { const el = e.target.closest("[data-cloc]"); const u = dragSrc && dragSrc.split("|")[1]; dragSrc = null; dragBrv = false; if (!el || !u) return; e.preventDefault(); el.classList.remove("dropok"); return braveImgDrop(u, el, e.clientX, e.clientY); }
+  if (dragBrv) { const el = e.target.closest("[data-cloc]") || e.target.closest('[data-play="field"]'); const u = dragSrc && dragSrc.split("|")[1]; dragSrc = null; dragBrv = false; if (!el || !u) return; e.preventDefault(); el.classList.remove("dropok"); return braveImgDrop(u, el, e.clientX, e.clientY, dragBrvUid); }
   const atk = e.target.closest("[data-atk]");
   if (atk && dragSrc && isMyFieldCard(dragSrc) && attackMode()) { e.preventDefault(); atk.classList.remove("dropok"); const u = dragSrc.split("|")[1]; dragSrc = null; return attackDrop(u); }
   const el = e.target.closest("[data-cloc]"); if (!el || !dragSrc) return;
@@ -4578,14 +4616,13 @@ function cardActions(p, z, c, fa) {
   if (mine && z === "hand" && isBraveFace(fa) && (k === "main" || (k === "flash" && flashSummonable(u, fa)))) b += `<button onclick="fuseHostDialog('${u}','summon')">直接合体して召喚</button>`;  // 【神速】などのフラッシュ召喚でも直接合体できる
   if (k === "flash" && mine && z === "hand" && fa.kind === "magic") b += `<button class="main" onclick="playDialog('${u}','magic')">使用</button>`;
   if (k === "flash" && mine && z === "hand" && /《顕現[:：]/.test(fa.effect || "")) b += `<button class="main" onclick="kengenGo('${u}')">顕現</button>`;  // 顕現（7期〜）
-  if (k === "flash" && mine && z === "hand" && /《煌臨[:：]/.test(fa.effect || "")) b += `<button class="main" onclick="kourinDialog('${u}')">煌臨</button>`;  // 煌臨（7期〜）：手札から自分のスピリットに重ねる
+  if (k === "flash" && mine && z === "hand" && /《煌臨[:：][^》]/.test(fa.effect || "")) b += `<button class="main" onclick="kourinDialog('${u}')">煌臨</button>`;  // 煌臨（7期〜）：手札から自分のスピリットに重ねる
   if (k === "main" && mine && z === "field") b += `<button onclick="coreMoveDialog('${u}')">コア移動</button>`;
   if (k === "main" && mine && z === "field" && isBraveFace(fa)) b += `<button onclick="fuseHostDialog('${u}','fuse')">合体</button>`;
   if (k === "main" && mine && z === "field" && c.brv) {  // 分離：ブレイヴを Lv1 にするコアはリザーブから（足りなければトラッシュへ）。交換：ブレイヴをほかのスピリットへ
-    const n = braveLv1(c.brv.no);
-    b += `<button onclick="act({type:'split',card:'${u}',cores:${n} ? {reserve:${n}} : {}})">分離（リザーブのコア${n}個で残す）</button>`;
-    if (n) b += `<button onclick="act({type:'split',card:'${u}',cores:{}})">分離（ブレイヴはトラッシュへ）</button>`;
+    for (const x of [c.brv, c.brv2]) if (x) b += `<button onclick="splitDialog('${u}','${x.uid}')">分離${c.brv2 ? `（${esc(cardCache[x.no]?.name || "ブレイヴ")}）` : ""}</button>`;
     b += `<button onclick="fuseHostDialog('${u}','fuse')">ブレイヴを交換</button>`;
+    for (const x of [c.brv, c.brv2]) if (x && x.lr) b += `<button onclick="act({type:'brave_lr',card:'${u}',brave:'${x.uid}'})">左右を入れ替える（今：${x.lr === "R" ? "右" : "左"}合体）</button>`;
   }
   if (k === "attack" && mine && z === "field") b += `<button class="main" onclick="act({type:'attack',card:'${u}'})">アタック</button>`;
   if (k === "block" && mine && z === "field") b += `<button class="main" onclick="act({type:'block',card:'${u}'})">ブロック</button>`;

@@ -130,6 +130,7 @@ function flashKourin(st, p, mem) {
     const f = E.face(c.no, c.side || "A");
     if ((f.abilities || []).some(a => a.kind === "kourin")) {
       const o = E.kourinOpts(st, p, c); if (!o || o.why || !o.targets.length) continue;
+      if (pl.soul === "life") continue;  // ライフのソウルコアを払うとライフが減るので、AI は使わない
       const ts = o.targets.filter(t => !t.soul).sort((a, b) => (inB.includes(b.uid) - inB.includes(a.uid)) || E.bp(st, p, b) - E.bp(st, p, a));
       if (!ts.length) continue;
       mem.kou.n++; return {type: "kourin", card: c.uid, target: ts[0].uid};
@@ -274,6 +275,7 @@ function chooseCards(st, p, pr) {
     const fs = pr.cands.map(u => E.cardAt(st, u)[2]).sort((a, b) => b.cores - a.cores); return fs.length && fs[0].cores > 1 ? [fs[0].uid] : [];
   }
   if (pr.what === "open" || pr.what === "trash" || pr.what === "yesno" || pr.what === "color" || pr.what === "num" || pr.what === "order" || pr.what === "blkpair" || pr.what === "pick1" || pr.what === "sumn" || pr.what === "bsn" || pr.what === "tokn") return pr.cands.slice(0, pr.n);  // 色は相手のシンボルが多い順に並んでいる
+  if (pr.cands.some(u => { try { E.cardAt(st, u); return false; } catch (e) { return true; } })) return pr.cands.slice(0, pr.upto ? pr.n : Math.min(pr.n, pr.cands.length));  // 煌臨元カードなど、置き場の無い札の選び
   const info = pr.cands.map(u => { const [q, , fc] = E.cardAt(st, u); return {u, mine: q === p, bp: E.bp(st, q, fc)}; });
   if (pr.rdQ) return info.sort((a, b) => a.bp - b.bp).slice(0, 1).map(x => x.u);  // 古の魔王城：相手の効果はいちばん BP の低い自分のスピリット1体だけに受けさせる
   const good = x => (pr.goal === "help" ? x.mine : !x.mine);
