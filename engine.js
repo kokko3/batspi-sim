@@ -189,6 +189,7 @@ function summonTapCheck(st, p, fc, byFx) { try { if ((face(fc.no, fc.side).abili
 const uncounted = (bf, hfa) => (bf.abilities || []).some(a => (a.steps || []).some(t => t.op === "flag" && t.k === "noBraveCount" && hfa && (t.vHasW1 ? (hfa.name || "").includes(t.vHasW1) : t.v === hfa.name)));  // vHasW1（9期 W1 SD39-011）：カード名に vHasW1 を含むスピリット  // 部品 noBraveCount（W6 BSC21-009）：[v] の合体可能なブレイヴ数に数えない
 function fuseBlock(st, p, fc, bf, side = null) {  // side：左右合体ブレイヴの側（省くと、どちらかの条件を満たせばよい）
   const fa = face(fc.no, fc.side);
+  if (fa && fa.kind === "nexus" && bf.name === "魔界大鎌ベルゼビートサイズ") return !(fa.families || []).includes("創界神") || !(fa.attributes || "").includes("紫") ? "合体条件：コスト4以上のスピリットか紫の創界神ネクサス" : fc.brv ? "合体しているネクサスにさらにブレイヴは合体できない" : null;  // 先行実装 LM19-02
   if (fa && fa.kind === "nexus" && bf.name === "エイジスの盾") return !(fa.families || []).includes("創界神") ? "合体条件：コスト5以上のスピリットか創界神ネクサス" : fc.brv ? "合体しているネクサスにさらにブレイヴは合体できない" : null;  // 神話ブレイヴ（創界神ネクサスとの合体）
   { const ov = (bf.abilities || []).flatMap(a => a.steps || []).find(t => t.op === "flag" && t.k === "fuseOverride");  // 部品 fuseOverride（ブレイヴの常時）：names のブレイヴと合体しているスピリットには、合体条件・ブレイヴ数を無視して1枚だけ追加で合体できる（5期 BS23-056）
     if (ov && fa && fa.kind === "spirit" && !fa.brave && fc.brv && !fc.brv2 && (ov.names || []).includes(braveFace(fc.brv).name)) return null; }
@@ -2296,7 +2297,7 @@ const ab0 = o => o.ab;
 // 《神託》（創界神ネクサス）：条件に合う対象を召喚/煌臨（真・神託は召喚だけ）したとき、ボイドからコア1個を置ける／配置したとき、同名の創界神ネクサスが他に無ければデッキの上3枚をトラッシュに置き、対象カードの数だけコアを置ける
 const oracleHit = (st, p, ab, c) => ab.oracle.some(f => cardOk(st, p, null, face(c.no, c.side || "A"), f, true));
 function oracleOn(st, p, card, kou) {
-  for (const nx of st.players[p].field) { const ab = face(nx.no, nx.side).abilities.find(x => x.oracle); if (!ab || (kou && ab.trueOracle) || nx.uid === card.uid) continue;
+  for (const nx of st.players[p].field) { const ab = face(nx.no, nx.side).abilities.find(x => x.oracle); if (!ab || (kou && ab.trueOracle) || nx.uid === card.uid || godSealEarlyOn(st, p, nx)) continue;
     if (!oracleHit(st, p, ab, card)) continue;
     if (ab.oracleOnce) { const key = `${p}:${face(nx.no, nx.side).name}#oracle`, u = st.used = st.used || {}, now = ab.oracleOnce === "step" ? st.turn + ":" + st.step : st.turn; if (u[key] === now) continue; u[key] = now; }  // 「神託はターン/ステップに1回」（同名。10期 W2）
     queueAbility(st, p, nx, {kind: "trigger", steps: [{op: "may", what: `《神託》ボイドからコア1個を ${face(nx.no, nx.side).name} の上に置く`, skip: 1}, {op: "godCore", n: 1}], text: `《神託》${face(card.no, card.side || "A").name}`}, "神託"); }
@@ -2481,7 +2482,7 @@ function kourinCore(st, p, c, fc, o = {}) {
   if (!zone) { const fx0 = pl.field.find(x => x.uid === c.uid); if (fx0) { pl.field.splice(pl.field.indexOf(fx0), 1); pl.cores.reserve += fx0.cores; if (pl.soul === fx0.uid) pl.soul = "reserve"; zone = "field"; } }
   pl.revealed = (pl.revealed || []).filter(u => u !== c.uid); if (pl.peek) pl.peek = pl.peek.filter(u => u !== c.uid); if (st.temoto && st.temoto[p]) st.temoto[p] = st.temoto[p].filter(u => u !== c.uid);
   if (o.contract) fc.kkind = "契約";
-  const under = {uid: `${fc.uid}~k${(fc.kou || []).length}`, no: fc.no, side: fc.side || "A"}, nm0 = cnameFc(fc), had = (fc.kou || []).length > 0;
+  const under = {uid: `${fc.uid}~k${st.kouSeq = (st.kouSeq || 0) + 1}`, no: fc.no, side: fc.side || "A"}, nm0 = cnameFc(fc), had = (fc.kou || []).length > 0;
   (fc.kou = fc.kou || []).push(under);
   fc.kouOn = {no: under.no, side: under.side, kou: had, turn: st.turn};  // 条件 kouOnto：「Xに《煌臨》していた時」（重ねた先のカード。CB04-009 ほか）
   fc.no = c.no; fc.side = c.side || "A"; fc.kouTurn = st.turn;  // フィールドのカードは同じまま、カードだけ替わる（アタック/ブロック中なら続行）
@@ -5535,6 +5536,7 @@ function W9W3C(st, p, A, pick, pr) {  // 上の手順の答え
 // ---- 先行実装（2026-12-24 ユーザーのデッキ。FIX7C_EARLY と対）
 function goneNow(st, uids) { ruleProcess(st); return (uids || []).filter(u => { try { return cardAt(st, u)[1] !== "field"; } catch (e) { return true; } }).length; }
 Object.assign(W9W3X, {
+  godSealEarly(st, p, s, A, ctx) { st.godSealEarly = {p: other(p), turn: st.turn}; log(st, p, "相手の疲労している創界神ネクサスは、次のターンのメインステップまで回復できず、《神託》/【神技】を発揮できない"); ctx.did = true; },
   earlyGone(st, p, s, A, ctx) { const k = goneNow(st, ctx.sel); ctx.eg = (s.reset ? 0 : ctx.eg || 0) + k; ctx.mult = ctx.eg; ctx.did = ctx.eg > 0; },
   earlyOnce(st, p, s, A, ctx) { const key = `${p}:${face(A.no, A.side).name}#early-${s.k}`, used = st.used = st.used || {}; if (used[key] === st.turn) { A.pc += s.skip; ctx.did = false; } else used[key] = st.turn; },
   earlySoulTo(st, p, s, A, ctx) { const pl = st.players[p], to = pl.field.find(x => x.uid === (ctx.sel || [])[0]); ctx.did = false; if (!to || pl.soul === to.uid) return;
@@ -5570,7 +5572,10 @@ function actRevive(st, p, a) {
   withRollback(st, () => { const pl = st.players[p], c = pl.souls.find(x => x.uid === a.card), f = face(c.no, c.side || "A"); pl.souls = pl.souls.filter(x => x !== c); pl.hand.push(c);
     const ctx = {sel: [c.uid], did: false, open: []}; execStep(st, p, {op: "summon", tgt: "sel", how: "配置"}, {src: c.uid, no: c.no, side: c.side || "A", inline: {steps: []}, pc: 0, ctx}); if (!ctx.did) err("コストが払えないので配置できない"); (st.used = st.used || {})[`${p}:${f.name}#revive`] = st.turn; ruleProcess(st); });
 }
+// 先行実装 LM19-02：疲労している相手の創界神ネクサスは、次のターンのメインステップまで回復できず、《神託》/【神技】を発揮できない
+function godSealEarlyOn(st, q, fc) { const s = st.godSealEarly; return !!(s && s.p === q && fc && fc.state !== "up" && isGod(face(fc.no, fc.side || "A")) && (st.turn === s.turn || st.turn === s.turn + 1 && ["start", "core", "draw", "refresh"].includes(st.step))); }
 const W9W3COND = {
+  earlyOnNexus(st, p, c, srcUid) { const fc = st.players[p].field.find(x => x.uid === srcUid); return !!(fc && face(fc.no, fc.side || "A").kind === "nexus" && bravesOf(fc).length); },
   early7names(st, p) { return new Set(st.players[p].field.map(x => face(x.no, x.side || "A")).filter(f => isSpK(f.kind) && f.name.includes("魔界七将")).map(f => f.name)).size >= 7; },
   earlyKouBrave(st, p, c, srcUid) { const fc = st.players[p].field.find(x => x.uid === srcUid); return !!(fc && (fc.kou || []).length && bravesOf(fc).length && st.active === p); },
   earlyOboro(st, p) { const pl = st.players[p]; const has = c => face(c.no, c.side || "A").name.includes("相棒武者オボロ");
@@ -5796,6 +5801,7 @@ function kouNegKourinK2(st, q, ng, what) {
 // 1期 スクルディア：「このスピリットが疲労状態で自分のフィールドにいる間、指定されたスピリットは回復できない」
 function untapBlocked(st, fc) {
   if (fc.noUntapEnds) return true;  // 8期 BS38-RV037
+  if (st.godSealEarly) { const at = cardAt(st, fc.uid); if (at && godSealEarlyOn(st, at[0], fc)) return true; }  // 先行実装 LM19-02
   if (hasFx(fc, "noUntapT")) return true;  // flag noUntapT：このターン中、回復できない（4期 BS18-027・BSC05-023）
   try { const at = cardAt(st, fc.uid); if (at[1] === "field" && groupFlags(st, at[0], fc, "noUntapAllW2").length) return true; } catch (e) {}
   for (const x of fxOf(fc, "noUntapGameW2")) { let q = null; try { q = cardAt(st, fc.uid)[0]; } catch (e) {} if (!q || !x.srcNo || !armored(st, q, fc, {no: x.srcNo, side: x.srcSide || "A", inline: true, ctx: {}})) return true; }  // 部品 noUntapGameW2（fx・dur game）：このゲーム中、回復できない。【装甲】を持つ間は回復できる（Q&A。P17-EXG03）  // 部品 noUntapAllW2（常時 tgt all）：f に合うスピリットすべては回復できない（BS42-X03）
@@ -6493,6 +6499,7 @@ function execStep(st, p, s, A) {
     }
     case "godPay": {  // 部品 godPay（【神技】【転神】【契約技】のコスト）：このネクサスのコアn個をボイドに置く（足りなければ ctx.did を偽に）
       const fc = st.players[p].field.find(x => x.uid === A.src); let k = godPayW1(st, p, fc, s.n || 0);
+      if (fc && godSealEarlyOn(st, p, fc)) { k = 1e9; log(st, p, `${cnameFc(fc)} は相手の効果で【神技】を発揮できない`); }  // 先行実装 LM19-02
       if (fc && hasState(st, p, fc, "godCostT2") && st.step === "attack" && (st.used || {})[fc.uid + "#godcost"] !== st.turn) { (st.used = st.used || {})[fc.uid + "#godcost"] = st.turn; k = 1; }  // 状態 godCostT2（10期 W2 BS47-X07）：アタックステップ中ターンに1回、【神技】のコストを1にする
       if (fc && fc.cores >= k) { fc.cores -= k; log(st, p, `${cnameFc(fc)} のコア${k}個をボイドに置いた`); ctx.did = true; fireEvent(st, "god_used", {owner: p, by: p, card: fc, srcUid: A.src}); } else { ctx.did = false; A.pc = 1e9; }  // 出来事 god_used：【神技】を発揮した（10期の別担当）
       break;
