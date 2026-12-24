@@ -4711,8 +4711,8 @@ async function playDialog(uid, type, fuse = null) {  // fuse：ブレイヴの�
       info.keishou_candidates.map(k => `<label><input type="checkbox" class="ks" value="${k}" onchange="recost('${uid}', this)"> ${esc(cardCache[findCard(k).c.no]?.name || nameOf(k))}</label>`).join(" ") + `</div>` : ""}
     ${(info.hand_pay_candidates || []).length ? `<div class="mini pbKs">手札を破棄して払う（1枚でコスト1）：` +
       info.hand_pay_candidates.map(k => `<label><input type="checkbox" class="hp" value="${k}" onchange="recost('${uid}', this)"> ${esc(cardCache[findCard(k).c.no]?.name || nameOf(k))}</label>`).join(" ") + `</div>` : ""}
-    ${(info.tap_help_candidates || []).length ? `<div class="mini pbKs">疲労させて払ったものとする：` +
-      info.tap_help_candidates.map(k => `<label><input type="checkbox" class="th" value="${k.uid}" onchange="recost('${uid}', this)"> ${k.how === "discardW10" ? "手札を破棄してコスト-1：" : ""}${nameOf(k.uid)}${k.how === "discardW10" ? "" : `（${k.v}コストまで）`}</label>`).join(" ") + `</div>` : ""}
+    ${(info.tap_help_candidates || []).length ? `<div class="mini pbKs">${info.tap_help_candidates.every(k => k.how === "discardW10") ? "破棄する手札（4枚まで）：" : "疲労させて払ったものとする："}` +
+      info.tap_help_candidates.map(k => `<label><input type="checkbox" class="th" value="${k.uid}" onchange="recost('${uid}', this)"> ${nameOf(k.uid)}${k.how === "discardW10" ? "" : `（${k.v}コストまで）`}</label>`).join(" ") + `</div>` : ""}
     ${info.soul_magic ? `<label class="mini" hidden><input type="checkbox" id="pdSM"> ソウルマジック（ソウルコアだけで払う）</label>` : ""}
     ${soulAt === "reserve" || pl.field.some(fc => fc.uid === soulAt) ? `<button id="pdSoulBtn" class="pdSoul" onclick="pdSoulBtn()">ソウルコアを使う${info.soul_magic ? "（ソウルマジック：ソウルコアだけで払う）" : info.soul_full ? "（ソウル神速：ソウルコア1個でコストすべて）" : ""}</button>` : ""}
     <div class="pdMode"><button id="pdMpay" onclick="pdMode('pay')">払う</button>${noCores ? "" : `<button id="pdMput" onclick="pdMode('put')">このカードに置く</button>`}</div>
