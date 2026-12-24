@@ -1642,8 +1642,20 @@ function coreToReserve(st, u) {  // 場のカードのコア1個をリザーブ�
 }
 // コストを払えるコアの数：リザーブ（ソウルコアが居れば込み）と、場のカードのコア（ソウルコア込み）。2026-12-14 ユーザー「ソウルコアを使わなければ使用出来ないタイミングで使用の可否を問われない」
 const reserveAvail = (pl) => pl.cores.reserve + (pl.soul === "reserve" ? 1 : 0);
-const fieldCoreAvail = (pl) => pl.field.reduce((a, fc) => a + (fc.cores || 0) + (pl.soul === fc.uid ? 1 : 0), 0);
-const coreHolders = (pl) => pl.field.filter(fc => fc.cores > 0 || pl.soul === fc.uid).map(fc => fc.uid);
+// 創界神ネクサス（契約創界神も）の上のコアは、創界神ネクサスを対象にした効果でしか取り除けない：コストの支払い・召喚で置くコアには使えない（ルールマニュアル「創界神ネクサスの特徴」。2026-12-24 ユーザー「界放などの創界神上のコアを対象にしてない場合、載せることも外すこともできない」）
+const godFc = fc => !!fc && isGod(face(fc.no, fc.side || "A"));
+// 効果の出どころの絞り srcSpec（effects.js srcSpecOf）：colors [[色, 1色か]]・kinds（spirit/nexus/god）・names・nameHas・fams。どれも無ければ自分の効果なら何でも
+function srcSpecOk(sp, fa) {
+  if (!fa) return false; const at = String(fa.attributes || ""), nc = [...at].filter(ch => COLORS.includes(ch)).length;
+  if (sp.colors && !sp.colors.some(([c, one]) => at.includes(c) && (!one || nc === 1))) return false;
+  if (sp.kinds && !sp.kinds.some(k => k === "god" ? isGod(fa) : k === "spirit" ? isSpK(fa.kind) : fa.kind === k)) return false;
+  if (sp.names && !sp.names.includes(fa.name)) return false;
+  if (sp.nameHas && !sp.nameHas.some(x => (fa.name || "").includes(x))) return false;
+  if (sp.fams && !(fa.families || []).some(x => sp.fams.includes(x))) return false;
+  return true;
+}
+const fieldCoreAvail = (pl) => pl.field.reduce((a, fc) => godFc(fc) ? a : a + (fc.cores || 0) + (pl.soul === fc.uid ? 1 : 0), 0);
+const coreHolders = (pl) => pl.field.filter(fc => !godFc(fc) && (fc.cores > 0 || pl.soul === fc.uid)).map(fc => fc.uid);
 function payFromReserve(st, p, cost) {  // リザーブのコアでコストを払う（足りなければソウルコアも使う）→ トラッシュへ
   const pl = st.players[p], k = Math.min(cost, pl.cores.reserve);
   pl.cores.reserve -= k; pl.cores.trash += k;
@@ -1777,6 +1789,7 @@ function resolvePayment(st, p, a, cost, soul2 = false) {  // 11-1-1-5（soul2：
   const pl = st.players[p];
   for (const loc of Object.keys(pay).concat(soul ? [soul] : []))
     if (loc !== "reserve" && !pl.field.some(fc => fc.uid === loc)) err("コストはフィールドかリザーブのコアで払う");
+  for (const loc of Object.keys(pay).concat(soul ? [soul] : [])) if (godFc(pl.field.find(fc => fc.uid === loc))) err("創界神ネクサスのコアは、創界神ネクサスを対象にした効果でしか取り除けない（コストの支払いには使えない）");
   for (const loc of new Set(Object.keys(pay).concat(soul ? [soul] : []))) { const fc = loc !== "reserve" && pl.field.find(x => x.uid === loc); if (fc && hasState(st, p, fc, "coreZeroNoW8") && totalCores(st, p, fc) - (pay[loc] || 0) - (soul === loc ? 1 : 0) < 1) err(`${cnameFc(fc)} のコアは0個にならない（効果）`); }  // 部品 coreZeroNoW8（9期 W8 CB04-030：コストの支払いでも0個にできない）
   for (const [loc, n] of Object.entries(pay)) takeCores(st, p, loc, n);
   if (soul) takeCores(st, p, soul, 1, true);
@@ -1795,10 +1808,12 @@ function placeCores(st, p, fc, cores, soulFrom) {
   for (const [loc, v] of Object.entries(cores || {})) {
     const n = +v; if (!n) continue;
     if (loc !== "reserve" && loc !== "void" && !pl.field.some(x => x.uid === loc)) err("置くコアはフィールドかリザーブから");
+    if (godFc(pl.field.find(x => x.uid === loc))) err("創界神ネクサスのコアは、創界神ネクサスを対象にした効果でしか取り除けない（置くコアには使えない）");
     if (onlyOwnCoreFace(face(fc.no, fc.side))) continue;  // onlyOwnCore：配置時にもコアを置けない
     takeCores(st, p, loc, n);
     fc.cores += n;
   }
+  if (soulFrom && godFc(pl.field.find(x => x.uid === soulFrom))) err("創界神ネクサスのコアは、創界神ネクサスを対象にした効果でしか取り除けない（置くコアには使えない）");
   if (soulFrom) { takeCores(st, p, soulFrom, 1, true); pl.soul = fc.uid; }
   for (const loc of new Set(Object.keys(cores || {}).filter(k => +cores[k]).concat(soulFrom ? [soulFrom] : []))) if (loc !== "reserve" && loc !== "void") payTouched(st, p, loc, false);
   if (fc.cores || pl.soul === fc.uid) payTouched(st, p, fc.uid, true);
@@ -2232,6 +2247,7 @@ function actPlay(st, p, a) {
     if ((a.keishou || []).length) nc.via = "keisho";  // 「継召して召喚していたなら」用
     pl.field.push(nc);
     if (want === "spirit") summonTapCheck(st, p, nc);
+    if (isGod(f) && (Object.values(a.cores || {}).some(v => +v > 0) || a.soul_to)) err("創界神ネクサスの上には、配置するときもコアを置けない（《神託》などの効果でだけ置ける）");
     placeCores(st, p, nc, a.cores, a.soul_to);
     nc.manualCore = nc.summonTurn = st.turn;
     if (want === "spirit" && !f.brave && f.kind !== "ultimate") (st.summonLog = (st.summonLog || []).filter(x => x.turn === st.turn)).push({turn: st.turn, p, no: c.no, side: nc.side});  // ブレイヴの召喚はスピリットの召喚として扱わない  // 初年度「効果以外でこのスピリットにコアを置いたターン」（召喚も当たる）
@@ -3995,7 +4011,8 @@ function fireEvent(st, ev, info) {
       if (ok && e.first) ok = !!(st.atk && st.atk[info.owner] === 1);  // そのターンの最初のアタック（2期 神鳴る霊峰）
       if (ok && e.how && (ev !== e.ev2 || ev === "vanished")) ok = e.how === "BP比べで" ? info.how === "battle" : info.by !== q && (e.how !== "相手の効果で" || info.how !== "battle");
       if (ok && e.srcKinds) ok = e.srcKinds.includes(info.srcKind);
-      if (ok && e.srcColor) ok = (info.srcColor || "").includes(e.srcColor);  // 部品 ev.srcColor：その色のカードの効果で（2期 蠢く地下墓地・朝焼け岬）
+      if (ok && e.srcColor) ok = (info.srcColor || "").includes(e.srcColor);
+      if (ok && e.srcSpec) ok = !!info.srcNo && srcSpecOk(e.srcSpec, face(info.srcNo, info.srcSide || "A"));  // 効果の出どころ（effects.js openHandSrc）  // 部品 ev.srcColor：その色のカードの効果で（2期 蠢く地下墓地・朝焼け岬）
       if (ok && e.byOpOnly) ok = info.by !== q;
       if (ok && e.braveSelf) ok = !!info.src && !!info.src.bno && info.src.uid === c.uid;  // 部品 ev braveSelf（8期W3 SD34-008）：このスピリットの合体しているブレイヴの《合体時》効果で
       if (ok && e.maxTurn) { const k = `${q}:${c.uid}#mx${ab.id}`, u = st.used = st.used || {}, v = u[k] && u[k][0] === st.turn ? u[k][1] : 0; ok = v < e.maxTurn; if (ok) u[k] = [st.turn, v + 1]; }  // 部品 ev maxTurn（8期W3）：ターンにN回まで
@@ -4035,7 +4052,8 @@ function fireEvent(st, ev, info) {
       if (ok && e.byOp) ok = info.by !== q;
       if (ok && e.byEffect) ok = !!info.srcUid;
       if (ok && e.srcName) ok = info.srcName === e.srcName;
-      if (ok && e.srcColor) ok = (info.srcColor || "").includes(e.srcColor);  // その色の効果で（10期 W2）  // 部品 ev srcName：その名前のカードの効果で（7期 BS50-001 milled_own）
+      if (ok && e.srcColor) ok = (info.srcColor || "").includes(e.srcColor);
+      if (ok && e.srcSpec) ok = !!info.srcNo && srcSpecOk(e.srcSpec, face(info.srcNo, info.srcSide || "A"));  // 効果の出どころ（effects.js openHandSrc）  // その色の効果で（10期 W2）  // 部品 ev srcName：その名前のカードの効果で（7期 BS50-001 milled_own）
       if (ok && e.subj === "opp" && e.f && Object.keys(e.f).length) ok = !!info.card && cardOk(st, info.owner, info.card, face(info.card.no, info.card.side || "A"), e.f, true);  // 9期 W1：手札・トラッシュの出来事 subj opp の絞り f（BS41-069 freeNoBurstW5）
       if (ok && e.subj === "me" && e.f && Object.keys(e.f).length && info.face) ok = cardOk(st, q, null, info.face, e.f, true);  // 7期 BS38-030「自分の白のバースト発動後」
       if (ok && e.hit) ok = !!info.hit;  // 6期：Uトリガーがヒットした
@@ -4462,7 +4480,7 @@ function lifeMillPayUse(st, q, by) {
   const pl = st.players[q]; if (pl.deck.length <= r.n) return false;
   const src = st.players[q].field.find(c => (face(c.no, c.side || "A").abilities || []).some(a => (a.steps || []).some(t => t.k === "lifeMillPay")));
   const got = pl.deck.splice(0, r.n); pl.trash.push(...got); log(st, q, `デッキの上から${r.n}枚を破棄して、ライフは減らない`); fx(st, "mill", q, got);
-  if (src) for (const c of got) fireEvent(st, "milled_own", {owner: q, card: c, by: q, srcName: face(src.no, src.side).name});
+  if (src) for (const c of got) fireEvent(st, "milled_own", {owner: q, card: c, by: q, srcName: face(src.no, src.side).name, srcNo: src.no, srcSide: src.side || "A"});
   return true;
 }
 // 部品 opResPay：f に合うカードを召喚するとき、相手のリザーブのソウルコア以外のコアでもコストを支払える（推定：使えるだけ自動で使う）
@@ -4943,7 +4961,8 @@ function runAuto0(st, w) {
       if (s.distinct) { const seen = new Set(); cands = cands.filter(u => { const c0 = st.players[p].deck.find(x => x.uid === u), nm = c0 ? face(c0.no).name : u; if (seen.has(nm)) return false; seen.add(nm); return true; }); }  // distinct：カード名の異なるカードだけ（同名は1枚だけ候補にする。7期 BS36-055）
       if (s.auto) { const top = ctx.open[0]; if (top && cands.includes(top)) pickMove(st, p, [top], s.to, ctx); A.pc++; continue; }
       if (!cands.length) { ctx.did = false; A.pc++; continue; }
-      if (cands.length <= s.n && (!s.sum || pickSumW1(st, p, s, cands).length === cands.length)) { pickMove(st, p, cands, s.to, ctx); A.pc++; continue; }  // 9期 W1：sum（コスト合計まで）を超えるなら選ばせる
+      const pickSum = s.upto && s.to === "sel" && (steps[A.pc + 1] || {}).op === "summon";  // 「好きなだけ召喚する／召喚できる」：出すカードを選ばせる（2026-12-24 ユーザー「出す対象が複数いるとき、出さない対象を選べない」）
+      if (cands.length <= s.n && !pickSum && (!s.sum || pickSumW1(st, p, s, cands).length === cands.length)) { pickMove(st, p, cands, s.to, ctx); A.pc++; continue; }  // 9期 W1：sum（コスト合計まで）を超えるなら選ばせる
       prompt(st, p, "choose", {reason: `${face(A.no, A.side).name}：オープンしたカードから${s.sum ? `コスト合計${s.sum.max}まで` : s.n + "枚"}選ぶ`, cands, n: s.n, upto: !!s.upto, goal: "help",
         what: "open", to: s.to, cards: cands.map(u => ({uid: u, no: st.players[p].deck.find(x => x.uid === u).no}))});
       return "wait";
@@ -5233,11 +5252,11 @@ function runAuto0(st, w) {
         let at; try { at = cardAt(st, u); } catch (e) { continue; }
         if (at[1] === "field" || (ctx.fuseHost || {})[u]) continue;
         const fa = face(at[2].no), lv1 = fa.kind === "nexus" || !fa.levels.length ? 0 : Math.max(1, Math.min(...fa.levels.map(x => x[1])));
-        info.push({u, fa, lv1, cost: s.free ? 0 : payCost(st, p, at[2].no, "A", [], {via: souryou ? "souryou" : null})[0]});
+        info.push({u, fa, lv1, cost: s.free ? 0 : s.fixCost != null ? s.fixCost : payCost(st, p, at[2].no, "A", [], {via: souryou ? "souryou" : null})[0]});  // fixCost：「1コストずつ支払って」は1（2026-12-24 ユーザー「ベリオットの召喚で何故か払わないコスト分のコアを要求される」）
       }
       // 置くコアの数：Lv1 より多く置ける（リザーブか場のカードのコアが余るなら選ぶ。2026-12-14 ユーザー「カタストロフから召喚するとき置く個数を増やしたい」）。ソウルコアも置ける
       ctx.sumN = ctx.sumN || {}; ctx.sumSoul = ctx.sumSoul || {};
-      const holders = s.rsvOnlyW8 ? [] : pl.field.filter(fc => !ctx.sel.includes(fc.uid));  // rsvOnlyW8：コストも置くコアもリザーブから（【神速】と同じ。9期 W8 CB04-034）
+      const holders = s.rsvOnlyW8 ? [] : pl.field.filter(fc => !ctx.sel.includes(fc.uid) && !godFc(fc));  // 創界神ネクサスのコアは使えない  // rsvOnlyW8：コストも置くコアもリザーブから（【神速】と同じ。9期 W8 CB04-034）
       const avail = reserveAvail(pl) + holders.reduce((a, fc) => a + (fc.cores || 0) + (pl.soul === fc.uid ? 1 : 0), 0);
       for (const it of info) {
         if (ctx.sumN[it.u] != null || !it.lv1 || !isSpK(it.fa.kind) || s.soulPay) continue;
@@ -6558,7 +6577,7 @@ function execStep(st, p, s, A) {
       const k = noGodCoreT2(st) ? 0 : got.filter(c => oracleHit(st, p, ab, c)).length; fc.cores += k;
       for (const c of queueT2.splice(0)) if (pl.trash.includes(c)) { pl.trash = pl.trash.filter(x => x !== c); pl.hand.push(c); log(st, p, `《神託》${face(c.no).name} を手札に加えた`); }
       log(st, p, `《神託》デッキの上から${got.length}枚をトラッシュへ。対象${k}枚 → ${cnameFc(fc)} にコア${k}個（コア${fc.cores}個）`); ctx.did = true;
-      for (const c of got) if (pl.trash.includes(c)) fireEvent(st, "milled_own", {owner: p, card: c, by: p, srcName: face(fc.no, fc.side).name, srcColor: face(fc.no, fc.side).attributes, oracle: true}); millFireW1(st, p, got, p);  // 出来事 milled_own：自分の効果でデッキからトラッシュに置かれた（7期 BS50-001）
+      for (const c of got) if (pl.trash.includes(c)) fireEvent(st, "milled_own", {owner: p, card: c, by: p, srcName: face(fc.no, fc.side).name, srcColor: face(fc.no, fc.side).attributes, oracle: true, srcNo: fc.no, srcSide: fc.side || "A"}); millFireW1(st, p, got, p);  // 出来事 milled_own：自分の効果でデッキからトラッシュに置かれた（7期 BS50-001）
       break;
     }
     case "cnt": {  // 部品 cnt（7期〜）：カウント±d（ボイドからカウントエリアへコアを置く／ボイドへ戻す。0未満にはならない）。who op＝相手のカウント
@@ -6815,7 +6834,8 @@ function execStep(st, p, s, A) {
         if (fl.srcColor && (A.inline || !(face(A.no, A.side).attributes || "").includes(fl.srcColor))) continue;
         if (fl.srcSpirit && (A.inline ? false : !isSpK(face(A.no, A.side).kind))) continue; if (fl.c && !condOk(st, p, fl.c, c.uid)) continue;  // srcSpirit：スピリットの効果で・c：手札がN枚以下 など（7期 BS51）  // srcColor：その色の効果でオープンされたときだけ（7期 BS44-073）
         if (fl.srcFam && (A.inline ? true : !(face(A.no, A.side).families || []).some(x => fl.srcFam.includes(x)))) continue;  // 10期 W1 srcFam：その系統のカードの効果でオープンされたときだけ（BS44-077）
-        if (fl.srcName && (A.inline || !fl.srcName.includes(face(A.no, A.side).name))) continue;  // srcName：その名前のカードの効果でオープンされたときだけ（8期 BS38-002・006）
+        if (fl.srcName && (A.inline || !fl.srcName.includes(face(A.no, A.side).name))) continue;
+        if (fl.srcSpec && !(A.no && srcSpecOk(fl.srcSpec, face(A.no, A.side || "A")))) continue;  // srcSpec：効果の出どころ（色・1色・種類・名前・系統。effects.js openHandSrc。2026-12-24）  // srcName：その名前のカードの効果でオープンされたときだけ（8期 BS38-002・006）
         ctx.open = ctx.open.filter(u => u !== c.uid); pl.peek = ctx.open.slice();
         if (fl.act === "hand") { pl.deck = pl.deck.filter(x => x.uid !== c.uid); pl.hand.push(c); pl.revealed.push(c.uid); log(st, p, `オープンされた ${fa.name} を手札に加えた（自動）`); if (fl.godCore) godCoreOne(st, p); continue; }
         if (fl.act === "core") { ctx.open.push(c.uid); pl.peek = ctx.open.slice(); pl.cores.reserve++; log(st, p, `${fa.name} がオープンされた：ボイドからコア1個を自分のリザーブへ（自動）`); continue; }  // act core（10期 W2 BS47-034）
@@ -7081,7 +7101,7 @@ function execStep(st, p, s, A) {
       for (let i = 0; i < s.n; i++) {
         if (pl.cores.trash > 0) { pl.cores.trash--; log(st, p, "トラッシュのコア1個をボイドへ"); n++; continue; }
         if (pl.cores.reserve > 0) { pl.cores.reserve--; log(st, p, "リザーブのコア1個をボイドへ"); n++; continue; }
-        const c = pl.field.filter(x => x.cores > 0).sort((a, b) => b.cores - a.cores)[0]; if (c) { c.cores--; log(st, p, `${cnameFc(c)} のコア1個をボイドへ`); n++; }
+        const c = pl.field.filter(x => x.cores > 0 && !godFc(x)).sort((a, b) => b.cores - a.cores)[0]; if (c) { c.cores--; log(st, p, `${cnameFc(c)} のコア1個をボイドへ`); n++; }  // 創界神ネクサスのコアは対象外
       }
       if (n) ruleProcess(st); ctx.did = n > 0; break;
     }
@@ -7321,7 +7341,7 @@ function execStep(st, p, s, A) {
       const pl = st.players[p], got = pl.deck.splice(0, s.n); if (s.removed) { (pl.removed = pl.removed || []).push(...got); log(st, p, `自分のデッキの上から${got.length}枚をゲームから除外`); ctx.did = got.length > 0; break; }  // removed：ゲームから除外（10期 W2 BS47-CP05）
       pl.trash.push(...got); ctx.milled = got.map(c => c.uid); st.milledCosts = got.map(c => face(c.no).cost);
       log(st, p, `自分のデッキの上から${got.length}枚を破棄：` + got.map(c => face(c.no).name).join("・")); if (got.length) fx(st, "mill", p, got); ctx.did = got.length > 0;
-      { const sn = A.inline ? null : face(A.no, A.side).name, sc = A.inline ? null : face(A.no, A.side).attributes; for (const c of got) if (pl.trash.includes(c)) fireEvent(st, "milled_own", {owner: p, card: c, by: p, srcName: sn, srcColor: sc}); } millFireW1(st, p, got, p);  // 出来事 milled_own
+      { const sn = A.inline ? null : face(A.no, A.side).name, sc = A.inline ? null : face(A.no, A.side).attributes; for (const c of got) if (pl.trash.includes(c)) fireEvent(st, "milled_own", {owner: p, card: c, by: p, srcName: sn, srcColor: sc, srcNo: A.no, srcSide: A.side || "A"}); } millFireW1(st, p, got, p);  // 出来事 milled_own
       break;
     }
     case "rsv2life": {

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.121</title>
+<title>バトスピシミュ v5.122</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -4291,10 +4291,12 @@ function locName(p, loc) {
   const base = {reserve:"リザーブ", life:"ライフ", trash:"トラッシュ", void:"ボイド"}[loc] || nameOf(loc);
   return `${who}の${base}`;
 }
+// 創界神ネクサス（契約創界神も）：上のコアは創界神ネクサスを対象にした効果でしか取り除けず、支払い・置くコア・移動には使えない（2026-12-24）
+function godFcUI(fc) { const f = fc && cardCache[fc.no]?.faces?.[fc.side || "A"]; return !!f && /ネクサス/.test(f.category || "") && (f.families || []).includes("創界神"); }
 function coreAvail(p, loc) {
   const pl = V.players[p];
   if (loc in pl.cores) return pl.cores[loc] ?? 0;
-  const fc = pl.field.find(x => x.uid === loc); return fc ? fc.cores : 0;
+  const fc = pl.field.find(x => x.uid === loc); return fc && !godFcUI(fc) ? fc.cores : 0;
 }
 function canMoveCores(sp, dp) {
   const pr = V.prompt; if (!pr || pr.player !== ME) return "今はあなたの番ではない";
@@ -4694,7 +4696,7 @@ function locOptions(p, withVoid, withAll) {
 async function playDialog(uid, type, fuse = null) {  // fuse：ブレイヴの直接合体先（コアは置かない）
   const c = findCard(uid).c, cd = await card(c.no), fa = cd.faces.A;
   const info = await api(`/api/cost?as=${ME}&card=${uid}${type === "mirage_set" ? "&mode=mirage" : ""}`);
-  const noCores = type === "magic" || type === "mirage_set" || !!fuse;
+  const noCores = type === "magic" || type === "mirage_set" || !!fuse || (/ネクサス/.test(fa.category || "") && (fa.families || []).includes("創界神"));  // 創界神ネクサスは配置するときもコアを置けない
   const pl = V.players[ME];
   for (const fc of pl.field) await card(fc.no);
   for (const k of info.keishou_candidates) await card(findCard(k).c.no);
@@ -4806,12 +4808,13 @@ async function spOk() {
 function pdIn(loc, m) { return document.querySelector(`#payBar .${m}[data-loc="${loc}"]`); }
 function pdMode(m) { window.pdInfo.mode = m; pdCheck(); }
 function pdTap(loc, el) {
-  const I = window.pdInfo, m = I.mode, o = m === "pay" ? "put" : "pay";
-  const i = pdIn(loc, m), used = +i.value + +pdIn(loc, o).value, soulHere = I.soulAt === loc && !$("#pdPS").checked && !$("#pdST").checked;
+  const I = window.pdInfo, m = I.sp || (I.mode === "pay" && !I.noCores && pdPaid() >= pdNeed()) ? "put" : I.mode, o = m === "pay" ? "put" : "pay";  // 払い終わっている（コスト0を含む）・効果の召喚では、タップは置くコアになる
+  const i = pdIn(loc, m), used = +i.value + +pdIn(loc, o).value, soulHere = I.soulAt === loc && !$("#pdPS").checked && !$("#pdST").checked && !godFcUI(V.players[ME].field.find(x => x.uid === loc));
   if (used < coreAvail(ME, loc)) { i.value = +i.value + 1; I.hist.push([loc, m]); }
   else if (soulHere) { $(m === "pay" ? "#pdPS" : "#pdST").checked = true; I.hist.push(["soul", m]); }
   else { if (el) pdFlash(el); return; }
   // 支払いがちょうど揃ったら、置く方へ切り替える
+  I.mode = m;
   if (m === "pay" && !I.noCores && pdPaid() === pdNeed()) I.mode = "put";
   pdCheck();
 }
@@ -4825,7 +4828,7 @@ function pdFlash(el) { el.classList.remove("ng"); void el.offsetWidth; el.classL
 function pdClear(noForce) {
   document.querySelectorAll("#payBar .pay, #payBar .put").forEach(i => i.value = 0);
   $("#pdPS").checked = false; $("#pdST").checked = false;
-  Object.assign(window.pdInfo, {mode: "pay", hist: []});
+  Object.assign(window.pdInfo, {mode: window.pdInfo.sp || (!window.pdInfo.noCores && pdNeed() <= 0) ? "put" : "pay", hist: []});  // 効果の召喚（払う側なし）・コスト0：置く方から（2026-12-24 ユーザー「ベリオットの効果でコストを支払わずに召喚する時、置くコアを選ぼうとしたら払うコアになって」）
   if (window.pdInfo.forceSoul && !noForce) { $("#pdPS").checked = true; window.pdInfo.hist.push(["soul", "pay"]); }
   pdCheck();
 }
@@ -4842,7 +4845,7 @@ function pdKeep(fc) {
 function pdAuto() {
   pdClear(true);
   const I = window.pdInfo, pl = V.players[ME], cost = pdNeed();
-  const avail = [["reserve", pl.cores.reserve, 0]].concat(pl.field.map(fc => [fc.uid, fc.cores, pdKeep(fc)]));
+  const avail = [["reserve", pl.cores.reserve, 0]].concat(pl.field.map(fc => [fc.uid, godFcUI(fc) ? 0 : fc.cores, pdKeep(fc)]));
   const take = (m, n) => { for (const [loc, have, keep] of avail) { if (n <= 0) break; const i = pdIn(loc, m), o = pdIn(loc, m === "pay" ? "put" : "pay");
     const used = +i.value + +o.value, k = Math.min(Math.max(0, have - used - keep), n); i.value = +i.value + k; n -= k; for (let j = 0; j < k; j++) I.hist.push([loc, m]); } return n; };
   let need = cost, put = I.lv1;

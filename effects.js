@@ -4884,7 +4884,34 @@ function fixAbs(no, abs) {
 let SPLIT_ON = false;  // splitRenyo は 6期のカードを読むときだけ（ほかの期の結果を変えない）
 function parseFace(f) {
   SPLIT_ON = !!f.no && (isEra7(f.no) || isEra6(f.no) || isEra5(f.no) || /カウント|煌臨|魂状態|顕現|ミラージュ/.test(f.effect || ""));  // 連用形で分ける読み方は5期・6期だけ
-  try { return openMayX(braveSides(f, wuTrig(fusedLv(f, markBoth(parseFace0(f)))))); } finally { SPLIT_ON = false; }
+  try { return openHandSrc(f, openMayX(braveSides(f, wuTrig(fusedLv(f, markBoth(parseFace0(f))))))); } finally { SPLIT_ON = false; }
+}
+// 「〔効果の出どころ〕の効果でデッキからオープンされた（か、〔出どころ〕の効果/《神託》でトラッシュに置かれた）このカードは手札に加えられる。」（2026-12-24 ユーザー「ベリオットでオープンされたのにスネークビジョンが手札に入らない」）
+// マジックの先頭の行は parseMagic が拾わず、黙って落ちていた（BS44-086・088 ほか）。文の形から、オープン時は onOpened（srcSpec）、トラッシュは milled_own（srcSpec）の効果を足す。読めない出どころの形は足さない
+const SRC_COL = "[赤紫緑白黄青](?:1色)?", SRC_KIND = {スピリット: ["spirit"], ネクサス: ["nexus"], 創界神ネクサス: ["god"], "スピリット/ネクサス": ["spirit", "nexus"], "スピリット/創界神ネクサス": ["spirit", "god"]};
+function srcSpecOf(d) {
+  let m; d = d.replace(/^〔[^〕]*〕/, "");
+  if (d === "自分") return {};
+  if ((m = d.match(new RegExp(`^自分の(${SRC_COL}(?:/${SRC_COL})*)(?:の(スピリット/創界神ネクサス|スピリット/ネクサス|創界神ネクサス|スピリット|ネクサス))?$`)))) { const o = {colors: m[1].split("/").map(c => [c[0], c.includes("1色")])}; if (m[2]) o.kinds = SRC_KIND[m[2]]; return o; }
+  if ((m = d.match(/^(?:自分の)?カード名：「([^」]+)」$/))) return {names: [m[1]]};
+  if ((m = d.match(/^自分の「([^」]+)」$/))) return {nameHas: [m[1]]};
+  if ((m = d.match(/^カード名に「([^」]+)」を含む自分の(創界神ネクサス|スピリット|ネクサス)$/))) return {nameHas: [m[1]], kinds: SRC_KIND[m[2]]};
+  if ((m = d.match(/^系統：((?:「[^」]+」\/)*「[^」]+」)を持つ自分の(?:([赤紫緑白黄青])の)?(スピリット|ネクサス)?$/))) { const o = {fams: [...m[1].matchAll(/「([^」]+)」/g)].map(x => x[1])}; if (m[2]) o.colors = [[m[2], false]]; if (m[3]) o.kinds = SRC_KIND[m[3]]; return o; }
+  return null;
+}
+const OPEN_HAND_RE = /(?:^|\n|。)((?:〔[^〕]*〕)?([^\n。]*?)の効果でデッキからオープンされた(?:か、(?:([^\n。]*?)の(効果|《神託》)で)?トラッシュに置かれた)?この(?:スピリット|ネクサス|ブレイヴ)?カードは、?手札に加えられる。(?:この効果でトラッシュから手札に加えたとき、ボイドからコア1個を自分の([赤紫緑白黄青])1色の創界神ネクサスに置く。)?)/;
+function openHandSrc(f, abs) {
+  const m = (f.effect || "").match(OPEN_HAND_RE); if (!m || !abs) return abs;
+  if (abs.some(a => (a.steps || []).some(t => t && t.k === "onOpened"))) return abs;  // すでに読めている（カードごとの手直しを含む）
+  const so = srcSpecOf(m[2]); if (!so) return abs;
+  const trash = /トラッシュに置かれた/.test(m[1]), st = trash ? (m[3] != null ? srcSpecOf(m[3]) : so) : null; if (trash && !st) return abs;
+  const line = m[1], old = abs.find(a => typeof a.line === "string" && a.line.includes(line.slice(0, 20)) && !(a.steps && a.steps.length && !a.manual));
+  const add = [{id: abs.length, line, text: line, kind: "static", zone: "deck", trig: null, lv: null, period: null, act: null, once: false, steps: [{op: "flag", tgt: "self", k: "onOpened", act: "hand", srcSpec: so, dur: "static"}]}];
+  if (trash) { const ev = {ev: "milled_own", subj: "self", srcSpec: st}; if (m[4] === "《神託》") ev.oracleOnly = true;
+    add.push({id: abs.length + 1, line, text: line + "（トラッシュ）", kind: "event", zone: "trash", trig: null, lv: null, period: null, act: null, once: false, ev,
+      steps: [{op: "may", what: "このカードを手札に加える"}, {op: "selSrc"}, {op: "act", what: "bounce", tgt: "sel"}].concat(m[5] ? [{op: "ifdid"}, {op: "sel", who: "me", type: "nexus", n: 1, upto: false, chooser: "me", f: {god: true, color: m[5], nColors: 1}}, {op: "addcore", from: "void", n: 1, to: "sel"}] : [])}); }
+  if (old) { const i = abs.indexOf(old); abs.splice(i, 1, ...add.map((a, k) => Object.assign(a, {id: old.id, line: old.line}))); } else abs.push(...add);
+  return abs;
 }
 // 9期 X 部品 open の mayX：「自分のデッキの上から N 枚をオープンできる」の「できる」＝オープンするかを聞く（しなければ、その中の〜／残りは〜（次の rest まで）を飛ばす：mayEndX）。
 // 文の「デッキ…オープン(できる|する)」と、手順の open を順に突き合わせ、「できる」のものに印を付ける（数が合わないときは、文がすべて「できる」なら全部に付ける）。
