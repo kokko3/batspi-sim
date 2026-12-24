@@ -2410,7 +2410,7 @@ const isEra6 = no => !!no && (ERA6.test(no) || ERA6_PROMO.test(no));
 const ERA7 = /^(?:BS(?:3[1-9]|[45]\d)|SD(?:29|3\d|4[0-7])|BSC(?:2\d|3\d)|CB0[124-8])-/;  // 9期（煌臨編）の SD40〜SD44・CB01・CB02・CB04 を 2026-12-23 に足した（packs.sort_order で煌臨編の範囲）
 const ERA7_PROMO = /^P1[5-9]-/;
 const isEra7 = no => !!no && (ERA7.test(no) || ERA7_PROMO.test(no));
-const ERA7_OPEN = ["BS31", "BS32", "BS33", "BS34", "BS35", "BS36", "BS37", "BS38", "BS39", "BS40", "BS41", "BS42", "BS43", "BS44", "BS45", "BS46", "BS47", "BS48", "BS49", "BS50", "BS51", "BS52", "BS53", "BS54", "BS55", "BS56", "BS57", "BS58", "BS59", "BSC22", "BSC23", "BSC24", "BSC25", "BSC26", "BSC28", "BSC29", "BSC30", "BSC31", "BSC32", "BSC33", "BSC34", "BSC35", "BSC37", "BSC39", "P16", "P17", "P18", "P19", "SD29", "SD30", "SD31", "SD32", "SD33", "SD34", "SD35", "SD36", "SD37", "SD38", "SD39", "BSC20", "BSC21", "P15", "SD40", "SD41", "SD42", "SD43", "SD44", "CB01", "CB02", "CB04"];  // BS33〜BS37 は 2026-12-19 v5.70 で公開（読めない行 0・カードごとの試験の失敗は《封印時》の場面など8件）／SD29〜SD39・BSC20・BSC21・P15 は v5.71 で公開（手動の理由は文の型から付けた。試験の失敗3＝《封印時》・【煌臨中】の場面）  // SD40〜SD44・CB01・CB02・CB04（9期 煌臨編）は 2026-12-24 に開けた（9期の読めない行 0）
+const ERA7_OPEN = ["BS31", "BS32", "BS33", "BS34", "BS35", "BS36", "BS37", "BS38", "BS39", "BS40", "BS41", "BS42", "BS43", "BS44", "BS45", "BS46", "BS47", "BS48", "BS49", "BS50", "BS51", "BS52", "BS53", "BS54", "BS55", "BS56", "BS57", "BS58", "BS59", "BSC22", "BSC23", "BSC24", "BSC25", "BSC26", "BSC28", "BSC29", "BSC30", "BSC31", "BSC32", "BSC33", "BSC34", "BSC35", "BSC37", "BSC39", "P16", "P17", "P18", "P19", "SD29", "SD30", "SD31", "SD32", "SD33", "SD34", "SD35", "SD36", "SD37", "SD38", "SD39", "BSC20", "BSC21", "P15", "SD40", "SD41", "SD42", "SD43", "SD44", "CB01", "CB02", "CB04", "SD45", "SD46", "SD47", "CB05", "CB06", "CB07", "CB08"];  // BS33〜BS37 は 2026-12-19 v5.70 で公開（読めない行 0・カードごとの試験の失敗は《封印時》の場面など8件）／SD29〜SD39・BSC20・BSC21・P15 は v5.71 で公開（手動の理由は文の型から付けた。試験の失敗3＝《封印時》・【煌臨中】の場面）  // SD40〜SD44・CB01・CB02・CB04（9期 煌臨編）は 2026-12-24 に開けた（9期の読めない行 0）／SD45〜SD47・CB05〜CB08（10期 神煌臨編）は 2026-12-24 に開けた（10期の読めない行 0）
 const setOf = no => String(no || "").split("-")[0];
 const isEra7Open = no => isEra7(no) && ERA7_OPEN.includes(setOf(no));
 // 期＝編（2026-12-20 ユーザー「烈火伝が7期、十二神皇編が8期、煌臨編が9期、以降は編が変わるごとに期が重なる」。knowledge/batspi-eras.md）
@@ -5588,31 +5588,15 @@ const MANUAL7 = (typeof process !== "undefined" && process.env && process.env.NO
   "BS45-072": [[/たUトリガー1回につき、相手のスピリット/, "Uトリガーの回数を数える仕組みが無い"]],
   "BS45-10thX01": [[/たUトリガー1回につき、1枚ドローする。/, "Uトリガーの回数を数える仕組みが無い"]],
   // 7期 BS46（2026-12-21 v5.81）：仕組みを先に作ったあとの残り（理由は scratch/int/automan.js の型を見直したもの）
-  "BS46-030": [[/の相手のスピリット1体を破壊する。さらに/, "この文を自動で処理する部品が無い"]],
   "BS46-049": [[/シュ\]【アクセル】コスト2白（この効果は/, "【アクセル】を変える・使う効果の仕組みが無い"]],
   "BS46-073": [[/クサスがあるなら、手札にあるこのカードを/, "コストを書き換える仕組みが無い"]],
-  "BS46-079": [[/ード名に「砂海」を含むコスト7以上のアル/, "この文を自動で処理する部品が無い"]],
-  "BS46-088": [[/らコア1個を自分のカード名：「創界神ヘラ/, "創界神に関わるこの効果の読み取りが無い"]],
-  "BS46-10thX03": [[/ドを召喚する時、自分の手札を4枚まで破棄/, "コストを書き換える仕組みが無い"]],
-  "BS46-X03": [[/ロックするならスピリット3体でないとブロ/, "この出来事の読み取りが無い"]],
   // 7期 BS47（2026-12-21 v5.82）：仕組みを先に作ったあとの残り（理由は scratch/int/automan.js の型を見直したもの）
   "BS47-012": [[/ドは、カード名に「ブレイドラ」を含む自分/, "《煌臨》に関わるこの効果の読み取りが無い"]],
-  "BS47-033": [[/剣獣」を持つ自分のスピリットが、相手の「/, "この出来事の読み取りが無い"]],
-  "BS47-041": [[/ード名：「創界神アテナ」の【神技】で手札/, "創界神に関わるこの効果の読み取りが無い"]],
   "BS47-079": [[/ッキの上から4枚をオープンできる。その中/, "創界神に関わるこの効果の読み取りが無い"]],
-  "BS47-080": [[/イフは、ターンごとに相手のスピリット1体/, "この文を自動で処理する部品が無い"]],
-  "BS47-094": [[/の効果でデッキからオープンされたこのカー/, "この文を自動で処理する部品が無い"]],
-  "BS47-096": [[/の効果でデッキからオープンされたこのカー/, "この文を自動で処理する部品が無い"]],
   "BS47-098": [[/手のスピリット1体を指定する。それのコア/, "創界神に関わるこの効果の読み取りが無い"]],
   "BS47-101": [[/バトルを終了させる。さらに、自分のカード/, "創界神に関わるこの効果の読み取りが無い"]],
   "BS47-CP07": [[/（召喚\/煌臨での神託はターンに1回）/, "創界神に関わるこの効果の読み取りが無い"]],
-  "BS47-RV004": [[/ル中、相手によって自分のライフが減った時/, "バーストに関わるこの効果の読み取りが無い"]],
-  "BS47-X04": [[/の創界神ネクサスのコア2個をこのスピリッ/, "創界神に関わるこの効果の読み取りが無い"]],
-  "BS47-X06": [[/ラッシュにあるカードすべてをゲームから除/, "創界神に関わるこの効果の読み取りが無い"]],
-  "BS47-X08": [[/終了後、自分のスピリット\/アルティメット/, "この文を自動で処理する部品が無い"]],
-  "BS47-X09": [[/1回、相手が手札のカードを使用した時、そ/, "この出来事の読み取りが無い"], [/異合」\/「化神」を持つ自分のスピリットす/, "この文を自動で処理する部品が無い"]],
-  "BS47-XX01": [[/ドをコストを支払わずに召喚する。その後、/, "バーストに関わるこの効果の読み取りが無い"]],
-  "BS47-XX02": [[/（召喚\/煌臨での神託はターンに1回）/, "創界神に関わるこの効果の読み取りが無い"], [/ースト効果で相手のスピリット\/アルティメ/, "バーストに関わるこの効果の読み取りが無い"]],
+  "BS47-XX02": [[/（召喚\/煌臨での神託はターンに1回）/, "創界神に関わるこの効果の読み取りが無い"]],
   "BS47-XX03": [[/（召喚\/煌臨での神託はターンに1回）/, "創界神に関わるこの効果の読み取りが無い"]],
   // 7期 BS48（2026-12-21 v5.83）：仕組みを先に作ったあとの残り（神話ブレイヴの合体は理由をそろえた）
   "BS48-001": [[/の効果でデッキからオープンされたか、自分/, "創界神に関わるこの効果の読み取りが無い"], [/リットが相手によってフィールドを離れると/, "手元のカードを使う効果の仕組みが無い"]],
@@ -6781,20 +6765,14 @@ const MANUAL7 = (typeof process !== "undefined" && process.env && process.env.NO
   "BSC32-013": [[/（召喚\/煌臨での神託はターンに1回）/, "異魔神ブレイヴの左右の合体の仕組みが無い"]],
   "BSC32-016": [[/（召喚\/煌臨での神託はターンに1回）/, "創界神に関わるこの効果の読み取りが無い"]],
   "BSC32-019": [[/（召喚\/煌臨での神託はターンに1回）/, "創界神に関わるこの効果の読み取りが無い"]],
-  "BSC32-020": [[/（召喚\/煌臨\/配置での神託はターンに1回）/, "創界神に関わるこの効果の読み取りが無い"], [/果名に「強襲」を含む効果に書かれた「ネク/, "創界神に関わるこの効果の読み取りが無い"]],
+  "BSC32-020": [[/（召喚\/煌臨\/配置での神託はターンに1回）/, "創界神に関わるこの効果の読み取りが無い"]],
   "BSC32-026": [[/（召喚\/煌臨での神託はターンに1回）/, "創界神に関わるこの効果の読み取りが無い"]],
-  "BSC32-027": [[/（召喚\/煌臨での神託はターンに1回）/, "創界神に関わるこの効果の読み取りが無い"], [/ピリット\/アルティメットすべては、効果を/, "この文を自動で処理する部品が無い"]],
+  "BSC32-027": [[/（召喚\/煌臨での神託はターンに1回）/, "創界神に関わるこの効果の読み取りが無い"]],
   "BSC32-028": [[/（召喚\/煌臨での神託はターンに1回）/, "異魔神ブレイヴの左右の合体の仕組みが無い"]],
   "BSC32-030": [[/（召喚\/煌臨\/配置での神託はターンに1回）/, "創界神に関わるこの効果の読み取りが無い"]],
-  "BSC32-034": [[/消滅\/破壊されたスピリット\/アルティメッ/, "置き換え（かわりに）の仕組みが無い"]],
-  "BSC33-004": [[/ムの【フレンド】でオープンされたこのカー/, "バーストに関わるこの効果の読み取りが無い"]],
   "BSC33-011": [[/創界神ネクサス1つにつき、【アブソリュー/, "創界神に関わるこの効果の読み取りが無い"]],
   "BSC33-040": [[/リットに《神煌臨》するとき、2枚ドローす/, "この文を自動で処理する部品が無い"]],
-  "BSC33-046": [[/自分はフラッシュタイミングを先に行う/, "この文を自動で処理する部品が無い"]],
-  "BSC33-052": [[/オンステージ】\/【フレンド】に書かれた「/, "この文を自動で処理する部品が無い"]],
-  "BSC33-056": [[/ン中、相手によって自分のライフが減るとき/, "ライフの減り方を変える仕組みが無い"]],
-  "BSC33-CP02": [[/（召喚\/煌臨での神託はステップに1回）/, "創界神に関わるこの効果の読み取りが無い"], [/詩姫」を持つ自分のスピリットがコストを支/, "この文を自動で処理する部品が無い"]],
-  "BSC33-X05": [[/シュ\]《神煌臨：「セイクレア・メトゥーム/, "この見出しの書き方が読めない"], [/ウルコアをトラッシュに置くか、自分の創界/, "創界神に関わるこの効果の読み取りが無い"], [/下に戻る相手のスピリット\/アルティメット/, "この文を自動で処理する部品が無い"]],
+  "BSC33-CP02": [[/（召喚\/煌臨での神託はステップに1回）/, "創界神に関わるこの効果の読み取りが無い"]],
   "BSC34-001": [[/話ブレイヴがあるなら、2コスト支払うこと/, "この文を自動で処理する部品が無い"]],
   "BSC34-002": [[/デッキ破棄効果」で破棄されたこのカードは/, "この文を自動で処理する部品が無い"], [/ラッシュの赤のスピリットカード1枚か、カ/, "置き換え（かわりに）の仕組みが無い"]],
   "BSC34-003": [[/札にある神話ブレイヴカード1枚を、1コス/, "この出来事の読み取りが無い"]],
@@ -9525,7 +9503,6 @@ const FIX7C_10W1 = {
   "BS46-X09": [[/「オリン」を持つ自分の創界神ネクサスすべてのシンボルは赤としても扱う/, W1S([{op: "flag", tgt: "rule", who: "me", k: "nxSymAddW1", v: "赤", f: {god: true, fam: ["オリン"]}, dur: "static"}])],
     [/5個なら、この効果の「シンボル1つ」を/, () => ({godPay: 3, steps: [{op: "godPay", n: 3}].concat(W1MAY("コアをさらに2個（合計5個）ボイドに置いて、シンボル2つの相手を破壊する", [{op: "godPay", n: 2}, W1SEL("op", "spirit", 1, {spu: true, symEq: 2}), W1ACT("destroy")], [W1SEL("op", "spirit", 1, {spu: true, symEq: 1}), W1ACT("destroy")]))})],
     [/このターン終了後、『自分のターン』を行う/, () => ({godPay: 6, steps: [{op: "godPay", n: 6}, {op: "extraTurn"}, {op: "skipMainNext"}]})]],
-  "BS46-X10": [[/そのカードの『召喚時』効果1つを/, ab => ({steps: ab.steps.slice(0, 2).concat([{op: "hsel", f: {fam: ["呪鬼"]}, type: "spirit", n: 1, upto: true}, {op: "selSave"}, W1ACT("discard"), {op: "ifdid"}, {op: "selLoad"}, {op: "runkw", of: "sel", trig: "summon", oneW1: true}])})]],
   "BS46-X11": [[/手元の系統：「機人」を持つカード1枚につき-1個する/, W1G(4, [W1SEL("me", "spirit", 1, {fam: ["機人"]}), W1ACT("untap"), {op: "ifdid"}, W1SEL("op", "spirit", 1, {spu: true}), W1ACT("bounce")], {extra: [{kind: "static", trig: null, lv: null, period: null, steps: [{op: "flag", tgt: "self", k: "godPayTemotoW1", f: {fam: ["機人"]}, max: 3, dur: "static"}]}]})],
     [/自分の手元の系統：「機人」を持つカード1枚を召喚できる/, W1T([{op: "hsel", f: {fam: ["機人"], temoto: true}, type: "spirit", n: 1, upto: true}, {op: "summon", tgt: "sel", how: "召喚", free: false}])]],
   "BS46-X12": [[/「エジット」を持つ自分の創界神ネクサスすべてのシンボルは黄としても扱う/, W1S([{op: "flag", tgt: "rule", who: "me", k: "nxSymAddW1", v: "黄", f: {god: true, fam: ["エジット"]}, dur: "static"}])],
@@ -10258,6 +10235,42 @@ const FIX7C_10W4 = {
 };
 
 // 8期デバッグ（2026-12-24 盤面の確認で直した分。test_era8_debug.js）
+// 10期の残り（2026-12-24。W1〜W4 が読めないままにした行）
+const R10S = (steps, extra) => () => Object.assign({kind: "static", trig: null, ev: null, pre: null, steps: steps.slice()}, extra || {});
+const R10F = (tgt, who, k, extra) => Object.assign({op: "flag", tgt, k, dur: "static"}, who ? {who} : {}, extra || {});
+const FIX7C_10R = {
+  "BS46-030": [[/【神技】で発揮し/, ab => ({steps: ab.steps.filter(t => t.op !== "note").concat({op: "pickWhiteW10"}, {op: "negWhiteW10"})})]],
+  "BS46-079": [[/3コストまでを支払ったものとして扱う/, R10S([R10F("self", null, "tapOtherHelpW10", {v: 3, f: {nameHas: "砂海", costMin: 7}, type: "ultimate"})])]],
+  "BS46-088": [[/このネクサスは疲労状態でフィールドに残る/, R10S([R10F("self", null, "stayNexusW10", {v: "創界神ヘラ"})])]],
+  "BS46-10thX03": [[/手札を4枚まで破棄できる/, R10S([{op: "costmod", discardUpToW10: 4}], {zone: "hand"})]],
+  "BS46-X03": [[/スピリット3体でないとブロックできない/, R10S([R10F("self", null, "blockPair", {v: 3})])]],
+  "BS47-033": [[/「コア除去効果」の対象をお互いの/, R10S([R10F("self", null, "coreGuardW10", {f: {fam: ["剣獣"]}, pay: 1})], {zone: "hand"})]],
+  "BS47-041": [[/手札に戻るかわりにゲームから除外する/, R10S([R10F("rule", "both", "athenaExileW10")])]],
+  "BS47-080": [[/それぞれ1しか減らされない/, R10S([R10F("rule", "me", "lifePerSrcW10")])]],
+  "BS47-094": [[/系統：「界渡」を持つブレイヴカードとしても扱う/, R10S([R10F("self", null, "openAsKaitoW1", {v: "緑"})], {zone: "deck", lv: null})]],
+  "BS47-096": [[/系統：「界渡」を持つブレイヴカードとしても扱う/, R10S([R10F("self", null, "openAsKaitoW1", {v: "青"})], {zone: "deck", lv: null})]],
+  "BS47-RV004": [[/このバースト発動時に自分のライフを減らした/, () => ({steps: [{op: "retalW10"}]})]],
+  "BS47-X04": [[/自分も同じステップを行う/, ab => ({once: true, steps: [...T2PAY("白の創界神ネクサスのコア2個をこのスピリットに置いて、次の相手のステップで自分も同じステップを行う", {color: "白"}, 2, {to: "self"}), {op: "mirrorStepsW10"}]})]],
+  "BS47-X06": [[/「相手へのデッキ除外効果」とし/, () => ({steps: [{op: "trashRemoveW2", who: "op"}, ...T2PAY("青の創界神ネクサスのコア3個をこのスピリットに置いて、デッキ破棄を除外にする", {color: "青"}, 3, {to: "self"}), {op: "turnRule", r: {k: "millRemoveW10", who: "me", srcF: {fam: ["異合", "化神"]}}, text: "「異合」/「化神」のデッキ破棄を除外にする"}]})]],
+  "BS47-X08": [[/追加でアタックステップを1回だけ行う/, () => ({once: true, steps: [{op: "allArmedExtraW10"}]})]],
+  "BS47-X09": [[/ただちにその効果を無効にする/, R10S([R10F("self", null, "magicNegate", {pay: "godCoreW10", n: 4, accel: true, stepW10: "attack"})])],
+    [/「相手へのデッキ破棄\/除外効果」の枚数を\+3枚する/, R10S([R10F("rule", "me", "millPlusW1", {srcF: {fam: ["異合", "化神"], spiritW10: true}, v: 3, noStackW10: "BS47-X09"})])]],
+  "BS47-XX01": [[/この効果発揮後▲?|バースト1つをただちに発動させる/, ab => ({steps: ab.steps.filter(t => t.op !== "note").concat({op: "hsel", f: {burstEv: "life_lost"}, type: null, n: 1, upto: true}, {op: "handBurstW10", ev: "life_lost"})})]],
+  "BS47-XX02": [[/相手のライフのコア1個をリザーブに置く/, () => ({kind: "event", trig: null, ev: {ev: "left_by_burst_w10", subj: "me"}, once: true, steps: [{op: "life", who: "op", n: 1, to: "reserve"}]})]],
+  "BSC32-020": [[/「ネクサス\/創界神ネクサス」に変更する/, R10S([R10F("rule", "me", "kyoushuGodW1")])]],
+  "BSC32-027": [[/「ペンタン」/, R10S([R10F("rule", "op", "pentanW10")])]],
+  "BSC32-034": [[/トラッシュに置くかわりに、?ゲームから除外する/, () => ({steps: [{op: "stayMagic", until: {ev: "life_lost", byAtk: true}, steps: [{op: "flag", tgt: "rule", who: "both", k: "exileDeadW10", dur: "static"}]}]})]],
+  "BSC33-004": [[/次のＳバーストをただちに発動する/, K8F("burst")]],
+  "BSC33-046": [[/フラッシュタイミングを先に行う/, R10S([R10F("rule", "me", "flashFirstW1")])]],
+  "BSC33-052": [[/「1コスト支払って」に変更できる/, R10S([R10F("rule", "me", "pay1SummonW10")])]],
+  "BSC33-056": [[/黄1色のとき、?自分のライフは減らない/, () => ({steps: [{op: "turnRule", r: {k: "gloriaW10", who: "me"}, text: "ライフが減るとき、デッキの上6枚がすべて黄1色なら減らない"}, {op: "may", what: "このカードを自分のフィールドに置く"}, {op: "magicField"}]})]],
+  "BSC33-CP02": [[/相手のスピリットすべての効果は発揮されない/, R10S([R10F("rule", "me", "muteOnFreeSummonW10", {srcF: {fam: ["詩姫"]}})])]],
+  "BSC33-X05": [[/コア合計3個は、?リザーブではなくトラッシュに置かれる/, R10S([R10F("rule", "me", "deckCoreTrashW10", {v: 3})])]],
+  "CB07-057": [[/トラッシュにあるカードすべてはデッキに戻せない/, () => ({steps: [{op: "stayMagic", until: {ev: "never"}, steps: [{op: "flag", tgt: "rule", who: "both", k: "redCardW10", dur: "static"}]}]})]],
+  "CB08-021": [[/2枚分としても扱う/, R10S([R10F("self", null, "exileTwoW10")], {zone: "trash"})]],
+  "SD45-CP01": [[/トラッシュからでも《煌臨》で重ねられる/, R10S([R10F("self", null, "kouFrom", {zones: ["trash"]})], {zone: "hand"})]],
+  "SD46-005": [[/1コスト支払って召喚できる/, R10S([R10F("self", null, "summonSetW10", {f: {fam: ["神皇"]}})], {zone: "burst"})]],
+};
 const FIX7C_8D = {
   "BS38-013": [[/かわりに相手のスピリット1体を指定する。それのコア3個/, KT7(() => [{op: "if", c: {t: "count", who: "me", type: "spirit", f: {ult: true}, min: 1}, skip: 3}, KSEL7("op", "spirit", 1), {op: "rmcore", tgt: "sel", n: 3, to: "reserve", keepSoul: false}, {op: "jump", n: 2}, KSEL7("op", "spirit", 1), {op: "rmcore", tgt: "sel", n: 1, to: "reserve", keepSoul: false}])]],
   // 「相手のスピリット/アルティメットのコア3個を、相手が」：相手が1個ずつ選ぶ（複数に分けられる）
@@ -10388,7 +10401,7 @@ const FIX7C_9D = {
   "BS43-042": [[/デッキの上か下に戻す/, TOPBOT9D]],
   "BS43-RV002": [[/このスピリットをコスト5にできる/, () => ({kind: "static", trig: null, steps: [{op: "if", c: {t: "self_f", f: {attackingW1: true}}, skip: 1}, {op: "flag", tgt: "self", k: "kourinCostAs", v: 5, f: {color: "赤"}, dur: "static"}]})]],  // 『アタック時』：アタックしている間だけ
 };
-for (const t of [FIX7C_EARLY, FIX7C_W1, FIX7C_W2, FIX7C_W3, FIX7C_W4, FIX7C_W5, FIX7C_W6, FIX7C_8W1, FIX7C_8W2, FIX7C_8W3, FIX7C_8W4, FIX7C_8W5, FIX7C_8W6, FIX7C_8D, FIX7C_9K, FIX7C_9K2, FIX7C_9W1, FIX7C_9W2, FIX7C_9W3, FIX7C_9W4, FIX7C_9W5, FIX7C_9W6, FIX7C_9W7, FIX7C_9W8, FIX7C_10W1, FIX7C_10W2, FIX7C_10W3, FIX7C_10W4, FIX7C_9D]) for (const [no, v] of Object.entries(t)) FIX7C[no] = (FIX7C[no] || []).concat(v);
+for (const t of [FIX7C_EARLY, FIX7C_W1, FIX7C_W2, FIX7C_W3, FIX7C_W4, FIX7C_W5, FIX7C_W6, FIX7C_8W1, FIX7C_8W2, FIX7C_8W3, FIX7C_8W4, FIX7C_8W5, FIX7C_8W6, FIX7C_8D, FIX7C_9K, FIX7C_9K2, FIX7C_9W1, FIX7C_9W2, FIX7C_9W3, FIX7C_9W4, FIX7C_9W5, FIX7C_9W6, FIX7C_9W7, FIX7C_9W8, FIX7C_10W1, FIX7C_10W2, FIX7C_10W3, FIX7C_10W4, FIX7C_10R, FIX7C_9D]) for (const [no, v] of Object.entries(t)) FIX7C[no] = (FIX7C[no] || []).concat(v);
 function fix7c(no, abs) { const save = FIX[no]; FIX[no] = FIX7C[no]; try { return fixAbs(no, abs); } finally { if (save) FIX[no] = save; else delete FIX[no]; } }
 root.EffectParser = {parseFace, sentence, parseDesc, parseEvent: c => parseEvent(c), parseCond: c => parseCond(c), normalize, isOldCard, isEra1, isEra2, isEra3, isEra4, isEra5, isEra6, isEra7, isEra7Open, isEraArcOpen, eraOfArc, ERA7_OPEN, eternalReady, isEternalFormat, faceReady, abReady, body, with6: fn => { SPLIT_ON = true; try { return fn(); } finally { SPLIT_ON = false; } }};
 })(typeof window !== "undefined" ? window : globalThis);

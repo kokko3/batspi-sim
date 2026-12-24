@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.122</title>
+<title>バトスピシミュ v5.123</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -3818,7 +3818,7 @@ function textCard(no, back) {
 <text x="80" y="50" font-size="20" fill="#ccc">${x(f.category || "")}</text>
 ${lines.map((l, i) => `<text x="150" y="${130 + i * 40}" font-size="34" text-anchor="middle" fill="#fff" font-weight="bold">${x(l)}</text>`).join("")}
 ${lv.map((l, i) => `<text x="24" y="${310 + i * 26}" font-size="22" fill="#ddd">${x(l)}</text>`).join("")}
-<text x="276" y="404" font-size="16" text-anchor="end" fill="#888">${x(no)}</text></svg>`;
+<text x="276" y="404" font-size="16" text-anchor="end" fill="#888">${x(no.replace(/^P[WB]10~/, ""))}</text></svg>`;
   return TEXT_CARD[key] = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
 }
 // ---- フォーマット：スタンダード（cards.json・688枚）／エターナル1期・2期（cards-eternal.json・整備済みのカードだけ。make_cards.py --eternal）
@@ -4594,7 +4594,7 @@ async function showDetail(uid, box) {
   if (c.hidden) { box.innerHTML = `<div class="mini">伏せられたカード</div>`; return; }
   const cd = await card(c.no), fa = cd.faces[c.side || "A"] || cd.faces.A;
   const lv = (fa.levels || []).map(([L, co, bp]) => `Lv${L}:コア${co}${bp != null ? " BP" + bp : ""}`).join(" ／ ");
-  let h = `<img src="${imgSrc(c.no)}" alt=""><b>${esc(fa.name)}</b> <span class="mini">${c.no} ${esc(fa.category)} ${esc(fa.attributes)}</span>
+  let h = `<img src="${imgSrc(c.no)}" alt=""><b>${esc(fa.name)}</b> <span class="mini">${c.no.replace(/^P[WB]10~/, "")} ${esc(fa.category)} ${esc(fa.attributes)}</span>
     <div class="mini">コスト${fa.cost} 軽減[${fa.reduction.join("")}] シンボル[${fa.symbols.join("") || "なし"}] ${lv}</div>
     ${c.cores !== undefined ? `<div class="mini">今：Lv${c.lv}${c.bp != null ? " BP" + c.bp : ""} コア${c.total_cores}個 ${STATE_JA[c.state]}</div>` : ""}
     ${(c.kou || []).length ? `<div class="mini">煌臨元：${c.kou.map(k => esc(cardCache[k.no]?.name || k.no)).join("、")}</div>` : ""}
@@ -4711,8 +4711,8 @@ async function playDialog(uid, type, fuse = null) {  // fuse：ブレイヴの�
       info.keishou_candidates.map(k => `<label><input type="checkbox" class="ks" value="${k}" onchange="recost('${uid}', this)"> ${esc(cardCache[findCard(k).c.no]?.name || nameOf(k))}</label>`).join(" ") + `</div>` : ""}
     ${(info.hand_pay_candidates || []).length ? `<div class="mini pbKs">手札を破棄して払う（1枚でコスト1）：` +
       info.hand_pay_candidates.map(k => `<label><input type="checkbox" class="hp" value="${k}" onchange="recost('${uid}', this)"> ${esc(cardCache[findCard(k).c.no]?.name || nameOf(k))}</label>`).join(" ") + `</div>` : ""}
-    ${(info.tap_help_candidates || []).length ? `<div class="mini pbKs">疲労させて払ったものとする：` +
-      info.tap_help_candidates.map(k => `<label><input type="checkbox" class="th" value="${k.uid}" onchange="recost('${uid}', this)"> ${nameOf(k.uid)}（${k.v}コストまで）</label>`).join(" ") + `</div>` : ""}
+    ${(info.tap_help_candidates || []).length ? `<div class="mini pbKs">${info.tap_help_candidates.every(k => k.how === "discardW10") ? "破棄する手札（4枚まで）：" : "疲労させて払ったものとする："}` +
+      info.tap_help_candidates.map(k => `<label><input type="checkbox" class="th" value="${k.uid}" onchange="recost('${uid}', this)"> ${nameOf(k.uid)}${k.how === "discardW10" ? "" : `（${k.v}コストまで）`}</label>`).join(" ") + `</div>` : ""}
     ${info.soul_magic ? `<label class="mini" hidden><input type="checkbox" id="pdSM"> ソウルマジック（ソウルコアだけで払う）</label>` : ""}
     ${soulAt === "reserve" || pl.field.some(fc => fc.uid === soulAt) ? `<button id="pdSoulBtn" class="pdSoul" onclick="pdSoulBtn()">ソウルコアを使う${info.soul_magic ? "（ソウルマジック：ソウルコアだけで払う）" : info.soul_full ? "（ソウル神速：ソウルコア1個でコストすべて）" : ""}</button>` : ""}
     <div class="pdMode"><button id="pdMpay" onclick="pdMode('pay')">払う</button>${noCores ? "" : `<button id="pdMput" onclick="pdMode('put')">このカードに置く</button>`}</div>
