@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.127</title>
+<title>バトスピシミュ v5.128</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -3937,7 +3937,7 @@ function toggleChoose(u) {
 }
 function activateButtons(u, fa, k, z = "field") {
   let abs = fa.abilities || []; try { if (G.st) abs = Engine.fieldAbilities(G.st, u); } catch (e) {}  // 与えられた起動効果も（手札はマジックとして使える効果も）
-  return abs.filter(ab => ab.kind === "activated" && ((z === "hand") === (ab.zone === "hand")) && ((z === "burst") === (ab.zone === "burst")) && (k === "attack" ? ab.act.includes("アタック") : k === "main" ? !(ab.act.length === 1 && ab.act[0] === "アタック") : ab.act.includes("フラッシュ"))).map(ab => {  // 4期：手札から使う起動効果は手札のカードにだけ
+  return abs.filter(ab => ab.kind === "activated" && (z !== "mirage" || ab.setOn) && ((z === "hand") === (ab.zone === "hand")) && ((z === "burst") === (ab.zone === "burst")) && (k === "attack" ? ab.act.includes("アタック") : k === "main" ? !(ab.act.length === 1 && ab.act[0] === "アタック") : ab.act.includes("フラッシュ"))).map(ab => {  // 4期：手札から使う起動効果は手札のカードにだけ
     const t = (ab.text.split("▶")[1] || ab.text).replace(/\n/g, " ");
     return `<button onclick="act({type:'activate',card:'${u}',ability:${ab.id}})">起動：${esc(t.slice(0, 16))}${t.length > 16 ? "…" : ""}</button>`;
   }).join("");
@@ -4227,6 +4227,7 @@ function findCard(uid) {
     for (const fc of pl.field || []) if (fc.brv && fc.brv.uid === uid) return {p, z:"brave", c:Object.assign({host: fc.uid}, fc.brv)};
     for (const fc of pl.field || []) if (fc.brv2 && fc.brv2.uid === uid) return {p, z:"brave", c:Object.assign({host: fc.uid}, fc.brv2)};  // 合体しているブレイヴ
     if (pl.burst && pl.burst.uid === uid) return {p, z:"burst", c:pl.burst};
+    if (pl.mirage && pl.mirage.uid === uid) return {p, z:"mirage", c:pl.mirage};  // セット中のミラージュ（起動効果のボタンを出す）
   }
   if (V.resolving && V.resolving.card.uid === uid) return {p:V.resolving.player, z:"resolving", c:V.resolving.card};
   const oc = V.prompt && (V.prompt.cards || []).find(x => x.uid === uid); if (oc) return {p:V.prompt.player, z:"open", c:oc};  // オープンしたカード（選ぶ場面）
@@ -4626,9 +4627,9 @@ function cardActions(p, z, c, fa) {
     b += `<button onclick="fuseHostDialog('${u}','fuse')">ブレイヴを交換</button>`;
     for (const x of [c.brv, c.brv2]) if (x && x.lr) b += `<button onclick="act({type:'brave_lr',card:'${u}',brave:'${x.uid}'})">左右を入れ替える（今：${x.lr === "R" ? "右" : "左"}合体）</button>`;
   }
-  if (k === "attack" && mine && z === "field") b += `<button class="main" onclick="act({type:'attack',card:'${u}'})">アタック</button>`;
+  if (k === "attack" && mine && z === "field" && (typeof G === "undefined" || !G.st || Engine.canAttack(G.st, ME, G.st.players[ME].field.find(x => x.uid === u) || {}))) b += `<button class="main" onclick="act({type:'attack',card:'${u}'})">アタック</button>`;  // アタックできないもの（疲労・ネクサス）にはボタンを出さない
   if (k === "block" && mine && z === "field") b += `<button class="main" onclick="act({type:'block',card:'${u}'})">ブロック</button>`;
-  if ((k === "main" || k === "flash" || k === "attack") && mine && (z === "field" || z === "hand" || z === "burst")) b += activateButtons(u, fa, k, z);
+  if ((k === "main" || k === "flash" || k === "attack") && mine && (z === "field" || z === "hand" || z === "burst" || z === "mirage")) b += activateButtons(u, fa, k, z);
   if (k === "choose" && pr.cands.includes(u)) b += `<button class="main" onclick="toggleChoose('${u}')">${chosen.includes(u) ? "選ぶのをやめる" : "これを選ぶ"}</button>`;
   if (k === "window") {
     if (z === "field") b += `<button onclick="op({op:'destroy',card:'${u}'})">破壊</button>
@@ -4646,15 +4647,15 @@ function isBraveFace(fa) { return !!fa && /ブレイヴ/.test(fa.category || "")
 function braveLv1(no) { const f = cardCache[no]?.faces?.A; return f && f.levels && f.levels.length ? Math.min(...f.levels.map(l => l[1])) : 1; }
 // 合体先を選ぶ：mode summon＝直接合体して召喚、fuse＝場のブレイヴ（スピリット状態）を合体／合体スピリットのブレイヴを交換
 // 煌臨（7期〜）：重ねる相手（煌臨元）を選ぶ。ブラウザ版はエンジンに聞いて、重ねられる相手だけを出す
-function kengenGo(uid) {
+async function kengenGo(uid) {
   let tg = null; try { const c = G.st.players[ME].hand.find(x => x.uid === uid), o = Engine.kengenOpts(G.st, ME, c); if (o && o.why) return say(o.why); tg = o.targets[0].uid; } catch (e) {}
-  const n = parseInt(prompt("召喚するスピリットに置く、リザーブのコアの数", "2") || "0", 10);
+  const n = parseInt((await askText("召喚するスピリットに置く、リザーブのコアの数", "2")) || "0", 10);
   act({type: "kengen", card: uid, target: tg, cores: n > 0 ? {reserve: n} : {}});
 }
-function kourinGo(uid, tg, soul) {
+async function kourinGo(uid, tg, soul) {
   const a = {type: "kourin", card: uid, target: tg};
   const pw = document.getElementById("kouPay"); if (pw && pw.value) a.pay = pw.value;  // ソウルコアのかわりの払い方（CB09-006・CB10-048）
-  if (soul) { const n = parseInt(prompt("煌臨するカードに置く、リザーブのコアの数", "2") || "0", 10); a.cores = n > 0 ? {reserve: n} : {}; }  // 魂状態に重ねるときだけ。フィールドのコアも置けるが、画面はリザーブだけ
+  if (soul) { const n = parseInt((await askText("煌臨するカードに置く、リザーブのコアの数", "2")) || "0", 10); a.cores = n > 0 ? {reserve: n} : {}; }  // 魂状態に重ねるときだけ。フィールドのコアも置けるが、画面はリザーブだけ
   act(a).then(ok => { if (ok) closeDlg(); });
 }
 async function kourinDialog(uid) {
