@@ -303,7 +303,9 @@ function fuseInto(st, p, fc, b, from = null) {
   const nb = {uid: b.uid, no: b.no, side: b.side || "A", owner: b.owner || p};
   let ask = false; if (braveFace(b).twin) { const s = pickSide(st, p, fc, b, braveFace(b)); nb.lr = s.lr; ask = s.ask; }
   if (fc.brv && fc.brv2) (fc.brvMore = fc.brvMore || []).push(nb); else if (fc.brv) fc.brv2 = nb; else fc.brv = nb;
-  if (from) { fc.cores += from.cores; if (st.players[p].soul === from.uid) st.players[p].soul = fc.uid; if (from.state !== "up") fc.state = "tapped"; }
+  if (from) {  // 合体先が創界神ネクサスなら、ブレイヴのコアは移せないのでリザーブへ（2026-12-25 ユーザー報告）
+    const pl = st.players[p], god = godFc(fc); if (god) pl.cores.reserve += from.cores; else fc.cores += from.cores;
+    if (pl.soul === from.uid) pl.soul = god ? "reserve" : fc.uid; if (from.state !== "up") fc.state = "tapped"; }
   fc.fusedTurn = st.turn;
   log(st, p, `${cnameFc(fc)} に ${braveFace(b).name} を合体${nb.lr ? `（${nb.lr === "R" ? "右" : "左"}合体）` : ""}`);
   if (ask) (st.pend = st.pend || []).unshift({player: p, ordered: true, reason: `${braveFace(b).name}：左右どちらに合体する？`, auto: {src: b.uid, no: b.no, side: b.side || "A", inline: {steps: [{op: "braveSide", b: b.uid}], text: "左右どちら側に合体するかを選ぶ"}, pc: 0, ctx: {sel: [], did: true, open: []}}});
@@ -378,8 +380,7 @@ function braveStays(st, W) {
 function braveCoreFrom(st, p) {
   const pl = st.players[p], out = [];
   if (pl.cores.reserve > 0 || pl.soul === "reserve") out.push("リザーブ");
-  for (const fc of pl.field) if (fc.cores > 0 || pl.soul === fc.uid) out.push(fc.uid);
-  return out;
+  return out.concat(coreHolders(pl));  // 創界神ネクサスのコアは出せない（支払い・置くコアと同じ）
 }
 function braveAvail(st, p, from) {  // その場所から移せるコアの数（ソウルコア込み）
   const pl = st.players[p], fc = from === "リザーブ" ? null : pl.field.find(x => x.uid === from);
@@ -1214,6 +1215,7 @@ function symbolMatches(sym, red) {
   const colors = [...sym].filter(ch => COLORS.includes(ch));
   if (red === "◇") return colors.length > 0;
   if (red === "神") return sym.startsWith("神");
+  if (red.includes("神") && sym.startsWith("神")) return true;  // 「神としても赤としても」＝"神赤…"（BS51-083 エイジスの盾）
   if (red === "極") return sym.includes("極");
   if (red.includes("極") && sym.includes("極")) return true;  // 「赤としても極としても」＝"赤極"（redAs の also。6期 BS25-064）
   return [...red].some(ch => colors.includes(ch));  // 「赤としても黄としても」＝"赤黄"（redAs の also。5期 BS22-071）
@@ -1302,7 +1304,8 @@ function payCost(st, p, no, side = "A", keishou = [], opts = {}) {  // 11-1-1-2�
     if (s.op === "flag" && s.k === "summonTax" && cardOk(st, p, null, f, s.f || {})) extra += s.v;
   // 初年度の常時効果：軽減シンボルを与える・コストを N にする・余分に支払う・軽減できない（tgt:"rule" の flag）
   let reds2 = reds, noRed = false;
-  { const ra = f.abilities.find(ab => ab.kind === "static" && (ab.steps || []).some(t => t.k === "redAlso")); if (ra) { const v = ra.steps.find(t => t.k === "redAlso").v; reds2 = reds2.map(x => x.length === 1 ? x + v : x); } }  // 部品 redAlso：このカードの軽減シンボルは〜としても扱う（7期）
+  { const ra = f.abilities.find(ab => ab.kind === "static" && (ab.steps || []).some(t => t.k === "redAlso")), tx = /このカードの軽減シンボルは((?:[赤紫緑白黄青]\/?)+)としても扱う/.exec(f.effect || "");  // 本文からも拾う（次の「合体条件」などの行とつながると static にならないため。BS51-083）
+    const v = ra ? ra.steps.find(t => t.k === "redAlso").v : tx && tx[1].replace(/\//g, ""); if (v) reds2 = reds2.map(x => x.length === 1 ? x + v : x); }  // 部品 redAlso：このカードの軽減シンボルは〜としても扱う（7期）
   const noRedUp = ruleFlags(st, p, "noRedUp").length > 0;  // 部品 noRedUp（常時 tgt rule）：スピリット/ネクサスの効果で手札のカードの軽減シンボルを増やせない（4期 BS18-047）
   for (const x of [p, q]) for (const c of st.players[x].field) for (const [s, kk] of staticActive(st, x, c)) {
     if (s.op !== "flag" || s.tgt !== "rule" || !["addRed", "costSet", "costTax", "noRed", "redAs", "redDrop", "costMinus9W3", "redSet9W3"].includes(s.k)) continue;
@@ -9461,7 +9464,7 @@ const ACTIONS = {order: actOrder, mulligan: actMulligan, summon: actPlay, place:
   fuse: actFuse, summon_early: actSummonEarly, revive: actRevive, brave_lr: actBraveLr, split: actSplit, attack: actAttack, block: actBlock, no_block: actNoBlock, pass: actPass, op: actOp, done: actDone, choose: actChoose, activate: actActivate, kourin: actKourin, kengen: actKengen};
 
 root.Engine = {__ruleFlags: ruleFlags, __battleNext: battleNext, RuleError, isEternal, FORMAT_NAME, hasKeishou, STEPS, STEP_JA, ZONE_JA, other, loadCards, getCard, face, lookup, parseDeck, checkDeck, limitOf, hasEraLimits, ERA_LIMITS,
-  newGame, apply, view, legal, runInline, condOk, payCost, mirageCost, soulMagicOk, lv1Cost, level, bp, totalCores, fieldSymbols, symsOf,
+  newGame, apply, view, legal, runInline, condOk, payCost, braveCoreFrom, mirageCost, soulMagicOk, lv1Cost, level, bp, totalCores, fieldSymbols, symsOf,
   fieldAbilities: (st, uid) => { const [q, z, fc] = cardAt(st, uid); return z === "field" ? abilitiesOf(fc, st, q) : face(fc.no, fc.side || "A").abilities.concat(z === "hand" ? handMagicAbs(st, q, fc).concat(accelGrantsW2(st, q, fc)) : []); },
   fuseBlock, fieldAbs, kourinOpts, kengenOpts, hasBurst, cardAt, tapHelpers, maxMatch, handPayOk, cards: () => CARDS, cardOk, selCands, blockers, mustBlock, forcedBlockers, abKw, canAttack, flashSummonAb, mustAttackers, magicOk, summonCapped, famsOf, ruleFlags, trashNameOf, curCost};
 })(typeof window !== "undefined" ? window : globalThis);
