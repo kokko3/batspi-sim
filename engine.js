@@ -683,7 +683,7 @@ function kwPeriod(st, p, ab) { if (!ab.kw || !st.turnRules) return ab.period; co
 let staticDepth = 0, staticMemo = null;
 // 一番外側の呼び出しの間だけ、内側の同じ呼び出しの結果を使い回す（状態は変わらないため）。条件の中でまた常時効果を見る入れ子が
 // 場のカードの数だけ掛け算で増え、エターナル4期の自己対戦が止まったように遅くなった（2026-12-12 オリンピアの天使オク＋剣竜人ステゴラス）
-const depthSig = () => sameDepth * 1e9 + whiteDepth * 2e9 + (((((((staticDepth * 8 + levelDepth) * 8 + bpDepth) * 8 + kwDepth) * 8 + symDepth) * 8 + famDepth) * 8 + costAlsoDepth) * 8 + colorDepth);
+const depthSig = () => nameAsDepthW4 * 4e9 + sameDepth * 1e9 + whiteDepth * 2e9 + (((((((staticDepth * 8 + levelDepth) * 8 + bpDepth) * 8 + kwDepth) * 8 + symDepth) * 8 + famDepth) * 8 + costAlsoDepth) * 8 + colorDepth);
 function memoRoot(f) { if (staticMemo) return f(); staticMemo = new Map(); try { return f(); } finally { staticMemo = null; } }
 function staticActive(st, p, c) {
   if (!staticMemo) return memoRoot(() => staticActive(st, p, c));
@@ -1004,7 +1004,7 @@ function cardOk(st, q, fc, fa, f, noBp = false) {
   if (f.nameExact && fa.name !== f.nameExact) return false;  // 部品 nameExact：名前がちょうどその名前（7期 BS35-039。[A] と [A -別の形-] を分ける）
   if (f.nameHas && fc && !fa.name.includes(f.nameHas) && (fa.abilities || []).some(a => a.kind === "static" && (a.steps || []).some(t => t.op === "flag" && t.k === "nameAs" && t.tgt === "self" && t.anyZone && String(t.v).includes(f.nameHas)))) { /* 9期 W6：フィールドのこのカードも「このスピリット/スピリットカードはカード名：「X」としても扱う」（anyZone の nameAs）を見る */ } else
   if (f.nameHas && !fc && (fa.abilities || []).some(a => (a.zone === "trash" || (a.steps || []).some(t => t.anyZone)) && (a.steps || []).some(t => t.k === "nameAs" && String(t.v).includes(f.nameHas)))) { /* 部品 nameAs zone trash：トラッシュにあるこのカードは[X]として扱う（4期 BS15-052。推定：手札・トラッシュで名前を見るときに効く） */ } else
-  if (f.nameHas && !fa.name.includes(f.nameHas) && !(fc && st && (groupFlags(st, q, fc, "nameAs").some(s => s.v.includes(f.nameHas)) || fxOf(fc, "nameAs").some(x => x.v.includes(f.nameHas))))) return false;  // 初年度「カード名に「アルカナ」が入っているものとして扱う」
+  if (f.nameHas && !fa.name.includes(f.nameHas) && !(fc && st && (groupFlags(st, q, fc, "nameAs").some(s => s.v.includes(f.nameHas)) || fxOf(fc, "nameAs").some(x => x.v.includes(f.nameHas)) || selfNamed(st, q, fc).some(v => v.includes(f.nameHas))))) return false;  // selfNamed：自分だけに効く常時の nameAs（Lv条件つき。BS45-014 魔界騎士デスペルト Lv2・2026-12-25）  // 初年度「カード名に「アルカナ」が入っているものとして扱う」
   if (f.hasTrig && !(fa.abilities || []).some(a => a.kind === "trigger" && (a.trig || []).includes(f.hasTrig))) return false;  // 絞り hasTrig：その誘発（destroyed_by_op など）の効果を持つ
   if (f.topLv && !(fc && st && level(st, q, fc) >= Math.max(...(levelsOf(fc) || [[1]]).map(l => l[0])))) return false;  // 絞り topLv：最高Lv
   if (f.bpMaxNoBraveW4 != null && fc && st && bpNoBraveW4(st, q, fc) > f.bpMaxNoBraveW4) return false;  // 絞り bpMaxNoBraveW4（9期 W4 BSC31-008）：ブレイヴの「BP+」を無視して、BP がこの値以下
@@ -5732,7 +5732,10 @@ function actRevive(st, p, a) {
 function godSealEarlyOn(st, q, fc) { const s = st.godSealEarly; return !!(s && s.p === q && fc && fc.state !== "up" && isGod(face(fc.no, fc.side || "A")) && (st.turn === s.turn || st.turn === s.turn + 1 && ["start", "core", "draw", "refresh"].includes(st.step))); }
 const W9W3COND = {
   earlyOnNexus(st, p, c, srcUid) { const fc = st.players[p].field.find(x => x.uid === srcUid); return !!(fc && face(fc.no, fc.side || "A").kind === "nexus" && bravesOf(fc).length); },
-  early7names(st, p) { return new Set(st.players[p].field.map(x => face(x.no, x.side || "A")).filter(f => isSpK(f.kind) && f.name.includes("魔界七将")).map(f => f.name)).size >= 7; },
+  early7names(st, p) { const names = new Set();  // カード名の異なる「魔界七将」の数。「カード名：「魔界七将デスペルト」として扱う」（BS45-014 Lv2）も数える
+    for (const x of st.players[p].field) { const f = face(x.no, x.side || "A"); if (!isSpK(f.kind)) continue;
+      const n = [f.name, ...selfNamed(st, p, x), ...groupFlags(st, p, x, "nameAs").map(s => String(s.v)), ...fxOf(x, "nameAs").map(s => String(s.v))].find(v => v.includes("魔界七将")); if (n) names.add(n); }
+    return names.size >= 7; },
   earlyKouBrave(st, p, c, srcUid) { const fc = st.players[p].field.find(x => x.uid === srcUid); return !!(fc && (fc.kou || []).length && bravesOf(fc).length && st.active === p); },
   earlyOboro(st, p) { const pl = st.players[p]; const has = c => face(c.no, c.side || "A").name.includes("相棒武者オボロ");
     return ((pl.souls || []).some(has) || pl.field.some(x => (x.kou || []).some(has))) && ["p1", "p2"].some(w => st.players[w].field.some(x => isSpK(face(x.no, x.side || "A").kind) && level(st, w, x) === 2)); },
@@ -8305,6 +8308,8 @@ function srcSpiritW4(st, p, u) { if (u == null) return false; try { const at = c
 // 状態 nameAs（tgt self）の名前の一覧（絞り names 用。9期 W4 BSC31-040 Lv3「このスピリットはカード名：「A」か「B」としても扱う」）。常時効果の条件から cardOk に戻ってきたときは見ない（くり返し止め）
 let nameAsDepthW4 = 0;
 function selfNameAsW4(st, q, fc) { if (nameAsDepthW4 || !st.players || !st.players[q] || !st.players[q].field.includes(fc)) return []; nameAsDepthW4++; try { return staticActive(st, q, fc).filter(([s]) => s.op === "flag" && s.k === "nameAs" && s.tgt === "self").map(([s]) => String(s.v)); } catch (e) { return []; } finally { nameAsDepthW4--; } }
+// selfNameAsW4 の軽い入口：nameAs（tgt self）の能力を持つカードのときだけ調べる（絞り nameHas・7種類の判定用）
+function selfNamed(st, q, fc) { if (!st || !st.players || !st.players[q] || !st.players[q].field.includes(fc)) return []; return fieldAbs(fc, st, q).some(a => (a.statics || a.steps || []).some(t => t.op === "flag" && t.k === "nameAs" && t.tgt === "self")) ? selfNameAsW4(st, q, fc) : []; }
 function bpNoBraveW4(st, q, fc) { const b = bp(st, q, fc), lv = level(st, q, fc); return Math.max(0, b - (lv > 0 && !noBraveBp(st, q) ? bravesOf(fc).reduce((t, x) => t + (braveFace(x).braveBp || 0), 0) : 0)); }
 
 const ACTIONS = {order: actOrder, mulligan: actMulligan, summon: actPlay, place: actPlay, magic: actPlay,
