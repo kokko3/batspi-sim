@@ -6549,6 +6549,7 @@ function runAuto0(st, w) {
     }
     if (s.op === "oncename") { A.pc++; continue; }
     if (s.op === "pickMod") { A.pc++; continue; }  // 部品 pickMod（6期 BS27-006）：同じ効果の pick の f に足す（下）
+    if (["pick", "tsel", "hsel", "count"].includes(s.op) && !s.type && !s.types) s = Object.assign({}, s, {f: Object.assign({braveOk: true}, s.f)});  // 種類を指定しない「カード」にはブレイヴカードも入る（2026-12-26 ユーザー「ベリオットの公開でエイジスの盾が手札に加えられない」）
     if (s.op === "pick" && ctx.friendOpened && s.f) { const f1 = friendSetF(st, p, A.src, s.f); if (f1 !== s.f) s = Object.assign({}, s, {f: f1}); }  // 状態 friendSetW4（9期 W4）
     if (s.op === "pick" && ctx.friendCost != null && s.f && (s.f.costIn || s.f.costMax != null || s.f.costMin != null)) {  // costMin も（9期 W4：【フレンド：5以上】）
       const ok = friendCostOk(s.f, ctx.friendCost), f0 = Object.assign({}, s.f, {costMin: undefined, costMax: undefined, costIn: ok ? undefined : [-1]}); s = Object.assign({}, s, {f: f0}); }  // 【フレンド】のコストの書き換え
