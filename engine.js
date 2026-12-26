@@ -596,6 +596,7 @@ function battleNo(st) { return `${st.turn}:${st.atk ? Object.values(st.atk).redu
 //  状態 foeNoOwnRmW1（常時 tgt self）：このスピリットがバトルしているなら、バトルしている相手のスピリット/アルティメットは、相手（その持ち主）によってコアを取り除かれない（BS40-RV006）
 function rmFloorW1(st, q, fc, byP) {
   const out = {ns: 0, tot: 0}; if (!st || !fc || !st.players[q] || !st.players[q].field.includes(fc)) return out; const k = face(fc.no, fc.side).kind;
+  if (fc.lent) { out.tot = totalCores(st, q, fc); out.ns = fc.cores || 0; return out; }  // 部品 lendControl：移したスピリットのコアは取り除けない
   if ((k === "spirit" || k === "token") && ruleFlags(st, q, "coreLockNSW1").length) out.ns = Math.max(out.ns, fc.cores || 0);
   if (isSpK(k) && fc.state !== "up" && ruleFlags(st, q, "tapFloorW1").length) out.tot = Math.max(out.tot, 1);
   if (byP !== q && k === "nexus" && fc.brv && braveFace(fc.brv).name === "エイジスの盾" && (fc.cores || 0) <= 3) out.tot = Math.max(out.tot, fc.cores || 0);  // BS51-083【神域】（コア3個以下の間、相手の効果で3個より少なくならない＝今の数を保つ）
@@ -604,7 +605,8 @@ function rmFloorW1(st, q, fc, byP) {
   if (byP === q && battling(st, fc) && isSpK(k)) { const foeU = st.battle.attacker === fc.uid ? st.battle.blocker : st.battle.attacker, h = foeU && st.players[other(q)].field.find(x => x.uid === foeU); if (h && hasState(st, other(q), h, "foeNoOwnRmW1")) out.tot = Math.max(out.tot, totalCores(st, q, fc)); }
   return out;
 }
-function rmMaxW1(st, q, fc, byP, keepSoul) { if (ruleFlags(st, "p1", "coreLockAllW4").length || ruleFlags(st, "p2", "coreLockAllW4").length) return st.players[q].soul === fc.uid && !keepSoul ? 1 : 0;  /* 11期 W4：ソウルコア以外のコアを取り除けない（BSC35-020） */ const fl = rmFloorW1(st, q, fc, byP), soulOn = st.players[q].soul === fc.uid ? 1 : 0, tot = (fc.cores || 0) + soulOn; return Math.max(0, Math.min(tot - fl.tot, Math.max(0, (fc.cores || 0) - fl.ns) + (keepSoul ? 0 : soulOn))); }
+function rmMaxW1(st, q, fc, byP, keepSoul) { if (fc.lent) return 0;  // 部品 lendControl
+  if (ruleFlags(st, "p1", "coreLockAllW4").length || ruleFlags(st, "p2", "coreLockAllW4").length) return st.players[q].soul === fc.uid && !keepSoul ? 1 : 0;  /* 11期 W4：ソウルコア以外のコアを取り除けない（BSC35-020） */ const fl = rmFloorW1(st, q, fc, byP), soulOn = st.players[q].soul === fc.uid ? 1 : 0, tot = (fc.cores || 0) + soulOn; return Math.max(0, Math.min(tot - fl.tot, Math.max(0, (fc.cores || 0) - fl.ns) + (keepSoul ? 0 : soulOn))); }
 function takeCores(st, p, loc, n, soul = false) {
   const pl = st.players[p];
   const normal = n - (soul ? 1 : 0);
@@ -622,7 +624,7 @@ function takeCores(st, p, loc, n, soul = false) {
 const onlyOwnCoreFace = fa => !!fa && (fa.abilities || []).some(a => a.kind === "static" && (a.steps || []).some(t => t.op === "flag" && t.k === "onlyOwnCore"));
 function putCores(st, p, loc, n, soul = false) {
   const pl = st.players[p];
-  if (n && !isPool(pl, loc)) { const t = pl.field.find(x => x.uid === loc); if (t && onlyOwnCoreFace(face(t.no, t.side))) err("このカードには、このカードの効果以外でコアを置けない"); }
+  if (n && !isPool(pl, loc)) { const t = pl.field.find(x => x.uid === loc); if (t && onlyOwnCoreFace(face(t.no, t.side))) err("このカードには、このカードの効果以外でコアを置けない"); if (t && t.lent) err("効果で移したスピリットには、コアを置けない"); }
   const normal = n - (soul ? 1 : 0);
   if (soul) pl.soul = loc;
   if (loc === "void") return;
@@ -641,7 +643,7 @@ function cname(st, uid) {
 }
 
 // ---------------------------------------------------------------- Lv・BP・シンボル
-const totalCores = (st, p, fc) => fc.cores + (st.players[p].soul === fc.uid ? 1 : 0);
+const totalCores = (st, p, fc) => fc.cores + (st.players[fc.charmFrom || p].soul === fc.uid ? 1 : 0);  // charmFrom：一時的にこちらにいる相手のスピリットは、持ち主のソウルコアも数える
 // 効果で付いた期間つきの状態 fc.fx = [{k, v, dur: turn|battle}]（アタックできない・ブロックされない・Lv扱い・シンボル追加など）
 // 部品 bp の dur nextOp（9期 担当 K。BS40-073）：「次の『相手のターン』の間、BP+N」。fc.bp_next に {d, q（そのターンの主）, at（効果のターン）} を積み、q のターン（at より後）の間だけ足す
 const bpNextOf = (st, fc) => (fc && fc.bp_next || []).reduce((t, x) => t + (st.active === x.q && st.turn > x.at ? x.d : 0), 0);
@@ -2242,6 +2244,7 @@ function endTurn(st) {
   if ((st.untilW1 || []).length) st.untilW1 = st.untilW1.filter(e => !(e.until === "opEnd" && e.p !== p) && !(e.until === "myEnd" && e.p === p));  // 9期 W1 部品 untilRuleW1：「次の『相手のエンドステップ』まで」は相手のエンドステップの終わりで終わる
   st.longRules = (st.longRules || []).filter(r => { if (r.p === p) r.left--; if (r.left <= 0) log(st, r.p, `${r.name || "効果"}：決まりが終わった`); else if (r.p === p && !r.untilStart) log(st, r.p, `${r.name || "効果"}：あと${r.left}回`); return r.left > 0; });
   if (st.extraSteps && st.extraSteps.turn === st.turn && st.extraSteps.p === p) { delete st.extraSteps; log(st, p, "効果で、アタックステップとエンドステップをもう1回ずつ行う"); return runSteps(st, "attack"); }  // 部品 extraSteps（3期 火星神龍アレス・ドラグーン）
+  for (const x of Object.keys(st.players)) for (const fc of st.players[x].field.filter(y => y.lent)) { lendReturn(st, x, fc.uid); if (fc.state === "up") fc.state = "tapped"; log(st, x, `${cnameFc(fc)} は疲労状態で持ち主のフィールドに戻った`); }  // 部品 lendControl
   log(st, p, "エンドステップ：ターン終了");
   if (st.extraTurn && st.extraTurn.turn === st.turn && st.extraTurn.p === p) { delete st.extraTurn; log(st, p, "効果で、続けて自分のターンを行う"); st.extraW1 = st.turn + 1; return beginTurn(st, p); }  // 部品 extraTurn（6期 BS24-X01）
   if (st.restart13) { const f13 = st.restart13; delete st.restart13; st.turn = 0; st.first = f13; return beginTurn(st, f13); }
@@ -2558,6 +2561,7 @@ function costBanNexus(st, p, cost, kind) {
 function bounceBottom(st, p, fc, zone) { return zone === "hand" && isUnitK(face(fc.no, fc.side || "A").kind) && ruleFlags(st, other(p), "bounceBottomOp").length ? "deck_bottom" : zone; }  // 部品 bounceBottomOp（7期 W4 BS31-X04）：手札に戻る相手のスピリット/アルティメットはデッキの下に戻る
 const MARK_W1 = ["markW1", "shinikiTwoW1"];  // 10期 W1：印だけの flag（中身は effects.js の定義が見る。markW1 は読める形にするためだけ）
 function leaveField(st, p, uid, zone, toPlayer = null) {  // 4-5-4 置かれていたコアは持ち主のリザーブへ
+  if (fieldCard(st, p, uid).lent) p = lendReturn(st, p, uid);  // 部品 lendControl：場を離れるときは本来の持ち主の場から離れる
   const pl = st.players[p], fc = fieldCard(st, p, uid);
   const boom = st.effBy != null && st.effBy !== p && isSpK(face(fc.no, fc.side).kind) ? staticActive(st, p, fc).map(([x]) => x).filter(x => x.op === "flag" && x.tgt === "self" && x.k === "onLeaveByFx") : [];  // W5 onLeaveByFx（BS33-XX02）：相手の効果でフィールドを離れるとき
   if (isSpK(face(fc.no, fc.side).kind) && ["trash", "hand", "deck_bottom", "deck_top", "removed"].includes(zone)) { const lbyW = st.leaveBy != null ? st.leaveBy : st.effBy, fxW = st.effBy != null && st.effBy !== p;  // 9期 W1 部品 onLeaveW1（flag tgt all）：f に合う自分のスピリットが、相手によって（byOpW1）／相手の効果で（byOpFxW1）フィールドを離れるとき、v の手順を行う（BS41-074・BS41-RV003）
@@ -4680,6 +4684,12 @@ function charmEndR11(st) {  // バトル終了：持ち主の場に戻して、�
   const eb = st.effBy; st.effBy = p; leaveField(st, q, fc.uid, "deck_bottom"); st.effBy = eb; flushPend(st);
 }
 
+// ---------------------------------------------------------------- 部品 lendControl（BS02-063 冥犬ケルル・ベロス）
+// 移している間はこちらの場に置き、charmFrom に持ち主を持たせる（コアは支払いに使えず、離れるコアは持ち主のリザーブへ）。lent の間はコアの出し入れができない
+function lendReturn(st, p, uid) {  // 持ち主の場に戻して、持ち主を返す
+  const i = st.players[p].field.findIndex(x => x.uid === uid), fc = st.players[p].field.splice(i, 1)[0], q = fc.charmFrom;
+  delete fc.charmFrom; delete fc.lent; st.players[q].field.push(fc); return q;
+}
 // ---------------------------------------------------------------- 効果処理の手動操作（op）
 function moveCard(st, uid, zone, toPlayer = null, cores = null, soulFrom = null) {
   const [p, z, c] = cardAt(st, uid);
@@ -8410,6 +8420,7 @@ function execStep(st, p, s, A) {
           if (s.from === "trash") { const soulT = s.n === "num" && who === p && pl.soul === "trash" && k > pl.cores.trash; k = Math.min(k, pl.cores.trash + (soulT ? 1 : 0)); if (who === p) k = coreCap(st, p, A, k); const kn = soulT ? Math.min(k, pl.cores.trash) : k; pl.cores.trash -= kn; if (soulT && k > kn) { pl.soul = fc.uid; log(st, p, "トラッシュのソウルコアも置く"); } k = kn; }  // ソウルコアもトラッシュにあれば置ける
           else if (k && noVoidCore(st, p, A)) k = 0;
           else if (who === p) k = voidCapW2(st, p, A, coreCap(st, p, A, k));
+          if (k && fc.lent) { log(st, who, `${cnameFc(fc)} は効果で移したスピリットなので、コアを置けない`); k = 0; }  // 部品 lendControl
           if (k && fc.uid !== A.src && onlyOwnCoreFace(face(fc.no, fc.side))) { log(st, who, `${cnameFc(fc)} には、このカードの効果以外でコアを置けない`); k = 0; }  // onlyOwnCore
           if (k) k += corePlus(st, who, fc) + (!s.from || s.from === "void" ? stateVal(st, who, fc, "corePlusVoid") : 0);  // 部品 corePlusVoid（W6 BSC22-057）：ボイドから置かれるコアを+v
           fc.cores += k; if (k) { log(st, who, `${cnameFc(fc)} にコア${k}個を置いた`); n++; coresAdded(st, who, k, A, p); if (s.from !== "trash") vAdds.push({who, zone: "field", uid: fc.uid, n: k}); }
@@ -8784,6 +8795,12 @@ function execStep(st, p, s, A) {
     case "soulSwapPay": {  // 部品 soulSwapPay：直前に払ったコストの1個を、リザーブのソウルコアで払ったことにする（トラッシュのソウルコアになる。7期 BSC22-094）
       const pl = st.players[p];
       if (pl.soul === "reserve" && pl.cores.trash > 0) { pl.cores.trash--; pl.cores.reserve++; pl.soul = "trash"; log(st, p, "ソウルコアで支払ったことにした（トラッシュへ）"); ctx.did = true; } else ctx.did = false;
+      break;
+    }
+    case "lendControl": {  // 部品 lendControl：選んだ相手のスピリットを、そのままの状態でこちらの場に移す
+      const q = other(p), i = st.players[q].field.findIndex(x => x.uid === (ctx.sel || [])[0]); ctx.did = i >= 0; if (i < 0) break;
+      const fc = st.players[q].field.splice(i, 1)[0]; fc.charmFrom = q; fc.lent = true; st.players[p].field.push(fc);
+      log(st, p, `${cnameFc(fc)} をこのターンの間、自分のスピリットとして使う`);
       break;
     }
     case "borrowAtk": {  // 部品 borrowAtk：選んだスピリットの『アタック時』効果1つを、このスピリットの効果として発揮する（7期 BSC24-032。推定：複数あれば最初の1つ）

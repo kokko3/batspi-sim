@@ -2719,8 +2719,8 @@ function era6Words(t) {
     .replace(/(このターン(?:中|の間)|このバトル(?:中|の間))、([^。、]*?)スピリット(\d+)体をBP([+-]\d+)する/g, (a, d, desc, n, v) => `${/(自分か相手|自分|相手)の/.test(desc) ? desc : "自分か相手の" + desc}スピリット${n}体を指定する。${d.replace("の間", "中")}、それをBP${v}する`);
 }
 // 実装しない（手動のまま）効果：カード番号 → その行に当たる正規表現。構文を足しても自動にしない
-// BS02-063 冥犬ケルル・ベロス のコントロール奪取：2026-12-08 ユーザー「実装するな。面倒だから」
-const NO_IMPL = {"BS02-063": /フィールドに移動させる/};
+// BS02-063 冥犬ケルル・ベロス のコントロール奪取は 2026-12-08 に「実装するな」だったが、2026-12-26「残りの手動潰して」で実装した
+const NO_IMPL = {};
 // 1期の一品もの：カード番号 → [元の文（正規表現）, 読める文] の列。normalize の後に当てる（2026-12-08）。
 // 読める文に直せないものは、能力オブジェクト（steps など）で上書きする：[行に当たる正規表現, {steps, ...}]
 const SEL1 = (who, type = "spirit", f = {}) => ({op: "sel", who, type, n: 1, upto: false, chooser: "me", f});
@@ -2731,6 +2731,8 @@ const CHOKAKU = [{op: "if", c: {t: "has_rule", k: "chokakuRsv"}, skip: 1}, {op: 
 // 「この効果は自分のフィールドにシンボル2つ以上のスピリットがいないと使えない」
 const NEED2 = steps => [{op: "if", c: {t: "count", who: "me", type: "spirit", f: {symMin: 2}, min: 1}, skip: steps.length}].concat(steps);
 const FIX = {
+  // 部品 lendControl：相手のコスト6のスピリット1体をそのままの状態でこちらに移す（ターン終了時に疲労状態で戻る）
+  "BS02-063": [[/フィールドに移動させる/, {manual: undefined, noImpl: false, steps: [SEL1("op", "spirit", {costIn: [6]}), {op: "lendControl"}]}]],
   // ===== 2期（2026-12-09）
   "BS06-018": [[/コアを1個だけ残し/, {steps: [SEL1("op"), {op: "rmcore", tgt: "sel", until: 1, to: "reserve"}]}]],
   "BS06-023": [[/それぞれ1個だけになるように/, {steps: [{op: "sel", who: "any", type: "spirit", all: true, f: {}}, {op: "rmcore", tgt: "sel", until: 1, to: "reserve"}]}]],
