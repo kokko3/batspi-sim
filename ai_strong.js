@@ -23,6 +23,7 @@ function mirageActions(st, p) {
   const out = [];
   for (const c of pl.hand) {
     if (!/［ミラージュ[:：]/.test(faceOf(c).effect || "")) continue;
+    if (c.no === "BS70-002" && st.players[E.other(p)].cores.life > 2) continue;  // セイバーガーナードは召喚してネクサスを割る役
     for (let n = 0; n <= pl.cores.reserve; n++) {  // 払うコアの数は、通る最小のものを探す
       const a = {type: "mirage_set", card: c.uid, pay: n ? {reserve: n} : {}};
       if (tryApply(clone(st), p, a)) { out.push(a); break; }
@@ -35,9 +36,9 @@ function candidates(st, p) {
   if (k === "main") {
     out.push(...mirageActions(st, p));
     for (const c of pl.hand) {
-      try { const a = AI.playAction(st, p, c); if (a) out.push(a); } catch (e) {}
+      try { const a = !noHardcast(st, p).includes(c.no) && AI.playAction(st, p, c); if (a) out.push(a); } catch (e) {}
       const f = faceOf(c);
-      if (E.hasBurst(f) && !pl.burst) out.push({type: "burst_set", card: c.uid});
+      if (E.hasBurst(f) && !pl.burst && c.no !== SHIELD) out.push({type: "burst_set", card: c.uid});
       if (f.kind === "magic") for (let n = 0; n <= Math.min(pl.cores.reserve, 6); n++) {
         const a = {type: "magic", card: c.uid, pay: n ? {reserve: n} : {}};
         if (tryApply(clone(st), p, a)) { out.push(a); break; }
@@ -48,7 +49,8 @@ function candidates(st, p) {
       if (f.kind === "spirit" || f.kind === "nexus") {
         const lv = E.level(st, p, fc), now = E.totalCores(st, p, fc);
         const next = (f.levels || []).filter(l => l[0] > lv).sort((a, b) => a[1] - b[1])[0];
-        if (next && next[1] - now > 0 && next[1] - now <= pl.cores.reserve) out.push({type: "core", src: "reserve", dst: fc.uid, n: next[1] - now, soul: false});
+        const lva = next && {type: "core", src: "reserve", dst: fc.uid, n: next[1] - now, soul: false};
+      if (lva && lva.n > 0 && lva.n <= pl.cores.reserve && keepForRalva(st, p, lva)) out.push(lva);
       }
       let abs = []; try { abs = E.fieldAbilities(st, fc.uid); } catch (e) {}
       for (const ab of abs) if (ab.kind === "activated" && (ab.act || "").includes("メイン")) out.push({type: "activate", card: fc.uid, ability: ab.id});
@@ -67,7 +69,7 @@ function candidates(st, p) {
       }
       if ((f.abilities || []).some(a => a.kind === "kourin")) {
         const o = E.kourinOpts(st, p, c);
-        if (o && !o.why) for (const t of o.targets) out.push({type: "kourin", card: c.uid, target: t.uid});
+        if (o && !o.why) for (const t of o.targets) if (kourinOk(st, p, c.no, t.uid)) out.push({type: "kourin", card: c.uid, target: t.uid});
       }
     }
   } else if (k === "block") {
@@ -85,22 +87,56 @@ function candidates(st, p) {
 function mulligan() { return {type: "mulligan", redraw: false}; }
 // 炎契約の打ち方（記事の役割と、カードの文から組んだ定石）
 const GLOW = "BS60-CX01", EDERA = "BS60-074", RALVA = "BS52-XX02", WYVERN = "BS61-002", SHIELD = "SD56-RV009", BREAK = "BS52-X09";
-// 《契約煌臨》で重ねる順：強いものから（ゴッド→カイザー→バイナレイター→バルクファルザー→ワイバルト）
-const KOURIN_ORDER = ["BS63-CP04", "BS60-X01", "BS70-011", "BS70-X01", "BS60-007"];
+// 《契約煌臨》の重ね方（カードの文からの考察。2026-12-27）
+// 段：ワイバルト(C1〜。除去) < バルクファルザー・バイナレイター(C4〜5) < グロウ・カイザー(C6。詰め) < ゴッド・グロウ(C6。最後に乗せる)
+// ・下の段へは重ねない。ゴッドの上には何も重ねない（ゴッドは煌臨元のカイザーの効果を全部使い、ソウルコアも戻る）
+// ・ゴッドは、カイザーが手札にあるうちは、先にカイザーを重ねてから
+const GOD = "BS63-CP04", KAISER = "BS60-X01", BINA = "BS70-011", BARK = "BS70-X01", WYVALT = "BS60-007";
+const KOURIN_ORDER = [GOD, KAISER, BINA, BARK, WYVALT];  // 通常召喚しないカードの一覧にも使う
+const STEP = {[WYVALT]: 1, [BARK]: 2, [BINA]: 2, [KAISER]: 3, [GOD]: 4};
+function kourinOk(st, p, no, uid) {
+  const fc = st.players[p].field.find(x => x.uid === uid), top = fc ? STEP[fc.no] || 0 : 0;
+  if (no === GOD) return top < 4 && !(st.players[p].hand.some(c => c.no === KAISER) && !(fc && (fc.no === KAISER || (fc.kou || []).some(k => k.no === KAISER))) && kourinList(st, p, KAISER).length);
+  return (STEP[no] || 0) > top || (no === BINA && top === 2);
+}
+function kourinList(st, p, no) {
+  const out = [];
+  for (const c of st.players[p].hand) {
+    if (c.no !== no) continue;
+    const o = E.kourinOpts(st, p, c); if (o && !o.why) for (const t of o.targets) out.push({type: "kourin", card: c.uid, target: t.uid});
+  }
+  return out;
+}
 function kourinBest(st, p) {
   const pl = st.players[p]; if (pl.soul === "life") return null;
   const b = st.battle, mine = b ? [b.attacker, b.blocker].filter(Boolean) : [];
-  for (const no of KOURIN_ORDER) for (const c of pl.hand) {
-    if (c.no !== no) continue;
-    const o = E.kourinOpts(st, p, c); if (!o || o.why || !o.targets.length) continue;
-    const t = o.targets.find(x => mine.includes(x.uid)) || (b ? null : o.targets[0]);  // バトル中は、戦っているスピリットに重ねる
-    if (!t) continue;
-    const a = {type: "kourin", card: c.uid, target: t.uid};
-    if (tryApply(clone(st), p, a)) return a;
+  const kaiserInHand = pl.hand.some(c => c.no === KAISER);
+  // カイザーがまだ重ねられない（C不足）うちは、バイナレイターで煌臨元にしまう
+  const order = [KAISER, GOD, ...(kaiserInHand ? [BINA, BARK] : [BARK, BINA]), WYVALT];
+  for (const no of order) {
+    const L = kourinList(st, p, no).filter(a => kourinOk(st, p, no, a.target));
+    const a = b ? L.find(x => mine.includes(x.target)) : L[0];  // バトル中は、戦っているスピリットに重ねる
+    if (a && tryApply(clone(st), p, a)) return a;
   }
   return null;
 }
 const usesSoul = a => !!(a.pay_soul || a.soul_to);
+// 通常召喚しないカード（2026-12-27 ユーザー指示）：煌臨体は《契約煌臨》、ラルヴァンダードはカウントが増えたときの1コスト召喚、ファラオムはバースト
+const PHARAOH = "BS44-X06";
+const NO_HARDCAST = [...KOURIN_ORDER, RALVA, PHARAOH];
+// 例外は1つだけ：ライフ2以下で場にスピリットが無く、ほかに出せるスピリットも無いとき（壁にする）
+function noHardcast(st, p) {
+  const pl = st.players[p];
+  if (pl.cores.life <= 2 && !pl.field.some(x => faceOf(x).kind === "spirit") &&
+      !pl.hand.some(c => !NO_HARDCAST.includes(c.no) && faceOf(c).kind === "spirit" && safePlay(st, p, c))) return [];
+  return NO_HARDCAST;
+}
+function safePlay(st, p, c) { try { const a = AI.playAction(st, p, c); return a && tryApply(clone(st), p, a) ? a : null; } catch (e) { return null; } }
+// かんたんの打ち手に聞くときは、通常召喚しないカードを手札から隠す
+function withoutHardcast(st, p) {
+  const ban = noHardcast(st, p).concat(SHIELD), pl = st.players[p];  // 絶甲氷盾も隠す（伏せさせない）
+  return Object.assign({}, st, {players: Object.assign({}, st.players, {[p]: Object.assign({}, pl, {hand: pl.hand.filter(c => !ban.includes(c.no))})})});
+}
 // 契約スピリットは、場にいなければ最優先で出す（契約デッキの基本。2026-12-27 ユーザー指摘）
 function contractFirst(st, p) {
   const pl = st.players[p];
@@ -114,13 +150,20 @@ function mainPlan(st, p) {
   const first = contractFirst(st, p); if (first) return first;
   const ms = mirageActions(st, p);  // ① ミラージュ（ドロー役を先に）
   if (ms.length) return ms.find(a => DRAW_MIRAGE.includes(pl.hand.find(c => c.uid === a.card).no)) || ms[0];
-  if (!pl.burst) { const c = pl.hand.find(c => c.no === SHIELD); if (c) return {type: "burst_set", card: c.uid}; }  // ② 氷盾を伏せる
+  if (!pl.burst) { const c = pl.hand.find(c => c.no === PHARAOH); if (c) return {type: "burst_set", card: c.uid}; }  // ② ファラオムを伏せる（絶甲氷盾は伏せない：手札にあれば、ライフが減ったときコストなしで使える。2026-12-27 ユーザー指示）
   // ③ 出す順：砦（カウント+1と除去）→ グロウ（カウントとドロー）→ ラルヴァンダード → ワイバーン（グロウを拾う）→ ほかは軽い順
   const rank = c => { const i = [EDERA, GLOW, RALVA, WYVERN].indexOf(c.no); return i >= 0 ? i : 10 + faceOf(c).cost; };
   const holdSoul = pl.hand.some(c => KOURIN_ORDER.includes(c.no));  // 煌臨を持っているなら、ソウルコアは払いに使わない
-  const spirits = pl.field.filter(x => faceOf(x).kind === "spirit").length;
+  const ban = noHardcast(st, p);
+  const q = E.other(p), opp = st.players[q];
+  const oppNexus = opp.field.some(x => faceOf(x).kind === "nexus" && faceOf(x).cost <= 3);
+  if (opp.field.some(x => faceOf(x).kind === "nexus" && (faceOf(x).families || []).includes("創界神"))) {  // ゴッドブレイク：創界神を割る
+    const c = pl.hand.find(c => c.no === BREAK);
+    if (c) for (let n = 0; n <= Math.min(pl.cores.reserve, 3); n++) { const a = {type: "magic", card: c.uid, pay: n ? {reserve: n} : {}}; if (tryApply(clone(st), p, a)) return a; }
+  }
+  if (oppNexus) { const c = pl.hand.find(c => c.no === "BS70-002"), a = c && safePlay(st, p, c); if (a && !(holdSoul && usesSoul(a))) return a; }
   for (const c of pl.hand.slice().sort((a, b) => rank(a) - rank(b))) {
-    if (KOURIN_ORDER.includes(c.no) && spirits) continue;  // 煌臨カードは、重ねる先がいるなら素出ししない
+    if (ban.includes(c.no)) continue;
     let a = null; try { a = AI.playAction(st, p, c); } catch (e) {}
     if (a && !(holdSoul && usesSoul(a)) && tryApply(clone(st), p, a)) return a;
   }
@@ -154,7 +197,13 @@ async function policy(st, p, mem) {
   if (k === "mulligan") return mulligan();
   const plan = k === "main" && st.step === "main" ? mainPlan(st, p) : k === "flash" ? flashPlan(st, p) : k === "attack" ? attackPlan(st, p) : null;
   if (plan) return plan;
-  return AI.next(st, p, "easy", null, mem);
+  const a = await AI.next(k === "main" ? withoutHardcast(st, p) : st, p, "easy", null, mem);
+  return keepForRalva(st, p, a) ? a : {type: "end_step"};
+}
+// ラルヴァンダードを持っている間は、Lv上げでリザーブを2個未満にしない（カウントが増えたときの1コスト召喚＋置くコア）
+function keepForRalva(st, p, a) {
+  const pl = st.players[p];
+  return !(a.type === "core" && a.src === "reserve" && pl.hand.some(c => c.no === RALVA) && pl.cores.reserve - a.n < 2);
 }
 async function step(st, mem) {
   const p = st.prompt.player;
