@@ -81,12 +81,8 @@ function candidates(st, p) {
 }
 
 // ---------------------------------------------------------------- 定石（先読みの中の手と、迷ったときの手）
-function mulligan(st, p) {
-  const h = st.players[p].hand;
-  const has = h.some(c => DRAW_MIRAGE.includes(c.no) || c.no === "BS60-074");
-  const early = h.filter(c => !faceOf(c).category.includes("契約") && faceOf(c).cost <= 3).length;
-  return {type: "mulligan", redraw: !has && early < 2};
-}
+// 契約デッキは引き直さない：引き直すと契約カードがデッキに戻り、最初の手札に加えられない（公式マニュアル。2026-12-27 ユーザー指摘）
+function mulligan() { return {type: "mulligan", redraw: false}; }
 // 炎契約の打ち方（記事の役割と、カードの文から組んだ定石）
 const GLOW = "BS60-CX01", EDERA = "BS60-074", RALVA = "BS52-XX02", WYVERN = "BS61-002", SHIELD = "SD56-RV009", BREAK = "BS52-X09";
 // 《契約煌臨》で重ねる順：強いものから（ゴッド→カイザー→バイナレイター→バルクファルザー→ワイバルト）
@@ -105,8 +101,17 @@ function kourinBest(st, p) {
   return null;
 }
 const usesSoul = a => !!(a.pay_soul || a.soul_to);
+// 契約スピリットは、場にいなければ最優先で出す（契約デッキの基本。2026-12-27 ユーザー指摘）
+function contractFirst(st, p) {
+  const pl = st.players[p];
+  if (pl.field.some(x => x.no === GLOW || (x.kou || []).some(k => k.no === GLOW))) return null;
+  const c = pl.hand.find(c => c.no === GLOW); if (!c) return null;
+  let a = null; try { a = AI.playAction(st, p, c); } catch (e) {}
+  return a && tryApply(clone(st), p, a) ? a : null;
+}
 function mainPlan(st, p) {
   const pl = st.players[p];
+  const first = contractFirst(st, p); if (first) return first;
   const ms = mirageActions(st, p);  // ① ミラージュ（ドロー役を先に）
   if (ms.length) return ms.find(a => DRAW_MIRAGE.includes(pl.hand.find(c => c.uid === a.card).no)) || ms[0];
   if (!pl.burst) { const c = pl.hand.find(c => c.no === SHIELD); if (c) return {type: "burst_set", card: c.uid}; }  // ② 氷盾を伏せる
@@ -146,7 +151,7 @@ function attackPlan(st, p) {
 }
 async function policy(st, p, mem) {
   const k = st.prompt.kind;
-  if (k === "mulligan") return mulligan(st, p);
+  if (k === "mulligan") return mulligan();
   const plan = k === "main" && st.step === "main" ? mainPlan(st, p) : k === "flash" ? flashPlan(st, p) : k === "attack" ? attackPlan(st, p) : null;
   if (plan) return plan;
   return AI.next(st, p, "easy", null, mem);
@@ -212,6 +217,7 @@ async function next(st, p, mem, opts) {
   mem.base = mem.base || {};
   const def = await policy(st, p, mem.base);
   if (k === "mulligan" || k === "order") return def;
+  if (k === "main" && st.step === "main") { const g = contractFirst(st, p); if (g) return g; }  // 先読みにかけず、すぐ出す
   const list = [];
   const seen = new Set();
   const handNo = uid => { const c = st.players[p].hand.find(x => x.uid === uid); return c ? c.no : uid; };

@@ -342,7 +342,8 @@ async function next(st, p, mode, sample, mem, tier) {
   if (k === "order") return {type: "order", choice: "first"};
   if (k === "mulligan") {
     const cheap = st.players[p].hand.filter(c => E.face(c.no).cost <= 3).length;
-    return {type: "mulligan", redraw: cheap === 0};
+    const contract = st.players[p].hand.some(c => String(E.face(c.no).category).includes("契約"));  // 引き直すと契約カードを失うので、引き直さない
+    return {type: "mulligan", redraw: !contract && cheap === 0};
   }
   const key = `${st.turn}|${st.step}|${k}|${st.battle ? st.battle.attacker : ""}`;
   if (mode === "claude" && sample && mem.key !== key && (k === "main" || k === "attack" || k === "block")) {
