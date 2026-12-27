@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.131</title>
+<title>バトスピシミュ v5.132</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -2914,7 +2914,7 @@ const ROOM = {on: false, host: false, code: "", tok: "", name: "", core: null, p
 const roomOn = () => ROOM.on;
 const roomShown = () => ROOM.on && ROOM.show;
 const netSaveOn = () => netOn() && !ROOM.on;  // 部屋の対戦は「続きから」に出さない（部屋の続きから、は別）
-const RM_FMTS = ["eternal", "eternal2", "eternal3", "eternal4", "eternal5", "eternal6", "eternal7", "eternal8", "eternal9", "eternal10", "eternal11", "eternal12", "eternal13"];
+const RM_FMTS = ["eternal", "eternal2", "eternal3", "eternal4", "eternal5", "eternal6", "eternal7", "eternal8", "eternal9", "eternal10", "eternal11", "eternal12", "eternal13", "eternal14"];
 const RM_FORMAT = [["auto", "おまかせ（3人は総当たり・4人以上の偶数はトーナメント・奇数は総当たり）"], ["rr", "総当たり"], ["swiss", "スイスドロー"], ["tour", "トーナメント"]];
 const RM_SCHED = {rr: "総当たり", swiss: "スイスドロー", tour: "トーナメント"};
 const rmJ = x => JSON.parse(JSON.stringify(x));
@@ -4181,7 +4181,7 @@ function area(p, mine) {
       <span class="chip life" ${dz(p, "life")} onclick="coreDialog('${p}','life')">ライフ<b>${cnt("life")}</b>${sm("life")}</span>
       <span class="chip" ${dz(p, "reserve")} onclick="coreDialog('${p}','reserve')">リザーブ<b>${cnt("reserve")}</b>${sm("reserve")}</span>
       <span class="chip" ${dz(p, "trash")} onclick="pile('${p}','trash')">トラッシュ<b>${pl.trash.length}</b>・コア<b>${cnt("trash")}</b>${sm("trash")}</span>
-      <span class="chip" data-anc="${p}|deck">デッキ<b>${pl.deck_count}</b></span>${pl.count ? `<span class="chip">カウント<b>${pl.count}</b></span>` : ""}${(pl.souls || []).length ? `<span class="chip">魂状態<b>${pl.souls.map(c => esc(cardCache[c.no]?.name || c.no)).join("・")}</b></span>` : ""}
+      <span class="chip" data-anc="${p}|deck">デッキ<b>${pl.deck_count}</b></span>${pl.count ? `<span class="chip">カウント<b>${pl.count}</b>${pl.soul === "count" ? '（<i class="core soul" title="ソウルコア"></i>ソウルコアを含む）' : ""}</span>` : ""}${(pl.souls || []).length ? `<span class="chip">魂状態<b>${pl.souls.map(c => esc(cardCache[c.no]?.name || c.no)).join("・")}</b></span>` : ""}
       ${mine ? "" : `<span class="chip" data-anc="${p}|hand">手札<b>${pl.hand.length}</b></span>`}
       ${pl.removed.length ? `<span class="chip" onclick="pile('${p}','removed')">除外<b>${pl.removed.length}</b></span>` : ""}
     </div>`;
@@ -4664,9 +4664,10 @@ async function kourinDialog(uid) {
   const ok = opts ? new Set(opts.targets.map(x => x.uid)) : null;
   const hosts = []; for (const fc of me.field) { const fa = (await card(fc.no)).faces[fc.side || "A"]; if (!/スピリット|アルティメット/.test(fa.category || "") || /ブレイヴ/.test(fa.category || "")) continue; hosts.push({fc, fa, no: ok && !ok.has(fc.uid)}); }
   for (const sc of (me.souls || [])) { const fa = (await card(sc.no)).faces.A; hosts.push({fc: {uid: sc.uid}, fa, no: ok && !ok.has(sc.uid), soul: true}); }  // 魂状態のカード（契約煌臨）
+  for (const t of (opts && opts.targets || []).filter(t => t.buddy)) { const fa = (await card(t.no)).faces.A; hosts.push({fc: {uid: t.uid}, fa, no: false, soul: true, buddy: true}); }  // 【バディ】の隣（14期）
   const cond = ((kf.effect || "").match(/《(?:契約)?煌臨[:：]([^》]*)》/) || [])[1] || "";
   dlg(`<h3>${esc(kf.name)} の煌臨元${cond ? `（煌臨：${esc(cond)}）` : ""}</h3>` + (opts && opts.why ? `<p class="mini">${esc(opts.why)}</p>` : "") +
-    (hosts.length ? hosts.map(h => `<button ${h.no ? "disabled" : ""} onclick="kourinGo('${uid}','${h.fc.uid}',${!!h.soul})">${h.soul ? "魂状態：" : ""}${esc(h.fa.name)}（コスト${h.fa.cost}${(h.fc.kou || []).length ? "・煌臨元" + h.fc.kou.length : ""}）</button>`).join(" ") : `<p class="mini">重ねられる自分のスピリットがいない</p>`) +
+    (hosts.length ? hosts.map(h => `<button ${h.no ? "disabled" : ""} onclick="kourinGo('${uid}','${h.fc.uid}',${!!h.soul})">${h.buddy ? "隣に：" : h.soul ? "魂状態：" : ""}${esc(h.fa.name)}（コスト${h.fa.cost}${(h.fc.kou || []).length ? "・煌臨元" + h.fc.kou.length : ""}）</button>`).join(" ") : `<p class="mini">重ねられる自分のスピリットがいない</p>`) +
     (opts && (opts.alts || []).length ? `<p>支払い：<select id="kouPay"><option value="">ソウルコアをトラッシュに置く</option>${opts.alts.map(x => `<option value="${x}">${x === "lifeW5" ? "ライフのコア1個をボイドに置く" : "重ねる先のコア1個をトラッシュに置く"}</option>`).join("")}</select></p>` : "") +
     `<p class="mini">ソウルコア1個をトラッシュに置いて、選んだスピリットに重ねる（コアと状態はそのまま）。</p><p><button onclick="closeDlg()">やめる</button></p>`);
 }
@@ -4991,7 +4992,7 @@ function renderLobby() {
         <button onclick="clearImages()">覚えた画像を消す</button></p>
       <p class="mini" id="imgStatus"></p>
     </details>
-    <div class="grid2" style="margin:8px 0"><span>フォーマット</span><select id="fmtSel" onchange="setFormat(this.value)"><option value="standard"${V.format === "standard" ? " selected" : ""}>スタンダード</option><option value="eternal"${V.format === "eternal" ? " selected" : ""}>エターナル1期（BS01〜05・P001〜016）</option><option value="eternal2"${V.format === "eternal2" ? " selected" : ""}>エターナル2期（BS01〜BS09【超星】・SD01〜02・P001〜027・PX01〜07）</option><option value="eternal3"${V.format === "eternal3" ? " selected" : ""}>エターナル3期（BS01〜BS13【星空の王者】・SD01〜03・BSC05・P001〜047・PX01〜13）</option><option value="eternal4"${V.format === "eternal4" ? " selected" : ""}>エターナル4期（BS01〜BS18【覇王大決戦】・SD01〜03・SD06・BSC05・P001〜084・PX01〜19）</option><option value="eternal5"${V.format === "eternal5" ? " selected" : ""}>エターナル5期（BS01〜BS23・SD10〜17・P13-01〜28）</option><option value="eternal6"${V.format === "eternal6" ? " selected" : ""}>エターナル6期（〜BS30・SD19〜28・BSC15〜19・P14）</option><option value="eternal7"${V.format === "eternal7" ? " selected" : ""}>エターナル7期（烈火伝）</option><option value="eternal8"${V.format === "eternal8" ? " selected" : ""}>エターナル8期（十二神皇編）</option><option value="eternal9"${V.format === "eternal9" ? " selected" : ""}>エターナル9期（煌臨編）</option><option value="eternal10"${V.format === "eternal10" ? " selected" : ""}>エターナル10期（神煌臨編）</option><option value="eternal11"${V.format === "eternal11" ? " selected" : ""}>エターナル11期（超煌臨編）</option><option value="eternal12"${V.format === "eternal12" ? " selected" : ""}>エターナル12期（転醒編）</option><option value="eternal13"${V.format === "eternal13" ? " selected" : ""}>エターナル13期（真・転醒編）</option></select>
+    <div class="grid2" style="margin:8px 0"><span>フォーマット</span><select id="fmtSel" onchange="setFormat(this.value)"><option value="standard"${V.format === "standard" ? " selected" : ""}>スタンダード</option><option value="eternal"${V.format === "eternal" ? " selected" : ""}>エターナル1期（BS01〜05・P001〜016）</option><option value="eternal2"${V.format === "eternal2" ? " selected" : ""}>エターナル2期（BS01〜BS09【超星】・SD01〜02・P001〜027・PX01〜07）</option><option value="eternal3"${V.format === "eternal3" ? " selected" : ""}>エターナル3期（BS01〜BS13【星空の王者】・SD01〜03・BSC05・P001〜047・PX01〜13）</option><option value="eternal4"${V.format === "eternal4" ? " selected" : ""}>エターナル4期（BS01〜BS18【覇王大決戦】・SD01〜03・SD06・BSC05・P001〜084・PX01〜19）</option><option value="eternal5"${V.format === "eternal5" ? " selected" : ""}>エターナル5期（BS01〜BS23・SD10〜17・P13-01〜28）</option><option value="eternal6"${V.format === "eternal6" ? " selected" : ""}>エターナル6期（〜BS30・SD19〜28・BSC15〜19・P14）</option><option value="eternal7"${V.format === "eternal7" ? " selected" : ""}>エターナル7期（烈火伝）</option><option value="eternal8"${V.format === "eternal8" ? " selected" : ""}>エターナル8期（十二神皇編）</option><option value="eternal9"${V.format === "eternal9" ? " selected" : ""}>エターナル9期（煌臨編）</option><option value="eternal10"${V.format === "eternal10" ? " selected" : ""}>エターナル10期（神煌臨編）</option><option value="eternal11"${V.format === "eternal11" ? " selected" : ""}>エターナル11期（超煌臨編）</option><option value="eternal12"${V.format === "eternal12" ? " selected" : ""}>エターナル12期（転醒編）</option><option value="eternal13"${V.format === "eternal13" ? " selected" : ""}>エターナル13期（真・転醒編）</option><option value="eternal14"${V.format === "eternal14" ? " selected" : ""}>エターナル14期（契約編）</option></select>
       <span>相手（CPU）のデッキ</span><select id="aiColor">${aiOptions()}</select>
       <span>CPU の考え方</span><select id="aiMode"><option value="easy">かんたん（速い）</option></select></div>
     <p class="mini" style="margin-bottom:2px">デッキを入れる（押すと今のデッキと入れ替わる）</p>
