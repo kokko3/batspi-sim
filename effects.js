@@ -1533,7 +1533,7 @@ function sentence0(x) {
 
 // 本文（複数の文）→ 手順。▶ の前はコスト
 // 読めない文は note（そこで止めて、その文だけ手動で処理してもらう）にする。読めた手順が1つも無ければ null
-const REAL = new Set(["deckTemoto13", "countBurstCostT2", "refreshKeepT2", "countOpTrashT2", "godShiftT2", "numMultT2", "fieldToTemotoT2", "openToTemotoT2", "immuneT2", "godTakeT2", "godFireT2", "kouSelBackK", "noSealK", "accelVoidK", "kouPickEachK", "kouSrc", "kouHost", "kourinFx", "kouAddHost", "kouAdd", "kouSel", "kouOut", "kouTake", "kouBackN", "kouLastSel", "reAtkKou", "evoW7", "evoDoneW7", "selAccW7", "opDoW7", "rsvAllTrash", "soulMark", "soulGone", "selfToReserve", "qidouKill", "openBoth", "openBottom", "skipRefreshNext", "pool", "uguardIt", "uTrTo", "skipRefresh", "tcPay", "underMoveKill", "redistApply", "braveSplit", "openDuel", "burstPeekColor", "trashToDeck", "discardAlt", "guardKill", "borrowUtrig", "endExtra", "opDeckPeek", "bpCmpMark", "markCores", "underSelf", "bunMerge", "burstHand", "evFire", "costmod", "uTrTo", "tenkai", "extraTurn", "selfUtrig", "scry", "duel", "braveOff", "myunit", "myunitWhen", "song", "winGame", "deckPeek", "kouPick", "kouBack", "mirageDiscard", "godPay", "cnt", "kouDiscard", "magicField", "utrig", "xu", "xuHit", "under", "burstFlash", "coreTake", "noflash", "tenshouAlt", "sel", "tsel", "hsel", "act", "bp", "bpall", "rmcore", "addcore", "draw", "life", "mill", "open", "pick", "pay", "hand",
+const REAL = new Set(["stayBreakN15B65", "n15b65CountPay", "n15b65CopyAtk", "coreMoveOppN15B65", "summonOppTrashN15B65", "rmAllDrawN15B65", "stayBreakKwN15B65", "n15b65MarkCost", "discardDownN15B65", "opMayMillN15B65", "soulTrashToRsvN15B65", "drawOpHandN15B65", "swapOpenN15B65", "stayFromSelN15B65", "useMagicN15B65", "deckTemoto13", "countBurstCostT2", "refreshKeepT2", "countOpTrashT2", "godShiftT2", "numMultT2", "fieldToTemotoT2", "openToTemotoT2", "immuneT2", "godTakeT2", "godFireT2", "kouSelBackK", "noSealK", "accelVoidK", "kouPickEachK", "kouSrc", "kouHost", "kourinFx", "kouAddHost", "kouAdd", "kouSel", "kouOut", "kouTake", "kouBackN", "kouLastSel", "reAtkKou", "evoW7", "evoDoneW7", "selAccW7", "opDoW7", "rsvAllTrash", "soulMark", "soulGone", "selfToReserve", "qidouKill", "openBoth", "openBottom", "skipRefreshNext", "pool", "uguardIt", "uTrTo", "skipRefresh", "tcPay", "underMoveKill", "redistApply", "braveSplit", "openDuel", "burstPeekColor", "trashToDeck", "discardAlt", "guardKill", "borrowUtrig", "endExtra", "opDeckPeek", "bpCmpMark", "markCores", "underSelf", "bunMerge", "burstHand", "evFire", "costmod", "uTrTo", "tenkai", "extraTurn", "selfUtrig", "scry", "duel", "braveOff", "myunit", "myunitWhen", "song", "winGame", "deckPeek", "kouPick", "kouBack", "mirageDiscard", "godPay", "cnt", "kouDiscard", "magicField", "utrig", "xu", "xuHit", "under", "burstFlash", "coreTake", "noflash", "tenshouAlt", "sel", "tsel", "hsel", "act", "bp", "bpall", "rmcore", "addcore", "draw", "life", "mill", "open", "pick", "pay", "hand",
   "stayMagic", "pickMod", "hitOnceGame", "flag", "summon", "token", "usemagic", "delay", "movecore", "soulto", "selfmill", "rsv2life", "magicback", "selev", "runkw", "unblockEvBp", "pickcolor", "soulmove", "handall", "lifeguard", "num", "selfback", "cancelfx", "choice", "symas", "endbattle", "kouboh", "designate", "skipRefresh", "rsvmove", "deadCoreMove", "turnRule", "coreToVoid", "revive", "burstSet", "burstDiscard", "burstReveal", "skipMainNext", "battleRule", "braveKill", "fushiFree", "turnTrig", "bunshin", "temoto"]);
 for (const x of ["untenkaiT3", "oneCoreT3", "opTaxT3", "exileOpTrashT3", "magicBackBattleT3", "fieldCoresT3", "trashFamT3", "refreshT3", "loseNextT3", "kwOwnT3", "fuseFieldBravesT3", "kansouTenkaiT3", "markBuryokuT3"]) REAL.add(x);  // 12期 W3 の手順
 for (const x of ["repW6", "repEndW6", "countEachW6", "selKillerW6", "copyKillMagicW6", "batchUseW6", "reviveBatchW6", "runTrigW6", "sideCoreW6"]) REAL.add(x);  // 9期 W6 の手順
@@ -1873,9 +1873,9 @@ function parseLine0(line, idx) {
     ab.kind = "summonCond"; ab.text = s; if (m[1] === "無し") { ab.steps = []; return ab; }
     { const mm = m[1].match(/^自分の([赤紫緑白黄青])1色のミラージュセット中$/); if (mm) { ab.c = {t: "mirage_mono13", color: mm[1]}; ab.steps = []; return ab; } }  // 13期
     const one0 = x => { let mm; if ((mm = x.match(/^自分の([^の赤紫緑白黄青\d\/「」：⟦⟧]+)スピリット(\d+)体以上$/))) return parseCond(`自分の系統：「${mm[1]}」を持つスピリットが${mm[2]}体以上`); if ((mm = x.match(/^自分の(.*?)創界神ネクサス(\d+)つ以上$/))) { const f = mm[1] ? parseDesc(mm[1]) : {}; return f ? {t: "count", who: "me", type: "nexus", f: Object.assign(f, {god: true}), min: +mm[2]} : null; } return undefined; };  // 7期 BS45-069 ほか：「自分の星竜スピリット1体以上」「自分の赤の創界神ネクサス1つ以上」
-    const one = x => { const r0 = one0(x); return r0 !== undefined ? r0 : one1(x); };
+    const one = x => { if (x === "自分のスピリット0体") return {t: "n15b65NoSp"}; if (x === "自分のトラッシュのスピリットカード0枚") return {t: "n15b65NoTrSp"}; let q; if ((q = x.match(/^魂状態\/煌臨元を含む自分の「([^」]+)」(\d+)体以上$/))) return {t: "inclN14W1", f: {nameHas: q[1]}, zones: ["field", "kou", "soul"], min: +q[2]}; if ((q = x.match(/^魂状態\/煌臨元を含む自分の新生スピリット(\d+)体以上$/))) return {t: "inclN14W1", f: {fam: ["新生"]}, zones: ["field", "kou", "soul"], min: +q[1]}; if (/^コスト5以上の自分の極契約(アルティメット|⟦極⟧スピリット)1体以上$/.test(x)) return {t: "count", who: "me", type: "spirit", f: {fam: ["極契約"], costMin: 5, ult: true}, min: 1}; const r0 = one0(x);  /* 15期 担当 BS65 */ return r0 !== undefined ? r0 : one1(x); };
     const one1 = x => parseCond((/^(自分|相手|コスト|系統)/.test(x) ? x : "自分の" + x).replace(/([赤紫緑白黄青](?:\/[赤紫緑白黄青])*)(⟦[両極]⟧)?(スピリット|ネクサス)/, "$1の$2$3").replace(/(スピリット|ネクサス)(\d+)(体|つ)以上$/, "$1が$2$3以上"));
-    const parts = m[1].split(/か、/), conds = parts.map(x => { const ys = x.split(/と(?=[赤紫緑白黄青])/).map(one); return ys.every(Boolean) ? ys.reduce((a, b) => ({t: "and", a, b})) : null; });
+    const parts = m[1].split(/か、/), conds = parts.map(x => { const ys = x.split(/と(?=[赤紫緑白黄青])|＆/).map(one); return ys.every(Boolean) ? ys.reduce((a, b) => ({t: "and", a, b})) : null; });
     if (conds.every(Boolean)) { ab.c = conds.reduce((a, b) => ({t: "or", a, b})); ab.steps = []; } else ab.kind = "other";
     return ab;
   }
@@ -1954,6 +1954,16 @@ function parseLine0(line, idx) {
     ab.kind = "kengen"; ab.period = m[3]; ab.text = s; ab.nx = m[1]; if (m[2]) ab.cnt = +m[2]; ab.steps = []; return ab;
   }
   // 7期〜 ［フラッシュ］《煌臨：条件》『期間』自分のソウルコアをトラッシュに置くことで、対象の自分のスピリットに手札から重ねる：手札のこのカードを、条件に合う自分のスピリットに重ねる（engine.js actKourin・kourinHosts）
+  // 15期 担当 BS64：《裏契約煌臨：「X」＆C7以上》（自分か相手のソウルコアをトラッシュに置くか相手のカウント-1する。「X」か煌臨元に「X」がある自分のスピリット・魂状態に重ねる。〔ターンに1回：同名〕）／《最終契約煌臨：獄契約＆C10以上》（自分のフィールド/リザーブのソウルコアを除外して、自分のアルティメットに重ねる）
+  if ((m = s.match(/^\[フラッシュ\]《(裏契約|最終契約)煌臨[:：]([^》]+)》『([^』]+)』(.*)$/)) && PERIOD.has(m[3])) {
+    const kc = kouCond(m[2], true), ura = m[1] === "裏契約";
+    if (kc && (ura ? /ソウルコアをトラッシュに置くか相手のカウント[-－−]1すること/.test(m[4]) && kc.kf.nameHas : /ソウルコアをゲームから除外することで/.test(m[4]))) {
+      Object.assign(ab, {kind: "kourin", period: m[3], text: s, kf: kc.kf, tk: ura ? ["spirit"] : ["ultimate"], cost: ura ? "ura" : "removeFR", contract: true, steps: []});
+      if (kc.cnt != null) ab.cnt = kc.cnt;
+      if (ura) ab.uraName = kc.kf.nameHas;
+      return ab;
+    }
+  }
   // F契約煌臨は読まない（kind other のまま）。条件の語は kf（cardOk の絞り。kouCond）。読めない語があれば読まない
   // 9期 担当 K：［メイン］《煌臨》（ab.timing main。P17-06）、ソウルコアをゲームから除外（ab.cost remove。BS40-XX02）、《神煌臨》の創界神ネクサスのコアで払う形（ab.altGod）、《超煌臨》のソウルコアを置く形（ab.cost soulTo・ab.soulF）も読む
   if ((m = s.match(/^\[(フラッシュ|メイン)\]《((?:契約|[ＦF]契約|神|超|超雷|檀黎斗神)?)煌臨(?:[:：]([^》『]*))?》?『([^』]+)』(.*)$/)) && m[2] !== "F契約" && m[2] !== "Ｆ契約" && PERIOD.has(m[4])) {
@@ -2059,6 +2069,26 @@ function costMod(s) {
 }
 
 // マジック：[メイン]・[フラッシュ] の印の後ろが本文
+// ===== 15期 担当 BS65：【タイプ：幻魂】（フィールドに置いたマジックから起動する効果・置いてあるあいだの効果。PARTS.md） =====
+const GENKON_FIX_N15B65 = [
+  [/^相手のネクサスすべてのLv1効果は発揮されない$/, () => [{op: "flag", tgt: "rule", who: "op", k: "silenceNx", nxLv: 1, dur: "static"}]],
+];
+function genkonN15B65(lines) {
+  const h = lines.findIndex(l => /^\s*【タイプ[：:]幻魂】/.test(l)); if (h < 0) return [[], lines];
+  const head = lines[h], passive = /次の効果すべてを発揮する/.test(head), acts = [], out = [];
+  let j = h + 1; while (j < lines.length && /^\s*■/.test(lines[j])) acts.push(...lines[j++].trim().slice(1).split("■"));
+  acts.forEach((ln, k) => {
+    let t = ln, turn = null, step = null, m;
+    if ((m = t.match(/^〔([^〕]*)〕/))) { if (m[1] === "自分のターン不可") turn = "op"; if (m[1] === "メインステップ不可") step = "notMain"; t = t.slice(m[0].length); }
+    if ((m = t.match(/^自分のターン(?:中|の間)、?/))) { turn = "me"; t = t.slice(m[0].length); }
+    if ((m = t.match(/^自分のメインステップに/))) { turn = "me"; step = "main"; t = t.slice(m[0].length); }
+    const cost = t.match(/^このカードを破棄することで(?:▷|、)?(.+)$/);
+    const base = {id: 80 + h + k, line: "【幻魂】" + ln, text: "【幻魂】" + ln, turnN15B65: turn, stepN15B65: step};
+    if (cost) { const r = body(cost[1]); out.push(Object.assign(base, {kind: "activated", zone: "stay", act: step === "main" ? ["メイン"] : ["メイン", "フラッシュ"], steps: [{op: "stayBreakN15B65"}, {op: "ifdid"}].concat(r || [{op: "note", text: cost[1].replace(/。$/, "")}])})); }
+    else { const s = t.replace(/。$/, ""), fx = GENKON_FIX_N15B65.find(([re]) => re.test(s)); out.push(Object.assign(base, fx ? {kind: "static", zone: "stayRule", steps: fx[1]()} : {kind: "other", steps: null})); }
+  });
+  return [out, lines.slice(0, h).concat(lines.slice(j))];
+}
 function parseMagic(effect) {
   const out = [];
   // 6期【トリガーカウンター】のマジック（2026-12-22）：「手札にあるこのマジックカードは、相手のUトリガーがヒットした時、…使用できる。■本文」は、手札で誘発する効果にする（engine.js utrig・tcPay）
@@ -2070,6 +2100,7 @@ function parseMagic(effect) {
     out.push({id: 90 + tc0, kind: "event", zone: "hand", trig: null, lv: null, ev: {ev: "utrig", subj: "me", hit: true}, line: txt, text: txt, steps: r ? [{op: "may", what: "【トリガーカウンター】このマジックを使う"}, {op: "tcPay"}, {op: "ifdid"}].concat(r) : null});
     lines = lines.slice(0, tc0).filter(l => !/^\s*【トリガーカウンター】\s*$/.test(l)).concat(lines.slice(j));
   }
+  { const [gk, rest] = genkonN15B65(lines); out.push(...gk); lines = rest; }
   let cur = null;
   lines.forEach((ln, i) => {
     const t = ln.trim(), m = t.match(/^\[(メイン|フラッシュ)\](?:\/\[(メイン|フラッシュ)\])?(.*)$/);  // 初年度は「[メイン]本文」と同じ行に書く
@@ -2456,10 +2487,10 @@ const isEra6 = no => !!no && (ERA6.test(no) || ERA6_PROMO.test(no));
 // 7期（ソウルコア編〜。BS31 以降・SD29〜・BSC20〜・P15〜。煌臨・契約・創界神・ミラージュ・顕現が入る。2026-12-15 ユーザー「7期実装とデバッグ」）
 // 7期の範囲の終わりは未確認（BS31〜BS59 を候補として並べ、弾単位で整備して公開する）。isEra7＝候補すべて（読めない行の洗い出し用）。
 // ERA7_OPEN＝デバッグが済んで公開した弾の接頭辞（例 "BS31"）。エターナル7期（eternal7）のデッキにはこの弾のカードだけが入る（弾を足す＝公開）。
-const ERA7 = /^(?:BS6[0-3]|BSC40|CB2[3-7]|PB2[5-9]|PB3[01]|PC0[1-3]|SD6[45]|BS(?:3[1-9]|[45]\d)|SD(?:29|3\d|4[0-7])|BSC(?:2\d|3\d)|CB0[124-9]|CB1[0-2]|SD4[89]|SD5\d|SD6[0-3]|PB0[1-9]|PB1[0-5]|PB19|PB20|CB1[3-9]|CB2[0-2])-/;  // 9期（煌臨編）の SD40〜SD44・CB01・CB02・CB04 を 2026-12-23 に足した（packs.sort_order で煌臨編の範囲）
+const ERA7 = /^(?:BS6[0-7]|BSC4[12]|CB28|CB29|CB30|CBX01|PB3[23]|PC0[4-9]|PC1[0-2]|SD6[6-8]|BSC40|CB2[3-7]|PB2[5-9]|PB3[01]|PC0[1-3]|SD6[45]|BS(?:3[1-9]|[45]\d)|SD(?:29|3\d|4[0-7])|BSC(?:2\d|3\d)|CB0[124-9]|CB1[0-2]|SD4[89]|SD5\d|SD6[0-3]|PB0[1-9]|PB1[0-5]|PB19|PB20|CB1[3-9]|CB2[0-2])-/;  // 9期（煌臨編）の SD40〜SD44・CB01・CB02・CB04 を 2026-12-23 に足した（packs.sort_order で煌臨編の範囲）
 const ERA7_PROMO = /^P1[5-9]-/;
 const isEra7 = no => !!no && (ERA7.test(no) || ERA7_PROMO.test(no));
-const ERA7_OPEN = ["BS31", "BS32", "BS33", "BS34", "BS35", "BS36", "BS37", "BS38", "BS39", "BS40", "BS41", "BS42", "BS43", "BS44", "BS45", "BS46", "BS47", "BS48", "BS49", "BS50", "BS51", "BS52", "BS53", "BS54", "BS55", "BS56", "BS57", "BS58", "BS59", "BSC22", "BSC23", "BSC24", "BSC25", "BSC26", "BSC28", "BSC29", "BSC30", "BSC31", "BSC32", "BSC33", "BSC34", "BSC35", "BSC37", "BSC39", "P16", "P17", "P18", "P19", "SD29", "SD30", "SD31", "SD32", "SD33", "SD34", "SD35", "SD36", "SD37", "SD38", "SD39", "BSC20", "BSC21", "P15", "SD40", "SD41", "SD42", "SD43", "SD44", "CB01", "CB02", "CB04", "SD45", "SD46", "SD47", "CB05", "CB06", "CB07", "CB08", "CB09", "CB10", "CB11", "CB12", "PB01", "PB02", "PB05", "SD48", "SD49", "SD50", "SD51", "SD52", "SD53", "SD54", "SD55", "CB13", "CB14", "CB15", "CB16", "CB17", "PB08", "PB09", "SD56", "SD57", "SD58", "CB18", "CB19", "CB20", "CB21", "CB22", "PB12", "PB13", "PB14", "PB15", "SD59", "SD60", "SD61", "SD62", "SD63", "BS60", "BS61", "BS62", "BS63", "BSC40", "CB23", "CB24", "CB25", "CB26", "CB27", "PB25", "PB26", "PB27", "PB28", "PB29", "PB30", "PB31", "PC01", "PC02", "PC03", "SD64", "SD65"];  // BS33〜BS37 は 2026-12-19 v5.70 で公開（読めない行 0・カードごとの試験の失敗は《封印時》の場面など8件）／SD29〜SD39・BSC20・BSC21・P15 は v5.71 で公開（手動の理由は文の型から付けた。試験の失敗3＝《封印時》・【煌臨中】の場面）  // SD40〜SD44・CB01・CB02・CB04（9期 煌臨編）は 2026-12-24 に開けた（9期の読めない行 0）／SD45〜SD47・CB05〜CB08（10期 神煌臨編）は 2026-12-24 に開けた（10期の読めない行 0）
+const ERA7_OPEN = ["BS31", "BS32", "BS33", "BS34", "BS35", "BS36", "BS37", "BS38", "BS39", "BS40", "BS41", "BS42", "BS43", "BS44", "BS45", "BS46", "BS47", "BS48", "BS49", "BS50", "BS51", "BS52", "BS53", "BS54", "BS55", "BS56", "BS57", "BS58", "BS59", "BSC22", "BSC23", "BSC24", "BSC25", "BSC26", "BSC28", "BSC29", "BSC30", "BSC31", "BSC32", "BSC33", "BSC34", "BSC35", "BSC37", "BSC39", "P16", "P17", "P18", "P19", "SD29", "SD30", "SD31", "SD32", "SD33", "SD34", "SD35", "SD36", "SD37", "SD38", "SD39", "BSC20", "BSC21", "P15", "SD40", "SD41", "SD42", "SD43", "SD44", "CB01", "CB02", "CB04", "SD45", "SD46", "SD47", "CB05", "CB06", "CB07", "CB08", "CB09", "CB10", "CB11", "CB12", "PB01", "PB02", "PB05", "SD48", "SD49", "SD50", "SD51", "SD52", "SD53", "SD54", "SD55", "CB13", "CB14", "CB15", "CB16", "CB17", "PB08", "PB09", "SD56", "SD57", "SD58", "CB18", "CB19", "CB20", "CB21", "CB22", "PB12", "PB13", "PB14", "PB15", "SD59", "SD60", "SD61", "SD62", "SD63", "BS60", "BS61", "BS62", "BS63", "BSC40", "CB23", "CB24", "CB25", "CB26", "CB27", "PB25", "PB26", "PB27", "PB28", "PB29", "PB30", "PB31", "PC01", "PC02", "PC03", "SD64", "SD65", "BS64", "BS65", "BS66"];  // BS33〜BS37 は 2026-12-19 v5.70 で公開（読めない行 0・カードごとの試験の失敗は《封印時》の場面など8件）／SD29〜SD39・BSC20・BSC21・P15 は v5.71 で公開（手動の理由は文の型から付けた。試験の失敗3＝《封印時》・【煌臨中】の場面）  // SD40〜SD44・CB01・CB02・CB04（9期 煌臨編）は 2026-12-24 に開けた（9期の読めない行 0）／SD45〜SD47・CB05〜CB08（10期 神煌臨編）は 2026-12-24 に開けた（10期の読めない行 0）
 const setOf = no => String(no || "").split("-")[0];
 const isEra7Open = no => isEra7(no) && ERA7_OPEN.includes(setOf(no));
 // 期＝編（2026-12-20 ユーザー「烈火伝が7期、十二神皇編が8期、煌臨編が9期、以降は編が変わるごとに期が重なる」。knowledge/batspi-eras.md）
@@ -2493,7 +2524,7 @@ const isOldCard = no => isEra1(no) || isEra2(no) || isEra3(no) || isEra4(no) || 
 const FORMAT_POOL = {eternal: isEra1, eternal2: no => isEra1(no) || isEra2(no), eternal3: no => isEra1(no) || isEra2(no) || isEra3(no), eternal4: no => isEra1(no) || isEra2(no) || isEra3(no) || isEra4(no), eternal5: no => isEra1(no) || isEra2(no) || isEra3(no) || isEra4(no) || isEra5(no), eternal6: no => isEra1(no) || isEra2(no) || isEra3(no) || isEra4(no) || isEra56(no), eternal7: no => isEra1(no) || isEra2(no) || isEra3(no) || isEra4(no) || isEra56(no) || isEraArcOpen(no, 7)};
 // 先行実装（2026-12-24 ユーザー指示）：期の整備より先に、指定されたカードを最新の期（13期以降）で使えるようにする
 const EARLY = new Set("BS67-XV01 BS64-XV02 BS58-TCP05 BS65-XV02 BSC45-XV02 BS70-070 BS70-CX01 BS67-XV02 BS51-083 CB21-047 CB21-X05 CB23-047 LM19-02".split(" "));
-for (let n = 8; n <= 14; n++) FORMAT_POOL["eternal" + n] = no => isEra1(no) || isEra2(no) || isEra3(no) || isEra4(no) || isEra56(no) || isEraArcOpen(no, n) || (n >= 13 && EARLY.has(no));  // 8期＝十二神皇編…13期＝真・転醒編・14期＝契約編（累積）
+for (let n = 8; n <= 15; n++) FORMAT_POOL["eternal" + n] = no => isEra1(no) || isEra2(no) || isEra3(no) || isEra4(no) || isEra56(no) || isEraArcOpen(no, n) || (n >= 13 && EARLY.has(no));  // 8期＝十二神皇編…13期＝真・転醒編・14期＝契約編（累積）
 const isEternalFormat = fmt => !!fmt && Object.prototype.hasOwnProperty.call(FORMAT_POOL, fmt);
 const eternalReady = (no, fmt) => (FORMAT_POOL[fmt] || (n => isEra1(n) || isEra2(n)))(no);
 // 整備済みの面：読めない行（手動の窓・一部の文だけ手動）が無い
@@ -2510,7 +2541,7 @@ function normalize(eff, old = false, no = "") {
   if (/セット中/.test(t)) t = t.replace(/^(【セット中】(?:\[Lv[^\]]*\])?)[ \t]*\n(?=[^\n\[])/gm, "$1");  // 【セット中】だけの行は次の行につなぐ（ミラージュ。7期〜）
   if (/顕現/.test(t)) t = t.replace(/(\[フラッシュ\]《顕現[^\n》]*》『[^』\n]*』)\n(?=[^\n\[])/g, "$1");  // 顕現：見出しと本文をつなぐ
   if (/煌臨/.test(t)) {  // 煌臨：見出しと本文が別の行なのでつなぐ（［フラッシュ］《煌臨：…》『期間』／【煌臨中】［Lv］／［Lv］『煌臨時』）
-    t = t.replace(/(\[(?:フラッシュ|メイン)\]《(?:契約|[ＦF]契約|神|超|超雷|檀黎斗神)?煌臨[^\n》]*》?『[^』\n]*』)\n(?=[^\n\[])/g, "$1");  // ［メイン］・《神煌臨》なども（9期 担当 K）
+    t = t.replace(/(\[(?:フラッシュ|メイン)\]《(?:契約|裏契約|最終契約|[ＦF]契約|神|超|超雷|檀黎斗神)?煌臨[^\n》]*》?『[^』\n]*』)\n(?=[^\n\[])/g, "$1");  // ［メイン］・《神煌臨》なども（9期 担当 K）
     t = t.replace(/^((?:\s*(?:\[Lv[^\]]*\]|『[^』]*』|【[^】]*】|〔[^〕]*〕))+)\s*\n(?=[^\n\[])/gm, (m, h) => /煌臨|『/.test(h) && /\[Lv/.test(h) ? h.trim() : m);
   }
   t = t.replace(/(【[ＷW]?[ＵU]トリガー】)[ 　]+([［\[])/g, "$1$2");  // 6期 BS27-058・059：見出しの間の空白
@@ -4971,6 +5002,7 @@ function fixAbs(no, abs) {
 }
 let SPLIT_ON = false;  // splitRenyo は 6期のカードを読むときだけ（ほかの期の結果を変えない）
 function parseFace(f) {
+  if (f.no && f.no.startsWith("BS66") && f.effect) for (const m of f.effect.matchAll(/このカード\/スピリットは系統：((?:「[^」]+」\/?)+)を得る/g)) for (const x of m[1].matchAll(/「([^」]+)」/g)) if (!(f.families = f.families || []).includes(x[1])) f.families.push(x[1]);  // 15期 担当 BS66
   SPLIT_ON = !!f.no && (isEra7(f.no) || isEra6(f.no) || isEra5(f.no) || /カウント|煌臨|魂状態|顕現|ミラージュ/.test(f.effect || ""));  // 連用形で分ける読み方は5期・6期だけ
   try { return openHandSrc(f, openMayX(braveSides(f, wuTrig(fusedLv(f, markBoth(parseFace0(f))))))); } finally { SPLIT_ON = false; }
 }
@@ -16570,7 +16602,603 @@ const N14R_ALIAS = (ev, ev2, o) => Object.assign({kind: "event", zone: "hand", t
 FIX7C_14R["CB23-061"] = [[/2枚ドローした後、手札2枚を破棄するか/, () => { const a = N14R_ALIAS("destroyed_any", "vanished", {once: null, act: null}), b = N14R_ALIAS("bounced", null, {once: null, act: null}); a.ev.byOpAny = true; b.ev.byOp = true; b.ev.deckToo = true; return {extra: [a, b]}; }]];
 for (const no of ["CB25-CX01", "CB25-CX02", "CB25-CX03", "PC01-CX01", "PC02-CX01", "SD64-CX01", "SD65-CX01"]) (FIX7C_14R[no] = FIX7C_14R[no] || []).push([/魂状態のこのカードには《契約煌臨》できる/, N14W1SOULK]);
 for (const no of ["CB26-CX01", "CB26-CX02", "CB26-CX03", "CB26-CX04", "CB26-CX05", "CB26-CX06"]) FIX7C_14R[no] = [[/煌臨元のこのカードには《契約煌臨》できる/, N14W1SOULK], [/左右に1体ずつ《契約煌臨》できる/, N14R_BUDDY]];
-for (const t of [FIX7C_EARLY, FIX7C_W1, FIX7C_W2, FIX7C_W3, FIX7C_W4, FIX7C_W5, FIX7C_W6, FIX7C_8W1, FIX7C_8W2, FIX7C_8W3, FIX7C_8W4, FIX7C_8W5, FIX7C_8W6, FIX7C_8D, FIX7C_9K, FIX7C_9K2, FIX7C_9W1, FIX7C_9W2, FIX7C_9W3, FIX7C_9W4, FIX7C_9W5, FIX7C_9W6, FIX7C_9W7, FIX7C_9W8, FIX7C_10W1, FIX7C_10W2, FIX7C_10W3, FIX7C_10W4, FIX7C_10R, FIX7C_9D, FIX7C_11W1, FIX7C_11W2, FIX7C_11W3, FIX7C_11W4, FIX7C_11W5, FIX7C_11W6, FIX7C_11R, FIX7C_12W1, FIX7C_12W2, FIX7C_12W3, FIX7C_12W4, FIX7C_12W5, FIX7C_12W6, FIX7C_12R, FIX7C_13W1, FIX7C_13W2, FIX7C_13W3, FIX7C_14W1, FIX7C_14W2, FIX7C_14W3, FIX7C_14W4, FIX7C_14W5, FIX7C_14W6, FIX7C_14R]) for (const [no, v] of Object.entries(t)) FIX7C[no] = (FIX7C[no] || []).concat(v);
+// 15期 担当 BS64（tasks/20261206-個人-3/era15-BS64.md）。小道具の名前は …N15B64
+const FIX7C_15B64 = {};
+const N15B64 = (no, re, v) => (FIX7C_15B64[no] = FIX7C_15B64[no] || []).push([re, v]);
+const SN15B64 = (kind, steps, o) => () => Object.assign({kind, trig: null, ev: undefined, manual: undefined, noImpl: false, steps: steps.slice()}, o || {});  // 能力ごと差し替える
+const TN15B64 = (steps, o) => () => Object.assign({manual: undefined, noImpl: false, steps: steps.slice()}, o || {});  // 引き金はそのまま手順を差し替える
+const RN15B64 = (...rep) => ab => ({manual: undefined, noImpl: false, steps: (ab.steps || []).flatMap(s => s.op === "note" ? rep.flat() : [s])});  // 読めなかった所だけ差し替える
+const IN15B64 = (c, ...steps) => [{op: "if", c, skip: steps.flat().length}, ...steps.flat()];
+const MN15B64 = (what, ...steps) => [{op: "may", what, skip: steps.flat().length}, ...steps.flat()];
+const FN15B64 = (tgt, who, k, o) => Object.assign({op: "flag", tgt, who, k, dur: "static"}, o || {});
+const SELN15B64 = (who, type, n, f, o) => Object.assign({op: "sel", who, type, n, upto: false, chooser: "me", f: f || {}}, o || {});
+const ACTN15B64 = (what, tgt) => ({op: "act", what, tgt: tgt || "sel"});
+const HASN15B64 = name => ({t: "inclN14W1", f: {nameHas: name}, zones: ["field", "kou", "soul"]});
+for (const no of ["BS64-CX01", "BS64-CX02", "BS64-CX03"]) N15B64(no, /魂状態のこのカードには《契約煌臨》できる/, () => N14W1SOULK());
+for (const [no, n] of [["BS64-011", 5], ["BS64-026", 4], ["BS64-039", 4], ["BS64-055", 6]]) N15B64(no, /ソウルコアをトラッシュに置いたものとして《契約煌臨》できる/, SN15B64("static", [FN15B64("self", "me", "kouPaidAsN14W1", {c: {t: "cnt", who: "me", n, cmp: "ge"}})], {zone: "hand", lv: null}));
+for (const [no, n] of [["BS64-033", 3], ["BS64-035", 3], ["BS64-037", 5], ["BS64-081", 3], ["BS64-087", 5]]) N15B64(no, /「零契約」を持つ自分のスピリットが相手のライフを減らした.{1,3}、自分のカウント\d以上/, SN15B64("event", [...IN15B64({t: "cnt", who: "me", n, cmp: "ge"}, MN15B64("トラッシュのこのカードを手札に戻す", {op: "selSrc"}, ACTN15B64("bounce")))], {ev: {ev: "life_hit", subj: "mine", f: {fam: ["零契約"]}}, zone: "trash", once: "name", lv: null}));
+N15B64("BS64-074", /「ラオン」が《契約煌臨》した時、手札に戻せる/, SN15B64("event", [...MN15B64("トラッシュのこのカードを手札に戻す", {op: "selSrc"}, ACTN15B64("bounce"))], {ev: {ev: "contractKourinN14W1", subj: "mine", f: {nameHas: "ラオン"}}, zone: "trash", once: "name", lv: null}));
+N15B64("BS64-071", /《契約煌臨》した時、コストを支払わずに召喚できる/, SN15B64("event", [...MN15B64("このブレイヴをコストを支払わずに召喚する", {op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚", free: true})], {ev: {ev: "contractKourinN14W1", subj: "mine", f: {fam: ["零契約"], costMin: 5}}, zone: "hand", period: "お互いのアタックステップ", lv: null}));
+N15B64("BS64-020", /軽減シンボル2つを満たす/, SN15B64("static", [FN15B64("rule", "me", "redFillT2", {n: 2, colors: "赤紫緑白黄青", f: {nameHas: "花相棒フラウ"}})]));
+for (const no of ["BS64-044", "BS64-046"]) N15B64(no, /アタックでは減らない/, SN15B64("static", [FN15B64("rule", "both", "lifeGuardF", {f: {anyOf: [{lv: 1, kindIs: "spirit"}, {lv: 3, kindIs: "ultimate"}]}})], {period: "お互いのアタックステップ"}));
+const WHITEN15B64 = [{op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚", free: true}];
+const BURN15B64 = (ev, steps, o) => Object.assign({kind: "event", zone: "burst", trig: null, lv: null, period: null, pre: null, ev, steps: [{op: "may", what: "バーストを発動する", burst: true}, {op: "burstOpen"}, ...steps], manual: undefined, noImpl: false}, o || {});
+N15B64("BS64-019", /ボイドからコアを増やした時、コストを支払わずに召喚できる/, () => BURN15B64({ev: "cores_added", subj: "op", fromVoidN14W2: true}, WHITEN15B64, {burst: "相手が効果でボイドからコアを増やした時"}));
+const TSUIN15B64 = [...WHITEN15B64, {op: "count", what: "cnt", who: "me", per: 2}, {op: "coreTake", who: "op", from: ["fieldAll"], n: 2, to: "reserve"}, {op: "coreTake", who: "op", from: ["fieldAll"], n: 1, to: "reserve", mult: true}];
+N15B64("BS64-018", /自分のカウント2につき、この効果でリザーブに置くコアを/, TN15B64([{op: "may", what: "バーストを発動する", burst: true}, {op: "burstOpen"}, ...TSUIN15B64]));
+N15B64("BS64-018", /コスト6以上の自分のスピリットが《契約煌臨》した時、ただちに発動できる/, () => BURN15B64({ev: "contractKourinN14W1", subj: "mine", f: {costMin: 6}}, TSUIN15B64, {burst: "自分のコスト6以上のスピリットの《契約煌臨》"}));
+N15B64("BS64-009", /ブレイヴとの合体中、この効果でドローする枚数を/, TN15B64([{op: "may", what: "ドローする"}, {op: "draw", n: 1}, ...IN15B64({t: "self_f", f: {fused: true}}, {op: "draw", n: 1})]));
+N15B64("BS64-017", /1個になるようにリザーブに置ける/, TN15B64([...MN15B64("相手のスピリット1体のコアを1個になるようにする", SELN15B64("op", "spirit", 1, {coresMin: 2}), {op: "rmcore", tgt: "sel", until: 1, to: "reserve"}), ...MN15B64("1枚ドローする", {op: "draw", n: 1})]));
+N15B64("BS64-021", /効果で手札から召喚していた時、相手のスピリット1体を重疲労できる/, TN15B64([{op: "cnt", d: 1, who: "me"}, SELN15B64("me", "spirit", 1), {op: "addcore", from: "void", n: 1, to: "sel"}, ...IN15B64({t: "self_byfx"}, SELN15B64("op", "spirit", 1, {}, {upto: true}), ACTN15B64("heavy"))]));
+N15B64("BS64-022", /この効果によって相手は、バースト効果を発揮できない/, TN15B64([...IN15B64(HASN15B64("花相棒フラウ"), {op: "turnRule", r: {k: "noBurst", who: "op"}, text: "この効果の間、相手はバーストを発動できない"}), {op: "addcore", from: "void", n: 1, to: "self"}]));
+N15B64("BS64-025", /効果で手札から召喚していた時、このターン中/, RN15B64(IN15B64({t: "self_byfx"}, {op: "turnRule", r: {k: "noBurst", who: "op"}, text: "このターン中、相手はバーストを発動できない"})));
+N15B64("BS64-029", /効果で手札から召喚していた時、相手のトラッシュ/, RN15B64(IN15B64({t: "self_byfx"}, {op: "n15b64ExileOpTrash"})));
+N15B64("BS64-068", /「碧雷」を持つカードを破棄した時、相手の手札\/手元/, TN15B64([...MN15B64("自分の手札すべてを破棄する", {op: "discardAllN14W1", f: {fam: ["碧雷"]}}, ...IN15B64({t: "ctxW2", k: "hitN14"}, {op: "countOppN14W1", what: "handtemoto"}, {op: "draw", n: 1, mult: true}))]));
+N15B64("BS64-086", /「碧雷」を持つカードを破棄した時、相手のスピリット/, TN15B64([{op: "discardAllN14W1", f: {fam: ["碧雷"]}}, ...IN15B64({t: "ctxW2", k: "hitN14"}, {op: "count", what: "field", who: "op", type: "both", per: 1}, {op: "draw", n: 1, mult: true})]));
+const BACKN15B64 = [{op: "selSrc"}, ACTN15B64("bounce")];
+N15B64("BS64-001", /1コスト支払うことで.{0,2}手札に戻る/, SN15B64("event", [...IN15B64(HASN15B64("放浪者ダンのブレイドラ"), MN15B64("1コスト支払ってトラッシュのこのカードを手札に戻す", {op: "pay", n: 1, reds: []}, {op: "ifdid"}, ...BACKN15B64))], {ev: {ev: "start_main", subj: "me"}, zone: "trash", once: "name", lv: null}));
+N15B64("BS64-001", /この効果でコアを置いたスピリットは同じ状態でフィールドに残る/, SN15B64("static", [(() => { const f = T2STAYPAY("トラッシュのコア1個を置いて、同じ状態で残す？", [{op: "n15b64CoreTo", from: "trash", n: 1, uidFc: true}], {tgt: "all", f: {fam: ["刃契約"]}, state: "same"}); f.v.byOpW4 = true; f.v.from = ["destroy"]; f.v.via = "fx"; return f; })()]));
+N15B64("BS64-002", /コアは、?相手の効果で2個より少なくならない/, SN15B64("static", [FN15B64("self", "me", "coreFloorN", {v: 2}), FN15B64("all", "me", "coreFloorN", {v: 2, f: {color: "赤", nameHas: "ジークフリード"}})]));
+N15B64("BS64-003", /ターンに1回、手札\/魂状態の自分の「鷲相棒ガット」/, TN15B64([{op: "cnt", d: 1, who: "me"}, ...IN15B64({t: "uses_lt", key: "n15b64-003", n: 1}, {op: "gatherInclN14W1", f: {nameHas: "鷲相棒ガット"}, zones: ["hand", "soul"], n: 1, to: "summon"}, {op: "ifdid"}, {op: "useMark", key: "n15b64-003"})]));
+N15B64("BS64-004", /ソウルコア以外のコア2個までをリザーブに置く/, TN15B64([{op: "addcore", from: "trash", n: 2, to: "reserve"}]));
+N15B64("BS64-005", /手札が4枚になるまでドローする/, TN15B64([{op: "draw", until: 4}]));
+N15B64("BS64-007", /このミラージュを破棄することで/, SN15B64("static", [(() => { const f = T2STAYPAY("ミラージュを破棄して、コア1個を置いて疲労状態で残す？", [{op: "mirageDiscard", colors: ["赤", "紫", "緑", "白", "黄", "青"]}, {op: "n15b64CoreTo", from: "void", n: 1, uidFc: true}], {tgt: "all", f: {color: "赤", nameHas: "ジークフリード"}}); f.who = "me"; f.v.byOpW4 = true; f.v.via = "fx"; return f; })()], {setOn: true}));
+N15B64("BS64-008", /ソウルコア以外のコア5個までを/, TN15B64([{op: "n15b64TrashSpread", n: 5}, ...IN15B64({t: "uses_lt", key: "n15b64-008", n: 1}, ...IN15B64({t: "hand_le", n: 5}, ...IN15B64({t: "count", who: "me", type: "spirit", f: {bpMin: 10000}, min: 1}, MN15B64("2枚ドローする", {op: "draw", n: 2}, {op: "useMark", key: "n15b64-008"}))))]));
+N15B64("BS64-012", /自分のスピリットがアタックした時、セットできる/, SN15B64("event", [...IN15B64(HASN15B64("鷲相棒ガット"), MN15B64("トラッシュのこのカードをセットする", {op: "setMirageW3", self: true}))], {ev: {ev: "attack", subj: "mine", f: {bpMin: 12000}}, zone: "trash", once: "name", lv: null}));
+N15B64("BS64-012", /BP7000以下の相手のスピリット3体か/, TN15B64([{op: "may", what: "バーストを発動する", burst: true}, {op: "burstOpen"}, {op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚", free: true}, {op: "choice", q: "どちらを破壊する？", a: "BP7000以下を3体", b: "BP12000以上を1体", skipA: 3}, SELN15B64("op", "spirit", 3, {bpMax: 7000}), ACTN15B64("destroy"), {op: "jump", n: 2}, SELN15B64("op", "spirit", 1, {bpMin: 12000}), ACTN15B64("destroy")]));
+N15B64("BS64-014", /「創界神ククルカン」1枚を、コストを支払わずに配置できる/, TN15B64([...MN15B64("自分のデッキを上から4枚破棄する", {op: "selfmill", n: 4}), ...IN15B64({t: "n14w2SoulCount"}, {op: "turnRule", r: {k: "noBurst", who: "op"}, text: "これらの効果によって相手はバーストを発動できない"}), {op: "tsel", f: {names: ["創界神ククルカン"]}, type: "nexus", n: 1, upto: true}, {op: "summon", tgt: "sel", how: "配置", free: true}]));
+N15B64("BS64-014", /ソウルコアをカウントエリアに置ける。そうした時、ボイドからコア2個/, SN15B64("trigger", [...MN15B64("ソウルコアをカウントエリアに置く", {op: "n14w2SoulToCount"}, {op: "ifdid"}, {op: "addcore", from: "void", n: 2, to: "trash"})], {trig: ["start_main_self"]}));
+N15B64("BS64-015", /色を無色として扱い、コア3個以上/, TN15B64([{op: "n14w2Colorless"}, SELN15B64("op", "spirit", 1, {coresMin: 3, spu: true}, {upto: true}), ACTN15B64("destroy")]));
+N15B64("BS64-016", /「相棒武者オボロ」すべてを魂状態にできる/, TN15B64([{op: "turnTrig", ev: {ev: "destroyed_any", subj: "mine", srcMine: true}, steps: [{op: "n15b64KouToSoul", name: "相棒武者オボロ"}], text: "このターン中、自分の効果で破壊されたスピリットの煌臨元の「相棒武者オボロ」を魂状態にする"}], {setOn: true}));
+N15B64("BS64-016", /このスピリットをコストを支払わずにセットできる/, TN15B64([{op: "draw", n: 1}, ...IN15B64({t: "uses_lt", key: "n15b64-016", n: 1}, MN15B64("このカードをセットする", {op: "setMirageW3", self: true}, {op: "useMark", key: "n15b64-016"}))]));
+N15B64("BS64-023", /緑のブレイヴカード1枚か/, TN15B64([...IN15B64({t: "uses_lt", key: "n15b64-023", n: 1}, {op: "useMark", key: "n15b64-023"}, {op: "turnRule", r: {k: "noBurst", who: "op"}, text: "この効果の間、相手はバーストを発動できない"}, {op: "open", n: 4}, {op: "pick", f: {anyOf: [{color: "緑", kindIs: "brave"}, {fam: ["花契約"]}]}, type: null, n: 1, upto: true, to: "hand"}, {op: "rest", to: "deck_bottom"})]));
+N15B64("BS64-024", /ライフのコアすべてはトラッシュに置かれる/, RN15B64(IN15B64({t: "self_f", f: {fused: true}}, FN15B64("self", "me", "lifeToTrash", {dur: "battle"}))));
+N15B64("BS64-024", /ライフのコア2個をこのスピリットに置くことで/, TN15B64([...MN15B64("自分のライフのコア2個をこのスピリットに置いて、「花契約」すべてを回復させる", {op: "life", who: "me", n: 2, to: "self"}, {op: "ifdid"}, {op: "turnRule", r: {k: "noBurst", who: "me"}, text: "この効果の間、自分はバーストを発動できない"}, SELN15B64("me", "spirit", 1, {fam: ["花契約"]}, {all: true}), ACTN15B64("untap"))]));
+N15B64("BS64-026", /減ったコア1個につき、ボイドからコア1個を自分のライフに置く/, TN15B64([{op: "turnTrig", ev: {ev: "life_lost", subj: "me", byOp: true}, steps: [{op: "count", what: "evN", per: 1}, {op: "addcore", from: "void", n: 1, to: "life", mult: true}], text: "このターン中、相手によって自分のライフが減った時、減ったコア1個につきライフに1個置く"}]));
+N15B64("BS64-030", /「零相棒ウィズ」1体につき、自分のカウント\+1/, SN15B64("event", [{op: "cnt", d: 1, who: "me"}, {op: "countInclN14W1", f: {nameHas: "零相棒ウィズ"}, zones: ["field", "kou", "soul"], per: 1}, {op: "cnt", d: 1, who: "me", mult: true}], {ev: {ev: "destroyed_any", subj: "self", how: "相手の効果で"}}));
+const VRKN15B64 = HASN15B64("相棒無頼ヴリック");
+N15B64("BS64-032", /下の裏向きのカード1枚を破棄することで.{0,2}ボイドからコア1個をこのスピリットに/, TN15B64([...IN15B64({t: "uses_lt", key: "n15b64-032", n: 1}, ...IN15B64({t: "n14w3Under", n: 1}, MN15B64("下の裏向きのカード1枚を破棄して、コア1個を置く", {op: "n15b64Under", to: "trash"}, {op: "ifdid"}, {op: "addcore", from: "void", n: 1, to: "self"}, {op: "useMark", key: "n15b64-032"})))]));
+N15B64("BS64-032", /裏向きのカード1枚を相手に見せることで.{0,2}手札に加える/, TN15B64([...MN15B64("下の裏向きの「審判」/「銀零」を手札に加える", {op: "n15b64Under", to: "hand", f: {fam: ["審判", "銀零"]}})]));
+N15B64("BS64-035", /煌臨元を含む自分の「零相棒ウィズ」1体を回復させる/, RN15B64(IN15B64({t: "cnt", who: "me", n: 6, cmp: "ge"}, SELN15B64("me", "spirit", 1, {n14w3Buddy: "零相棒ウィズ", state: "tapped"}, {upto: true}), ACTN15B64("untap"))));
+N15B64("BS64-040", /相手のスピリット\/ネクサス1つをデッキの下に戻す/, RN15B64(IN15B64({t: "n14w3Under", n: 1}, MN15B64("下の裏向きのカード1枚を破棄して、相手のスピリット/ネクサスをデッキの下に戻す", {op: "n15b64Under", to: "trash"}, {op: "ifdid"}, SELN15B64("op", "both", 1), ACTN15B64("deck_bottom")))));
+N15B64("BS64-041", /このスピリットか系統：「零契約」を持つ自分のスピリット1体を回復させる/, TN15B64([...IN15B64({t: "uses_lt", key: "n15b64-041", n: 1}, SELN15B64("me", "spirit", 1, {anyOf: [{fam: ["零契約"]}, {nameHas: "マーキュル・ケルベロス"}], state: "tapped"}, {upto: true}), ACTN15B64("untap"), {op: "useMark", key: "n15b64-041"}), ...IN15B64({t: "self_f", f: {fused: true}}, SELN15B64("me", "spirit", 1), {op: "addcore", from: "void", n: 2, to: "sel"})]));
+N15B64("BS64-042", /このバースト発動時に減ったライフのコア1個につき/, RN15B64({op: "count", what: "evN", per: 1}, {op: "addcore", from: "void", n: 1, to: "life", mult: true}));
+N15B64("BS64-049", /手札\/魂状態の自分の「相棒猫フェルマ」1枚をコストを支払わずに召喚できる/, RN15B64({op: "gatherInclN14W1", f: {nameHas: "相棒猫フェルマ"}, zones: ["hand", "soul"], n: 1, to: "summon"}));
+N15B64("BS64-049", /相手のスピリット1体はアタック\/ブロックできない/, TN15B64([SELN15B64("op", "spirit", 1), FN15B64("sel", "me", "noAttack", {dur: "turn"}), FN15B64("sel", "me", "noBlock", {dur: "turn"})]));
+N15B64("BS64-051", /【AFO】を持つカードを破棄した時/, TN15B64([{op: "draw", n: 2}, {op: "hsel", f: {}, type: null, n: 2, upto: false}, ...IN15B64({t: "sel_f", f: {kw: "AFO"}}, {op: "turnRule", r: {k: "noBurst", who: "op"}, text: "この効果によって相手はバーストを発動できない"}), ACTN15B64("discard")]));
+N15B64("BS64-CX01", /このスピリットのコストを\+1する/, SN15B64("static", [FN15B64("self", "me", "cntCostN15B64")], {extra: [{kind: "event", trig: null, ev: {ev: "attack", subj: "op"}, kmoto: true, kmotoSelf: true, steps: MN15B64("手札の「緋炎」1枚を破棄して、BP15000以下の相手からライフが減らないようにする", {op: "hsel", f: {fam: ["緋炎"]}, type: null, n: 1, upto: false}, ACTN15B64("discard"), {op: "ifdid"}, {op: "lifeguard", f: {bpMax: 15000}, dur: "battle"})}]}));
+N15B64("BS64-CX03", /このスピリットのコストを\+1する/, SN15B64("static", [FN15B64("self", "me", "cntCostN15B64")]));
+N15B64("BS64-CX03", /このスピリットに《契約煌臨》した時/, SN15B64("event", [{op: "addcore", from: "void", n: 1, to: "self"}, {op: "oppBurstDiscardN14W1"}], {ev: {ev: "contractKourinN14W1", subj: "self"}, kmoto: true, kmotoSelf: true}));
+N15B64("BS64-CX02", /緑1色のスピリットカード\/ネクサスカード1枚を、コストを支払わずに/, RN15B64({op: "hsel", f: {color: "緑", nColors: 1, costLeSelf: true}, type: null, n: 1, upto: true}, {op: "summon", tgt: "sel", how: "召喚", free: true}));
+N15B64("BS64-022", /このスピリットをBP\+5000し、コスト\+1する/, SN15B64("static", [...IN15B64(HASN15B64("花相棒フラウ"), FN15B64("self", "me", "costPlus", {v: 1}), {op: "bpall", f: {names: ["∅"]}, orSelf: true, d: 5000}, ...IN15B64({t: "turn_of", who: "op"}, FN15B64("self", "me", "immuneOppSpN14W6")))]));
+N15B64("BS64-025", /ネクサス\/創界神ネクサスすべての効果は発揮されない/, SN15B64("static", [...IN15B64(HASN15B64("花相棒フラウ"), FN15B64("rule", "op", "silenceNx"))]));
+N15B64("BS64-044", /次の自分のスタートステップまで、相手のネクサス/, TN15B64([...IN15B64(HASN15B64("相棒猫フェルマ"), ...IN15B64({t: "n14w3Summons", n: 2}, {op: "nxMuteN14W1", god: true}))]));
+N15B64("BS64-050", /BP-12000し、BP0になったときデッキの下/, TN15B64([SELN15B64("op", "spirit", 3, {spu: true}, {upto: true}), {op: "bp", tgt: "sel", d: -12000, dur: "turn"}, ...IN15B64({t: "sel_ge", n: 1}, {op: "selBp0"}, ACTN15B64("deck_bottom")), ...IN15B64({t: "count", who: "op", type: "spirit", f: {}, min: 1}, MN15B64("このステップを終了する", {op: "endMain"}))]));
+N15B64("BS64-050", /そのスピリット1体は相手の効果を受けない/, SN15B64("event", [{op: "selev"}, FN15B64("sel", "me", "armor", {v: "赤紫緑白黄青", dur: "turn"})], {ev: {ev: "summoned", ev2: "kourin", subj: "mine", f: {fam: ["金雲"], notSelf: true}}}));
+N15B64("BS64-052", /フィールドから手札\/デッキに戻らない/, SN15B64("static", [FN15B64("self", "me", "noOpHeavyN14W2"), FN15B64("self", "me", "noFxReturnW3")], {kmoto: true, kmotoSelf: true}));
+N15B64("BS64-053", /「WBS」すべてのLvを1つ上/, SN15B64("static", [FN15B64("all", "me", "lvAs", {v: "up", f: {nameHas: "WBS"}})], {period: "自分のアタックステップ"}));
+N15B64("BS64-057", /自分のカウント以下のコストの相手のスピリット\/アルティメット2体を破壊する/, SN15B64("trigger", [SELN15B64("op", "spirit", 2, {spu: true, costLeCountN14W6: true}), ACTN15B64("destroy")], {trig: ["attack"], kmoto: true, kmotoSelf: true}));
+N15B64("BS64-057", /相手はマジックカード\/【アクセル】を使用できない/, TN15B64([{op: "turnRule", r: {k: "magicRule", who: "op", v: {all: true}}, text: "このバトル中、相手はマジックカード/【アクセル】を使用できない"}]));
+N15B64("BS64-058", /この「指定アタック」は相手の効果では防げない/, RN15B64());
+N15B64("BS64-059", /トラッシュのソウルコア以外のコア1個を自分のライフに置ける/, RN15B64(IN15B64({t: "uses_lt", key: "n15b64-059", n: 1}, MN15B64("トラッシュのコア1個を自分のライフに置く", {op: "addcore", from: "trash", n: 1, to: "life"}, {op: "useMark", key: "n15b64-059"}))));
+N15B64("BS64-060", /色を無色として扱い、コア3個以上の相手のスピリット2体/, TN15B64([{op: "n14w2Colorless"}, SELN15B64("op", "spirit", 2, {coresMin: 3}), ACTN15B64("destroy")]));
+N15B64("BS64-060", /相手のスピリットのコア1個をトラッシュに置かなければブロックできない/, TN15B64([{op: "blockTaxT2", what: "spCore"}]));
+const CNT15B64 = n => ({t: "cnt", who: "me", n, cmp: "ge"});
+const NOB15B64 = (who, text) => ({op: "turnRule", r: {k: "noBurst", who}, text});
+const GATT15B64 = HASN15B64("鷲相棒ガット"), FLAU15B64 = HASN15B64("花相棒フラウ"), FELM15B64 = HASN15B64("相棒猫フェルマ");
+N15B64("BS64-011", /相手は効果でアタックステップを終了できない/, SN15B64("static", IN15B64({t: "count", who: "me", type: "spirit", f: {bpMin: 10000}, min: 1}, FN15B64("rule", "op", "noEndAttack")), {period: "自分のアタックステップ"}));
+N15B64("BS64-013", /「血晶」を持つ自分のスピリットが自分か相手の効果でフィールドを離れる/, SN15B64("event", MN15B64("手札の「血晶」のスピリットを召喚する", {op: "hsel", f: {fam: ["血晶"]}, type: "spirit", n: 1, upto: false}, {op: "summon", tgt: "sel", how: "召喚"}), {ev: {ev: "destroyed_any", subj: "mine", f: {fam: ["血晶"]}, how: "効果で"}, once: true}));
+N15B64("BS64-013", /「コア以下破壊効果」の上限を\+1する/, SN15B64("static", IN15B64(HASN15B64("相棒武者オボロ"), FN15B64("rule", "me", "coreKillPlusN15B64", {v: 1}))));
+N15B64("BS64-018", /相手のスピリット\/アルティメットを消滅\/破壊した時、2枚ドロー/, SN15B64("event", MN15B64("2枚ドローする", {op: "draw", n: 2}), {ev: {ev: "destroyed_any", ev2: "vanished", subj: "op"}, once: true}));
+N15B64("BS64-021", /このバトル中、相手は、バースト効果を発揮できない/, RN15B64(NOB15B64("op", "このバトル中、相手はバーストを発動できない")));
+N15B64("BS64-028", /手札にあるこのカードは、自分の緑のブレイヴがある/, SN15B64("activated", IN15B64({t: "count", who: "me", type: "brave", f: {color: "緑"}, min: 1}, {op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚"}, {op: "ifdid"}, {op: "gatherInclN14W1", f: {nameHas: "花相棒フラウ"}, zones: ["hand", "soul", "kou"], n: 9, to: "summon"}), {zone: "hand", act: ["フラッシュ"], period: "お互いのアタックステップ"}));
+N15B64("BS64-028", /自分のブレイヴを好きなだけ合体\/分離できる/, TN15B64(MN15B64("ブレイヴを合体させる", {op: "sel", who: "me", type: "brave", n: 1, upto: true, chooser: "me", f: {}}, {op: "fuseTo", from: "sel"})));
+N15B64("BS64-036", /【早撃】で破棄されたこのカードは、コストを支払わずに召喚できる/, SN15B64("event", IN15B64({t: "n14w3Thrown"}, MN15B64("このカードをコストを支払わずに召喚する", {op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚", free: true})), {zone: "trash", lv: null, ev: {ev: "n14w3Fire", subj: "me"}}));
+N15B64("BS64-036", /「銀零」を持つミラージュカード1枚を、コストを支払わずにセットできる/, TN15B64([{op: "n14w3Load", n: 1}, {op: "ifdid"}, {op: "hsel", f: {fam: ["銀零"], textRe: "［ミラージュ|\\[ミラージュ"}, type: null, n: 1, upto: true}, {op: "setMirageW3"}]));
+N15B64("BS64-037", /残ったカードはデッキの下に戻す/, ab => ({steps: (ab.steps || []).flatMap(s => s.op === "rest" ? [...IN15B64({t: "self_lv", min: 2}, {op: "pick", f: {fam: ["銀零"], costMax: 4}, type: null, n: 1, upto: true, to: "hand"}), s] : [s])}));
+N15B64("BS64-037", /オープンされた系統：「銀零」を持つコスト4以下/, SN15B64("static", []));
+N15B64("BS64-043", /このミラージュ以外で自分が【早撃】を発揮した時/, SN15B64("event", [{op: "n15b64GodVoid", n: 3}], {ev: {ev: "n14w3Fire", subj: "me"}, setOn: true, period: "相手のアタックステップ"}));
+N15B64("BS64-043", /【早撃：1】/, SN15B64("static", []));
+N15B64("BS64-043", /このミラージュをコストを支払わずに召喚する/, SN15B64("activated", [{op: "n14w3Fire", n: 1, may: false}, {op: "ifdid"}, {op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚", free: true}], {act: ["フラッシュ"], period: "相手のアタックステップ", setOn: true}));
+N15B64("BS64-045", /黄シンボル1つを追加できる/, TN15B64([{op: "count", what: "field", who: "me", type: "nexus", f: {kw: "華"}, per: 3}, {op: "n15b64SymAdd"}]));
+N15B64("BS64-045", /【華】を持つマジックカード1枚のメイン\/フラッシュ効果/, TN15B64(MN15B64("手札の【華】マジックを使う", {op: "hsel", f: {kw: "華", kindIs: "magic"}, type: null, n: 1, upto: false}, {op: "usemagic", timing: "auto"})));
+N15B64("BS64-047", /軽減シンボルすべてを満たして召喚できる/, SN15B64("activated", IN15B64({t: "attacker_f", f: {costMin: 6}}, ...IN15B64({t: "inclN14W1", f: {anyOf: ["テラード", "オボロ", "ガタル", "ヴリック", "フェルマ", "ラオン"].map(n => ({nameHas: n}))}, zones: ["field", "kou", "soul"]}, FN15B64("rule", "me", "redFillT2", {n: 6, colors: "赤紫緑白黄青", f: {names: ["審判獣ジャッジフィンクス"]}, dur: "turn"}), {op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚"}, {op: "ifdid"}, {op: "addcore", from: "void", n: 1, to: "life"})), {zone: "hand", act: ["フラッシュ"], period: "相手のアタックステップ", once: "name"}));
+N15B64("BS64-048", /このスピリットは2回召喚したものとして扱う/, RN15B64());
+N15B64("BS64-048", /そのカードに軽減シンボル黄を与える/, SN15B64("activated", IN15B64({t: "n14w3Summons", n: 3}, {op: "act", what: "tap", tgt: "self"}, {op: "ifdid"}, {op: "turnRule", r: {k: "redFillT2", who: "me", n: 1, colors: "黄", f: {fam: ["金雲"]}}, text: "このターン、「金雲」の軽減シンボル黄を1つ満たす"}), {act: ["メイン"], period: "自分のメインステップ"}));
+N15B64("BS64-052", /自分のスピリットの効果で自分の手札が増えた時、相手は/, SN15B64("static", [FN15B64("rule", "me", "drawMuteFamN14W1", {f: {fam: ["王契約"]}})]));
+N15B64("BS64-054", /この効果で系統：「審判」を持つネクサスを配置した時/, RN15B64(IN15B64({t: "sel_f", f: {fam: ["審判"]}}, SELN15B64("op", "spirit", 1, {costTopN14W6: true}), ACTN15B64("destroy"))));
+N15B64("BS64-056", /トラッシュに置くかわりに、コスト5として召喚できる/, SN15B64("event", MN15B64("コスト5として召喚する", {op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚", fixCost: 5}), {zone: "trash", once: "name", lv: null, ev: {ev: "hand_discarded", subj: "self"}}));
+N15B64("BS64-062", /自分のメインステップに破棄することで/, SN15B64("activated", [{op: "selSrc"}, ACTN15B64("discard"), {op: "gatherInclN14W1", f: {nameHas: "相棒魔卿ジャバド"}, zones: ["soul"], n: 1, to: "summon"}], {zone: "hand", act: ["メイン"]}));
+N15B64("BS64-062", /セットしている系統：「邪神」を持つ自分のバースト1つをただちに発動させる/, TN15B64(IN15B64({t: "uses_lt", key: "n15b64-062", n: 1}, IN15B64({t: "self_cores_ge", n: 1}, MN15B64("コア1個をトラッシュに置いて、バーストを発動する", {op: "rmcore", tgt: "self", n: 1, to: "trash"}, {op: "burstForce", reveal: false, f: {fam: ["邪神"]}}, {op: "useMark", key: "n15b64-062"})))));
+N15B64("BS64-063", /破壊した相手のスピリット\/アルティメット\/ネクサスの効果を発揮させない/, SN15B64("static", IN15B64(GATT15B64, FN15B64("rule", "me", "noDestroyTrigN14W2")), {period: "自分のターン"}));
+N15B64("BS64-064", /系統：「緋炎」を持つ自分の効果で破棄された時、召喚できる/, SN15B64("event", MN15B64("このブレイヴを召喚する", {op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚"}, {op: "ifdid"}, {op: "cnt", d: 1, who: "me"}), {zone: "trash", once: "name", lv: null, ev: {ev: "hand_discarded", subj: "self"}}));
+N15B64("BS64-065", /「テラード」との合体中、ブロックされなかった時/, TN15B64(IN15B64({t: "uses_lt", key: "n15b64-065", n: 1}, {op: "addcore", from: "trash", n: 2, to: "self"}, {op: "useMark", key: "n15b64-065"})));
+N15B64("BS64-066", /系統：「血晶」を持つ自分のスピリットの効果で自分のスピリットを破壊した時、召喚できる/, SN15B64("event", MN15B64("このブレイヴを召喚する", {op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚"}), {zone: "hand", once: "name", lv: null, ev: {ev: "destroyed_any", subj: "mine", srcMine: true, srcF: {fam: ["血晶"]}}, extra: [{kind: "event", zone: "trash", trig: null, lv: null, once: "name", ev: {ev: "destroyed_any", subj: "mine", srcMine: true, srcF: {fam: ["血晶"]}}, steps: MN15B64("トラッシュのこのブレイヴを召喚する", {op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚"})}]}));
+N15B64("BS64-067", /自分の「花相棒フラウ」すべてと煌臨元に/, TN15B64([{op: "addcore", from: "void", n: 1, to: "reserve"}, SELN15B64("me", "spirit", 1, {n14w3Buddy: "花相棒フラウ"}, {all: true}), {op: "addcore", from: "void", n: 1, to: "sel"}, ...IN15B64({t: "self_byfx"}, SELN15B64("op", "spirit", 1, {state: "tapped"}, {upto: true}), ACTN15B64("deck_bottom"))]));
+N15B64("BS64-069", /そのスピリットと同じ状態で合体できる/, TN15B64([{op: "fuseTo", from: "self"}]));
+N15B64("BS64-070", /ボイドからコア1個を系統：「銀零」を持つ自分のスピリット\/ネクサスに置く/, RN15B64({op: "sel", who: "me", type: "both", n: 1, upto: false, chooser: "me", f: {fam: ["銀零"]}}, {op: "addcore", from: "void", n: 1, to: "sel"}));
+N15B64("BS64-072", /【早撃】で破棄されたこのカードは手札に加えられる/, SN15B64("event", IN15B64({t: "n14w3Thrown"}, MN15B64("このカードを手札に加える", {op: "selSrc"}, ACTN15B64("bounce"))), {zone: "trash", lv: null, ev: {ev: "n14w3Fire", subj: "me"}}));
+N15B64("BS64-072", /下に置ける。または/, TN15B64([{op: "choice", q: "どちらを行う？", a: "デッキの上1枚を下に置く", b: "下の「審判」/「銀零」を手札に加える", skipA: 2}, {op: "n14w3Load", n: 1}, {op: "jump", n: 1}, {op: "n15b64Under", to: "hand", f: {fam: ["審判", "銀零"]}}]));
+N15B64("BS64-073", /^【セット中】\[フラッシュ\]$/, SN15B64("static", []));
+N15B64("BS64-073", /相手のスピリット1体をLv1として扱う/, SN15B64("activated", MN15B64("手札の「金雲」1枚を破棄して、相手のスピリット1体をLv1にする", {op: "hsel", f: {fam: ["金雲"]}, type: null, n: 1, upto: false}, ACTN15B64("discard"), {op: "ifdid"}, SELN15B64("op", "spirit", 1), FN15B64("sel", "me", "lvAs", {v: 1, dur: "turn"})), {act: ["フラッシュ"], setOn: true}));
+N15B64("BS64-073", /BP-3000でき、BP0になったとき破壊する/, TN15B64([SELN15B64("op", "spirit", 1, {}, {upto: true}), {op: "bp", tgt: "sel", d: -3000, dur: "turn"}, {op: "selBp0"}, ACTN15B64("destroy")]));
+N15B64("BS64-075", /自分のブレイヴが召喚された時、自分のカウント\+1/, SN15B64("event", [{op: "cnt", d: 1, who: "me"}, ...IN15B64({t: "hand_le", n: 5}, MN15B64("1枚ドローする", {op: "draw", n: 1}))], {ev: {ev: "brave_summoned", subj: "mine"}, once: true}));
+N15B64("BS64-075", /フラッシュタイミング以外で手札のカードを使用した時/, SN15B64("event", IN15B64(GATT15B64, MN15B64("3枚ドローする", {op: "draw", n: 3})), {ev: {ev: "magic", subj: "opMagic", flash: false}, period: "自分のターン"}));
+N15B64("BS64-076", /【龍皇覚醒】1つを/, SN15B64("activated", MN15B64("手札1枚を破棄して【龍皇覚醒】を発揮する", {op: "hsel", f: {}, type: null, n: 1, upto: false}, ACTN15B64("discard"), {op: "ifdid"}, {op: "n15b64Kakusei"}), {act: ["フラッシュ"], period: "自分のアタックステップ", setOn: true, once: "name"}));
+N15B64("BS64-077", /相手のスピリットのコア1個をトラッシュに置ける/, SN15B64("event", IN15B64(HASN15B64("相棒魔卿ジャバド"), MN15B64("相手のスピリットのコア1個をトラッシュに置く", SELN15B64("op", "spirit", 1), {op: "rmcore", tgt: "sel", n: 1, to: "trash"})), {ev: {ev: "life_lost", subj: "me"}, period: "相手のアタックステップ"}));
+N15B64("BS64-077", /シンボルは赤\/紫\/緑\/白\/黄\/青としても扱う/, SN15B64("static", [FN15B64("self", "me", "symAs", {v: "赤紫緑白黄青"})]));
+N15B64("BS64-079", /1枚ドローするかわりに、減ったコア1個につき/, TN15B64([...IN15B64(FLAU15B64, {op: "count", what: "evN", per: 1}, MN15B64("減ったコアの数だけドローする", {op: "draw", n: 1, mult: true}), {op: "jump", n: 2}), ...MN15B64("1枚ドローする", {op: "draw", n: 1})]));
+N15B64("BS64-081", /手札が増えたとき6枚以上なら、そのステップを終了させる/, SN15B64("event", IN15B64({t: "hand_ge", n: 6, who: "op"}, {op: "endMain"}), {ev: {ev: "hand_up", subj: "op"}, period: "相手のターン"}));
+N15B64("BS64-081", /相手の緑\/白\/黄の効果を受けない/, SN15B64("static", [FN15B64("self", "me", "armor", {v: "緑白黄"})]));
+N15B64("BS64-082", /コスト3\/6\/9のスピリットカードを使用できず/, SN15B64("static", IN15B64(FELM15B64, FN15B64("rule", "op", "n15b64No369")), {period: "自分のメインステップ"}));
+N15B64("BS64-082", /自分のカウントが増えた時、Lv1の相手のスピリット1体をデッキの下/, SN15B64("event", IN15B64({t: "uses_lt", key: "n15b64-082", n: 1}, MN15B64("Lv1の相手のスピリット1体をデッキの下に戻す", SELN15B64("op", "spirit", 1, {lv: 1}), ACTN15B64("deck_bottom"), {op: "useMark", key: "n15b64-082"})), {ev: {ev: "countUpSrcN14W1", subj: "mine", f: {fam: ["金雲"]}}, period: "自分のターン"}));
+N15B64("BS64-083", /ネクサス1つを指定する。それのコア2個をボイドに置く/, SN15B64("event", [{op: "n15b64GodVoid", n: 2}], {ev: {ev: "attack", subj: "mine", f: {fam: ["王契約"]}}, period: "お互いのアタックステップ"}));
+N15B64("BS64-083", /このネクサスを疲労させることで.{0,2}このバトル中、自分のライフは減らない/, TN15B64(IN15B64({t: "inclN14W1", f: {color: "青", contract: true}, zones: ["kou"]}, {op: "act", what: "tap", tgt: "self"}, {op: "ifdid"}, {op: "lifeguard", dur: "battle"})));
+N15B64("BS64-085", /「邪神」を持つアルティメットカード1枚を召喚\/《煌臨》する/, TN15B64([{op: "tsel", f: {fam: ["邪神"], kindIs: "ultimate"}, type: null, n: 1, upto: false}, ...IN15B64({t: "step_attack", who: "me"}, {op: "summon", tgt: "sel", how: "召喚", free: true}, {op: "jump", n: 1}), {op: "summon", tgt: "sel", how: "召喚"}]));
+N15B64("BS64-087", /裏向きで手元に置く/, TN15B64([{op: "countInclN14W1", f: {contract: true}, zones: ["field"], per: 1}, {op: "n15b64Barrier"}]));
+N15B64("BS64-088", /1枚ドローするか、自分の手札にある系統：「金雲」/, RN15B64({op: "choice", q: "どちらを行う？", a: "1枚ドロー", b: "「金雲」のスピリット（コスト5以下）を召喚", skipA: 2}, {op: "draw", n: 1}, {op: "jump", n: 2}, {op: "hsel", f: {fam: ["金雲"], costMax: 5}, type: "spirit", n: 1, upto: true}, {op: "summon", tgt: "sel", how: "召喚", free: true}));
+N15B64("BS64-088", /BP-3000し、BP0になったとき手札に戻す/, TN15B64([SELN15B64("op", "spirit", 1, {spu: true}), {op: "bp", tgt: "sel", d: -3000, dur: "turn"}, {op: "selBp0"}, ACTN15B64("bounce")]));
+N15B64("BS64-X01", /スピリット\/アルティメット合計5体までを破壊でき/, TN15B64(IN15B64({t: "uses_lt", key: "n15b64-X01", n: 1}, {op: "useMark", key: "n15b64-X01"}, {op: "sel", who: "any", type: "spirit", n: 5, upto: true, chooser: "me", f: {coresMax: 5, spu: true, notSelf: true}}, ACTN15B64("destroy"), {op: "n15b64Kill3Life"})));
+N15B64("BS64-X01", /相手のスピリット\/アルティメットを対象にする効果は相手の効果では防げない/, SN15B64("static", [FN15B64("rule", "me", "pierceOnlyArmN14W2", {srcF: {fam: ["審判", "血晶"]}})]));
+N15B64("BS64-X02", /「金雲」\/「雲契約」\/「数契約」を得る/, SN15B64("static", [FN15B64("self", "me", "famAs", {v: "金雲"}), FN15B64("self", "me", "famAs", {v: "雲契約"}), FN15B64("self", "me", "famAs", {v: "数契約"})]));
+N15B64("BS64-X02", /自分のカウント6以上なら、この効果によって相手は、バースト効果を発揮できない/, TN15B64([...IN15B64(CNT15B64(6), NOB15B64("op", "この効果によって相手はバーストを発動できない")), {op: "addcore", from: "void", n: 1, to: "life"}]));
+N15B64("BS64-X02", /次の自分のスタートステップまで、相手のネクサス/, TN15B64(MN15B64("ライフのコア1個を自分のスピリットに置く", SELN15B64("me", "spirit", 1), {op: "life", who: "me", n: 1, to: "sel"}, {op: "ifdid"}, {op: "nxMuteN14W1", god: true})));
+N15B64("BS64-X03", /フィールド以外で効果発揮中の相手の効果1つを無効にできる/, TN15B64(MN15B64("黄1色のカード2枚を手札に戻す", {op: "tsel", f: {color: "黄", nColors: 1}, type: null, n: 2, upto: false}, ACTN15B64("bounce"))));
+N15B64("BS64-X03", /手札\/手元のコストが奇数のカードを使用できない/, SN15B64("static", IN15B64({t: "n14w3Summons", n: 4}, FN15B64("rule", "both", "n15b64NoOdd")), {period: "自分のアタックステップ"}));
+N15B64("BS64-X04", /お互いのデッキを上から3枚オープンできる/, TN15B64([{op: "n15b64DrawLock"}]));
+N15B64("BS64-X04", /契約煌臨中ではない相手のスピリット\/アルティメット1体を破壊する/, TN15B64([{op: "count", what: "cnt", who: "me", per: 5}, SELN15B64("op", "spirit", 1, {spu: true, noKou: true}, {nMult: true}), ACTN15B64("destroy")]));
+N15B64("BS64-X05", /コスト（3\+自分のカウント）以下/, () => BURN15B64({ev: "destroyed_any", subj: "mine", byOp: true}, [NOB15B64("op", "この効果によって相手はバーストを発動できない"), SELN15B64("op", "spirit", 3, {spu: true, costLeCount3N15B64: true}, {upto: false}), ACTN15B64("destroy"), {op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚", free: true}], {burst: "相手によって自分のスピリットがフィールドを離れた後"}));
+N15B64("BS64-080", /この効果で合体スピリットが回復した時/, RN15B64(IN15B64({t: "sel_f", f: {fused: true}}, SELN15B64("op", "spirit", 1, {spu: true}, {upto: true}), ACTN15B64("bounce"))));
+N15B64("BS64-X05", /この効果によってお互い、効果\/バースト効果を発揮できない/, RN15B64(NOB15B64("both", "この効果の間、お互いバーストを発動できない")));
+N15B64("BS64-X06", /トリプルヒット：3回以上ヒットしたら/, TN15B64([{op: "count", what: "uhit", per: 1}, {mult: true, op: "coreTake", who: "op", from: ["fieldAll"], n: 2, to: "trash"}, ...IN15B64({t: "mult", min: 3}, {op: "n15b64HandSp3"}), ...IN15B64({t: "mult", min: 4}, FN15B64("self", "me", "symSet", {v: ["極", "極", "極", "極"], dur: "turn"}))]));
+N15B64("BS64-X07", /対象と合体した時、次の効果を発揮できる。■このスピリットが最高Lv/, SN15B64("event", MN15B64("最高Lvになるようにボイドからコアを置く", {op: "n15b64GameOnce", key: "X07"}, {op: "ifdid"}, {op: "n15b64MaxLv"}), {ev: {ev: "fused", subj: "self"}, lv: null}));
+N15B64("BS64-X07", /このスピリットの「破壊効果」は相手の効果では防げない/, SN15B64("static", IN15B64(CNT15B64(6), FN15B64("self", "me", "n14w5Pierce")), {period: "自分のターン"}));
+N15B64("BS64-X08", /対象と合体した時、次の効果を発揮できる。■自分はデッキの下から3枚/, SN15B64("event", MN15B64("デッキの下からドローする", {op: "n15b64GameOnce", key: "X08"}, {op: "ifdid"}, {op: "draw", n: 3, bottom: true}, ...IN15B64({t: "life_ge", n: 7}, {op: "draw", n: 2, bottom: true})), {ev: {ev: "fused", subj: "self"}, lv: null}));
+N15B64("BS64-X08", /「疲労効果」と「除外効果」は相手の効果では防げない/, TN15B64(IN15B64(CNT15B64(6), FN15B64("self", "me", "pierceTapW2", {dur: "battle"}))));
+N15B64("BS64-X09", /対象と合体した時、次の効果を発揮できる。■4枚ドロー/, SN15B64("event", MN15B64("4枚ドローして手札2枚を破棄する", {op: "n15b64GameOnce", key: "X09"}, {op: "ifdid"}, {op: "drawNoNxN14W1", n: 4}, {op: "hsel", f: {}, type: null, n: 2, upto: false}, ACTN15B64("discard")), {ev: {ev: "fused", subj: "self"}, lv: null}));
+N15B64("BS64-X09", /「零契約」を持つスピリットとの合体中、自分のカウント7以上/, TN15B64(IN15B64({t: "uses_lt", key: "n15b64-X09", n: 1}, IN15B64({t: "self_f", f: {fam: ["零契約"], fused: true}}, IN15B64(CNT15B64(7), MN15B64("このスピリットを回復させる", {op: "act", what: "untap", tgt: "self"}, {op: "useMark", key: "n15b64-X09"}))))));
+N15B64("BS64-XV01", /自分のカウントエリア\/スピリットのコア2個をこのスピリットに置ける/, TN15B64(IN15B64({t: "uses_lt", key: "n15b64-XV01", n: 1}, {op: "n15b64CntCores", n: 2}, {op: "ifdid"}, {op: "useMark", key: "n15b64-XV01"}, {op: "act", what: "untap", tgt: "self"}, SELN15B64("op", "spirit", 1, {spu: true, bpHighOp: true}, {upto: true}), ACTN15B64("destroy"), SELN15B64("op", "nexus", 1, {}, {upto: true}), ACTN15B64("destroy"))));
+N15B64("BS64-XV01", /1コスト支払うことで.{0,2}相手のライフのコア1個をトラッシュに置く/, SN15B64("event", IN15B64({t: "self_f", f: {fused: true}}, MN15B64("1コスト支払って相手のライフのコア1個をトラッシュに置く", {op: "pay", n: 1, reds: []}, {op: "ifdid"}, {op: "life", n: 1, to: "trash"})), {ev: {ev: "destroyed_any", subj: "op", srcMine: true}, period: "自分のアタックステップ"}));
+N15B64("BS64-XV03", /ソウルコア以外のコアを移動できない/, SN15B64("static", [FN15B64("rule", "op", "n14w5NoMove"), FN15B64("rule", "me", "lifeCoreToTrashN15B64")], {period: "自分のアタックステップ"}));
+N15B64("BS64-XV03", /疲労状態の相手のスピリット\/アルティメット3体までをゲームから除外/, TN15B64([{op: "sel", who: "op", type: "spirit", n: 3, upto: true, chooser: "me", f: {spu: true, state: "tapped", bpLeSelf: true}}, {op: "n15b64Exile"}]));
+N15B64("BS64-XV04", /そのコスト以上の自分のスピリット1体を破壊することで/, SN15B64("event", MN15B64("コスト以上の自分のスピリット1体を破壊して、相手のマジックを無効にする", SELN15B64("me", "spirit", 1, {costMin: 3}), ACTN15B64("destroy"), {op: "ifdid"}, {op: "negateOpMagicN14W4"}), {ev: {ev: "magic", subj: "opMagic"}}));
+N15B64("BS64-XV05", /1コスト支払って召喚できる。そうした時、自分のカウント\+1/, SN15B64("activated", [{op: "gatherInclN14W1", f: {nameHas: "相棒猫フェルマ"}, zones: ["hand", "soul", "kou"], n: 1, to: "summon", fixCost: 1}, {op: "ifdid"}, {op: "cnt", d: 1, who: "me"}], {act: ["メイン"], period: "自分のメインステップ", setOn: true, once: "name"}));
+N15B64("BS64-XV05", /^［フラッシュ］$|^【セット中】［フラッシュ］$|^\[フラッシュ\]$|^【セット中】\[フラッシュ\]$/, SN15B64("static", []));
+N15B64("BS64-XV05", /このミラージュは、相手のネクサスがあるなら、召喚できる/, SN15B64("activated", IN15B64({t: "count", who: "op", type: "nexus", f: {}, min: 1}, {op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚"}), {act: ["フラッシュ"], setOn: true}));
+N15B64("BS64-XV05", /相手のネクサス\/ミラージュ1枚につき、効果の記述を持つ/, TN15B64([{op: "count", what: "field", who: "op", type: "nexus", per: 1}, {op: "sel", who: "op", type: "spirit", n: 1, nMult: true, upto: true, chooser: "me", f: {spu: true, notVanilla: true}}, ACTN15B64("bounce")]));
+// 15期 BS64 ここまで
+// ===== 15期 担当 BS66（定義はこの表に足す。部品は engine.js の「15期 担当 BS66」・test_era15_BS66.js）=====
+const N15B66 = (kind, steps, o) => () => Object.assign({kind, trig: null, ev: undefined, manual: undefined, noImpl: false, steps: steps.slice()}, o || {});
+const N15B66ST = (steps, o) => N15B66("static", steps, o);
+const N15B66EV = (ev, steps, o) => N15B66("event", steps, Object.assign({ev}, o || {}));
+const N15B66AC = (steps, o) => N15B66("activated", steps, o);
+const N15B66T = (steps, o) => () => Object.assign({steps: steps.slice(), manual: undefined, noImpl: false}, o || {});  // 読めた引き金はそのまま、手順を差し替える
+const N15B66F = (tgt, k, o) => Object.assign({op: "flag", tgt, k, dur: "static"}, o || {});
+const N15B66R = (k, o) => N15B66F("rule", k, Object.assign({who: "me"}, o || {}));
+const N15B66SEL = (who, type, n, f, o) => Object.assign({op: "sel", who, type, n, upto: false, chooser: "me", f: f || {}}, o || {});
+const N15B66UP = (who, type, n, f, o) => N15B66SEL(who, type, n, f, Object.assign({upto: true}, o || {}));
+const N15B66A = what => ({op: "act", what, tgt: "sel"});
+const N15B66MAY = (what, rest) => [{op: "may", what, skip: rest.length}].concat(rest);
+const N15B66IF = (c, ...s) => [{op: "if", c, skip: s.flat().length}, ...s.flat()];
+const N15B66ALT = (c, y, n) => [{op: "if", c, skip: y.length + 1}, ...y, {op: "jump", n: n.length}, ...n];
+const N15B66INC = f => ({t: "inclN14W1", f: typeof f === "string" ? {nameHas: f} : f, zones: ["field", "kou", "soul"]});
+const N15B66SUM = [{op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚", free: true}];
+const N15B66CNT = d => ({op: "cnt", d, who: "me"});
+const N15B66FLASH = (c, fixCost, then) => () => Object.assign({kind: "static", trig: null, ev: undefined, manual: undefined, noImpl: false, steps: [{op: "flashSummon", period: "相手のアタックステップ", c, fixCost: fixCost == null ? undefined : fixCost}]}, then ? {extra: [{kind: "event", zone: null, trig: null, lv: null, period: null, pre: {t: "viaFsN15B66"}, ev: {ev: "summoned", subj: "self"}, manual: undefined, noImpl: false, steps: then}]} : {});
+const N15B66FAMGAIN = N15B66ST([N15B66F("self", "famGainN15B66")]);  // 「系統：「X」/「Y」を得る」は parseFace が families に足す
+const N15B66CPPAY = N15B66ST([N15B66F("self", "kouLifePayN15B66", {c: {t: "cnt", who: "me", n: 8, cmp: "ge"}})]);
+const N15B66CXKOU = N15B66ST([N15B66F("self", "soulKourinOkN14W1")]);  // 「魂状態のこのカードには《契約煌臨》できる」は engine が文を見る
+const N15B66RED = {t: "braveColorN15B66", color: "赤"};
+const FIX7C_15B66 = {
+  "BS66-001": [
+    [/テッペンバディ アイボウ.*魂状態にできる/, N15B66ST([N15B66R("soulSelfVanishN15B66", {v: "テッペンバディ アイボウ"})])],
+    [/Lv2\/Lv3になった時/, N15B66EV({ev: "lvUpN15B66", subj: "me"}, [N15B66UP("op", "spirit", 1, {bpMax: 7000}), N15B66A("destroy")], {once: "name"})]],
+  "BS66-002": [[/このスピリットをBP\+5000する。さらに、自分の赤のブレイヴがあるなら/, N15B66T([{op: "bp", tgt: "self", d: 5000, dur: "static"}, ...N15B66IF(N15B66RED, N15B66SEL("op", "nexus", 1, {}), {op: "act", what: "destroy", tgt: "sel", noTrig: true})])]],
+  "BS66-003": [
+    [/自分の効果で相手のネクサスを破壊した時、1コスト支払って召喚できる/, N15B66EV({ev: "destroyed_any", subj: "anyNexus", byWho: "me", fxW6: true, oppCardN15B66: true}, [{op: "may", what: "手札のこのカードを1コスト支払って召喚する"}, {op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚", free: false, fixCost: 1}], {zone: "hand", lv: null, once: "name"})],
+    [/BP5000以下の相手のスピリット1体を破壊する/, N15B66T(N15B66ALT({t: "self_brave_f", f: {}}, [N15B66SEL("op", "spirit", 1, {bpMax: 10000}), N15B66A("destroy")], [N15B66SEL("op", "spirit", 1, {bpMax: 5000}), N15B66A("destroy")]))]],
+  "BS66-006": [
+    [/このターン中、自分のライフは1しか減らない/, N15B66FLASH({t: "and", a: {t: "atkImmuneN15B66"}, b: N15B66INC({color: "赤", contract: true})}, null, [{op: "turnRule", r: {k: "lifeOneW1", who: "me"}, text: "このターン中、自分のライフは1しか減らない"}])],
+    [/このスピリットを破壊することで▷自分はデッキから、手札が5枚になるまで/, N15B66T([N15B66CNT(1), ...N15B66MAY("このスピリットを破壊して、手札が5枚になるまでドローする", [{op: "selSrc"}, {op: "act", what: "destroy", tgt: "sel"}, {op: "drawToW2", n: 5}])])]],
+  "BS66-007": [[/自分の「BP破壊効果」の上限を\+3000する/, N15B66ST([N15B66R("bpDestroyPlusN15B66", {v: 3000}), ...N15B66IF({t: "self_brave_f", f: {}}, N15B66R("bpDestroyPlusN15B66", {v: 5000}))])]],
+  "BS66-008": [
+    [/その中の赤のブレイヴカード1枚を手札に加える/, N15B66T([{op: "open", n: 5, mayX: true}, {op: "pick", f: {brave: true, color: "赤"}, type: null, n: 1, upto: false, to: "hand"}, ...N15B66IF({t: "self_kou"}, {op: "pick", f: {fam: ["緋炎"]}, type: null, n: 1, upto: false, to: "hand"}), {op: "rest", to: "trash"}])],
+    [/「契約剣」との合体中、この効果でドローする枚数を\+1枚する/, N15B66T([{op: "draw", n: 1}, ...N15B66IF({t: "self_brave_f", f: {nameHas: "契約剣"}}, {op: "draw", n: 1})])]],
+  "BS66-009": [[/効果名に「装甲」を含む効果以外では防げない/, N15B66ST([N15B66R("pierceOnlyArmN14W2", {srcF: {fam: ["熱契約"]}})])]],
+  "BS66-010": [[/この「BP破壊効果」の上限を\+2000する/, N15B66T([N15B66CNT(1), {op: "count", what: "myCount", per: 1}, N15B66SEL("op", "spirit", 1, {spu: true, bpMax: 10000}, {bpMaxPerW3: 2000}), N15B66A("destroy")])]],
+  "BS66-011": [[/自分の手札1枚を破棄することで▷ただちに発動する/, N15B66EV({ev: "attack", subj: "mine", f: {fam: ["緋炎"]}}, [{op: "may", what: "手札1枚を破棄して、バーストを発動する", burst: true}, {op: "hsel", f: {}, type: null, n: 1, upto: false}, N15B66A("discard"), {op: "ifdid"}, {op: "burstOpen"}, N15B66SEL("op", "spirit", 1, {spu: true, symMin: 2}), N15B66A("destroy"), ...N15B66SUM], {zone: "burst", lv: null, period: null})]],
+  "BS66-012": [
+    [/《契約煌臨》した時、ただちに発動できる/, N15B66ST([N15B66F("self", "burstExtraT2", {ev: "contractKourinN14W1", subj: "me", f: {fam: ["熱契約"]}})], {zone: "burst"})],
+    [/赤のブレイヴカード1枚を自分のスピリット1体に直接合体/, ab => ({manual: undefined, noImpl: false, steps: ab.steps.filter(t => t.op !== "note").concat([{op: "hsel", f: {brave: true, color: "赤"}, type: null, n: 1, upto: true}, {op: "summon", tgt: "sel", how: "召喚", free: true}])})]],
+  "BS66-013": [
+    [/自分のカウント\+1し、1枚ドローする/, N15B66T([N15B66CNT(1), {op: "draw", n: 1}])],
+    [/「冥契約」を持つスピリットカード1枚を手元に置くことで/, N15B66ST([N15B66F("self", "stayRule", {v: {from: ["destroy", "vanish", "bounce", "deck"], via: "fx", state: "tapped", cost: {k: "handTemotoN15B66", f: {fam: ["冥契約"]}}}})])]],
+  "BS66-014": [
+    [/自分の手札1枚を破棄できる。そうした時、自分のトラッシュにある「創界神ククルカン」/, N15B66T([N15B66UP("me", "spirit", 0, {}), {op: "hsel", f: {}, type: null, n: 1, upto: true}, N15B66A("discard"), {op: "ifdid"}, {op: "tsel", f: {anyOf: [{names: ["創界神ククルカン"]}, {fam: ["妖蛇"], costMin: 5}]}, type: null, n: 1, upto: false}, N15B66A("bounce")].slice(1))],
+    [/カウントエリアに置ける。そうした時、ボイドからコア2個を自分のトラッシュに置ける/, N15B66AC([{op: "n14w2SoulToCount"}, {op: "ifdid"}, {op: "addcore", from: "void", n: 2, to: "trash"}], {act: ["メイン"], period: "自分のメインステップ"})]],
+  "BS66-015": [
+    [/トラッシュにあるこのカードをコスト8にする/, N15B66ST([N15B66F("self", "trashCostN15B66", {v: 8})])],
+    [/「冥府」1枚を破棄することで▷1枚ドローする/, N15B66T([{op: "hsel", f: {names: ["冥府"]}, type: null, n: 1, upto: false}, N15B66A("discard"), {op: "ifdid"}, {op: "draw", n: 1}], {once: "turn"})],
+    [/トラッシュではなく系統：「無魔」を持つ自分のスピリットに置ける/, N15B66ST(N15B66IF({t: "life_le", n: 3}, N15B66R("godTrashToFamN15B66", {v: "無魔"})))]],
+  "BS66-016": [
+    [/自分の効果で相手のスピリット\/アルティメットが消滅した時、手札に戻せる/, N15B66EV({ev: "vanished", subj: "opp", byWho: "me"}, [{op: "may", what: "トラッシュのこのカードを手札に戻す"}, {op: "selSrc"}, N15B66A("bounce")], {zone: "trash", lv: null, once: "name"})],
+    [/それが系統：「血晶」を持つカードのとき、相手のスピリット1体を指定する/, N15B66T([...N15B66IF({t: "uses_lt", key: "n15b66-016", n: 1}, ...N15B66MAY("自分のデッキを上から1枚破棄する", [{op: "useMark", key: "n15b66-016"}, {op: "selfmill", n: 1}, ...N15B66IF({t: "milledF13", f: {fam: ["血晶"]}}, N15B66SEL("op", "spirit", 1, {}), {op: "rmcore", tgt: "sel", n: 2, to: "reserve", keepSoul: false}), ...N15B66IF({t: "milledF13", f: {fam: ["冥契約"]}}, {op: "draw", n: 2})]))])]],
+  "BS66-017": [
+    [/手元にあるこのカードは、ソウルコアをトラッシュに置いたものとして/, N15B66ST([N15B66F("self", "kouPaidAsN14W1", {c: {t: "from_temoto"}})], {zone: "hand"})],
+    [/【契約煌臨元】『アタック時』効果1つを発揮できる/, N15B66T([...N15B66IF({t: "inclKouN15B66", name: "冥相棒カミュ"}, {op: "runKouchuN14W6", filter: "kmotoN15B66", noCnt: true})])]],
+  "BS66-018": [
+    [/手元に置かれた時、このカードをコストを支払わずにセットできる/, N15B66EV({ev: "temotoPutN14W2", subj: "self"}, [{op: "may", what: "このカードをコストを支払わずにセットする"}, {op: "n15b66SetMirage"}], {zone: "hand", lv: null, once: "name"})],
+    [/「血晶」を持つカード1枚を破棄することで▷相手のスピリット\/アルティメットのコア2個まで/, N15B66AC([{op: "hsel", f: {fam: ["血晶"]}, type: null, n: 1, upto: false, temotoOk: true}, N15B66A("discard"), {op: "ifdid"}, {op: "coreTake", who: "op", from: ["fieldSp"], n: 2, upto: true, to: "reserve"}], {setOn: true, once: "name", act: ["フラッシュ"], period: "お互いのアタックステップ"})],
+    [/自分のカウント\+1し、自分のデッキの上から2枚を手元に置く/, N15B66T([N15B66CNT(1), {op: "n15b66DeckTemoto", n: 2}])]],
+  "BS66-019": [
+    [/セットしているこのカードは相手の効果を受けない/, N15B66ST(N15B66IF(N15B66INC("創界神ディオニュソス"), N15B66F("self", "selfKeepN14W2")), {zone: "burst"})],
+    [/それぞれ1個になるようにリザーブに置き/, () => ({kind: "event", zone: "burst", trig: null, lv: null, ev: {ev: "destroyed_any", subj: "mine", byOpAny: true}, burst: "destroyed", manual: undefined, noImpl: false, steps: [{op: "may", what: "バーストを発動する", burst: true}, {op: "burstOpen"}, {op: "n15b66CoresToOne"}, ...N15B66SUM]})],
+    [/相手のスピリット\/アルティメットのコア2個をリザーブに置ける/, N15B66T([{op: "coreTake", who: "op", from: ["fieldSp"], n: 2, upto: true, to: "reserve"}])]],
+  "BS66-020": [
+    [/カウントエリアのソウルコアをリザーブに置くことで▷ソウルコア以外のコアを1コスト支払って召喚する/, N15B66AC([{op: "if", c: {t: "soulCountN15B66"}, skip: 4}, {op: "n15b66SoulFromCount"}, {op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚", free: false, fixCost: 1}, {op: "gameMarkN14W6"}], {zone: "hand", lv: null, once: "game", act: ["メイン", "フラッシュ"], period: "相手のアタックステップ"})],
+    [/この効果でリザーブに置くコアを\+2個する/, N15B66T([...N15B66MAY("ソウルコアをカウントエリアに置いて、リザーブに置くコアを+2個する", [{op: "n14w2SoulToCount"}, {op: "ifdid"}, {op: "coreTake", who: "op", from: ["fieldAll"], n: 2, to: "reserve"}]), {op: "coreTake", who: "op", from: ["fieldAll"], n: 2, to: "reserve"}, {op: "draw", n: 2}])]],
+  "BS66-RV001": [[/自分の「ジーク」が相手の効果で破壊された時/, N15B66EV({ev: "destroyed_any", subj: "mine", f: {nameHas: "ジーク"}, byOp: true, fxW6: true}, [{op: "may", what: "ボイドからコア1個を自分のライフに置く"}, {op: "addcore", from: "void", n: 1, to: "life"}])]],
+  "BS66-RV002": [[/ソウルコアをトラッシュに置いたものとして《契約煌臨》できる/, N15B66ST([N15B66F("self", "kouPaidAsN14W1", {c: {t: "life_le", n: 3}})], {zone: "hand"})]],
+  "BS66-CP01A": [[/系統：「緋炎」\/「血晶」を得る/, N15B66FAMGAIN], [/ライフのコア1個をトラッシュに置くことで《契約煌臨》できる/, N15B66CPPAY]],
+  "BS66-CP01D": [[/系統：「緋炎」\/「銀零」を得る/, N15B66FAMGAIN], [/ライフのコア1個をトラッシュに置くことで《契約煌臨》できる/, N15B66CPPAY]],
+  "BS66-CP01E": [[/系統：「緋炎」\/「碧雷」を得る/, N15B66FAMGAIN], [/ライフのコア1個をトラッシュに置くことで《契約煌臨》できる/, N15B66CPPAY]],
+  "BS66-CP01S": [[/系統：「緋炎」\/「蒼波」を得る/, N15B66FAMGAIN], [/ライフのコア1個をトラッシュに置くことで《契約煌臨》できる/, N15B66CPPAY]],
+  "BS66-CP01T": [[/系統：「緋炎」\/「金雲」を得る/, N15B66FAMGAIN], [/ライフのコア1個をトラッシュに置くことで《契約煌臨》できる/, N15B66CPPAY]],
+  "BS66-021": [[/デッキから召喚していた時、このターン中、相手は、バースト効果を発揮できない/, N15B66T([N15B66CNT(1), {op: "addcore", from: "void", n: 1, to: "self"}, ...N15B66IF({t: "via_deck"}, {op: "turnRule", r: {k: "noBurst", who: "op"}, text: "このターン中、相手はバースト効果を発揮できない"})])]],
+  "BS66-022": [[/2コスト支払って召喚できる。そうした時、相手のスピリット1体を疲労させる/, () => N15B66FLASH({t: "and", a: {t: "cnt", who: "me", n: 4, cmp: "ge"}, b: N15B66INC("プチランポ")}, 2, [N15B66SEL("op", "spirit", 1, {}), N15B66A("tap")])()]],
+  "BS66-025": [[/2コスト支払って召喚できる。そうした時、相手のスピリット\/アルティメット1体を疲労させる/, () => N15B66FLASH({t: "and", a: {t: "cnt", who: "me", n: 4, cmp: "ge"}, b: N15B66INC("プチランポ")}, 2, [N15B66SEL("op", "spirit", 1, {spu: true}), N15B66A("tap")])()]],
+  "BS66-023": [[/軽減シンボルすべてを満たして召喚する/, N15B66AC([{op: "if", c: {t: "count_handN15B66", name: "花相棒フラウ"}, skip: 3}, {op: "selSrc"}, {op: "summonFullRedT2", nameHas: "コニファー"}, {op: "summon", tgt: "sel", how: "召喚", free: false, fullRed: true}], {zone: "hand", lv: null, act: ["メイン"], period: "自分のメインステップ"})]],
+  "BS66-024": [[/「契約刃」との合体中、このスピリットは回復できる/, N15B66T([N15B66SEL("op", "spirit", 1, {spu: true}), N15B66A("heavy"), ...N15B66IF({t: "and", a: {t: "self_brave_f", f: {nameHas: "契約刃"}}, b: {t: "uses_lt", key: "n15b66-024", n: 1}}, ...N15B66MAY("このスピリットを回復する", [{op: "useMark", key: "n15b66-024"}, {op: "selSrc"}, N15B66A("untap")]))])]],
+  "BS66-026": [[/相手は効果でアタックステップを終了できない/, N15B66ST([N15B66R("noEndAttack", {who: "op"})])]],
+  "BS66-027": [[/この「疲労効果」は相手の効果では防げない/, N15B66T([N15B66CNT(1), {op: "unstoppable"}, {op: "count", what: "myCount", per: 2}, {mult: true, op: "sel", who: "op", type: "spirit", n: 1, upto: false, chooser: "me", f: {spu: true}}, {mult: true, op: "act", what: "tap", tgt: "sel"}])]],
+  "BS66-028": [
+    [/相手がバーストの発動を宣言するとき/, N15B66T([{op: "addcore", from: "void", n: 3, to: "self"}, {op: "delay", ev: "burst_done", tgt: "self", dur: "turn", subj: "op", text: "相手がバーストを発動したとき、「契約刃」があればコア+3", steps: [...N15B66IF(N15B66INC("契約刃"), {op: "addcore", from: "void", n: 3, to: "self"})]}])],
+    [/このスピリットか自分の手札1枚をデッキの上に戻せる/, N15B66ST([N15B66F("self", "onLeaveOpT3", {v: [{op: "n15b66TopBack"}]})])]],
+  "BS66-029": [[/系統：「碧雷」を持つ自分のスピリットすべてのコアは、相手の効果で2個より少なくならない/, N15B66ST(N15B66IF(N15B66INC("プチランポ"), N15B66F("all", "coreFloorN", {who: "me", v: 2, f: {fam: ["碧雷"]}})))]],
+  "BS66-030": [
+    [/オープンされたこのカードは、次のバーストをただちに発動できる/, N15B66ST([N15B66F("self", "onOpened", {act: "burstN14W1", srcAnyW1: [{fams: ["碧雷"]}]})], {zone: "deck", lv: null})],
+    [/ボイドからコア1個をこのスピリットに置く/, N15B66T([N15B66CNT(1), {op: "addcore", from: "void", n: 1, to: "self"}])]],
+  "BS66-031": [
+    [/デッキの上から1枚を裏向きで、魂状態\/煌臨元を含む自分の「相棒無頼ヴリック」の下に置ける/, N15B66T([{op: "n14w3Load", n: 1}])],
+    [/自分の手札1枚を裏向きで/, N15B66T([{op: "hsel", f: {}, type: null, n: 1, upto: true}, {op: "n15b66HandUnder"}, {op: "ifdid"}, N15B66SEL("me", "spirit", 1, {}), {op: "addcore", from: "void", n: 1, to: "sel"}])]],
+  "BS66-032": [
+    [/手札と好きなだけ入れ替える/, N15B66T([N15B66CNT(1), {op: "open", n: 3, mayX: true}, {op: "n14w3Swap", f: {textRe: "【(装弾|早撃)"}}, {op: "rest", to: "deck_top"}])],
+    [/相手のスピリット\/アルティメットがアタックした時、自分のデッキの上から1枚/, N15B66T([{op: "n14w3Load", n: 1}])]],
+  "BS66-033": [[/系統：「甲獣」を持つミラージュカード1枚を、コストを支払わずにセットする/, N15B66T([{op: "open", n: 4, mayX: true}, {op: "n15b66OpenHandOrSet", a: {color: "白", kindIs: "nexus"}, b: {fam: ["甲獣"], hasMirageW3: true}}, {op: "rest", to: "deck_bottom"}])]],
+  "BS66-034": [
+    [/自分はフラッシュタイミングを先に行う/, N15B66ST(N15B66IF({t: "atkKwN15B66", kw: "早撃"}, N15B66R("flashFirstW1")), {setOn: true})],
+    [/下の裏向きのカード2枚を破棄することで▷相手のスピリット1体をデッキの下に戻す/, N15B66T([{op: "n14w3Fire", n: 2, may: false}, {op: "ifdid"}, N15B66SEL("op", "spirit", 1, {}), N15B66A("deck_bottom")])]],
+  "BS66-035": [[/増えたカード1枚につき/, N15B66EV({ev: "hand_added", subj: "op", byEffN15B66: true}, [{op: "n15b66GodPlus", f: {fam: ["インディーダ"], color: "白"}}], {setOn: true})]],
+  "BS66-036": [[/このスピリットは回復し、このバトル中、このスピリットをBP\+5000する/, N15B66T([{op: "n14w3Fire", n: 2, may: false}, {op: "ifdid"}, {op: "selSrc"}, N15B66A("untap"), {op: "bp", tgt: "self", d: 5000, dur: "battle"}])]],
+  "BS66-037": [
+    [/手元にあるこのカードはセットできる/, N15B66ST([N15B66F("self", "setFromTemotoN15B66")], {zone: "hand"})],
+    [/自分の手元にある系統：「甲獣」を持つカードすべては相手の効果を受けない/, N15B66EV({ev: "life_lost", subj: "me", byOp: true}, [{op: "may", what: "デッキの上から1枚を手元に置く"}, {op: "n15b66DeckTemoto", n: 1}], {setOn: true, extra: [{kind: "static", trig: null, ev: undefined, setOn: true, steps: [N15B66R("temotoImmuneN15B66", {f: {fam: ["甲獣"]}})], manual: undefined, noImpl: false}]})],
+    [/このスピリットに白シンボル1つを追加する/, N15B66T([{op: "count", what: "temoto", who: "me", f: {fam: ["甲獣"]}, per: 2}, {op: "symAddN", v: "白"}])]],
+  "BS66-038": [
+    [/神話ブレイヴカード1枚か、系統：「甲竜」を持つスピリットカード1枚/, N15B66T([{op: "hsel", f: {anyOf: [{brave: true, fam: ["神話"]}, {fam: ["甲竜"], kindIs: "spirit"}]}, type: null, n: 1, upto: true}, {op: "summon", tgt: "sel", how: "召喚", free: true}])],
+    [/コアが2個より少なくならず、重疲労しない/, N15B66ST([N15B66F("all", "coreFloorN", {who: "me", v: 2, f: {fam: ["甲竜"], costMin: 7}}), N15B66F("all", "noOpHeavyN14W2", {who: "me", f: {fam: ["甲竜"], costMin: 7}})])]],
+  "BS66-039": [[/下の裏向きのカード5枚を破棄することで▷相手のライフのコア2個まで/, N15B66T([{op: "n14w3Fire", n: 5, may: false}, {op: "ifdid"}, {op: "life", n: 2, to: "reserve"}])]],
+  "BS66-040": [
+    [/その軽減シンボル黄1つを満たす/, N15B66ST([N15B66R("fillYellowN15B66", {f: {fam: ["金雲"]}})], {setOn: true})],
+    [/【幻魂】を持つマジックカード1枚をフィールドに置ける。そうした時、自分はデッキの下から2枚ドローする/, N15B66T([{op: "hsel", f: {textRe: "【幻魂】", kindIs: "magic"}, type: null, n: 1, upto: true}, {op: "n15b66MagicField"}, {op: "ifdid"}, {op: "draw", n: 2, bottom: true}], {once: "name"})]],
+  "BS66-041": [[/Lv1とLv2の相手のスピリット1体ずつか/, N15B66T([{op: "choice", q: "どちらをデッキの下に戻す？", a: "Lv1とLv2のスピリット", b: "Lv3とLv4のアルティメット", skipA: 5}, N15B66UP("op", "spirit", 1, {lv: 1}), N15B66A("deck_bottom"), N15B66UP("op", "spirit", 1, {lv: 2}), N15B66A("deck_bottom"), {op: "jump", n: 4}, N15B66UP("op", "spirit", 1, {lv: 3, ult: true}), N15B66A("deck_bottom"), N15B66UP("op", "spirit", 1, {lv: 4, ult: true}), N15B66A("deck_bottom")])]],
+  "BS66-042": [[/相手のデッキを上から1枚破棄できる。この効果で破棄した時/, N15B66ST(N15B66IF(N15B66INC("プチシャック"), N15B66F("self", "stayRule", {v: {from: ["destroy", "vanish", "bounce", "deck"], via: "any", byOpW4: true, state: "tapped", cost: {k: "millOp", n: 1}}})))]],
+  "BS66-043": [[/「相手へのデッキ除外効果」を持つ自分のスピリット1体に置く/, N15B66T([N15B66CNT(1), {op: "addcore", from: "void", n: 1, to: "self"}, N15B66SEL("me", "spirit", 1, {textRe: "相手のデッキ[^。]*除外"}), {op: "addcore", from: "void", n: 1, to: "sel"}])]],
+  "BS66-044": [
+    [/「相手へのデッキ破棄\/除外効果」を持つ自分のスピリットすべてのコアは/, N15B66ST([N15B66F("all", "coreFloorN", {who: "me", v: 2, f: {textRe: "相手の(手札|デッキ)[^。]*(破棄|除外)"}})])],
+    [/ただちにこのバトルを終了する/, N15B66T([{op: "endbattle"}])]],
+  "BS66-045": [
+    [/この「コスト破壊効果」の上限を\+2する/, N15B66T([{op: "n15b66OpTrashDiv", per: 5}, N15B66SEL("op", "spirit", 1, {costMax: 3}, {costBaseN14W2: 3, costPerN14W2: 2}), N15B66A("destroy")])],
+    [/相手のデッキの上から3枚を破棄することで▷疲労状態でフィールドに残る/, N15B66ST([N15B66F("self", "stayRule", {v: {from: ["destroy", "vanish", "bounce", "deck"], via: "fx", state: "tapped", cost: {k: "millOp", n: 3}}})])]],
+  "BS66-047": [[/相手のデッキを上から2枚破棄しなければ/, N15B66T([N15B66CNT(1), {op: "n15b66OppMillOr", n: 2, then: 2}])]],
+  "BS66-048": [
+    [/青のミラージュカード1枚を、コストを支払わずにセットできる/, N15B66T(N15B66IF(N15B66INC("造相棒レーヴ"), ...N15B66MAY("相手のデッキを上から3枚破棄する", [{op: "mill", n: 3}, {op: "n15b66SetFrom", from: ["hand", "trash"], f: {color: "青", hasMirageW3: true}}])), {once: "name"})],
+    [/「蒸貴賊」1枚を召喚できる/, N15B66EV({ev: "milled", subj: "op", byWho: "me"}, [...N15B66IF({t: "opTrashN15B66", n: 10}, {op: "hsel", f: {nameHas: "蒸貴賊"}, type: "spirit", n: 1, upto: true, alsoTrash: true}, {op: "summon", tgt: "sel", how: "召喚", free: false})], {period: "自分のターン"})]],
+  "BS66-049": [
+    [/系統：「蒼波」を持つネクサスカード1枚を、コストを支払わずに配置できる/, N15B66T([{op: "n15b66Exile", n: 1}, ...N15B66IF({t: "self_brave_f", f: {}}, {op: "tsel", f: {fam: ["蒼波"], kindIs: "nexus"}, type: null, n: 1, upto: true}, {op: "summon", tgt: "sel", how: "配置", free: true})])],
+    [/「プチシャック」の効果でドローする枚数を\+1枚する/, N15B66ST([N15B66R("drawPlusN14W1", {name: "プチシャック"})])]],
+  "BS66-050": [
+    [/このバトル中、そのスピリットのシンボルを0に固定できる/, N15B66EV({ev: "attack", subj: "mine", f: {textRe: "【[^】]*粉砕"}}, [{op: "may", what: "そのスピリットのシンボルを0に固定して、コア1個を置く"}, {op: "selEv"}, {op: "flag", tgt: "sel", k: "symZeroN14W4", dur: "battle"}, {op: "addcore", from: "void", n: 1, to: "sel"}], {setOn: true})],
+    [/この効果で破棄する枚数を-1枚する/, N15B66T([{op: "draw", n: 3}, {op: "n15b66DiscardMinus", n: 3, name: "プチシャック"}], {once: "name"})]],
+  "BS66-051": [[/効果の記述を持つ相手のスピリット\/アルティメットから減らされない/, () => N15B66FLASH({t: "and", a: {t: "opRemovedN15B66", n: 2}, b: N15B66INC("プチシャック")}, 1, [{op: "turnRule", r: {k: "n15b66NoEffectHit", who: "me"}, text: "このバトル中、自分のライフは、効果の記述を持つ相手から減らされない"}])()]],
+  "BS66-052": [
+    [/バトルしている相手のスピリット\/アルティメット1体を破壊し/, () => N15B66FLASH({t: "and", a: {t: "opRemovedN15B66", n: 5}, b: N15B66INC("プチシャック")}, 1, [N15B66SEL("op", "spirit", 1, {spu: true, battling: true}), N15B66A("destroy"), {op: "mill", n: 2}])()],
+    [/自分のカウント\+2し/, N15B66T([N15B66CNT(2), {op: "addcore", from: "void", n: 1, to: "self"}])]],
+  "BS66-053": [[/相手のトラッシュ5枚につき、1コスト余分に支払わなければ使用できない/, N15B66ST([N15B66R("useTaxN15B66", {who: "op", by: "trash5"})])]],
+  "BS66-054": [
+    [/《契約煌臨》した時、ただちに発動できる/, N15B66ST([N15B66F("self", "burstExtraT2", {ev: "contractKourinN14W1", subj: "me", f: {fam: ["波契約"]}})], {zone: "burst"})],
+    [/「ブルーブレス」1枚を手札に戻せる/, N15B66T([{op: "tsel", f: {names: ["ブルーブレス"]}, type: null, n: 1, upto: true}, N15B66A("bounce")], {once: "turn"})]],
+  "BS66-055": [[/コスト8以下の相手のスピリット\/アルティメット1体につき、相手のデッキの上から3枚を破棄する/, N15B66T([N15B66CNT(1), N15B66SEL("op", "spirit", 99, {spu: true, costNoBraveN14W1: 8}, {all: true}), N15B66A("destroy"), {op: "n15b66MillPerLeft", cost: 8, n: 3}])]],
+  "BS66-057": [[/疲労状態の相手のスピリット2体をデッキの下に戻す/, N15B66T([N15B66SEL("op", "spirit", 2, {}), N15B66A("heavy"), {op: "turnRule", r: {k: "n15b66UltLeave", who: "me"}, text: "このターン中、自分のアルティメットが相手によって離れるとき、疲労状態の相手のスピリット2体をデッキの下に戻す"}])]],
+  "BS66-058": [[/追加でリフレッシュステップを1回だけ行う/, N15B66T([{op: "utrig", n: 1}, ...N15B66IF({t: "uhit", whole: true}, {op: "extraStepN14W1", step: "refresh"})], {once: "name"})]],
+  "BS66-059": [[/自分の手札にあるアルティメットカード2枚までを/, () => ({kind: "event", zone: "burst", trig: null, lv: null, ev: {ev: "summon_trig_done", subj: "op"}, burst: "summon_trig", manual: undefined, noImpl: false, steps: [{op: "may", what: "バーストを発動する", burst: true}, {op: "burstOpen"}, ...N15B66SUM, {op: "hsel", f: {ult: true}, type: null, n: 2, upto: true}, {op: "summon", tgt: "sel", how: "召喚", free: true}]})]],
+  "BS66-060": [[/Uトリガーが2回ヒットしたら、このターン中、相手の創界神ネクサスすべての効果を発揮させない/, ab => ({manual: undefined, noImpl: false, steps: ab.steps.filter(t => t.op !== "note").concat(N15B66IF({t: "uhit", n: 2}, {op: "nxMuteN14W1", god: true}))})]],
+  "BS66-061": [[/相手は次のターンのリフレッシュステップを行えない/, ab => ({manual: undefined, noImpl: false, steps: ab.steps.filter(t => t.op !== "note").concat(N15B66IF({t: "uhitCard", type: "magic", f: {}}, {op: "skipRefreshNext"}))})]],
+  "BS66-062": [[/この効果をもう1度だけ発揮する/, N15B66T([N15B66SEL("op", "spirit", 1, {spu: true, bpLeSelf: true}), N15B66A("destroy"), ...N15B66IF({t: "self_f", f: {fam: ["熱契約"]}}, N15B66SEL("op", "spirit", 1, {spu: true, bpLeSelf: true}), N15B66A("destroy"))])]],
+  "BS66-063": [
+    [/このスピリットの色を無色として扱う/, N15B66ST([N15B66F("self", "colorNone")])],
+    [/相手のライフのコア1個をリザーブに置く/, N15B66EV({ev: "destroyed_any", subj: "opp", byWho: "me", srcSelfW8: true, f: {costMin: 6}}, [{op: "life", n: 1, to: "reserve"}], {once: "battle"})]],
+  "BS66-064": [[/「碧契約」を持つ自分のスピリット1体を回復させる/, N15B66T([N15B66SEL("op", "spirit", 1, {spu: true}), N15B66A("tap"), ...N15B66IF({t: "via_deck"}, N15B66SEL("me", "spirit", 1, {fam: ["碧契約"]}), N15B66A("untap"))])]],
+  "BS66-065": [[/手元に置き、置いた時、相手のスピリット1体をデッキの下に戻す/, N15B66T(N15B66IF({t: "not", c: {t: "temoto_ge", n: 6}}, ...N15B66MAY("デッキの上から1枚をオープンする", [{op: "open", n: 1}, {op: "n15b66OpenTemoto", f: {fam: ["甲獣"]}}, {op: "ifdid"}, N15B66SEL("op", "spirit", 1, {}), N15B66A("deck_bottom"), {op: "rest", to: "trash"}])))]],
+  "BS66-066": [
+    [/その効果発揮後、1コスト支払って召喚できる/, N15B66EV({ev: "utrig", subj: "me", hit: true}, [{op: "may", what: "手札のこのカードを1コスト支払って召喚する"}, {op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚", free: false, fixCost: 1}], {zone: "hand", lv: null, once: "name"})],
+    [/このブレイヴをコスト0にする/, N15B66ST([N15B66F("self", "costAs", {v: 0})])]],
+  "BS66-068": [
+    [/次の自分のメインステップまで、このネクサスは相手の効果を受けない/, N15B66T([N15B66CNT(1), ...N15B66IF(N15B66INC("プチグロウ"), {op: "selSrc"}, {op: "immuneTillStartN14W4"})])],
+    [/自分の手札が5枚以下なら、2枚ドローできる/, N15B66EV({ev: "destroyed_any", subj: "opp", byWho: "me", fxW6: true, srcF: {fam: ["緋炎"]}}, [...N15B66IF({t: "hand_le", n: 5}, {op: "may", what: "2枚ドローする"}, {op: "draw", n: 2})], {period: "自分のターン", noStack: true})]],
+  "BS66-069": [
+    [/この効果で置くコアを\+1個する/, N15B66T([{op: "n15b66TrashToFam", n: 2, per: 3, fam: "緋炎"}], {setOn: true})],
+    [/「緋炎」を持つブレイヴカード1枚を手札に戻せる/, N15B66EV({ev: "destroyed_any", subj: "opp", byWho: "me", fxW6: true, srcF: {fam: ["緋炎"]}}, [{op: "tsel", f: {fam: ["緋炎"], brave: true}, type: null, n: 1, upto: true}, N15B66A("bounce")])]],
+  "BS66-070": [[/魂状態の自分の「プチランポ」1枚を、召喚できる/, N15B66T([{op: "n14w3Pick", from: ["soul"], f: {nameHas: "プチランポ"}, what: "召喚する魂状態の「プチランポ」を選ぶ"}, {op: "summon", tgt: "sel", how: "召喚", free: true}, {op: "n14w3Adopt"}, {op: "ifdid"}, {op: "addcore", from: "void", n: 1, to: "self"}])]],
+  "BS66-071": [
+    [/相手の手札が6枚以上なら/, N15B66EV({ev: "hand_added", subj: "op", byEffN15B66: true}, [N15B66CNT(1), ...N15B66IF({t: "and", a: {t: "opHandGeW1", n: 6}, b: {t: "uses_lt", key: "n15b66-071", n: 1}}, ...N15B66MAY("相手のスピリット1体を重疲労させる", [{op: "useMark", key: "n15b66-071"}, N15B66SEL("op", "spirit", 1, {spu: true}), N15B66A("heavy")]))])],
+    [/減ったコア1個につき、ボイドからコア1個をこのネクサスに置ける/, N15B66T([{op: "count", what: "evN", per: 1}, {op: "addcore", from: "void", n: 1, to: "self", mult: true}])]],
+  "BS66-072": [
+    [/このカードは配置できる/, N15B66EV({ev: "n14w3Fire", subj: "me"}, N15B66IF({t: "n14w3Thrown"}, {op: "may", what: "トラッシュのこのネクサスを配置する"}, {op: "selSrc"}, {op: "summon", tgt: "sel", how: "配置", free: true}), {zone: "trash", lv: null})],
+    [/自分が【装弾】\/【早撃】を発揮した時/, N15B66EV({ev: "n14w3Fire", ev2: "n14w3Load", subj: "me"}, [{op: "choice", q: "どちらにする？", a: "自分のカウント+1", b: "ボイドからコア1個をトラッシュに置く", skipA: 2}, N15B66CNT(1), {op: "jump", n: 1}, {op: "addcore", from: "void", n: 1, to: "trash"}], {once: "turn"})],
+    [/ドローするかわりに/, N15B66T([{op: "may", what: "ドローするかわりに、【装弾：2】する"}, {op: "undraw"}, {op: "n14w3Load", n: 2}])]],
+  "BS66-073": [[/【トリガーカウンター】を使用できない/, N15B66ST(N15B66IF({t: "atkKouUltN15B66"}, N15B66R("noTcounterN15B66", {who: "op"})), {setOn: true})]],
+  "BS66-074": [[/「ドローしたとき\/手札が増えたとき」効果を発揮できない/, N15B66ST([N15B66R("drawMuteFamN14W1", {f: {fam: ["蒼波"]}})])]],
+  "BS66-075": [
+    [/そのスピリットのコスト以下の相手のスピリット\/アルティメット1体を破壊する/, N15B66T([{op: "may", what: "そのスピリットのシンボルを0に固定して、コスト以下の相手を破壊する"}, {op: "selEv"}, {op: "flag", tgt: "sel", k: "symZeroN14W4", dur: "battle"}, N15B66SEL("op", "spirit", 1, {spu: true, costLeEv: true}), N15B66A("destroy")], {setOn: true})],
+    [/自分の手札を4枚になるように破棄する/, N15B66T([{op: "hand", who: "op", n: 0, until: 4, to: "trash"}, {op: "hand", who: "me", n: 0, until: 4, to: "trash"}])]],
+  "BS66-076": [[/トラッシュに置いたカードのコスト合計以下の相手のスピリット1体/, N15B66EV({ev: "utrig", subj: "me", hit: true}, [{op: "n15b66UCost"}, N15B66UP("op", "spirit", 1, {costMax: 0}, {costBaseN14W2: 0, costPerN14W2: 1}), N15B66A("destroy")], {setOn: true})]],
+  "BS66-078": [[/最もBPの低い相手のスピリット\/アルティメット1体を破壊する。または/, N15B66T([{op: "if", c: {t: "redKouN15B66"}, skip: 4}, {op: "choice", q: "どちらの効果を使う？", a: "最もBPの低い相手を破壊", b: "相手の白のマジックの効果を無効にする", skipA: 1}, {op: "jump", n: 2}, {op: "negateOpMagicN14W4"}, {op: "jump", n: 2}, N15B66SEL("op", "spirit", 1, {spu: true, bpLowOp: true}), N15B66A("destroy")])]],
+  "BS66-079": [[/相手の手札と同じ枚数ドローする/, N15B66T([{op: "n15b66DiscardAllDrawOpp"}, {op: "ifdid"}, ...N15B66IF({t: "inclN14W1", f: {color: "緑", contract: true}, zones: ["field", "kou", "soul"]}, N15B66SEL("op", "spirit", 1, {spu: true}), N15B66A("heavy"))])]],
+  "BS66-080": [[/この効果で.*カードを破棄した時、相手の.*1体を疲労させる/, N15B66T([N15B66SEL("op", "spirit", 1, {spu: true}), N15B66A("tap"), ...N15B66MAY("相手のデッキを上から1枚破棄する", [{op: "mill", n: 1}, ...N15B66IF({t: "milledF13", f: {anyOf: [{kindIs: "spirit"}, {kindIs: "ultimate"}]}}, N15B66SEL("op", "spirit", 1, {spu: true}), N15B66A("tap"))])])]],
+  "BS66-082": [[/デッキに戻す体数を\+1体する/, N15B66T([{op: "flag", tgt: "all", who: "op", k: "silence", dur: "turn"}, ...N15B66MAY("下の裏向きのカード1枚を破棄して、デッキに戻す体数を+1体する", [{op: "n14w3Fire", n: 1, may: false}, {op: "ifdid"}, N15B66SEL("op", "spirit", 1, {spu: true}), N15B66A("deck_bottom")]), N15B66SEL("op", "spirit", 1, {spu: true}), N15B66A("deck_bottom")])]],
+  "BS66-083": [
+    [/このバトル中、相手のスピリット\/アルティメット1体の効果を発揮させない|このバトル中、相手の.*1体の効果を発揮させない/, N15B66T([{op: "stayBreakN15B65"}, {op: "ifdid"}, N15B66SEL("op", "spirit", 1, {spu: true}), {op: "flag", tgt: "sel", k: "silence", dur: "battle"}])],
+    [/Lv1として扱うか/, N15B66T([...N15B66IF(N15B66INC("幻相棒パルム"), {op: "draw", n: 1, bottom: true}), {op: "choice", q: "どちらにする？", a: "相手のスピリット/ネクサス1つをLv1として扱う", b: "相手のアルティメット1体をLv3として扱う", skipA: 3}, N15B66SEL("op", "both", 1, {}), {op: "flag", tgt: "sel", k: "lvAs", v: 1, dur: "turn"}, {op: "jump", n: 2}, N15B66SEL("op", "spirit", 1, {ult: true}), {op: "flag", tgt: "sel", k: "lvAs", v: 3, dur: "turn"}, {op: "magicField"}])]],
+  "BS66-084": [
+    [/相手のライフが減った時、このカードを破棄することで/, () => ({kind: "event", zone: "stay", trig: null, lv: null, ev: {ev: "life_lost", subj: "op"}, manual: undefined, noImpl: false, steps: [{op: "may", what: "このカードを破棄して、ボイドからコア1個をリザーブに置く"}, {op: "stayBreakN15B65"}, {op: "ifdid"}, {op: "addcore", from: "void", n: 1, to: "reserve"}]})],
+    [/相手のアタックステップなら、ただちにバトルを終了する/, ab => ({manual: undefined, noImpl: false, steps: ab.steps.map(t => t.op === "note" ? {op: "endbattle"} : t)})]],
+  "BS66-085": [[/「粉砕」を含む効果を持つコスト6以下のスピリットカード1枚/, N15B66T([{op: "draw", n: 3}, {op: "hsel", f: {}, type: null, n: 2, upto: false}, N15B66A("discard"), {op: "hsel", f: {textRe: "【[^】]*粉砕|「粉砕」", costMax: 6}, type: "spirit", n: 1, upto: true}, {op: "summon", tgt: "sel", how: "召喚", free: true}])]],
+  "BS66-086": [[/最もコストの低い相手の.*1体を破壊する/, N15B66T([{op: "unstoppable"}, {op: "count", what: "myCount", per: 1}, N15B66SEL("op", "spirit", 1, {spu: true, costMax: 0}, {costBaseN14W2: 0, costPerN14W2: 1}), N15B66A("destroy"), ...N15B66MAY("相手のデッキを上から1枚破棄する", [{op: "mill", n: 1}, ...N15B66IF({t: "milledF13", f: {anyOf: [{kindIs: "spirit"}, {kindIs: "ultimate"}]}}, {op: "n15b66SelLowCost"}, N15B66A("destroy"))])])]],
+  "BS66-087": [[/すべてのシンボルを0に固定する/, N15B66T([N15B66SEL("me", "spirit", 1, {}), N15B66A("untap"), ...N15B66IF(N15B66INC("プチシャック"), N15B66SEL("op", "spirit", 99, {spu: true}, {all: true}), {op: "flag", tgt: "sel", k: "symZeroN14W4", dur: "turn"})])]],
+  "BS66-CX01": [
+    [/魂状態のこのカードには《契約煌臨》できる/, N15B66CXKOU],
+    [/このスピリットのコストを\+1する/, N15B66ST([1, 2, 3, 4, 5, 6].flatMap(n => N15B66IF({t: "cnt", who: "me", n, cmp: "ge"}, N15B66F("self", "costPlus", {v: 1}))), {extra: [{kind: "event", trig: null, pre: null, ev: {ev: "count_up", subj: "me"}, once: "name", manual: undefined, noImpl: false, steps: [N15B66UP("op", "both", 1, {kindIs: "nexus"}), N15B66A("destroy")]}]})],
+    [/このドローによって相手はネクサスの効果を発揮できない/, N15B66T([N15B66CNT(2), {op: "drawNoNxN14W1", n: 1}])]],
+  "BS66-CX02": [
+    [/魂状態のこのカードには《契約煌臨》できる/, N15B66CXKOU],
+    [/自分の手札1枚と入れ替えられる/, N15B66ST([N15B66F("self", "swapOpenMarkN15B66")])],
+    [/自分のカウント6につき、この効果でオープンする枚数を\+1枚する/, N15B66T([N15B66CNT(2), {op: "n15b66OpenByCnt", per: 6}, {op: "n14w3Swap", f: {fam: ["碧雷"], kindIs: "spirit"}, once: true}, {op: "pick", f: {fam: ["碧雷"]}, type: null, n: 1, upto: true, to: "sel"}, {op: "summon", tgt: "sel", how: "召喚", free: false, fixCost: 1}, {op: "rest", to: "trash"}])]],
+  "BS66-CX03": [
+    [/魂状態のこのカードには《契約煌臨》できる/, N15B66CXKOU],
+    [/効果で相手のデッキを破棄\/除外した時/, N15B66EV({ev: "milled", subj: "op", byWho: "me", srcF: {fam: ["蒼波"]}}, [N15B66CNT(1), {op: "draw", n: 1}, {op: "hand", who: "me", n: 1, to: "trash"}], {noStack: true})],
+    [/このスピリットのコスト4につき、この効果で除外する枚数を\+1枚する/, N15B66T([{op: "n15b66Exile", n: 1, costPer: 4}, {op: "selSrc"}, {op: "flag", tgt: "sel", k: "symZeroN14W4", dur: "turn"}], {kind: "trigger", trig: ["attack"]})]],
+  "BS66-X01": [
+    [/ブレイヴ3つまでと合体できる/, N15B66ST([N15B66F("self", "brave2")], {extra: [{kind: "event", trig: null, pre: null, ev: {ev: "attack", subj: "mine", f: {fused: true}}, manual: undefined, noImpl: false, steps: [{op: "n15b66LifePerBrave"}]}]})],
+    [/相手のリザーブに置かれるライフのコアすべてはトラッシュに置かれる/, N15B66T([N15B66SEL("op", "spirit", 1, {spu: true, symLeSelfN14W6: true}), N15B66A("destroy"), {op: "turnRule", r: {k: "lifeLostToTrashW5", who: "op"}, text: "このターン中、相手のリザーブに置かれるライフのコアはトラッシュに置かれる"}])]],
+  "BS66-X02": [
+    [/系統：「血晶」\/「血契約」\/「呪契約」を得る/, N15B66FAMGAIN],
+    [/コスト4以下の紫1色のスピリットカード1枚を/, N15B66T([{op: "tsel", f: {color: "紫", costMax: 4, nColors: 1, kindIs: "spirit"}, type: null, n: 1, upto: true}, {op: "summon", tgt: "sel", how: "召喚", free: false, fullRed: true}], {once: "turn"})],
+    [/疲労状態の自分か相手のスピリット\/アルティメット1体を破壊できる/, N15B66T([{op: "selSrc"}, {op: "flag", tgt: "sel", k: "colorNone", dur: "turn"}, N15B66UP("any", "spirit", 1, {spu: true, state: "tapped"}), N15B66A("destroy")])]],
+  "BS66-X03": [
+    [/このスピリットの無色の効果として発揮する/, () => Object.assign(N15B66FLASH(undefined, 2, [{op: "tsel", f: {fam: ["血晶"]}, type: null, n: 1, upto: true}, {op: "n15b66BorrowTrash"}])(), {zone: "hand", steps: [{op: "flashSummon", period: "相手のアタックステップ", temoto: true, fixCost: 2}]})],
+    [/消滅した時、1枚ドローする/, N15B66T([N15B66CNT(1), N15B66SEL("op", "spirit", 1, {spu: true}), {op: "rmcore", tgt: "sel", n: 2, to: "reserve", keepSoul: false}, ...N15B66IF({t: "sel_gone"}, {op: "draw", n: 1})])]],
+  "BS66-X04": [[/このスピリットを回復させる/, N15B66T([N15B66UP("op", "both", 99, {state: "tapped"}), N15B66A("deck_bottom"), {op: "delay", ev: "battle_end", tgt: "self", dur: "battle", steps: N15B66IF({t: "self_brave_f", f: {fam: ["碧雷"]}}, ...N15B66MAY("1コスト支払ってこのスピリットを回復する", [{op: "pay", n: 1}, {op: "ifdid"}, {op: "selSrc"}, N15B66A("untap")]))}])]],
+  "BS66-X05": [
+    [/デッキの上から5枚になるように裏向きで/, N15B66T([{op: "n15b66LoadUpTo", n: 5}])],
+    [/破棄したカード3枚につき/, N15B66T([{op: "n15b66FireSym", per: 3, fam: "銀零", sym: "白"}])]],
+  "BS66-X06": [
+    [/お互いのデッキは破棄されない/, N15B66T(N15B66IF({t: "opTrashN15B66", n: 8}, ...N15B66MAY("青シンボルを追加して、お互いのデッキを破棄されないようにする", [{op: "flag", tgt: "all", who: "me", f: {anyOf: [{fam: ["造契約"]}, {uidSelfN15B66: true}]}, k: "sym", v: ["青"], dur: "turn"}, {op: "selSrc"}, {op: "flag", tgt: "sel", k: "sym", v: ["青"], dur: "turn"}, {op: "turnRule", r: {k: "noMill", who: "both"}, text: "このターン中、お互いのデッキは破棄されない"}, {op: "turnRule", r: {k: "noEndAttack", who: "op"}, text: "相手は効果でアタックステップを終了できない"}])))],
+    [/相手のデッキを上から5枚破棄しなければ/, N15B66T([{op: "n15b66OppMillOr", n: 5, unblock: true}])]],
+  "BS66-X07": [
+    [/この効果で破棄した【粉砕】/, N15B66T([{op: "draw", n: 3}, {op: "hsel", f: {}, type: null, n: 3, upto: false}, N15B66A("discard"), {op: "n15b66KeepSel", f: {textRe: "【(波|XV)?粉砕", kindIs: "spirit"}}, {op: "summon", tgt: "sel", how: "召喚", free: true}])],
+    [/この効果は相手の効果では防げない/, N15B66ST([N15B66R("useTaxN15B66", {who: "op", by: "funsai"})])]],
+  "BS66-X08": [
+    [/Uトリガーがガードされた時、2コスト支払って召喚できる/, N15B66EV({ev: "utrig", subj: "me", hit: false}, [{op: "may", what: "手札のこのカードを2コスト支払って召喚する"}, {op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚", free: false, fixCost: 2}], {zone: "hand", lv: null, once: "name"})],
+    [/クリティカルヒット：ヒットしたカードがコスト5以上/, ab => ({manual: undefined, noImpl: false, steps: ab.steps.filter(t => t.op !== "note").concat(N15B66IF({t: "uhitCard", type: "any", f: {costMin: 5}}, {op: "flag", tgt: "all", who: "me", f: {ult: true}, k: "armor", v: "赤紫緑白黄青", kws: [], dur: "battle"}))})]],
+  "BS66-X09": [
+    [/自分のフィールドにあるシンボル2つにつき/, N15B66EV({ev: "fused", subj: "self"}, [{op: "n15b66SymLife"}], {once: "game"})],
+    [/このスピリットによるライフの減少は、相手の白の効果では防げない/, N15B66T([{op: "turnRule", r: {k: "lifePierceWhiteN14W1", who: "me"}, text: "このスピリットによるライフの減少は、相手の白の効果では防げない"}, N15B66SEL("op", "spirit", 1, {spu: true, bpLowOp: true}), N15B66A("destroy"), {op: "ifdid"}, ...N15B66IF({t: "and", a: {t: "cnt", who: "me", n: 6, cmp: "ge"}, b: {t: "soul_trash"}}, N15B66SEL("me", "spirit", 1, {fam: ["熱契約"]}), {op: "soulmove", from: "trash", to: "sel"})])]],
+  "BS66-X10": [
+    [/追加でコアステップとドローステップとリフレッシュステップ/, N15B66EV({ev: "fused", subj: "self"}, [{op: "extraStepN14W1", step: "core"}, {op: "extraStepN14W1", step: "draw"}, {op: "extraStepN14W1", step: "refresh"}], {once: "game"})],
+    [/このスピリットに緑シンボル1つを追加する/, N15B66T([N15B66SEL("op", "spirit", 1, {spu: true}), N15B66A("heavy"), {op: "ifdid"}, {op: "flag", tgt: "sel", k: "silence", dur: "battle"}, ...N15B66IF({t: "self_f", f: {fam: ["碧契約"]}}, {op: "selSrc"}, {op: "flag", tgt: "sel", k: "sym", v: ["緑"], dur: "turn"})])]],
+  "BS66-X11": [
+    [/「蒼波」を持つカード3枚を手札に戻す/, N15B66EV({ev: "fused", subj: "self"}, [{op: "selfmill", n: 2}, {op: "tsel", f: {fam: ["蒼波"]}, type: null, n: 3, upto: false}, N15B66A("bounce")], {once: "game"})],
+    [/「蒼波」を持つ自分のスピリット1体を回復させる/, N15B66T([{op: "n15b66Exile", n: 1}, ...N15B66IF({t: "and", a: {t: "cnt", who: "me", n: 6, cmp: "ge"}, b: {t: "uses_lt", key: "n15b66-x11", n: 1}}, {op: "useMark", key: "n15b66-x11"}, N15B66UP("me", "spirit", 1, {fam: ["蒼波"]}), N15B66A("untap"))])]],
+  "BS66-X12": [
+    [/対象にする効果は相手の効果では防げない/, N15B66T([{op: "stayBreakN15B65"}, {op: "ifdid"}, {op: "turnRule", r: {k: "pierceOnlyArmN14W2", who: "me", srcF: {textRe: "【幻魂】"}}, text: "このターン中、【幻魂】を持つ自分のマジックの効果は相手の効果では防げない"}])],
+    [/そのカードのメイン\/フラッシュ効果1つを発揮する/, N15B66T([{op: "tsel", f: {textRe: "【幻魂】", kindIs: "magic"}, type: null, n: 1, upto: false}, N15B66A("bounce"), {op: "hsel", f: {textRe: "【幻魂】", kindIs: "magic"}, type: null, n: 1, upto: true}, {op: "n15b66MagicField", use: true}, {op: "magicField"}], {once: "name"})]],
+  "BS66-XV01": [
+    [/このスピリットを疲労できる。そうした時、自分のカウント\+1し/, N15B66AC([{op: "selSrc"}, N15B66A("tap"), {op: "ifdid"}, N15B66CNT(1), {op: "n15b66TrashToFam", n: 5, per: 99, fam: "熱契約"}], {once: "name", act: ["メイン"], period: "自分のメインステップ"})],
+    [/バトル終了時、ターンに1回ずつ、回復できる/, N15B66ST([N15B66F("self", "noOpMagic"), N15B66F("all", "noOpMagic", {who: "me", f: {fam: ["熱契約"], state: "tapped"}})], {extra: [{kind: "event", trig: null, pre: null, ev: {ev: "battle_end", subj: "any"}, manual: undefined, noImpl: false, steps: [{op: "n15b66UntapOnce", fam: "熱契約"}]}]})]],
+  "BS66-XV02": [
+    [/そのスピリットのコア1個をボイドに置くことで▷ただちに発動する/, N15B66EV({ev: "contractKourinN14W1", subj: "mine", f: {costMin: 8}}, [{op: "may", what: "スピリットのコア1個をボイドに置いて、バーストを発動する", burst: true}, {op: "n15b66EvCoreVoid"}, {op: "ifdid"}, {op: "burstOpen"}, {op: "draw", n: 2}, ...N15B66SUM], {zone: "burst", lv: null, period: null})],
+    [/コスト合計9まで相手のスピリット\/アルティメット\/ネクサスを/, N15B66T([N15B66UP("op", "both", 99, {}, {sum: {k: "cost", max: 9}}), N15B66A("destroy")], {once: "turn"})]],
+  "BS66-XV03": [
+    [/ボイドからコア1個を自分のスピリットに置ける（最大5個）/, N15B66T([{op: "count", what: "myCount", per: 2}, N15B66SEL("me", "spirit", 1, {}), {op: "addcore", from: "void", n: 1, to: "sel", mult: true, multN: 5}, ...N15B66IF({t: "via_deck"}, N15B66SEL("me", "spirit", 1, {}), {op: "addcore", from: "void", n: 3, to: "sel"})])],
+    [/相手はフラッシュタイミングを行えない/, N15B66T([{op: "noflash"}])]],
+  "BS66-XV04": [
+    [/1コスト支払って召喚できる/, N15B66EV({ev: "n14w3Fire", subj: "me"}, N15B66IF({t: "n14w3Thrown"}, {op: "may", what: "トラッシュのこのカードを1コスト支払って召喚する"}, {op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚", free: false, fixCost: 1}), {zone: "trash", lv: null})],
+    [/コア2個を系統：「銀零」を持つ自分のネクサス1つに置く/, N15B66T([N15B66SEL("op", "spirit", 1, {spu: true}), N15B66A("deck_bottom"), {op: "ifdid"}, N15B66SEL("me", "nexus", 1, {fam: ["銀零"]}), {op: "addcore", from: "void", n: 2, to: "sel"}])],
+    [/「銀零」を持つ自分のネクサスすべては、相手の効果を受けない/, N15B66ST([N15B66F("all", "armor", {who: "me", f: {fam: ["銀零"], kindIs: "nexus"}, v: "赤紫緑白黄青", kws: []})])]],
+  "BS66-XV05": [
+    [/コスト合計15まで相手の.*を好きなだけ破壊する/, N15B66T([...N15B66MAY("相手のデッキを上から10枚破棄する", [{op: "mill", n: 10}]), ...N15B66IF({t: "opRemovedN15B66", n: 1}, N15B66UP("op", "spirit", 99, {spu: true}, {sum: {k: "cost", max: 15}}), N15B66A("destroy"))], {once: "name"})],
+    [/ブロックされなかった時、ターンに1回ずつ、回復できる/, N15B66EV({ev: "unblocked", subj: "mine", f: {textRe: "【[^】]*粉砕|「粉砕」"}}, [{op: "n15b66UntapOnce", ev: true}])]],
+};
+// ===== 15期 担当 BS65（PARTS.md「15期 担当 BS65 の部品」・test_era15_BS65.js） =====
+const N15GE = n => ({t: "cnt", who: "me", n, cmp: "ge"});
+const N15INC = (name, zones) => ({t: "inclN14W1", f: {nameHas: name}, zones: zones || ["field", "kou", "soul"]});
+const N15T = (steps, o) => W6S("trigger", steps, o), N15ST = (steps, o) => W6ST(steps, o), N15E = (ev, steps, o) => W6EV(ev, steps, o), N15M = (steps, o) => W6S("magic", steps, o), N15A = (steps, o) => W6S("activated", steps, o);
+const N15F = (tgt, k, o) => W6F(tgt, k, o), N15RULE = (who, k, o) => W6F("rule", k, Object.assign({who}, o || {}));
+const N15SEL = (who, type, n, f, o) => W6SEL(who, type, n, f, o), N15UP = (who, type, n, f, o) => W6SEL(who, type, n, f, Object.assign({upto: true}, o || {}));
+const N15ACT = W6ACT, N15IF = W6IF, N15CNT = d => ({op: "cnt", d, who: "me"}), N15MAY = W6MAY;
+const N15KOU = (name, o) => Object.assign({op: "gatherInclN14W1", f: {nameHas: name}, zones: ["kou", "soul"], n: 1, to: "summon", pay: true}, o || {});  // 魂状態/煌臨元の name を召喚する
+const N15SUM = [{op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚", free: true}];
+const N15ONCE = (key, what, steps) => [{op: "if", c: {t: "uses_lt", key, n: 1}, skip: steps.length + 2}, {op: "may", what, skip: steps.length + 1}, {op: "useMark", key}, ...steps];
+const N15HIFUN = () => N15E({ev: "hand_discarded", subj: "me", byMe: true, srcSpec: {fams: ["緋炎"]}}, [N15CNT(1), ...N15ONCE("15b65hien", "デッキから1枚ドローする", [{op: "draw", n: 1}])]);
+const FIX7C_15B65 = {
+  "BS65-001": [[/「相棒翼竜テラード」1枚を召喚/, N15T([N15KOU("相棒翼竜テラード")])],
+    [/ソウルコア以外のコア1個を系統：「緋炎」/, N15T([N15UP("me", "spirit", 1, {fam: ["緋炎"]}), {op: "trashCoreToSelW1", n: 1}, {op: "ifdid"}, {op: "draw", n: 1}])]],
+  "BS65-002": [[/トラッシュにあるこのカードは/, N15E({ev: "destroyed_any", subj: "op", byMe: true, srcColor: "赤"}, [...N15IF(N15INC("鷲相棒ガット"), N15MAY("このカードを手札に戻す"), {op: "selSrc"}, N15ACT("bounce"))], {zone: "trash", once: "name"})]],
+  "BS65-003": [[/自分の手札が破棄された/, N15HIFUN()],
+    [/このミラージュをコストを支払わずに召喚する/, N15A([{op: "hsel", f: {}, type: null, n: 1, upto: true}, N15ACT("trash"), {op: "ifdid"}, {op: "mirageSummon13"}], {setOn: true, act: ["メイン"]})]],
+  "BS65-004": [[/指定してアタックできる/, N15T([N15UP("me", "spirit", 1, {fam: ["緋炎"]}), {op: "trashCoreToSelW1", n: 1}, {op: "ifdid"}, N15UP("op", "spirit", 1, {}), {op: "designate"}])],
+    [/煌臨元カードとして追加できる/, N15E({ev: "left_any_w6", subj: "self", byOp: true}, [N15MAY("このカードを「空契約」のスピリットの煌臨元に追加する"), {op: "kouAddHost", cards: "self", hostF: {fam: ["空契約"]}}, {op: "kouAdd"}])]],
+  "BS65-005": [[/赤1色＆コスト5以上/, N15ST([N15RULE("me", "kourinCondAs", {f: {fam: ["空契約"], costMin: 6}, kf: {color: "赤", nColors: 1, costMin: 5}})])]],
+  "BS65-006": [[/1枚ずつを手札に戻せる/, N15T([{op: "tsel", f: {fam: ["緋炎"], notName: "ガットナイト"}, type: "spirit", n: 1, upto: true}, N15ACT("bounce"), {op: "tsel", f: {fam: ["緋炎"], brave: true}, type: null, n: 1, upto: true}, N15ACT("bounce")])]],
+  "BS65-007": [[/赤1色のカード1枚を/, N15A([{op: "hsel", f: {color: "赤", nColors: 1}, type: null, n: 1, upto: true}, {op: "kouAddHost", cards: "sel", hostF: {fam: ["空契約"]}}, {op: "kouAdd"}], {once: true, act: ["メイン"]})]],
+  "BS65-008": [[/自分の手札が破棄された/, N15HIFUN()],
+    [/相手のライフのコア1個をトラッシュに置く/, N15T([{op: "hsel", f: {fam: ["緋炎"]}, type: null, n: 1, upto: true}, N15ACT("trash"), {op: "ifdid"}, {op: "turnTrig", ev: {ev: "magic", ev2: "accel", subj: "op"}, text: "相手のライフのコア1個をトラッシュに置く", steps: [{op: "life", who: "op", n: -1, to: "trash"}]}])]],
+  "BS65-009": [[/ソウルコアをトラッシュに置いたものとして/, N15ST([N15F("self", "kouNoSoulOnto", {c: N15GE(5), f: {}})])]],
+  "BS65-010": [[/系統：「冥契約」を持つ自分のスピリットが相手の効果/, N15E({ev: "left_any_w6", subj: "mine", byOp: true, f: {fam: ["冥契約"]}}, [N15MAY("1コスト支払ってこのカードを召喚する"), {op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚", fixCost: 1}], {zone: "trash"})]],
+  "BS65-011": [[/軽減シンボル紫1つを満たす/, N15ST([N15RULE("me", "fillRedW3", {v: 1, color: "紫", f: {anyOf: [{fam: ["血晶"], kindIs: "spirit"}, {fam: ["血晶"], kindIs: "brave"}]}})])]],
+  "BS65-012": [[/手元に置ける/, N15T([N15CNT(1), {op: "hsel", f: {fam: ["冥契約"]}, type: null, n: 1, upto: true}, {op: "temoto", act: "put"}, {op: "ifdid"}, {op: "open", n: 3}, {op: "pick", f: {fam: ["血晶"]}, type: null, n: 1, upto: false, to: "hand"}, {op: "rest", to: "trash"}], {once: true})],
+    [/相手のネクサスの効果を受けず/, N15ST([...["self", "all"].flatMap(t => [N15F(t, "armor", Object.assign({v: "赤紫緑白黄青", kinds: ["nexus"]}, t === "all" ? {who: "me", f: {fam: ["冥契約"]}} : {})), N15F(t, "noOpTap", t === "all" ? {who: "me", f: {fam: ["冥契約"]}} : {})])])]],
+  "BS65-013": [[/軽減シンボルすべてを満たして召喚できる/, N15T([N15KOU("冥相棒カミュ", {fullRed: true}), {op: "ifdid"}, N15SEL("op", "spirit", 1, {}), {op: "rmcore", tgt: "sel", n: 1, to: "reserve"}])],
+    [/ミラージュカード1枚を、?コストを支払わずにセットできる/, N15T([{op: "tsel", f: {fam: ["血晶"], textRe: "［ミラージュ"}, type: null, n: 1, upto: true}, {op: "setMirageW3", trashN15B65: true}])]],
+  "BS65-014": [[/手元にあるこのカードは《契約煌臨》できる/, N15ST([N15F("self", "kouFrom", {zones: ["temoto"]})])],
+    [/アタックステップを終了できない/, N15T([...N15IF({t: "attacker_f", f: {fam: ["血晶"]}}, {op: "turnRule", r: {k: "noEndAttack", who: "op"}, text: "相手は効果でアタックステップを終了できない"})])]],
+  "BS65-015": [[/デッキを上から2枚破棄できる/, N15T([N15CNT(2), N15MAY("デッキを上から2枚破棄する", {skip: 4}), {op: "selfmill", n: 2}, {op: "tsel", f: {fam: ["血晶"], anyOf: [{kindIs: "spirit"}, {brave: true}]}, type: null, n: 1, upto: false}, {op: "choice", q: "どちらにする？", a: "手札に戻す", b: "手元に置く", skipA: 2}, N15ACT("bounce"), {op: "jump", n: 2}, N15ACT("bounce"), {op: "temoto", act: "put"}])],
+    [/Lvコストを\+1する/, N15T([...N15IF(N15GE(6), N15UP("op", "spirit", 1, {anyOf: [{kindIs: "spirit"}, {kindIs: "nexus"}]}), {op: "flag", tgt: "sel", k: "lvCostPlus", v: 2, dur: "turn"}), {op: "if", c: N15GE(6), skip: 2}, N15SEL("op", "spirit", 1, {}), {op: "flag", tgt: "sel", k: "lvCostPlus", v: 1, dur: "turn"}])]],
+  "BS65-016": [[/無色として扱う/, N15T([N15SEL("op", "spirit", 1, {state: "tapped", spu: true}), N15ACT("destroy"), {op: "ifdid"}, {op: "draw", n: 1}])]],
+  "BS65-017": [[/手元にあるこのカードは《契約煌臨》できる/, N15ST([N15F("self", "kouFrom", {zones: ["temoto"]})])],
+    [/紫のブレイヴカード1枚を/, N15T([N15CNT(1), {op: "hsel", f: {color: "紫", brave: true}, type: null, n: 1, upto: true, alsoTrash: true}, {op: "summon", tgt: "sel", how: "召喚", fixCost: 1}, {op: "ifdid"}, N15MAY("相手のコア2個をリザーブに置く", {skip: 1}), {op: "coreTake", who: "op", from: ["field"], n: 2, to: "reserve"}])]],
+  "BS65-018": [[/手元にあるこのカードがバースト条件を満たした/, N15E({ev: "summon_trig_done", subj: "op"}, [{op: "if", c: {t: "selfTemotoN15B65"}, skip: 3}, N15MAY("手元のこのカードのバーストを発動する（コストを支払わずに召喚する）", {skip: 2}), ...N15SUM], {zone: "hand", once: "name"})],
+    [/このカードをコストを支払わずに召喚する/, T2BURST("summon_trig_done", "op", "相手の『このスピリット/ネクサスの召喚/配置時』発揮後", () => [], {})],
+    [/無色として扱う/, N15T([N15CNT(1), N15SEL("op", "spirit", 1, {spu: true}), {op: "rmcore", tgt: "sel", n: 2, to: "reserve"}])]],
+  "BS65-019": [[/手元にあるこのカードは《契約煌臨》できる/, N15ST([N15F("self", "kouFrom", {zones: ["temoto"]})])],
+    [/ミラージュカード1枚を、?コストを支払わずにセットできる/, N15T([{op: "hsel", f: {fam: ["血晶"], textRe: "［ミラージュ"}, type: null, n: 1, upto: true, alsoTrash: true}, {op: "setMirageW3", trashN15B65: true}])]],
+  "BS65-020": [[/ボイドからコア1個をこのスピリットに置く/, N15T([{op: "addcore", from: "void", n: 1, to: "self"}, ...N15IF({t: "summoned_by", name: "花相棒フラウ"}, {op: "noDrawNext", ks: ["noExtraDraw"], text: "相手はスピリットの効果でドローできない"})])],
+    [/1体につき、このスピリットをBP\+2000/, N15ST([{op: "count", what: "inclN15B65", name: "花相棒フラウ", per: 1}, {op: "bp", tgt: "self", d: 2000, mult: true}, {op: "costmod", tgt: "self", v: 1, mult: true}])]],
+  "BS65-021": [[/ボイドからコア1個を自分のスピリット\/リザーブに置く/, N15T([{op: "choice", q: "コアを置く先は？", a: "自分のスピリット", b: "リザーブ", skipA: 3}, N15SEL("me", "spirit", 1), {op: "addcore", from: "void", n: 1, to: "sel"}, {op: "jump", n: 1}, {op: "addcore", from: "void", n: 1, to: "reserve"}, N15UP("me", "spirit", 1, {anyOf: [{nameHas: "ガタル"}, {nameHas: "G∴B"}]}), {op: "bp", tgt: "sel", d: 5000, dur: "turn"}])]],
+  "BS65-022": [[/自分のライフに置くコアを\+1個/, N15E({ev: "temotoPutN14W2", subj: "mine", f: {nameHas: "花相棒フラウ"}}, [{op: "addcore", from: "void", n: 1, to: "life"}], {once: true})],
+    [/トラッシュのソウルコアをリザーブに置く/, N15E({ev: "left_any_w6", subj: "self", byOp: true}, [{op: "soulTrashToRsvN15B65"}])]],
+  "BS65-023": [[/ボイドからコア1個を自分のリザーブに置ける/, N15E({ev: "summoned", ev2: "kourin", subj: "mine", f: {fam: ["碧雷"]}}, [N15MAY("ボイドからコア1個をリザーブに置く", {skip: 1}), {op: "addcore", from: "void", n: 1, to: "reserve"}], {setOn: true, once: true, period: "お互いのアタックステップ"})]],
+  "BS65-024": [[/3枚ドローする/, N15T(N15IF(N15INC("相棒虫ガタル"), N15MAY("手札すべてを破棄して3枚ドローする", {skip: 3}), {op: "hand", who: "me", n: 99, to: "trash", chooser: "me"}, {op: "ifdid"}, {op: "draw", n: 3}))]],
+  "BS65-026": [[/デッキの上から1枚をオープンできる/, N15T([N15MAY("デッキの上から1枚をオープンする", {skip: 4}), {op: "open", n: 1}, {op: "pick", f: {anyOf: [{nameHas: "ガタル"}, {nameHas: "G∴B"}]}, type: "spirit", n: 1, upto: true, to: "sel"}, {op: "summon", tgt: "sel", how: "召喚", free: true}, {op: "rest", to: "deck_bottom"}])]],
+  "BS65-027": [[/相手の手札と同じ枚数ドローする/, N15T([N15MAY("手札すべてを破棄してドローする", {skip: 3}), {op: "hand", who: "me", n: 99, to: "trash", chooser: "me"}, {op: "ifdid"}, {op: "drawOpHandN15B65"}, ...N15IF(N15GE(3), N15UP("op", "spirit", 2, {spu: true}), N15ACT("tap"))])],
+    [/フラッシュタイミング以外で手札のカードを使用できない/, N15ST(N15IF({t: "inclN14W1", f: {nameHas: "花相棒フラウ"}, zones: ["kou"]}, N15RULE("op", "flashOnlyN15B65")))]],
+  "BS65-028": [[/ただちに発動できる/, T2BURST("summoned", "mine", "お互いのアタックステップに自分の「G∴B」が召喚された時", () => [N15UP("op", "spirit", 2, {spu: true}), N15ACT("heavy")], {e: {f: {nameHas: "G∴B"}}})]],
+  "BS65-029": [[/トラッシュにあるこのカードは/, N15E({ev: "life_hit", subj: "mine", f: {fam: ["零契約"]}}, [...N15IF(N15GE(5), N15MAY("このカードを手札に戻す"), {op: "selSrc"}, N15ACT("bounce"), ...N15IF({t: "reikiFreeN15B65"}, N15MAY("コストを支払わずに召喚する"), {op: "summon", tgt: "sel", how: "召喚", free: true}))], {zone: "trash", once: "name"})],
+    [/ボイドからコア1個ずつ/, N15T([N15CNT(1), {op: "addcore", from: "void", n: 1, to: "self"}, N15SEL("me", "spirit", 1, {fam: ["零契約"]}), {op: "addcore", from: "void", n: 1, to: "sel"}])]],
+  ...Object.fromEntries(["BS65-030", "BS65-032"].map(no => [no, [[/トラッシュにあるこのカードは/, N15E({ev: "life_hit", subj: "mine", f: {fam: ["零契約"]}}, N15IF(N15GE(3), N15MAY("このカードを手札に戻す"), {op: "selSrc"}, N15ACT("bounce"), ...N15IF({t: "reikiFreeN15B65"}, N15MAY("コストを支払わずに召喚する"), {op: "summon", tgt: "sel", how: "召喚", free: true})), {zone: "trash", once: "name"})]]])),
+  "BS65-031": [[/トラッシュにあるこのカードは/, N15E({ev: "life_hit", subj: "mine", f: {fam: ["零契約"]}}, N15IF(N15GE(3), N15MAY("このカードを手札に戻す"), {op: "selSrc"}, N15ACT("bounce"), ...N15IF({t: "reikiFreeN15B65"}, N15MAY("コストを支払わずに召喚する"), {op: "summon", tgt: "sel", how: "召喚", free: true})), {zone: "trash", once: "name"})],
+    [/自分の手札と好きなだけ入れ替える/, N15T([N15CNT(1), N15MAY("デッキの上から4枚をオープンする", {skip: 3}), {op: "open", n: 4}, {op: "swapOpenN15B65", f: {fam: ["銀零"]}}, {op: "rest", to: "trash"}])],
+    [/手札に戻るとき、そのカードをコストを支払わずに/, N15ST([N15RULE("me", "reikiFreeN15B65")])]],
+  "BS65-033": [[/デッキの下から1枚ドローできる/, N15E({ev: "magic", subj: "me"}, [N15MAY("デッキの下から1枚ドローする", {skip: 1}), {op: "draw", n: 1, bottom: true}], {setOn: true, once: true})],
+    [/このスピリットをセットできる/, N15E({ev: "left_any_w6", subj: "self", byOp: true}, [N15MAY("このカードをミラージュとしてセットする"), {op: "selSrc"}, {op: "setMirageW3", self: true}])]],
+  "BS65-034": [[/【幻魂】を持つマジックカード1枚を手札に加える/, N15T([N15CNT(1), N15MAY("デッキの上から3枚をオープンする", {skip: 4}), {op: "open", n: 3}, {op: "pick", f: {brave: true, color: "黄"}, type: null, n: 1, upto: false, to: "hand"}, {op: "pick", f: {kw: "幻魂"}, type: "magic", n: 1, upto: false, to: "hand"}, {op: "rest", to: "deck_bottom"}])]],
+  "BS65-035": [[/BP-10000し/, N15T([N15SEL("op", "spirit", 1, {}), {op: "bp", tgt: "sel", d: -10000, dur: "turn"}, {op: "selBp0"}, N15ACT("deck_bottom"), {op: "tsel", f: {kw: "幻魂"}, type: "magic", n: 1, upto: true}, {op: "stayFromSelN15B65"}])],
+    [/ボイドからコア1個を自分のライフに置く/, N15E({ev: "left_any_w6", subj: "self", byOp: true}, [{op: "addcore", from: "void", n: 1, to: "life"}])]],
+  "BS65-036": [[/ただちに発動できる/, () => ({kind: "static", zone: "burst", trig: null, lv: null, manual: undefined, noImpl: false, steps: [N15F("self", "burstImmune")], extra: [Object.assign(T2BURST("attack", "mine", "煌臨元に「幻相棒パルム」がある自分のスピリットのアタック", () => [{op: "if", c: {t: "evKouN15B65", name: "幻相棒パルム"}, skip: 4}, {op: "open", n: 3}, {op: "pick", f: {kw: "幻魂"}, type: "magic", n: 3, upto: true, to: "sel"}, {op: "useMagicN15B65"}, {op: "rest", to: "deck_bottom"}], {})())]})],
+    [/【幻魂】を持つマジックカードのメイン\/フラッシュ効果を/, () => ({manual: undefined, noImpl: false, steps: [{op: "may", what: "バーストを発動する", burst: true}, {op: "burstOpen"}, {op: "open", n: 3}, {op: "pick", f: {kw: "幻魂"}, type: "magic", n: 3, upto: true, to: "sel"}, {op: "useMagicN15B65"}, {op: "rest", to: "deck_bottom"}, {op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚", free: true}]})]],
+  "BS65-037": [[/追加で2回発揮する/, N15T([N15SEL("op", "spirit", 1, {spu: true}), N15ACT("deck_bottom"), ...N15IF(N15GE(7), N15SEL("op", "spirit", 1, {spu: true}), N15ACT("deck_bottom"), N15SEL("op", "spirit", 1, {spu: true}), N15ACT("deck_bottom"))])]],
+  "BS65-038": [[/疲労状態で自分のフィールドに残る/, N15ST([T2STAYPAY("疲労状態で残す？（相手がデッキを3枚破棄すれば残らない）", [{op: "opMayMillN15B65", n: 3}], {state: "tapped", can: [{t: "uses_lt", key: "15b65-038", n: 1}]})])]],
+  "BS65-039": [[/そのスピリットすべてを回復状態でフィールドに残せる/, N15ST([T2STAYPAY("回復状態で残す？（相手がデッキを5枚破棄すれば残らない）", [{op: "opMayMillN15B65", n: 5}], {tgt: "all", f: {fam: ["造契約"]}, state: "up"})], {setOn: true})],
+    [/ボイドからコア1個をこのスピリットに置く/, N15T([N15CNT(1), {op: "addcore", from: "void", n: 1, to: "self"}, {op: "opMayMillN15B65", n: 2, skip: 1}, {op: "addcore", from: "void", n: 1, to: "self"}])]],
+  "BS65-040": [[/最もコストの低い相手のスピリット1体を破壊する/, N15T([N15MAY("相手のデッキを上から3枚破棄する", {skip: 1}), {op: "mill", n: 3}, ...N15IF({t: "trash_count", who: "op", f: {}, min: 5}, N15SEL("op", "spirit", 1, {costLowOp: true}), N15ACT("destroy"))])]],
+  "BS65-041": [[/ボイドからコア1個を自分のスピリットに置く/, N15T([N15SEL("me", "spirit", 1), {op: "addcore", from: "void", n: 1, to: "sel"}, ...N15IF({t: "trash_count", who: "op", f: {}, min: 10}, {op: "addcore", from: "void", n: 1, to: "sel"})])],
+    [/バースト効果を発揮できない/, N15ST([...N15IF({t: "trash_count", who: "op", f: {}, min: 10}, N15RULE("op", "noBurstKindN15B65", {v: ["spirit"]})), ...N15IF({t: "trash_count", who: "op", f: {}, min: 20}, N15RULE("op", "noBurstKindN15B65", {v: ["spirit", "magic"]}))])]],
+  "BS65-042": [[/最もコストの高い相手のスピリット1体を破壊する/, N15T([N15SEL("op", "spirit", 1, {costMax: 6}), N15ACT("destroy"), {op: "opMayMillN15B65", n: 5, skip: 2}, N15SEL("op", "spirit", 1, {costTopOp: true}), N15ACT("destroy")])]],
+  "BS65-043": [[/このスピリットを回復させる/, N15T([{op: "mill", n: 2}, {op: "selSrc"}, N15ACT("untap")], {once: true})]],
+  "BS65-044": [[/ただちに発動できる/, () => Object.assign(T2BURST("milled", "op", "系統：「蒼波」を持つ自分の効果で相手のデッキを1度に3枚以上破棄した時", () => [{op: "draw", n: 3}, {op: "hsel", f: {}, type: null, n: 1, upto: false}, {op: "n15b65MarkCost"}, N15ACT("trash"), N15SEL("op", "spirit", 1, {spu: true, costLeMarkN15B65: true}), N15ACT("destroy")], {e: {srcF: {fam: ["蒼波"]}}})())],
+    [/このスピリットを回復させる/, N15T([{op: "opMayMillN15B65", n: 5}, {op: "ifdid"}, {op: "selSrc"}, N15ACT("untap")], {once: true})]],
+  "BS65-045": [[/ソウルコアをトラッシュに置いたものとして/, N15ST([N15F("self", "kouNoSoulOnto", {c: {t: "trash_count", who: "op", f: {}, min: 5}, f: {}})])],
+    [/好きなだけ破壊する/, N15T([{op: "sel", who: "op", type: "spirit", n: 99, upto: true, chooser: "me", f: {spu: true}, sum: {k: "cost", max: "selfCost"}}, N15ACT("destroy")])]],
+  "BS65-046": [[/コスト4にする/, N15ST([...N15IF({t: "trash_count", who: "op", f: {}, min: 10}, {op: "costmod", set: 4})], {zone: "hand"})],
+    [/ネクサスカード2枚までを/, N15T(N15IF(N15INC("造相棒レーヴ"), {op: "tsel", f: {fam: ["蒼波"]}, type: "nexus", n: 2, upto: true}, {op: "summon", tgt: "sel", how: "配置", free: true, noTrigCostMax: 3}), {once: true})]],
+  "BS65-048": [[/ボイドからコア1個ずつをこのスピリットと/, N15T([{op: "addcore", from: "void", n: 1, to: "self"}, N15SEL("me", "spirit", 1, {ult: true, fam: ["極契約"]}), {op: "addcore", from: "void", n: 1, to: "sel"}])]],
+  "BS65-049": [[/ボイドからコア2個を自分の/, N15T([N15CNT(1), N15SEL("me", "spirit", 1, {ult: true}), {op: "addcore", from: "void", n: 2, to: "sel"}])],
+    [/アタックステップ開始時/, ab => ({steps: ab.steps.flatMap(t => t.op === "note" ? [{op: "turnRule", r: {k: "noEndAttack", who: "op", atkFamT2: ["真聖"]}, text: "「真聖」がアタックしている間、相手は効果でアタックステップを終了できない"}] : [t])})]],
+  "BS65-053": [[/ただちにアタックステップを終了する/, N15T([{op: "utrig", n: 1}, ...N15IF({t: "uhit", whole: true}, {op: "turnRule", r: {k: "attackEnd"}, text: "アタックステップを終了する"})])]],
+  "BS65-054": [[/究極シンボル2つに固定する/, ab => ({steps: ab.steps.flatMap(t => t.op === "note" ? [{op: "count", what: "uhit", per: 1}, {op: "sel", who: "me", type: "spirit", n: 1, upto: true, chooser: "me", f: {ult: true}, mult: true}, {op: "flag", tgt: "sel", k: "symSet", v: ["極", "極"], dur: "turn"}] : [t])})]],
+  "BS65-057": [[/次のWUトリガーを行う/, N15A([{op: "selSrc"}, N15ACT("tap"), {op: "ifdid"}, {op: "utrig", n: 2}, {op: "count", what: "uhit", per: 1}, {op: "sel", who: "op", type: "both", n: 1, upto: true, chooser: "me", f: {}, mult: true}, {op: "flag", tgt: "sel", k: "silence", dur: "turn"}, ...N15IF({t: "uhit", n: 2}, {op: "draw", n: 2})], {once: "name", act: ["メイン"]})],
+    [/^【WUトリガー】ヒットした/, N15ST([])]],
+  "BS65-058": [[/手札2枚を破棄する/, N15T([N15CNT(1), {op: "draw", n: 2}, ...N15IF(N15INC("極相棒ゼッター", ["kou"]), {op: "hand", who: "me", n: 1, to: "trash", chooser: "me"}), {op: "if", c: {t: "not", c: N15INC("極相棒ゼッター", ["kou"])}, skip: 1}, {op: "hand", who: "me", n: 2, to: "trash", chooser: "me"}])],
+    [/1コスト余分に支払わなければ/, N15ST([N15RULE("op", "handCostPlus", {v: 1})], {period: "自分のアタックステップ"})]],
+  "BS65-059": [[/Uトリガー1つを発揮できる/, ab => ({manual: undefined, noImpl: false, steps: [N15MAY("このアルティメットのUトリガーを発揮する", {skip: 4}), {op: "utrig", n: 1}, ...N15IF({t: "uhit", whole: true}, N15SEL("op", "spirit", 1, {costTopOp: true}), N15ACT("destroy"))]})]],
+  "BS65-060": [[/相手によって破棄されない/, N15ST([N15F("self", "burstImmune")], {zone: "burst"})],
+    [/5枚以下になるように破棄する/, ab => ({steps: ab.steps.flatMap(t => t.op === "note" ? [{op: "discardDownN15B65", n: 5}] : [t])})]],
+  "BS65-062": [[/オープンしたカードは手札に加える/, N15T([N15CNT(1), N15MAY("デッキの上から1枚をオープンする", {skip: 4}), {op: "open", n: 1}, ...N15IF({t: "open_f", f: {fam: ["血晶"]}}, N15SEL("op", "spirit", 1, {spu: true}), {op: "rmcore", tgt: "sel", n: 2, to: "reserve"}), {op: "pick", f: {}, type: null, n: 1, upto: false, to: "hand"}])]],
+  "BS65-063": [[/「幻相棒パルム」1枚を、1コスト/, N15T([N15KOU("幻相棒パルム", {fixCost: 1, pay: false, zones: ["kou", "soul"]}), {op: "ifdid"}, {op: "draw", n: 1, bottom: true}])],
+    [/手札に加えるか、フィールドに置ける/, N15T([N15CNT(2), N15MAY("デッキの上から1枚をオープンする", {skip: 6}), {op: "open", n: 1}, {op: "pick", f: {kw: "幻魂"}, type: "magic", n: 1, upto: true, to: "sel"}, {op: "choice", q: "どうする？", a: "手札に加える", b: "フィールドに置く", skipA: 2}, N15ACT("bounce"), {op: "jump", n: 2}, N15ACT("bounce"), {op: "stayFromSelN15B65"}, {op: "rest", to: "deck_bottom"}])]],
+  "BS65-064": [[/1枚を指定する/, N15T([N15CNT(1), {op: "tsel", f: {kw: "幻魂"}, type: "magic", n: 1, upto: false}, {op: "choice", q: "どうする？", a: "手札に戻す", b: "フィールドに置く", skipA: 2}, N15ACT("bounce"), {op: "jump", n: 1}, {op: "stayFromSelN15B65"}])],
+    [/ただちに合体できる/, N15E({ev: "contractKourinN14W1", subj: "mine", f: {fam: ["幻契約"]}}, [N15MAY("このブレイヴを合体する"), {op: "fuseTo", from: "self", to: "ev"}])]],
+  "BS65-065": [[/手札2枚を破棄する|手札1枚を破棄する/, N15T([{op: "draw", n: 2}, {op: "opMayMillN15B65", n: 2, skip: 2}, {op: "hand", who: "me", n: 1, to: "trash", chooser: "me"}, {op: "jump", n: 1}, {op: "hand", who: "me", n: 2, to: "trash", chooser: "me"}])]],
+  "BS65-066": [[/直接合体するように/, N15E({ev: "milled", subj: "op", srcF: {fam: ["蒼波"]}}, [...N15IF({t: "trash_count", who: "op", f: {}, min: 10}, N15MAY("このブレイヴをコストを支払わずに召喚する（直接合体）"), {op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚", free: true})], {zone: "hand"})]],
+  "BS65-067": [[/系統：「空契約」を持つ自分のスピリットがアタックした時、1コスト/, N15E({ev: "attack", subj: "mine", f: {fam: ["空契約"]}}, [N15MAY("1コスト支払って1枚ドローする", {skip: 3}), {op: "pay", n: 1, reds: []}, {op: "ifdid"}, {op: "draw", n: 1}], {setOn: true, once: true, period: "自分のアタックステップ"})],
+    [/アルティメットも対象にできる/, N15T([N15UP("me", "spirit", 1, {fam: ["空契約"]}), {op: "trashCoreToSelW1", n: 1}, {op: "ifdid"}, {op: "turnRule", r: {k: "designateUltN15B65", who: "me"}, text: "指定アタックはアルティメットも対象にできる"}])]],
+  "BS65-068": [[/「冥相棒カミュ」1枚を/, N15T([N15CNT(1), {op: "gatherInclN14W1", f: {nameHas: "冥相棒カミュ"}, zones: ["hand", "kou", "soul"], n: 1, to: "summon", pay: true, fullRed: true}])],
+    [/手元に置くことで/, N15A([{op: "hsel", f: {fam: ["血晶"]}, type: null, n: 1, upto: true}, {op: "temoto", act: "put"}, {op: "ifdid"}, N15SEL("op", "spirit", 1, {spu: true, coresMax: 1}), N15ACT("destroy")], {once: true, act: ["フラッシュ"]})]],
+  "BS65-069": [[/手元のカードすべては相手の効果を受けない/, () => ({kind: "static", trig: null, manual: undefined, noImpl: false, steps: [N15RULE("me", "temotoGuardN15B65")], extra: [{kind: "activated", act: ["メイン", "フラッシュ"], setOn: true, steps: [{op: "if", c: N15GE(5), skip: 3}, {op: "mirageDiscard", colors: ["赤", "紫", "緑", "白", "黄", "青"]}, {op: "ifdid"}, {op: "kouContractN14W1", f: {fam: ["冥契約"], kindIs: "spirit"}, temotoN15B65: true}]}]})],
+    [/増えたコア1個につき/, N15E({ev: "cores_added", subj: "op", fromVoidN14W2: true}, [N15MAY("ボイドからコア1個を「冥契約」のスピリットかこのネクサスに置く", {skip: 2}), {op: "sel", who: "me", type: "both", n: 1, upto: false, chooser: "me", f: {anyOf: [{fam: ["冥契約"]}, {nameHas: "賢蛇の肖像"}]}}, {op: "addcore", from: "void", n: 1, to: "sel"}], {period: "相手のターン"})]],
+  "BS65-070": [[/ボイドからコア1個を自分のリザーブに置ける/, N15E({ev: "utrig", subj: "me", hit: true}, [{op: "addcore", from: "void", n: 1, to: "reserve"}], {setOn: true, once: true})],
+    [/3個より少なくならない/, N15ST([N15F("all", "coreFloorN", {v: 3, who: "me", f: {ult: true, fam: ["真聖", "新生"]}})])]],
+  "BS65-071": [[/コストを支払わずに配置できる/, N15E({ev: "summoned", subj: "mine", f: {}, e: 1}, [...N15IF(N15INC("相棒虫ガタル"), N15MAY("このネクサスをコストを支払わずに配置する"), {op: "selSrc"}, {op: "summon", tgt: "sel", how: "配置", free: true})], {zone: "hand", period: "自分のアタックステップ"})],
+    [/召喚コストを支払わずに召喚できる/, N15ST([N15RULE("me", "shinsokuFree")], {period: "お互いのアタックステップ"})]],
+  "BS65-072": [[/コストを-2する/, N15ST([N15RULE("me", "utrigKouCostN15B65")], {setOn: true})]],
+  "BS65-073": [[/デッキの下から1枚ドローする/, N15T(N15IF(N15INC("幻相棒パルム"), {op: "stayBreakKwN15B65"}, {op: "if", c: {t: "did"}, skip: 1}, {op: "draw", n: 1, bottom: true}, {op: "draw", n: 1, bottom: true}), {once: "name"})],
+    [/コストを\+1する/, N15ST([N15RULE("me", "costPlusN15B65", {name: "幻相棒パルム"})], {period: "お互いのアタックステップ"})]],
+  "BS65-074": [[/「幻相棒パルム」1枚を、1コスト/, N15T([N15CNT(1), N15KOU("幻相棒パルム", {fixCost: 1, pay: false}), {op: "ifdid"}, {op: "draw", n: 1, bottom: true}])],
+    [/アタックステップを終了できない/, N15E({ev: "magic", subj: "me"}, [{op: "turnRule", r: {k: "noEndAttack", who: "op"}, text: "相手は効果でアタックステップを終了できない"}], {period: "自分のアタックステップ"})]],
+  "BS65-075": [[/自分のカウント\+1し/, N15E({ev: "milled", subj: "op", srcF: {fam: ["蒼波"]}}, [N15CNT(1), N15UP("me", "spirit", 1), {op: "addcore", from: "void", n: 1, to: "sel"}, {op: "if", c: {t: "did"}, skip: 1}, {op: "addcore", from: "void", n: 1, to: "reserve"}], {once: true, period: "自分のアタックステップ"})],
+    [/アタックできない/, N15ST([N15F("all", "atkTax", {who: "op", v: 1})], {period: "相手のアタックステップ"})]],
+  "BS65-076": [[/相手のトラッシュにあるカードすべては/, N15ST([N15RULE("op", "trashLock"), ...N15IF({t: "hand_le", n: 5}, N15RULE("me", "handImmune"))])],
+    [/デッキの上か下だけに戻す/, N15E({ev: "attack", subj: "mine", f: {fam: ["造契約"]}}, [N15MAY("デッキの上から2枚をオープンする", {skip: 3}), {op: "open", n: 2}, {op: "pick", f: {anyOf: [{brave: true, color: "青"}, {fam: ["造契約"], kindIs: "spirit"}]}, type: null, n: 1, upto: false, to: "hand"}, {op: "rest", to: "deck_bottom"}], {once: true, period: "自分のアタックステップ"})]],
+  "BS65-077": [[/相手のトラッシュにある/, N15M([...N15IF(N15GE(5), {op: "summonOppTrashN15B65", n: 4})], {once: "name"})]],
+  "BS65-078": [[/コア5個までを/, N15M([{op: "coreMoveOppN15B65", n: 5}, ...N15IF({t: "and", a: N15GE(6), b: N15INC("冥相棒カミュ")}, {op: "turnRule", r: {k: "lifeGuardF", who: "me", f: {coresMax: 2}}, text: "コア2個以下の相手のアタックではライフは減らない"})])]],
+  "BS65-079": [[/消滅した/, N15M([{op: "rmAllDrawN15B65"}])]],
+  "BS65-080": [[/コストを支払わずに召喚する/, N15M([{op: "hsel", f: {anyOf: [{nameHas: "ガタル"}, {nameHas: "G∴B"}, {kwHas: "神速"}]}, type: "spirit", n: 1, upto: false}, {op: "summon", tgt: "sel", how: "召喚", free: true}, ...N15IF({t: "step_attack", who: "both"}, {op: "delay", ev: "battle_end", tgt: "sel", free: true, steps: [N15MAY("召喚したスピリットを手札に戻す", {skip: 1}), N15ACT("bounce")]})])]],
+  "BS65-081": [[/アタックステップを終了する/, N15M([N15SEL("op", "both", 1, {}), N15ACT("deck_bottom"), N15MAY("相手のデッキを上から1枚破棄する", {skip: 3}), {op: "mill", n: 1}, {op: "if", c: {t: "milled_f", kind: "spirit", f: {}}, skip: 1}, {op: "delay", ev: "battle_end", tgt: "rule", free: true, dur: "battle", steps: [{op: "turnRule", r: {k: "attackEnd"}, text: "アタックステップを終了する"}]}])]],
+  "BS65-082": [[/BP-5000し/, ab => ({steps: ab.steps.flatMap(t => t.op === "note" ? [N15SEL("op", "spirit", 1, {}), {op: "bp", tgt: "sel", d: -5000, dur: "turn"}, {op: "selBp0"}, N15ACT("deck_bottom")] : [t])})],
+    [/デッキの上か下に戻す。その後/, N15M([...N15IF(N15INC("幻相棒パルム"), {op: "scry", n: 3}), {op: "magicField"}])]],
+  "BS65-083": [[/シンボルを0に固定する/, ab => ({steps: ab.steps.flatMap(t => t.op === "note" ? [N15SEL("op", "spirit", 1, {spu: true}), {op: "flag", tgt: "sel", k: "symZeroN14W4", dur: "battle"}] : [t])})]],
+  "BS65-084": [[/BP-7000し/, ab => ({steps: ab.steps.flatMap(t => t.op === "note" ? [...N15IF(N15INC("幻相棒パルム"), N15SEL("op", "spirit", 1, {}), {op: "bp", tgt: "sel", d: -7000, dur: "turn"}, {op: "selBp0"}, N15ACT("deck_bottom"))] : [t])})]],
+  "BS65-085": [[/アルティメット1体を指定する|スピリット1体を指定する/, ab => ({steps: ab.steps.flatMap(t => t.op === "note" ? [N15SEL("op", "spirit", 1, {anyOf: [{lv: 1, kindIs: "spirit"}, {lv: 3, kindIs: "ultimate"}]})] : [t])})],
+    [/BP-20000する/, ab => ({kind: "event", zone: "burst", trig: null, lv: null, manual: undefined, noImpl: false, ev: {ev: "summon_trig_done", ev2: "kou_trig_done", subj: "op"}, steps: [{op: "may", what: "バーストを発動する", burst: true}, {op: "burstOpen"}, {op: "sel", who: "op", type: "spirit", all: true, f: {spu: true}}, {op: "bp", tgt: "sel", d: -20000, dur: "turn"}, {op: "selBp0"}, N15ACT("destroy"), {op: "may", what: "コストを支払って、このカードのフラッシュ効果を発揮する", payCost: "self"}, {op: "burstFlash", timing: "flash"}]})]],
+  "BS65-086": [[/BP-10000し/, ab => ({steps: ab.steps.flatMap(t => t.op === "note" ? [N15SEL("op", "spirit", 1, {spu: true}), {op: "bp", tgt: "sel", d: -10000, dur: "turn"}, {op: "selBp0"}, N15ACT("deck_bottom")] : [t])})]],
+  "BS65-087": [[/「BP-効果」を4回発揮し/, N15M([N15UP("op", "spirit", 2, {spu: true}), {op: "flag", tgt: "sel", k: "noAttack", dur: "turn"}, {op: "flag", tgt: "sel", k: "noBlock", dur: "turn"}, N15MAY("相手のデッキを上から1枚破棄する", {skip: 14}), {op: "mill", n: 1}, {op: "if", c: {t: "milled_f", kind: "spirit", f: {}}, skip: 12}, ...[1, 2, 3, 4].flatMap(() => [N15SEL("op", "spirit", 1, {spu: true}), {op: "bp", tgt: "sel", d: -5000, dur: "turn", zeroKill: true}, {op: "selBp0"}]).map(t => t)])]],
+  "BS65-088": [[/ブロックされない/, ab => ({steps: ab.steps.flatMap(t => t.op === "note" ? [{op: "flag", tgt: "sel", k: "unblockable", dur: "battle"}] : [t])})],
+    [/Lv1\/Lv2の相手のスピリットすべてと/, ab => ({steps: ab.steps.flatMap(t => t.op === "note" ? [...N15IF(N15INC("幻相棒パルム"), {op: "sel", who: "op", type: "spirit", all: true, f: {anyOf: [{lvIn: [1, 2], kindIs: "spirit"}, {lvIn: [3, 4], kindIs: "ultimate"}]}}, N15ACT("deck_bottom"))] : [t])})]],
+  "BS65-090": [[/指定されたスピリットのコストと同じ枚数/, N15M([N15SEL("op", "spirit", 1, {costMax: 9}), {op: "opMayMillN15B65", n: "selCost", skip: 1}, N15ACT("destroy")])]],
+  ...Object.fromEntries(["BS65-CX01", "BS65-CX02", "BS65-CX03", "BS65-CX04"].map(no => [no, [[/魂状態のこのカードには《契約煌臨》できる/, N14W1SOULK]]])),
+};
+// 15期 BS65 ここまで
+for (const [no, re, v] of [
+  ["BS65-CX01", /自分のライフは相手の効果では減らない/, N15ST(N15IF({t: "temotoN15B65", fam: "血晶", n: 2}, N15RULE("me", "lifeGuardFx", {kinds: ["spirit", "ultimate", "magic", "nexus", "brave"]})), {period: "相手のアタックステップ", soulSt: true, kmoto: true})],
+  ["BS65-CX01", /この効果で置いたカードに書かれた/, N15T([N15CNT(2), {op: "hsel", f: {fam: ["血晶"], costMax: 7}, type: null, n: 1, upto: true}, {op: "temoto", act: "put"}, {op: "ifdid"}, {op: "n15b65CopyAtk"}], {kmoto: true})],
+  ["BS65-CX02", /軽減シンボル黄1つを満たす/, N15ST([N15RULE("me", "fillRedW3", {v: 1, color: "黄", f: {fam: ["金雲"], kindIs: "magic"}})], {soulSt: true, kmoto: true, extra: [{kind: "event", trig: null, ev: {ev: "magic", subj: "me", f: {fam: ["金雲"]}}, steps: [N15CNT(1)], soulSt: true, kmoto: true}]})],
+  ["BS65-CX02", /コスト以下の【幻魂】/, N15T([{op: "hsel", f: {kw: "幻魂", costLeSelf: true}, type: "magic", n: 1, upto: true}, {op: "useMagicN15B65"}], {kmoto: true})],
+  ["BS65-CX03", /コストを\+1する/, N15ST([{op: "count", what: "cntN15B65", per: 1, max: 6}, N15F("self", "n14w5CostPlus", {v: 1}), {op: "count", what: "opTrashN15B65", per: 10}, {op: "flag", tgt: "self", k: "sym", v: "青", dur: "static", mult: true}], {kmoto: true})],
+  ["BS65-CX04", /自分のアルティメット1体を回復でき/, N15E({ev: "utrig", subj: "me", hit: true}, [N15UP("me", "spirit", 1, {ult: true}), N15ACT("untap"), N15MAY("トラッシュのソウルコアをリザーブに置く", {skip: 1}), {op: "soulTrashToRsvN15B65"}], {once: true, kmoto: true})],
+  ["BS65-CX04", /相手は、バースト効果を発揮できない。さらに/, N15T([{op: "turnRule", r: {k: "noBurst", who: "op"}, text: "相手はバースト効果を発揮できない"}, N15CNT(2), N15SEL("me", "spirit", 1, {ult: true}), {op: "addcore", from: "void", n: 1, to: "sel"}], {kmoto: true})],
+  ["BS65-CX04", /^【契約煌臨元】\/【アルティメット】\[Lv3-4\](?:『[^』]*』)?$/, N15ST([])],
+]) (FIX7C_15B65[no] = FIX7C_15B65[no] || []).push([re, v]);
+for (const [no, re, v] of [
+  ["BS65-X01", /2コスト支払って召喚できる/, N15E({ev: "hand_discarded", subj: "self", byMe: true, srcSpec: {fams: ["緋炎"]}}, N15IF(N15GE(4), N15MAY("2コスト支払ってこのカードを召喚する"), {op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚", fixCost: 2}), {zone: "trash", once: "name"})],
+  ["BS65-X01", /シンボル合計2つまで/, N15T([{op: "if", c: N15GE(6), skip: 3}, {op: "sel", who: "op", type: "spirit", n: 99, upto: true, chooser: "me", f: {spu: true}, sum: {k: "sym", max: 2}}, N15ACT("destroy"), {op: "jump", n: 3}, N15UP("op", "spirit", 1, {spu: true, symEq: 1}), N15ACT("destroy")])],
+  ["BS65-X01", /2枚ドローする/, N15E({ev: "destroyed_any", subj: "op", byMe: true}, [{op: "draw", n: 2}], {once: true, period: "お互いのアタックステップ"})],
+  ["BS65-X02", /赤シンボル1つを追加する/, N15ST([{op: "flag", tgt: "all", who: "me", k: "sym", v: "赤", f: {color: "赤", nColors: 1}, dur: "static"}], {kou: true})],
+  ["BS65-X02", /指定してアタックできる/, () => ({manual: undefined, noImpl: false, steps: [N15UP("op", "spirit", 1, {}), {op: "designate"}], extra: [{kind: "event", trig: null, ev: {ev: "blocked", subj: "self"}, steps: [{op: "hsel", f: {color: "赤"}, type: null, n: 1, upto: true}, {op: "kouAddHost", cards: "sel", host: "self"}, {op: "kouAdd"}, {op: "ifdid"}, {op: "selSrc"}, N15ACT("untap")]}, {kind: "event", trig: null, ev: {ev: "unblocked", subj: "self"}, steps: [{op: "count", what: "kouN"}, {op: "selSrc"}, {op: "flag", tgt: "sel", k: "sym", v: "赤", dur: "battle", mult: true}]}]})],
+  ["BS65-X03", /重疲労させる。この効果で疲労した/, N15T([N15CNT(1), N15SEL("me", "spirit", 1), {op: "addcore", from: "void", n: 1, to: "sel"}, ...N15IF({t: "and", a: N15GE(6), b: N15INC("花相棒フラウ", ["hand", "kou", "soul"])}, N15SEL("op", "spirit", 1, {spu: true}), N15ACT("heavy"), {op: "flag", tgt: "sel", k: "noRefresh", dur: "opturn"})])],
+  ["BS65-X04", /同じ効果をもう1回発揮できる/, N15T([...[1, 2, 3, 4, 5].flatMap(i => [N15MAY("デッキを上から1枚破棄する", {skip: (6 - i) * 5 - 1}), {op: "selfmill", n: 1}, {op: "tsel", f: {fam: ["碧雷"]}, fromMilled: true, n: 1, upto: true}, {op: "summon", tgt: "sel", how: "召喚", free: true}, {op: "if", c: {t: "did"}, skip: (5 - i) * 5}])])],
+  ["BS65-X05", /1コスト支払って召喚する/, N15A([{op: "tsel", f: {textRe: "【励起5】"}, type: null, n: 1, upto: false}, N15ACT("remove"), {op: "ifdid"}, {op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚", fixCost: 1}, {op: "ifdid"}, {op: "if", c: {t: "turn_of", who: "op"}, skip: 1}, {op: "endbattle"}], {zone: "hand", once: "name", act: ["フラッシュ"], period: "お互いのアタックステップ"})],
+  ["BS65-X05", /白シンボル1つを追加する/, N15ST([{op: "flag", tgt: "all", who: "me", k: "sym", v: "白", f: {fam: ["零契約"]}, dur: "static"}], {period: "自分のアタックステップ"})],
+  ["BS65-X06", /相手のライフのコア1個をリザーブに置ける/, N15E({ev: "utrig", subj: "me", hit: true}, [{op: "life", who: "op", n: -1, to: "reserve"}], {period: "自分のアタックステップ"})],
+  ["BS65-X06", /フラッシュタイミング以外で手札のカードを使用できない/, ab => ({steps: ab.steps.flatMap(t => t.op === "note" ? N15IF({t: "uhit", n: 2}, {op: "turnRule", r: {k: "flashOnlyN15B65", who: "op"}, text: "相手はフラッシュタイミング以外で手札のカードを使用できない"}) : [t])})],
+  ["BS65-X07", /5つに置く/, N15E({ev: "fused", subj: "self"}, [{op: "sel", who: "me", type: "both", n: 5, upto: true, chooser: "me", f: {fam: ["血晶"]}}, {op: "addcore", from: "void", n: 1, to: "sel"}], {once: "gameName"})],
+  ["BS65-X07", /カウント2につきコア1個を/, N15T([{op: "count", what: "cnt", who: "me", per: 2}, N15SEL("op", "spirit", 1, {spu: true}), {op: "rmcore", tgt: "sel", n: 1, to: "reserve", mult: true}, {op: "if", c: {t: "goneSelW6"}, skip: 1}, {op: "draw", n: 2}])],
+  ["BS65-X07", /トラッシュに置かれる/, N15ST([...N15IF(N15GE(8), N15RULE("me", "rsvToTrashN15B65", {fam: "冥契約"}))], {period: "自分のアタックステップ"})],
+  ["BS65-X08", /相手の効果を受けない/, N15E({ev: "fused", subj: "self"}, [{op: "sel", who: "me", type: "spirit", all: true, f: {fam: ["幻契約"]}}, {op: "flag", tgt: "sel", k: "armor", v: "赤紫緑白黄青", dur: "opturn"}, {op: "turnRule", r: {k: "handImmune", who: "me"}, text: "手札は相手の効果を受けない"}], {once: "gameName"})],
+  ["BS65-X08", /黄シンボル1つを追加する/, N15E({ev: "magic", subj: "me"}, [{op: "tsel", f: {kw: "幻魂"}, type: "magic", n: 1, upto: false}, N15ACT("bounce"), {op: "draw", n: 1, bottom: true}, ...N15IF(N15GE(6), {op: "selSrc"}, {op: "flag", tgt: "sel", k: "sym", v: "黄", dur: "turn"})], {once: true, period: "お互いのアタックステップ"})],
+  ["BS65-X09", /ネクサスを好きなだけ破壊し/, N15E({ev: "fused", subj: "self"}, [{op: "sel", who: "any", type: "nexus", n: 99, upto: true, chooser: "me", f: {}}, {op: "count", what: "sel"}, {op: "act", what: "destroy", tgt: "sel", noTrig: true}, {op: "draw", n: 2, mult: true}], {once: "gameName"})],
+  ["BS65-X09", /同じカード名の/, N15T([{op: "mill", n: 3}, ...N15IF({t: "self_f", f: {fused: true}}, {op: "turnRule", r: {k: "noTrashNameN15B65", who: "op"}, text: "相手はトラッシュと同じ名前のマジックを使えず、バースト効果を発揮できない"})])],
+  ["BS65-XV01", /コストを支払わずに召喚できる/, N15ST([...N15IF({t: "and", a: N15GE(7), b: {t: "inclN14W1", f: {color: "赤", contract: true}, zones: ["field", "kou", "soul"]}}, {op: "flashSummon", period: "お互いのアタックステップ", fixCost: 0})], {zone: "hand"})],
+  ["BS65-XV01", /このターン終了後、自分のターンを行う/, N15T([{op: "sel", who: "me", type: "spirit", n: 1, upto: true, chooser: "me", f: {fam: ["空契約"], printedCostMin: 8}}, {op: "rmcore", tgt: "sel", n: 99, to: "void"}, {op: "ifdid"}, {op: "extraTurn"}], {once: "gameName"})],
+  ["BS65-XV02", /ランダムに破棄する/, N15E({ev: "core_removed", subj: "op", byMe: true}, [{op: "hand", who: "op", n: 1, to: "trash", chooser: "random"}], {once: true, period: "自分のアタックステップ", kou: true})],
+  ["BS65-XV03", /神速/, N15ST([])],
+  ["BS65-XV03", /自分のカウントからトラッシュに支払って/, N15A([...N15IF(N15INC("相棒虫ガタル"), {op: "n15b65CountPay", keep: 4}, {op: "ifdid"}, {op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚", free: true})], {zone: "hand", act: ["メイン", "フラッシュ"]})],
+  ["BS65-XV03", /「ガタル」\/「G∴B」すべてを回復/, N15T([N15SEL("op", "spirit", 1, {spu: true}), N15ACT("heavy"), ...N15IF(N15GE(6), {op: "sel", who: "me", type: "spirit", all: true, f: {anyOf: [{nameHas: "ガタル"}, {nameHas: "G∴B"}]}}, N15ACT("untap"))])],
+  ["BS65-XV04", /好きなだけフィールドに置ける/, N15T([{op: "count", what: "field", who: "me", type: "both", f: {color: "黄"}, per: 1}, {op: "open", n: 1, mult: true}, {op: "pick", f: {color: "黄"}, type: "magic", n: 99, upto: false, to: "hand"}, {op: "rest", to: "deck_bottom"}, {op: "hsel", f: {kw: "幻魂"}, type: "magic", n: 99, upto: true}, {op: "stayFromSelN15B65"}], {once: true})],
+  ["BS65-XV05", /マジックカード1枚を破棄しなければブロックできない/, N15E({ev: "milled", subj: "op"}, [{op: "turnRule", r: {k: "blockTaxMagicN15B65", who: "op"}, text: "相手は手札のマジック1枚を破棄しなければブロックできない"}], {period: "自分のアタックステップ"})],
+  ["BS65-XV05", /最大15枚/, N15T([{op: "count", what: "cnt", who: "me", per: 1, max: 15}, {op: "mill", n: 1, mult: true}, {op: "if", c: {t: "not", c: {t: "did"}}, skip: 2}, {op: "selSrc"}, N15ACT("untap")])],
+]) (FIX7C_15B65[no] = FIX7C_15B65[no] || []).push([re, v]);
+for (const t of [FIX7C_EARLY, FIX7C_W1, FIX7C_W2, FIX7C_W3, FIX7C_W4, FIX7C_W5, FIX7C_W6, FIX7C_8W1, FIX7C_8W2, FIX7C_8W3, FIX7C_8W4, FIX7C_8W5, FIX7C_8W6, FIX7C_8D, FIX7C_9K, FIX7C_9K2, FIX7C_9W1, FIX7C_9W2, FIX7C_9W3, FIX7C_9W4, FIX7C_9W5, FIX7C_9W6, FIX7C_9W7, FIX7C_9W8, FIX7C_10W1, FIX7C_10W2, FIX7C_10W3, FIX7C_10W4, FIX7C_10R, FIX7C_9D, FIX7C_11W1, FIX7C_11W2, FIX7C_11W3, FIX7C_11W4, FIX7C_11W5, FIX7C_11W6, FIX7C_11R, FIX7C_12W1, FIX7C_12W2, FIX7C_12W3, FIX7C_12W4, FIX7C_12W5, FIX7C_12W6, FIX7C_12R, FIX7C_13W1, FIX7C_13W2, FIX7C_13W3, FIX7C_14W1, FIX7C_14W2, FIX7C_14W3, FIX7C_14W4, FIX7C_14W5, FIX7C_14W6, FIX7C_14R, FIX7C_15B64, FIX7C_15B66, FIX7C_15B65]) for (const [no, v] of Object.entries(t)) FIX7C[no] = (FIX7C[no] || []).concat(v);
 function fix7c(no, abs) { const save = FIX[no]; FIX[no] = FIX7C[no]; try { return fixAbs(no, abs); } finally { if (save) FIX[no] = save; else delete FIX[no]; } }
 root.EffectParser = {parseFace, sentence, parseDesc, parseEvent: c => parseEvent(c), parseCond: c => parseCond(c), normalize, isOldCard, isEra1, isEra2, isEra3, isEra4, isEra5, isEra6, isEra7, isEra7Open, isEraArcOpen, eraOfArc, ERA7_OPEN, eternalReady, isEternalFormat, faceReady, abReady, body, with6: fn => { SPLIT_ON = true; try { return fn(); } finally { SPLIT_ON = false; } }};
 })(typeof window !== "undefined" ? window : globalThis);
