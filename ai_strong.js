@@ -122,13 +122,13 @@ function kourinBest(st, p) {
 }
 const usesSoul = a => !!(a.pay_soul || a.soul_to);
 // 通常召喚しないカード（2026-12-27 ユーザー指示）：煌臨体は《契約煌臨》、ラルヴァンダードはカウントが増えたときの1コスト召喚、ファラオムはバースト
-const PHARAOH = "BS44-X06";
-const NO_HARDCAST = [...KOURIN_ORDER, RALVA, PHARAOH];
+const PHARAOH = "BS44-X06", SPITZ = "SD51-X03";  // スピッツァーは召喚しない：相手のバーストに合わせて手札から出す（2026-12-27 ユーザー指示）
+const NO_HARDCAST = [...KOURIN_ORDER, RALVA, PHARAOH, SPITZ];
 // 例外は1つだけ：ライフ2以下で場にスピリットが無く、ほかに出せるスピリットも無いとき（壁にする）
 function noHardcast(st, p) {
   const pl = st.players[p];
   if (pl.cores.life <= 2 && !pl.field.some(x => faceOf(x).kind === "spirit") &&
-      !pl.hand.some(c => !NO_HARDCAST.includes(c.no) && faceOf(c).kind === "spirit" && safePlay(st, p, c))) return [];
+      !pl.hand.some(c => !NO_HARDCAST.includes(c.no) && faceOf(c).kind === "spirit" && safePlay(st, p, c))) return [SPITZ];
   return NO_HARDCAST;
 }
 function safePlay(st, p, c) { try { const a = AI.playAction(st, p, c); return a && tryApply(clone(st), p, a) ? a : null; } catch (e) { return null; } }
@@ -200,10 +200,11 @@ async function policy(st, p, mem) {
   const a = await AI.next(k === "main" ? withoutHardcast(st, p) : st, p, "easy", null, mem);
   return keepForRalva(st, p, a) ? a : {type: "end_step"};
 }
-// ラルヴァンダードを持っている間は、Lv上げでリザーブを2個未満にしない（カウントが増えたときの1コスト召喚＋置くコア）
+// Lv上げでリザーブを使い切らない：ラルヴァンダードの分（1コスト＋置くコア）2個、相手がバーストを伏せていればスピッツァーの1コスト分1個
 function keepForRalva(st, p, a) {
   const pl = st.players[p];
-  return !(a.type === "core" && a.src === "reserve" && pl.hand.some(c => c.no === RALVA) && pl.cores.reserve - a.n < 2);
+  const need = (pl.hand.some(c => c.no === RALVA) ? 2 : 0) + (pl.hand.some(c => c.no === SPITZ) && st.players[E.other(p)].burst ? 1 : 0);
+  return !(a.type === "core" && a.src === "reserve" && pl.cores.reserve - a.n < need);
 }
 async function step(st, mem) {
   const p = st.prompt.player;
