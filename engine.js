@@ -5733,7 +5733,7 @@ function uResultName(k, s) { if (!k) return "ガード"; if (s && s.xu) return "
 const condHasT = (c, t) => !!c && typeof c === "object" && (c.t === t || Object.values(c).some(v => v && typeof v === "object" && condHasT(v, t)));
 const EV_JA = {tenshinW3: "【転神】を発揮した時", god_used: "【神技】を発揮した時", god_core_void: "創界神のコアがボイドに置かれた時", milledAnyW1: "デッキから破棄された時", battle_resolve: "バトル解決時", mill_none: "相手の効果で1枚も破棄できなかった時", brave_destroyed: "ブレイヴだけが破壊された時", core_placed: "コアが置かれた時", bunshin: "分身スピリットが出た時", chain: "【連鎖】が発揮した時", utrig: "Uトリガーの時", funsai_done: "【粉砕】で破棄した時", brave_summoned: "ブレイヴが召喚された時", bounced: "手札に戻った時", friend_summon: "【フレンド】で召喚した時", step_start: "ステップの開始時", drew: "ドローした時", placed: "配置された時", battle_end: "バトル終了時", bp_win: "BP比べで破壊した時", bp_lose: "BP比べで破壊された時", life_hit: "ライフを減らした時", magic: "マジックを使用した時",
   assault_tap: "【強襲】でネクサスが疲労した時", atkend_fx: "「アタックステップを終了する」効果を発揮した時", burst_trashed: "セットしているバーストが破棄された時", blocked: "ブロックされた時", attack: "アタックした時", life_lost: "ライフが減った時", destroyed_any: "破壊された時", summoned: "召喚された時",
-  bp_zero: "BP0になった時", tapped: "疲労した時", vanished: "消滅した時", jinari: "【地鳴】で破棄した時", bp_up: "BPが増加した時", heavied: "重疲労した時", zoufuku: "【増幅】を発揮した時", life_up: "ライフが増えた時", block_ev: "ブロックした時", untapped: "回復した時", burst_done: "バースト発動後", burst_set: "バーストをセットした時", hand_up: "手札が増えた時", hand_down: "手札が減った時"};
+  burst_declare: "相手のバーストの発動宣言時", bp_zero: "BP0になった時", tapped: "疲労した時", vanished: "消滅した時", jinari: "【地鳴】で破棄した時", bp_up: "BPが増加した時", heavied: "重疲労した時", zoufuku: "【増幅】を発揮した時", life_up: "ライフが増えた時", block_ev: "ブロックした時", untapped: "回復した時", burst_done: "バースト発動後", burst_set: "バーストをセットした時", hand_up: "手札が増えた時", hand_down: "手札が減った時"};
 // 部品 turnTrig：「このターン中、〜した時、…」。マジックなどが st.turnRules に {k:"trig", ev, steps} を積み、出来事が合えば手順を積む
 function fireTurnTrigs(st, ev, info) {
   for (const r of (st.turnRules || []).slice()) {
@@ -6117,6 +6117,23 @@ function burstDone(st, p, uid) {
   const be = st.burstEv && st.burstEv[p], opened = (st.burstOpened || {})[p] === uid;
   if (st.burstEv) delete st.burstEv[p];
   if (opened) { delete st.burstOpened[p]; let c = null; try { c = cardAt(st, uid)[2]; } catch (e) {} if (c) { st.lastBurst = {p, uid, no: c.no, ev: be ? be.ev : null, turn: st.turn}; const qd = st.qidouUid === uid; delete st.qidouUid; fireEvent(st, "burst_done", {owner: p, qidou: qd, card: c, face: face(c.no, c.side || "A"), by: p}); } }  // 部品 ev burst_done：『自分のバースト発動後』（4期。発動して効果の処理が終わった後）
+}
+// 発動を宣言されたバーストを破棄して、その効果を発揮させない（SD51-X03）。発動したことにならない（Q17121・Q27854）。宣言したバーストだけが対象（Q17118）
+function declBurstBreak(st, q) {
+  const pl = st.players[q], b = pl.burst, w = b && st.windows.find(x => x.player === q && x.auto && x.auto.burst === b.uid);
+  if (!b || !b.open || !w) return;
+  const f = face(b.no, b.side || "A"), flag = (k, c) => (f.abilities || []).some(ab => ab.zone === "burst" && ab.kind === "static" && (ab.steps || []).some(t => t.k === k && (!c || !t.c || condOk(st, q, t.c, b.uid))));
+  if (w.auto.trashBurstW5) { log(st, q, "トラッシュで発動するバーストは破棄できない"); return; }  // Q17119
+  if (!w.auto.handBurst && (burstSafe(st, q) || setGuardN15C29(st, q, b) || flag("burstImmune", true) || ruleFlags(st, q, "burstKeep").length   // 「破棄されない」はセットしているバーストだけ（Q17125）
+      || (f.abilities || []).some(ab => ab.alsoBurst && (ab.steps || []).some(t => t.k === "trashImmune")))) { log(st, q, "セットしているバーストは破棄されない"); return; }
+  w.auto.pc = 1e9; w.auto.burst = null; delete st.burstOpened[q]; delete b.open; delete b.queued;
+  if (st.burstEv) delete st.burstEv[q];
+  const bab = flag("burstOnBreak") && f.abilities.find(ab => ab.kind === "event" && ab.zone === "burst");  // 「相手によって破棄されたとき発動できる」（Q17117）
+  const w2 = bab && queueAbility(st, q, b, bab, "バースト", null);
+  if (w2 && w2.auto) { w2.auto.burst = b.uid; w2.burstLast = true; b.queued = true; b.breakPend = true; log(st, q, `バースト ${f.name} は破棄されたので、バースト条件を無視して発動できる`); return; }
+  moveCard(st, b.uid, "trash"); log(st, q, `バースト ${f.name} の発動は無効になり、破棄された`); fx(st, "move", q, [b], {from: "burst", to: "trash"});
+  if (pl.burstStash && !pl.burst) { pl.burst = pl.burstStash; delete pl.burstStash; }
+  fireEvent(st, "burst_trashed", {owner: q, by: other(q), card: b});
 }
 function flushPend(st, front = false) {
   st.flushSeqW6 = (st.flushSeqW6 || 0) + 1;  // 9期 W6：積み上げの区切り（同時に起きた出来事の見分け）
@@ -9290,8 +9307,12 @@ function execStep(st, p, s, A) {
       if (st.step === "main") for (const r of ruleFlags(st, other(p), "burstCoreVoidW4")) { let n = r.n || 4; const t = Math.min(n, pl.cores.trash); pl.cores.trash -= t; n -= t; for (const x of pl.field) { if (n <= 0 || !isSpK(face(x.no, x.side).kind)) continue; const k = Math.min(n, x.cores || 0); x.cores -= k; n -= k; } log(st, p, `相手の効果で、スピリット/トラッシュのコア${(r.n || 4) - n}個をボイドに置いた`); }  // 11期 W4 BSC35-X03（推定：トラッシュから先に取る）
       if (!A.logged) { A.logged = true; log(st, p, `（自動）${face(A.no, A.side).name}：${(A.inline || abilityOf(A.no, A.side, A.ab)).text.replace(/\n/g, " ")}`); A.fxPending = true; }
       { const tax = ruleFlags(st, p, "burstTax").reduce((x, r) => x + (r.v || 0), 0); if (tax) { if (pl.cores.reserve < tax) { log(st, p, `相手の効果で、リザーブのコア${tax}個をトラッシュに置けないので、バーストの効果を発揮できない`); ctx.did = false; A.pc = 1e9; break; } moveCores(st, p, "reserve", "trash", tax); log(st, p, `リザーブのコア${tax}個をトラッシュに置いて、バーストの効果を発揮する（推定：置けるなら置く）`); } }  // 決まり burstTax（4期 BS17-068）
+      { const n0 = (st.pend || []).length; fireEvent(st, "burst_declare", {owner: p, by: p, card: pl.burst});  // 「相手のバーストが発動するとき」は、発動の宣言に割り込む（公式 Q17115・Q17127）
+        const mine = (st.pend || []).splice(n0); if (mine.length) { st.windows.unshift(...mine); ctx.uYield = true; } }
       ctx.did = true; break;
     }
+    case "declBurst": { const q2 = other(p), b = st.players[q2].burst; ctx.did = !!(b && b.open && (st.burstOpened || {})[q2] === b.uid); break; }  // 相手の宣言中のバーストがまだある（Q17120）
+    case "declBurstBreak": declBurstBreak(st, other(p)); ctx.did = true; break;  // 破棄できなくても、続き（コア）は行う（Q17115）
     case "burstFlash": {  // 「その後コストを支払うことで、このカードのフラッシュ効果を発揮する」：コストを払い、このマジックのフラッシュ効果をすぐ処理する
       const pl = st.players[p], cost = payCost(st, p, A.no, A.side)[0];
       delete ctx.sumStop;
