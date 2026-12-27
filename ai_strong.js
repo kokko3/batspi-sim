@@ -69,7 +69,7 @@ function candidates(st, p) {
       }
       if ((f.abilities || []).some(a => a.kind === "kourin")) {
         const o = E.kourinOpts(st, p, c);
-        if (o && !o.why) for (const t of o.targets) if (kourinOk(st, p, c.no, t.uid)) out.push({type: "kourin", card: c.uid, target: t.uid});
+        if (o && !o.why) for (const t of o.targets) if (kourinOk(st, p, c.no, t.uid)) out.push(withCores(st, p, c, {type: "kourin", card: c.uid, target: t.uid}));
       }
     }
   } else if (k === "block") {
@@ -99,11 +99,30 @@ function kourinOk(st, p, no, uid) {
   if (no === GOD) return top < 4 && !(st.players[p].hand.some(c => c.no === KAISER) && !(fc && (fc.no === KAISER || (fc.kou || []).some(k => k.no === KAISER))) && kourinList(st, p, KAISER).length);
   return (STEP[no] || 0) > top || (no === BINA && top === 2);
 }
+const isSoul = (st, p, uid) => (st.players[p].souls || []).some(x => x.uid === uid);
+// 魂状態へ重ねるときは、乗せるコアを一緒に指定する（指定しないと Lv1 コストが足りず、通らない）。リザーブから最高Lvの分まで、足りなければ場のカードから
+function withCores(st, p, c, a) {
+  if (!isSoul(st, p, a.target)) return a;
+  const pl = st.players[p], top = Math.max(1, ...(faceOf(c).levels || []).map(l => l[1] || 0));
+  for (let n = Math.min(pl.cores.reserve, top); n >= 0; n--) {
+    const x = Object.assign({}, a, {cores: {reserve: n}});
+    if (tryApply(clone(st), p, x)) return x;
+  }
+  const cores = {reserve: pl.cores.reserve};
+  for (const fc of pl.field.slice().sort((x, y) => (faceOf(x).kind === "nexus" ? 0 : 1) - (faceOf(y).kind === "nexus" ? 0 : 1))) {
+    for (let m = 1; m <= (fc.cores || 0); m++) {
+      cores[fc.uid] = m;
+      const x = Object.assign({}, a, {cores: Object.assign({}, cores)});
+      if (tryApply(clone(st), p, x)) return x;
+    }
+  }
+  return a;
+}
 function kourinList(st, p, no) {
   const out = [];
   for (const c of st.players[p].hand) {
     if (c.no !== no) continue;
-    const o = E.kourinOpts(st, p, c); if (o && !o.why) for (const t of o.targets) out.push({type: "kourin", card: c.uid, target: t.uid});
+    const o = E.kourinOpts(st, p, c); if (o && !o.why) for (const t of o.targets) out.push(withCores(st, p, c, {type: "kourin", card: c.uid, target: t.uid}));
   }
   return out;
 }
@@ -115,8 +134,10 @@ function kourinBest(st, p) {
   const order = [KAISER, GOD, ...(kaiserInHand ? [BINA, BARK] : [BARK, BINA]), WYVALT];
   for (const no of order) {
     const L = kourinList(st, p, no).filter(a => kourinOk(st, p, no, a.target));
-    const a = b ? L.find(x => mine.includes(x.target)) : L[0];  // バトル中は、戦っているスピリットに重ねる
-    if (a && tryApply(clone(st), p, a)) return a;
+    // 魂状態に重ねれば頭数が1体増えるので、先に選ぶ（ゴッドは、下にカイザーがいる先が先）。次にバトル中のスピリット
+    const soul = L.filter(a => isSoul(st, p, a.target)), fight = L.filter(a => mine.includes(a.target));
+    const onKaiser = no === GOD ? fight.concat(L).filter(a => pl.field.some(x => x.uid === a.target && (x.no === KAISER || (x.kou || []).some(k => k.no === KAISER)))) : [];
+    for (const a of onKaiser.concat(soul, b ? fight : L)) if (tryApply(clone(st), p, a)) return a;
   }
   return null;
 }
@@ -180,11 +201,23 @@ function flashPlan(st, p) {
       const a = {type: "magic", card: shield.uid, pay: n ? {reserve: n} : {}};
       if (tryApply(clone(st), p, a)) return a;
     }
-    if (b.blocker) return kourinBest(st, p);  // ワイバルトはお互いのアタックステップで重ねられる
+    // ワイバルトはお互いのアタックステップで重ねられる。グロウが魂状態なら、ブロックの前に出して壁と除去にする
+    const k = kourinBest(st, p);
+    if (k && (b.blocker || isSoul(st, p, k.target))) return k;
   }
   return null;
 }
+// 魂状態のグロウに重ねるにはフラッシュタイミングが要る。重ねられる札があれば、ほかのスピリットで殴って作る
+function soulKourinReady(st, p) {
+  const pl = st.players[p];
+  return (pl.souls || []).some(x => x.no === GLOW) && pl.soul !== "trash" && pl.soul !== "life" &&
+    pl.hand.some(c => KOURIN_ORDER.includes(c.no) && c.no !== GOD && (pl.count || 0) >= ((faceOf(c).abilities || []).find(a => a.kind === "kourin") || {}).cnt);
+}
 function attackPlan(st, p) {
+  if (soulKourinReady(st, p)) {
+    const x = st.players[p].field.find(x => x.state === "up" && faceOf(x).kind === "spirit" && E.canAttack(st, p, x));
+    if (x) return {type: "attack", card: x.uid};
+  }
   const glow = st.players[p].field.find(x => x.state === "up" && x.no === GLOW && !(x.kou || []).length);
   if (!glow || !E.canAttack(st, p, glow)) return null;
   const q = E.other(p), blockers = st.players[q].field.filter(x => x.state === "up" && faceOf(x).kind === "spirit");
