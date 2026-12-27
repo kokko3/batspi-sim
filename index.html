@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.134</title>
+<title>バトスピシミュ v5.135</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -630,6 +630,7 @@ body.paying .prompt, body.paying #prompt { visibility:hidden; }
 <script src="effects.js"></script>
 <script src="engine.js"></script>
 <script src="ai.js"></script>
+<script src="ai_strong.js"></script>
 <script>
 let ME = "p1", AIP = "p2";  // 2人対戦で入った側は p2
 let V = null, ver = -1, sel = null, cardCache = {};
@@ -3356,7 +3357,10 @@ async function aiRun() {
       const mode = G.ai.mode, smp = mode === "claude" ? await sampler() : null;
       if (mode === "claude" && smp && ["main", "attack", "block"].includes(st.prompt.kind)) aiSay("CPU が考え中…");
       let a;
-      try { a = await AI.next(st, AIP, smp ? mode : "easy", smp, aiMem); } catch (e) { a = AI.fallback(st); }
+      try {
+        if (G.ai.color === "strong:glow") { aiSay("CPU が考え中…"); await sleep(30); a = await StrongAI.next(st, AIP, aiMem, {budget: 3000, yield: true}); aiSay(""); }
+        else a = await AI.next(st, AIP, smp ? mode : "easy", smp, aiMem);
+      } catch (e) { a = AI.fallback(st); }
       if (aiStop || G.st !== st) break;
       if (aiMem.say) { aiSay("CPU：「" + aiMem.say + "」"); st.log.push({turn: st.turn, p: AIP, msg: "「" + aiMem.say + "」"}); aiMem.say = null; }
       else if (mode !== "claude" || !smp) aiSay("");
@@ -3737,7 +3741,7 @@ function deckButtons() {
 function aiOptions() {
   return Object.keys(STARTERS).map(c => `<option value="${c}">${c}（スターター ${esc(STARTERS[c].name)}）</option>`).join("") +
     Object.keys(DECKS).filter(k => !k.startsWith("スターター") && deckUsable(DECKS[k])).map(k => `<option value="deck:${esc(k)}">登録デッキ ${esc(k)}</option>`).join("") +
-    Object.keys(MY).map(k => `<option value="deck:${esc(k)}">マイデッキ ${esc(k)}</option>`).join("") + `<option value="">おまかせ</option>`;
+    Object.keys(MY).map(k => `<option value="deck:${esc(k)}">マイデッキ ${esc(k)}</option>`).join("") + `<option value="">おまかせ</option><option value="strong:glow">炎契約グロウ（強いCPU・14/15期）</option>`;
 }
 function refreshDeckLists() {
   acctRender();
@@ -5038,6 +5042,7 @@ async function submitDeck() {
   store.set("batspiDeck", text); store.set("batspiName", name);
   let color = $("#aiColor").value; store.set("batspiAiColor", color); aiMode = $("#aiMode").value; store.set("batspiAiMode", aiMode);
   if (!color) color = "赤紫緑白黄青"[Math.floor(Math.random() * 6)];
+  if (color === "strong:glow" && !/^eternal1[45]$/.test(FORMAT)) { $("#deckErr").textContent = "強いCPU（炎契約）は、エターナル14期か15期で遊べる"; return; }
   if (NET.room && !NET.started) {  // 2人対戦：デッキを相手に送って、そろったら始める
     try { const cards = Engine.parseDeck(text), errs = Engine.checkDeck(cards, FORMAT); if (errs.length) throw new Error(errs.join(" / "));
       NET.deck = cards; NET.name = name; NET.fmt = FORMAT; netPresence(); netPeers(); } catch (e) { $("#deckErr").textContent = e.message; }
@@ -5048,9 +5053,11 @@ async function submitDeck() {
     G.ai = {mode: aiMode, color};
     V = await api("/api/action", {as: ME, type: "deck", text, name});
     const preset = color.startsWith("deck:") ? allDecks()[color.slice(5)] : null;
-    const sc = preset != null ? null : (STARTERS[color] ? color : Object.keys(STARTERS)[G.st.seed % 6]);  // 色を選んだら・おまかせならその色のスターター
+    const strong = color === "strong:glow";
+    const sc = strong || preset != null ? null : (STARTERS[color] ? color : Object.keys(STARTERS)[G.st.seed % 6]);  // 色を選んだら・おまかせならその色のスターター
     let aiCards, aiName;
-    try {
+    if (strong) { aiCards = StrongAI.DECK.slice(); aiName = "CPU（炎契約グロウ・強い）"; }
+    else try {
       aiCards = Engine.parseDeck(preset != null ? preset : STARTERS[sc].text);
       if (Engine.isEternal(FORMAT) && Engine.checkDeck(aiCards, FORMAT).length) throw new Error("eternal");
       aiName = "CPU（" + (preset != null ? (DECKS[color.slice(5)] != null ? "登録デッキ " : "マイデッキ ") + color.slice(5) : sc + "：" + STARTERS[sc].name) + "）";

@@ -1,0 +1,246 @@
+// 強い打ち手（先読み）。window.StrongAI = {next(st, p, mem, opts), DECK}
+// 考え方：いまの手の候補をそれぞれ実際に打ってみて、自分のターンと次の相手のターンを「かんたん＋デッキの定石」で進め、
+// 盤面の点がいちばん良い手を選ぶ。相手の手札・デッキ・伏せたバーストは混ぜ直してから読む（覗き見しない）。
+(function (root) {
+"use strict";
+const E = root.Engine, AI = root.AI;
+
+// 炎契約（相棒竜グロウ）。2026-12-27 ユーザー提示のリスト（note：Nao_T.BS「神殺しの拳！「炎契約」」）
+const LIST = {"BS60-CX01": 3, "BS52-XX02": 3, "BS61-002": 3, "BS70-002": 3, "BS60-007": 3, "BS60-008": 3, "BS70-X01": 1, "BS70-011": 3,
+  "SD51-X03": 2, "BS60-X01": 3, "BS44-X06": 1, "BS63-CP04": 3, "BS60-073": 3, "BS60-074": 3, "BS52-X09": 1, "SD56-RV009": 2};
+const DECK = Object.entries(LIST).flatMap(([no, n]) => Array(n).fill(no));
+const DRAW_MIRAGE = ["BS61-002", "BS60-073"];  // ミラージュのドロー役（記事：回りが大きく変わる）
+
+const clone = st => { const log = st.log; st.log = []; const s = JSON.stringify(st); st.log = log; return JSON.parse(s); };
+// 先読みの中の手は画面に出さない（onStep を止めてから打つ）
+const tryApply = (st, p, a) => { const h = E.onStep; E.onStep = null; try { E.apply(st, p, a); return true; } catch (e) { return false; } finally { E.onStep = h; } };
+const faceOf = c => E.face(c.no, c.side || "A");
+const tick = () => new Promise(r => setTimeout(r, 0));
+
+// ---------------------------------------------------------------- 行動の候補
+function mirageActions(st, p) {
+  const pl = st.players[p]; if (pl.mirage) return [];
+  const out = [];
+  for (const c of pl.hand) {
+    if (!/［ミラージュ[:：]/.test(faceOf(c).effect || "")) continue;
+    for (let n = 0; n <= pl.cores.reserve; n++) {  // 払うコアの数は、通る最小のものを探す
+      const a = {type: "mirage_set", card: c.uid, pay: n ? {reserve: n} : {}};
+      if (tryApply(clone(st), p, a)) { out.push(a); break; }
+    }
+  }
+  return out;
+}
+function candidates(st, p) {
+  const pr = st.prompt, k = pr.kind, pl = st.players[p], out = [];
+  if (k === "main") {
+    out.push(...mirageActions(st, p));
+    for (const c of pl.hand) {
+      try { const a = AI.playAction(st, p, c); if (a) out.push(a); } catch (e) {}
+      const f = faceOf(c);
+      if (E.hasBurst(f) && !pl.burst) out.push({type: "burst_set", card: c.uid});
+      if (f.kind === "magic") for (let n = 0; n <= Math.min(pl.cores.reserve, 6); n++) {
+        const a = {type: "magic", card: c.uid, pay: n ? {reserve: n} : {}};
+        if (tryApply(clone(st), p, a)) { out.push(a); break; }
+      }
+    }
+    for (const fc of pl.field) {
+      const f = faceOf(fc);
+      if (f.kind === "spirit" || f.kind === "nexus") {
+        const lv = E.level(st, p, fc), now = E.totalCores(st, p, fc);
+        const next = (f.levels || []).filter(l => l[0] > lv).sort((a, b) => a[1] - b[1])[0];
+        if (next && next[1] - now > 0 && next[1] - now <= pl.cores.reserve) out.push({type: "core", src: "reserve", dst: fc.uid, n: next[1] - now, soul: false});
+      }
+      let abs = []; try { abs = E.fieldAbilities(st, fc.uid); } catch (e) {}
+      for (const ab of abs) if (ab.kind === "activated" && (ab.act || "").includes("メイン")) out.push({type: "activate", card: fc.uid, ability: ab.id});
+    }
+    out.push({type: "end_step"});
+  } else if (k === "attack") {
+    for (const fc of pl.field) if (fc.state === "up" && faceOf(fc).kind === "spirit" && E.canAttack(st, p, fc)) out.push({type: "attack", card: fc.uid});
+    out.push({type: "end_step"});
+  } else if (k === "flash") {
+    out.push({type: "pass"});
+    for (const c of pl.hand) {
+      const f = faceOf(c);
+      if (f.kind === "magic") for (let n = 0; n <= Math.min(pl.cores.reserve, 8); n++) {
+        const a = {type: "magic", card: c.uid, pay: n ? {reserve: n} : {}};
+        if (tryApply(clone(st), p, a)) { out.push(a); break; }
+      }
+      if ((f.abilities || []).some(a => a.kind === "kourin")) {
+        const o = E.kourinOpts(st, p, c);
+        if (o && !o.why) for (const t of o.targets) out.push({type: "kourin", card: c.uid, target: t.uid});
+      }
+    }
+  } else if (k === "block") {
+    out.push({type: "no_block"});
+    for (const fc of E.blockers(st)) out.push({type: "block", card: fc.uid});
+  } else if (k === "choose") {
+    if (pr.n === 1 || pr.upto) for (const c of pr.cands) out.push({type: "choose", cards: [c]});
+    if (pr.upto) out.push({type: "choose", cards: []});
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- 定石（先読みの中の手と、迷ったときの手）
+function mulligan(st, p) {
+  const h = st.players[p].hand;
+  const has = h.some(c => DRAW_MIRAGE.includes(c.no) || c.no === "BS60-074");
+  const early = h.filter(c => !faceOf(c).category.includes("契約") && faceOf(c).cost <= 3).length;
+  return {type: "mulligan", redraw: !has && early < 2};
+}
+// 炎契約の打ち方（記事の役割と、カードの文から組んだ定石）
+const GLOW = "BS60-CX01", EDERA = "BS60-074", RALVA = "BS52-XX02", WYVERN = "BS61-002", SHIELD = "SD56-RV009", BREAK = "BS52-X09";
+// 《契約煌臨》で重ねる順：強いものから（ゴッド→カイザー→バイナレイター→バルクファルザー→ワイバルト）
+const KOURIN_ORDER = ["BS63-CP04", "BS60-X01", "BS70-011", "BS70-X01", "BS60-007"];
+function kourinBest(st, p) {
+  const pl = st.players[p]; if (pl.soul === "life") return null;
+  const b = st.battle, mine = b ? [b.attacker, b.blocker].filter(Boolean) : [];
+  for (const no of KOURIN_ORDER) for (const c of pl.hand) {
+    if (c.no !== no) continue;
+    const o = E.kourinOpts(st, p, c); if (!o || o.why || !o.targets.length) continue;
+    const t = o.targets.find(x => mine.includes(x.uid)) || (b ? null : o.targets[0]);  // バトル中は、戦っているスピリットに重ねる
+    if (!t) continue;
+    const a = {type: "kourin", card: c.uid, target: t.uid};
+    if (tryApply(clone(st), p, a)) return a;
+  }
+  return null;
+}
+const usesSoul = a => !!(a.pay_soul || a.soul_to);
+function mainPlan(st, p) {
+  const pl = st.players[p];
+  const ms = mirageActions(st, p);  // ① ミラージュ（ドロー役を先に）
+  if (ms.length) return ms.find(a => DRAW_MIRAGE.includes(pl.hand.find(c => c.uid === a.card).no)) || ms[0];
+  if (!pl.burst) { const c = pl.hand.find(c => c.no === SHIELD); if (c) return {type: "burst_set", card: c.uid}; }  // ② 氷盾を伏せる
+  // ③ 出す順：砦（カウント+1と除去）→ グロウ（カウントとドロー）→ ラルヴァンダード → ワイバーン（グロウを拾う）→ ほかは軽い順
+  const rank = c => { const i = [EDERA, GLOW, RALVA, WYVERN].indexOf(c.no); return i >= 0 ? i : 10 + faceOf(c).cost; };
+  const holdSoul = pl.hand.some(c => KOURIN_ORDER.includes(c.no));  // 煌臨を持っているなら、ソウルコアは払いに使わない
+  const spirits = pl.field.filter(x => faceOf(x).kind === "spirit").length;
+  for (const c of pl.hand.slice().sort((a, b) => rank(a) - rank(b))) {
+    if (KOURIN_ORDER.includes(c.no) && spirits) continue;  // 煌臨カードは、重ねる先がいるなら素出ししない
+    let a = null; try { a = AI.playAction(st, p, c); } catch (e) {}
+    if (a && !(holdSoul && usesSoul(a)) && tryApply(clone(st), p, a)) return a;
+  }
+  return null;
+}
+function flashPlan(st, p) {
+  const b = st.battle, pl = st.players[p];
+  if (b && b.player === p) return kourinBest(st, p);  // 自分のアタック中：重ねて殴る
+  if (b) {  // 守り：このアタックで負けるなら氷盾
+    const att = st.players[b.player].field.find(x => x.uid === b.attacker);
+    const dmg = att ? Math.max(1, faceOf(att).symbols.length) : 1;
+    const shield = pl.hand.find(c => c.no === SHIELD);
+    if (shield && !b.blocker && pl.cores.life <= dmg) for (let n = 0; n <= Math.min(pl.cores.reserve, 4); n++) {
+      const a = {type: "magic", card: shield.uid, pay: n ? {reserve: n} : {}};
+      if (tryApply(clone(st), p, a)) return a;
+    }
+    if (b.blocker) return kourinBest(st, p);  // ワイバルトはお互いのアタックステップで重ねられる
+  }
+  return null;
+}
+function attackPlan(st, p) {
+  const glow = st.players[p].field.find(x => x.state === "up" && x.no === GLOW && !(x.kou || []).length);
+  if (!glow || !E.canAttack(st, p, glow)) return null;
+  const q = E.other(p), blockers = st.players[q].field.filter(x => x.state === "up" && faceOf(x).kind === "spirit");
+  const safe = !blockers.some(x => E.bp(st, q, x) >= E.bp(st, p, glow));
+  const backup = st.players[p].soul !== "trash" && st.players[p].hand.some(c => KOURIN_ORDER.includes(c.no));
+  return safe || backup ? {type: "attack", card: glow.uid} : null;  // グロウから殴る（カウント+2とドロー）
+}
+async function policy(st, p, mem) {
+  const k = st.prompt.kind;
+  if (k === "mulligan") return mulligan(st, p);
+  const plan = k === "main" && st.step === "main" ? mainPlan(st, p) : k === "flash" ? flashPlan(st, p) : k === "attack" ? attackPlan(st, p) : null;
+  if (plan) return plan;
+  return AI.next(st, p, "easy", null, mem);
+}
+async function step(st, mem) {
+  const p = st.prompt.player;
+  let a; try { a = await policy(st, p, mem[p]); } catch (e) { a = AI.fallback(st); }
+  if (!tryApply(st, p, a) && !tryApply(st, p, AI.fallback(st))) return false;
+  return true;
+}
+
+// ---------------------------------------------------------------- 盤面の点
+const LIFE = [0, 420, 700, 900, 1060, 1200];
+const lifeScore = n => n < LIFE.length ? LIFE[Math.max(0, n)] : LIFE[5] + (n - 5) * 100;
+function side(st, p) {
+  const pl = st.players[p];
+  let v = lifeScore(pl.cores.life) + pl.hand.length * 22 + Math.min(pl.count || 0, 8) * 18 + (pl.burst ? 30 : 0) + (pl.mirage ? 35 : 0);
+  let cores = pl.cores.reserve + pl.cores.trash;
+  for (const fc of pl.field) {
+    cores += fc.cores || 0;
+    const f = faceOf(fc);
+    if (f.kind === "nexus") { v += 45; continue; }
+    let bp = 0; try { bp = E.bp(st, p, fc); } catch (e) {}
+    v += 40 + bp / 1000 * 5 + f.symbols.length * 30 + (fc.kou || []).length * 14;
+  }
+  return v + cores * 9;
+}
+function score(st, p) {
+  if (st.winner) return st.winner === p ? 100000 - st.turn * 10 : -100000 + st.turn * 10;
+  return side(st, p) - side(st, E.other(p)) * 1.05;
+}
+
+// ---------------------------------------------------------------- 先読み
+function shuffle(a, r) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function rand(seed) { let s = seed % 2147483646 + 1; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
+function hide(st, p, seed) {
+  const r = rand(seed), s = clone(st), q = E.other(p), op = s.players[q];
+  const known = c => (op.revealed || []).includes(c.uid) || String(faceOf(c).category).includes("契約");
+  const keep = op.hand.filter(known), n = op.hand.length - keep.length;
+  const bur = op.burst && !op.burst.open ? op.burst : null;
+  const pool = shuffle(op.hand.filter(c => !known(c)).concat(op.deck, bur ? [bur] : []), r);
+  if (bur) { const i = pool.findIndex(c => E.hasBurst(faceOf(c))); if (i >= 0) op.burst = Object.assign({}, bur, pool.splice(i, 1)[0]); }
+  op.hand = keep.concat(pool.splice(0, n)); op.deck = pool;
+  shuffle(s.players[p].deck, r);
+  s.seed = Math.floor(r() * 2 ** 30);
+  return s;
+}
+async function rollout(base, p, a, maxSteps) {
+  const st = clone(base); st.log = [];
+  if (!tryApply(st, p, a)) return null;
+  const mem = {p1: {}, p2: {}}, end = base.turn + (base.active === p ? 2 : 1);
+  for (let i = 0; i < maxSteps && !st.winner && st.prompt && st.turn < end; i++) {
+    if (!(await step(st, mem))) break;
+    if (st.log.length > 200) st.log = [];
+  }
+  return score(st, p);
+}
+
+// 1手を決める。opts：budget（1手の持ち時間ミリ秒）・yield（画面を止めないために間をあける）
+async function next(st, p, mem, opts) {
+  opts = opts || {};
+  const k = st.prompt.kind;
+  mem.base = mem.base || {};
+  const def = await policy(st, p, mem.base);
+  if (k === "mulligan" || k === "order") return def;
+  const list = [];
+  const seen = new Set();
+  const handNo = uid => { const c = st.players[p].hand.find(x => x.uid === uid); return c ? c.no : uid; };
+  for (const a of [def].concat(candidates(st, p))) {
+    const key = JSON.stringify(a.card ? Object.assign({}, a, {card: handNo(a.card)}) : a);  // 同名の手札は1つだけ読む
+    if (!seen.has(key) && tryApply(clone(st), p, a)) { seen.add(key); list.push({a, sum: 0, n: 0}); }
+  }
+  if (!list.length) return def;
+  if (list.length === 1) return list[0].a;
+  const budget = opts.budget || 2500, t0 = Date.now(), maxSteps = opts.maxSteps || 45;
+  let live = list.slice();
+  const seed0 = (st.turn * 977 + (st.rng || 0) * 31 + 7) >>> 0;
+  for (let round = 0; round < (opts.maxRounds || 12) && live.length > 1; round++) {
+    const world = hide(st, p, seed0 + round * 101);  // 同じ回は、どの候補も同じ「想像の世界」で比べる
+    for (const c of live) {
+      const v = await rollout(world, p, c.a, maxSteps);
+      if (v != null) { c.sum += v; c.n++; }
+      if (opts.yield) await tick();
+      if (round > 0 && Date.now() - t0 > budget) break;
+    }
+    if (Date.now() - t0 > budget) break;
+    if (round >= 1) live = live.sort((a, b) => mean(b) - mean(a)).slice(0, Math.max(3, Math.ceil(live.length * 0.6)));
+  }
+  const best = live.filter(c => c.n).sort((a, b) => mean(b) - mean(a))[0], d = list[0];
+  if (!best) return def;
+  if (d.n && mean(best) < mean(d) + (opts.margin ?? 15)) return d.a;  // 差が小さいときは定石どおり
+  return best.a;
+}
+const mean = c => c.n ? c.sum / c.n : -1e9;
+
+root.StrongAI = {next, policy, candidates, score, hide, DECK};
+})(typeof window !== "undefined" ? window : globalThis);
