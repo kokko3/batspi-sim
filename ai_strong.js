@@ -1,4 +1,5 @@
 // 強い打ち手（先読み）。window.StrongAI = {next(st, p, mem, opts), DECK}
+// 打ち方の決まりは tasks/20261206-個人-3/glow-review-2026-12-27.md（ユーザーが1つずつ確認した考察）。変えるときはそこも直す
 // 考え方：いまの手の候補をそれぞれ実際に打ってみて、自分のターンと次の相手のターンを「かんたん＋デッキの定石」で進め、
 // 盤面の点がいちばん良い手を選ぶ。相手の手札・デッキ・伏せたバーストは混ぜ直してから読む（覗き見しない）。
 (function (root) {
@@ -17,6 +18,41 @@ const tryApply = (st, p, a) => { const h = E.onStep; E.onStep = null; try { E.ap
 const faceOf = c => E.face(c.no, c.side || "A");
 const tick = () => new Promise(r => setTimeout(r, 0));
 
+// ---------------------------------------------------------------- 支払い
+const isUnit = f => f.kind === "spirit" || f.kind === "token" || f.kind === "ultimate";
+// 場のカードから、消滅させずに取れるコアの数（ソウルコアは数えない）。創界神ネクサスのコアは支払いに使えない
+function freeCores(st, p, fc) {
+  const f = faceOf(fc);
+  if (f.kind === "nexus") return (f.families || []).includes("創界神") ? 0 : fc.cores || 0;
+  const lv1 = f.levels && f.levels.length ? Math.min(...f.levels.map(l => l[1])) : 0;
+  return Math.max(0, (fc.cores || 0) - Math.max(0, lv1 - (st.players[p].soul === fc.uid ? 1 : 0)));
+}
+// n 個を払う組み合わせ：リザーブ → ネクサス → BP の低いスピリットの余り。足りなければ null
+function payFrom(st, p, n, rsv) {
+  const pl = st.players[p], out = {}; let left = n;
+  const r = Math.min(left, rsv == null ? pl.cores.reserve : rsv); if (r > 0) { out.reserve = r; left -= r; }
+  if (left > 0) {
+    const fs = pl.field.map(fc => [fc, freeCores(st, p, fc)]).filter(x => x[1] > 0).sort((x, y) => (faceOf(x[0]).kind === "nexus" ? 0 : 1) - (faceOf(y[0]).kind === "nexus" ? 0 : 1) || (faceOf(x[0]).cost || 0) - (faceOf(y[0]).cost || 0));
+    for (const [fc, k] of fs) { const t = Math.min(k, left); out[fc.uid] = t; left -= t; if (!left) break; }
+  }
+  return left > 0 ? null : out;
+}
+// 召喚・配置。リザーブだけで足りればいつもどおり。足りなければ、場の余っているコアも使う（ソウルコアは使わない）
+function playX(st, p, c, soulOk) {
+  const a = AI.playAction(st, p, c);
+  if (a && (soulOk || !usesSoul(a))) return a;
+  const f = faceOf(c); if (f.brave || (f.kind !== "spirit" && f.kind !== "nexus")) return null;
+  if (f.kind === "spirit" && E.summonCapped && E.summonCapped(st, p)) return null;
+  const cost = E.payCost(st, p, c.no, "A", [])[0], lv1 = f.kind === "spirit" ? Math.max(1, Math.min(...f.levels.map(l => l[1]))) : 0;
+  const all = payFrom(st, p, cost + lv1); if (!all) return null;
+  const pay = {}, cores = {}; let need = lv1;  // 置く分はリザーブから先に取る
+  for (const [k, v] of Object.entries(all)) { const t = Math.min(v, need); if (t) { cores[k] = t; need -= t; } if (v - t) pay[k] = v - t; }
+  return {type: f.kind === "spirit" ? "summon" : "place", card: c.uid, pay, cores};
+}
+function magicX(st, p, c) {
+  let cost; try { cost = E.payCost(st, p, c.no, "A", [])[0]; } catch (e) { return null; }
+  const pay = payFrom(st, p, cost); return pay && {type: "magic", card: c.uid, pay};
+}
 // ---------------------------------------------------------------- 行動の候補
 function mirageActions(st, p) {
   const pl = st.players[p]; if (pl.mirage) return [];
@@ -24,10 +60,8 @@ function mirageActions(st, p) {
   for (const c of pl.hand) {
     if (!/［ミラージュ[:：]/.test(faceOf(c).effect || "")) continue;
     if (c.no === "BS70-002" && st.players[E.other(p)].cores.life > 2) continue;  // セイバーガーナードは召喚してネクサスを割る役
-    for (let n = 0; n <= pl.cores.reserve; n++) {  // 払うコアの数は、通る最小のものを探す
-      const a = {type: "mirage_set", card: c.uid, pay: n ? {reserve: n} : {}};
-      if (tryApply(clone(st), p, a)) { out.push(a); break; }
-    }
+    let cost; try { cost = E.mirageCost(st, p, c.no)[0]; } catch (e) { continue; }
+    const pay = payFrom(st, p, cost); if (pay) out.push({type: "mirage_set", card: c.uid, pay});
   }
   return out;
 }
@@ -36,13 +70,10 @@ function candidates(st, p) {
   if (k === "main") {
     out.push(...mirageActions(st, p));
     for (const c of pl.hand) {
-      try { const a = !noHardcast(st, p).includes(c.no) && AI.playAction(st, p, c); if (a) out.push(a); } catch (e) {}
+      if (!noHardcast(st, p).includes(c.no)) for (const so of [false, true]) try { const a = playX(st, p, c, so); if (a) out.push(a); } catch (e) {}
       const f = faceOf(c);
       if (E.hasBurst(f) && !pl.burst && c.no !== SHIELD) out.push({type: "burst_set", card: c.uid});
-      if (f.kind === "magic") for (let n = 0; n <= Math.min(pl.cores.reserve, 6); n++) {
-        const a = {type: "magic", card: c.uid, pay: n ? {reserve: n} : {}};
-        if (tryApply(clone(st), p, a)) { out.push(a); break; }
-      }
+      if (f.kind === "magic") { const a = magicX(st, p, c); if (a) out.push(a); }
     }
     for (const fc of pl.field) {
       const f = faceOf(fc);
@@ -58,15 +89,13 @@ function candidates(st, p) {
     out.push({type: "end_step"});
   } else if (k === "attack") {
     for (const fc of pl.field) if (fc.state === "up" && faceOf(fc).kind === "spirit" && E.canAttack(st, p, fc)) out.push({type: "attack", card: fc.uid});
+    const g = !soulKourinReady(st, p) && out.find(a => pl.field.some(x => x.uid === a.card && x.no === GLOW)); if (g) out.splice(0, out.length, g);  // 殴るならグロウから（2026-12-27 ユーザー確認）
     out.push({type: "end_step"});
   } else if (k === "flash") {
     out.push({type: "pass"});
     for (const c of pl.hand) {
       const f = faceOf(c);
-      if (f.kind === "magic") for (let n = 0; n <= Math.min(pl.cores.reserve, 8); n++) {
-        const a = {type: "magic", card: c.uid, pay: n ? {reserve: n} : {}};
-        if (tryApply(clone(st), p, a)) { out.push(a); break; }
-      }
+      if (f.kind === "magic") { const a = magicX(st, p, c); if (a) out.push(a); }
       if ((f.abilities || []).some(a => a.kind === "kourin")) {
         const o = E.kourinOpts(st, p, c);
         if (o && !o.why) for (const t of o.targets) if (kourinOk(st, p, c.no, t.uid)) out.push(withCores(st, p, c, {type: "kourin", card: c.uid, target: t.uid}));
@@ -145,33 +174,42 @@ const usesSoul = a => !!(a.pay_soul || a.soul_to);
 // 通常召喚しないカード（2026-12-27 ユーザー指示）：煌臨体は《契約煌臨》、ラルヴァンダードはカウントが増えたときの1コスト召喚、ファラオムはバースト
 const PHARAOH = "BS44-X06", SPITZ = "SD51-X03";  // スピッツァーは召喚しない：相手のバーストに合わせて手札から出す（2026-12-27 ユーザー指示）
 const NO_HARDCAST = [...KOURIN_ORDER, RALVA, PHARAOH, SPITZ];
-// 例外は1つだけ：ライフ2以下で場にスピリットが無く、ほかに出せるスピリットも無いとき（壁にする）
+// 例外は2つ：① ライフ2以下で場にスピリットが無く、ほかに出せるスピリットも無いとき（壁にする）
+// ② 場にスピリットが無く、ほかに出せる札（スピリット・ネクサス・ミラージュ）も無い番は、ラルヴァンダードだけ普通に召喚してよい（2026-12-27 ユーザー確認）
 function noHardcast(st, p) {
   const pl = st.players[p];
   if (pl.cores.life <= 2 && !pl.field.some(x => faceOf(x).kind === "spirit") &&
       !pl.hand.some(c => !NO_HARDCAST.includes(c.no) && faceOf(c).kind === "spirit" && safePlay(st, p, c))) return [SPITZ];
+  if (!pl.field.some(x => isUnit(faceOf(x))) && pl.hand.some(c => c.no === RALVA) && !mirageActions(st, p).length &&
+      !pl.hand.some(c => !NO_HARDCAST.includes(c.no) && ["spirit", "nexus"].includes(faceOf(c).kind) && safePlay(st, p, c))) return NO_HARDCAST.filter(no => no !== RALVA);
   return NO_HARDCAST;
 }
-function safePlay(st, p, c) { try { const a = AI.playAction(st, p, c); return a && tryApply(clone(st), p, a) ? a : null; } catch (e) { return null; } }
+function safePlay(st, p, c) { try { return playX(st, p, c, true); } catch (e) { return null; } }
 // かんたんの打ち手に聞くときは、通常召喚しないカードを手札から隠す
 function withoutHardcast(st, p) {
   const ban = noHardcast(st, p).concat(SHIELD), pl = st.players[p];  // 絶甲氷盾も隠す（伏せさせない）
   return Object.assign({}, st, {players: Object.assign({}, st.players, {[p]: Object.assign({}, pl, {hand: pl.hand.filter(c => !ban.includes(c.no))})})});
 }
+function hideHand(st, p, nos) {
+  const pl = st.players[p]; if (!pl.hand.some(c => nos.includes(c.no))) return st;
+  return Object.assign({}, st, {players: Object.assign({}, st.players, {[p]: Object.assign({}, pl, {hand: pl.hand.filter(c => !nos.includes(c.no))})})});
+}
 // 契約スピリットは、場にいなければ最優先で出す（契約デッキの基本。2026-12-27 ユーザー指摘）
 function contractFirst(st, p) {
   const pl = st.players[p];
   if (pl.field.some(x => x.no === GLOW || (x.kou || []).some(k => k.no === GLOW))) return null;
-  const c = pl.hand.find(c => c.no === GLOW); if (!c) return null;
-  let a = null; try { a = AI.playAction(st, p, c); } catch (e) {}
-  return a && tryApply(clone(st), p, a) ? a : null;
+  // アタックできない番（先攻1ターン目など）は、エデラ砦を先に置く。無ければグロウを召喚する（2026-12-27 ユーザー指示）
+  if ((st.turn <= 1 || attackEnds(st)) && !pl.field.some(x => x.no === EDERA)) {
+    const e = pl.hand.find(c => c.no === EDERA), a = e && safePlay(st, p, e); if (a) return a;
+  }
+  const c = pl.hand.find(c => c.no === GLOW); return c ? safePlay(st, p, c) : null;
 }
-function mainPlan(st, p) {
+function* mainPlan(st, p) {
   const pl = st.players[p];
-  const first = contractFirst(st, p); if (first) return first;
+  const first = contractFirst(st, p); if (first) yield first;
   const ms = mirageActions(st, p);  // ① ミラージュ（ドロー役を先に）
-  if (ms.length) return ms.find(a => DRAW_MIRAGE.includes(pl.hand.find(c => c.uid === a.card).no)) || ms[0];
-  if (!pl.burst) { const c = pl.hand.find(c => c.no === PHARAOH); if (c) return {type: "burst_set", card: c.uid}; }  // ② ファラオムを伏せる（絶甲氷盾は伏せない：手札にあれば、ライフが減ったときコストなしで使える。2026-12-27 ユーザー指示）
+  if (ms.length) yield ms.find(a => DRAW_MIRAGE.includes(pl.hand.find(c => c.uid === a.card).no)) || ms[0];
+  if (!pl.burst) { const c = pl.hand.find(c => c.no === PHARAOH); if (c) yield {type: "burst_set", card: c.uid}; }  // ② ファラオムを伏せる（絶甲氷盾は伏せない：手札にあれば、ライフが減ったときコストなしで使える。2026-12-27 ユーザー指示）
   // ③ 出す順：砦（カウント+1と除去）→ グロウ（カウントとドロー）→ ラルヴァンダード → ワイバーン（グロウを拾う）→ ほかは軽い順
   const rank = c => { const i = [EDERA, GLOW, RALVA, WYVERN].indexOf(c.no); return i >= 0 ? i : 10 + faceOf(c).cost; };
   const holdSoul = pl.hand.some(c => KOURIN_ORDER.includes(c.no));  // 煌臨を持っているなら、ソウルコアは払いに使わない
@@ -180,13 +218,69 @@ function mainPlan(st, p) {
   const oppNexus = opp.field.some(x => faceOf(x).kind === "nexus" && faceOf(x).cost <= 3);
   if (opp.field.some(x => faceOf(x).kind === "nexus" && (faceOf(x).families || []).includes("創界神"))) {  // ゴッドブレイク：創界神を割る
     const c = pl.hand.find(c => c.no === BREAK);
-    if (c) for (let n = 0; n <= Math.min(pl.cores.reserve, 3); n++) { const a = {type: "magic", card: c.uid, pay: n ? {reserve: n} : {}}; if (tryApply(clone(st), p, a)) return a; }
+    const a = c && magicX(st, p, c); if (a) yield a;
   }
-  if (oppNexus) { const c = pl.hand.find(c => c.no === "BS70-002"), a = c && safePlay(st, p, c); if (a && !(holdSoul && usesSoul(a))) return a; }
+  if (oppNexus) { const c = pl.hand.find(c => c.no === "BS70-002"), a = c && safePlay(st, p, c); if (a && !(holdSoul && usesSoul(a))) yield a; }
   for (const c of pl.hand.slice().sort((a, b) => rank(a) - rank(b))) {
     if (ban.includes(c.no)) continue;
-    let a = null; try { a = AI.playAction(st, p, c); } catch (e) {}
-    if (a && !(holdSoul && usesSoul(a)) && tryApply(clone(st), p, a)) return a;
+    let a = null; try { a = playX(st, p, c, !holdSoul); } catch (e) {}
+    if (a) yield a;
+  }
+}
+// 相手の場に、ライフの減少を防ぐ白のカードがあるか
+const whiteGuard = (st, q) => st.players[q].field.some(x => (faceOf(x).attributes || "").includes("白") && /ライフ(?:のコア)?(?:は|が|を)?減(?:らない|らず|らせない|少しない)/.test(faceOf(x).effect || ""));
+const attackEnds = st => (st.turnRules || []).some(r => r.turn === st.turn && r.k === "attackEnd");
+// 効果の選択（デッキの札の役割から。2026-12-27 レビュー）。決めないものは null（かんたんの選び方に任せる）
+function choosePlan(st, p) {
+  const pr = st.prompt, r = pr.reason || "", pl = st.players[p], q = E.other(p), one = u => ({type: "choose", cards: u == null ? [] : [u]});
+  const mine = u => pl.field.find(x => x.uid === u);
+  if (pr.what === "yesno") {
+    if (/防がれなくする/.test(r)) return one(whiteGuard(st, q) ? pr.cands[0] : null);  // カウント-3は、カウント8以上の回復とライフ2個を失うので払わない。相手が白の効果でライフを守っているときだけ払う
+    if (r.startsWith("絶甲氷盾") && /支払わずに使用/.test(r)) {  // もう1体アタックできる相手がいるときだけ使う
+      const b = st.battle, more = st.players[q].field.some(x => isUnit(faceOf(x)) && x.state === "up" && !(b && x.uid === b.attacker));
+      return !attackEnds(st) && st.active !== p && (more || pl.cores.life <= 2) ? one(pr.cands[0]) : one(null);
+    }
+    if (/ドローする/.test(r) && pl.deck.length <= 2) return one(null);
+    return null;
+  }
+  if (pr.what === "order") {  // カウントとドローを先に（ワイバルトの破壊する数が増える）
+    const i = pr.cands.findIndex(x => /カウント\+2/.test(x)); return i >= 0 ? one(pr.cands[i]) : null;
+  }
+  if (pr.what === "sumn") {  // 効果で出すとき：自分のアタックステップなら、余っているコアで上の Lv まで置く
+    const n = pr.cands.map(x => parseInt(x, 10)), keep = st.active === p ? 0 : 2, lv = [5, 3, 1].find(k => n.includes(k) && k + 1 + keep <= pl.cores.reserve);
+    return one(pr.cands[lv ? n.indexOf(lv) : 0]);
+  }
+  if (pr.what === "field" && /足りない/.test(r)) {  // 払うコア：消滅しないカードからだけ取る
+    const L = pr.cands.map(mine).filter(fc => fc && freeCores(st, p, fc) > 0).sort((x, y) => (faceOf(x).kind === "nexus" ? 0 : 1) - (faceOf(y).kind === "nexus" ? 0 : 1) || (faceOf(x).cost || 0) - (faceOf(y).cost || 0));
+    return one(L.length ? L[0].uid : null);
+  }
+  if (pr.what === "field" && /トラッシュのコア\d+個を置くカード/.test(r)) {  // マグマンモス：まず自分以外に1個（カウント+2）、次に Lv が上がるところへ
+    const src = ((st.windows[0] || {}).auto || {}).src, L = pr.cands.map(mine).filter(Boolean), k = +((r.match(/あと(\d+)個/) || [])[1] || 1);
+    const need = fc => { const n = E.totalCores(st, p, fc), nx = (faceOf(fc).levels || []).map(l => l[1]).filter(v => v > n).sort((a, b) => a - b)[0]; return nx == null ? 99 : nx - n; };
+    const left = Math.min(k, pl.cores.trash - (pl.soul === "trash" ? 1 : 0));
+    const others = L.filter(fc => fc.uid !== src), self = L.find(fc => fc.uid === src);
+    const done = (((st.windows[0] || {}).auto || {}).ctx || {}).otherN14;
+    if (!done && others.length) { const o = others.slice().sort((a, b) => (faceOf(a).kind === "nexus" ? 1 : 0) - (faceOf(b).kind === "nexus" ? 1 : 0) || need(a) - need(b))[0]; return one(o.uid); }
+    if (self && need(self) <= left) return one(self.uid);
+    const up = others.filter(fc => need(fc) <= left).sort((a, b) => need(a) - need(b))[0];
+    return one((up || self || others[0] || {uid: null}).uid);
+  }
+  if (pr.what === "field" && /ボイド|三賢神ラルヴァンダード/.test(r) && !pr.upto && pr.goal === "help") {  // コア1個を置く先：それで Lv が上がるもの
+    const L = pr.cands.map(mine).filter(Boolean), up = L.filter(fc => (faceOf(fc).levels || []).some(l => l[1] === E.totalCores(st, p, fc) + 1));
+    const best = (up.length ? up : L).sort((a, b) => (b.state === "up") - (a.state === "up") || (faceOf(b).cost || 0) - (faceOf(a).cost || 0))[0]; return best ? one(best.uid) : null;
+  }
+  if (pr.what === "trash" || pr.what === "hand") {
+    const zone = u => pl.trash.find(c => c.uid === u) || pl.hand.find(c => c.uid === u) || (pl.souls || []).find(c => c.uid === u) || (pr.cards || []).find(c => c.uid === u);
+    if (r.startsWith("ファイア・フィン・ワイバーン")) return one(pr.cands.find(u => pl.trash.some(c => c.uid === u)) || pr.cands[0]);  // 魂状態は残す（《契約煌臨》できる）
+    if (r.startsWith("バイナレイター") && pr.what === "trash") {
+      const has = no => pl.hand.some(c => c.no === no), onF = pl.field.some(x => x.no === GLOW || (x.kou || []).some(k => k.no === GLOW));
+      const w = c => c.no === GLOW ? (onF || has(GLOW) ? 1 : 9) : c.no === GOD ? (has(GOD) ? 2 : 8) : c.no === KAISER ? (has(KAISER) ? 3 : 7) : 4;
+      return one(pr.cands.slice().sort((a, b) => w(zone(b)) - w(zone(a)))[0]);
+    }
+    if (r.startsWith("バイナレイター") && pr.what === "hand") {  // カイザーを下にしまうのは、上に乗せるゴッドがあるか、カイザーが余っているとき
+      return one(pl.hand.some(c => c.no === GOD) || pl.hand.filter(c => c.no === KAISER).length > 1 ? pr.cands[0] : null);
+    }
+    if (r.startsWith("灼熱神龍ゴッド・グロウ")) { const w = c => [WYVALT, BARK, BINA].includes(c.no) ? 2 : 1; return one(pr.cands.slice().sort((a, b) => w(zone(b)) - w(zone(a)))[0]); }
   }
   return null;
 }
@@ -197,13 +291,14 @@ function flashPlan(st, p) {
     const att = st.players[b.player].field.find(x => x.uid === b.attacker);
     const dmg = att ? Math.max(1, faceOf(att).symbols.length) : 1;
     const shield = pl.hand.find(c => c.no === SHIELD);
-    if (shield && !b.blocker && pl.cores.life <= dmg) for (let n = 0; n <= Math.min(pl.cores.reserve, 4); n++) {
-      const a = {type: "magic", card: shield.uid, pay: n ? {reserve: n} : {}};
-      if (tryApply(clone(st), p, a)) return a;
-    }
+    if (shield && !b.blocker && pl.cores.life <= dmg && !attackEnds(st)) { const a = magicX(st, p, shield); if (a) return a; }
     // ワイバルトはお互いのアタックステップで重ねられる。グロウが魂状態なら、ブロックの前に出して壁と除去にする
     const k = kourinBest(st, p);
     if (k && (b.blocker || isSoul(st, p, k.target))) return k;
+    // ワイバルトの煌臨時は、カウント+1してから2につき1体（BP12000以下）を破壊する。アタックしている相手を倒せるなら、疲労している自分のスピリットにも重ねる
+    if (att && (pl.count || 0) >= 1 && E.bp(st, b.player, att) <= 12000 && pl.soul !== "life") {
+      const L = kourinList(st, p, WYVALT).filter(a => kourinOk(st, p, WYVALT, a.target)); if (L.length) return L[0];
+    }
   }
   return null;
 }
@@ -225,13 +320,21 @@ function attackPlan(st, p) {
   const backup = st.players[p].soul !== "trash" && st.players[p].hand.some(c => KOURIN_ORDER.includes(c.no));
   return safe || backup ? {type: "attack", card: glow.uid} : null;  // グロウから殴る（カウント+2とドロー）
 }
-async function policy(st, p, mem) {
+async function* plans(st, p, mem) {
   const k = st.prompt.kind;
-  if (k === "mulligan") return mulligan();
-  const plan = k === "main" && st.step === "main" ? mainPlan(st, p) : k === "flash" ? flashPlan(st, p) : k === "attack" ? attackPlan(st, p) : null;
-  if (plan) return plan;
-  const a = await AI.next(k === "main" ? withoutHardcast(st, p) : st, p, "easy", null, mem);
-  return keepForRalva(st, p, a) ? a : {type: "end_step"};
+  if (k === "mulligan") { yield mulligan(); return; }
+  if (k === "order") { yield {type: "order", choice: "second"}; return; }  // 後攻を選ぶ：先に殴れて、エデラ砦で相手のLv1グロウも焼ける（2026-12-27 ユーザー確認）
+  if (k === "main" && st.step === "main") yield* mainPlan(st, p);
+  else { const a = k === "flash" ? flashPlan(st, p) : k === "attack" ? attackPlan(st, p) : k === "choose" ? choosePlan(st, p) : null; if (a) yield a; }
+  // かんたんの打ち手は、フラッシュで煌臨を手当たりしだいに重ねる（ゴッドの上にゴッドなど）ので、煌臨体は見せない
+  const a = await AI.next(k === "main" ? withoutHardcast(st, p) : k === "flash" ? hideHand(st, p, KOURIN_ORDER) : st, p, "easy", null, mem);
+  yield keepForRalva(st, p, a) ? a : {type: "end_step"};
+  yield AI.fallback(st);
+}
+// いまの局面の定石の1手（通るもの）
+async function policy(st, p, mem) {
+  for await (const a of plans(st, p, mem)) if (tryApply(clone(st), p, a)) return a;
+  return AI.fallback(st);
 }
 // Lv上げでリザーブを使い切らない：ラルヴァンダードの分（1コスト＋置くコア）2個、相手がバーストを伏せていればスピッツァーの1コスト分1個
 function keepForRalva(st, p, a) {
@@ -239,11 +342,11 @@ function keepForRalva(st, p, a) {
   const need = (pl.hand.some(c => c.no === RALVA) ? 2 : 0) + (pl.hand.some(c => c.no === SPITZ) && st.players[E.other(p)].burst ? 1 : 0);
   return !(a.type === "core" && a.src === "reserve" && pl.cores.reserve - a.n < need);
 }
+// 先読みの中の1手：定石の手を順に打ってみて、通ったところで終わる（エンジンは、通らない手では盤面を変えない）
 async function step(st, mem) {
   const p = st.prompt.player;
-  let a; try { a = await policy(st, p, mem[p]); } catch (e) { a = AI.fallback(st); }
-  if (!tryApply(st, p, a) && !tryApply(st, p, AI.fallback(st))) return false;
-  return true;
+  try { for await (const a of plans(st, p, mem[p])) if (tryApply(st, p, a)) return true; } catch (e) {}
+  return tryApply(st, p, AI.fallback(st));
 }
 
 // ---------------------------------------------------------------- 盤面の点
@@ -262,8 +365,9 @@ function side(st, p) {
   }
   return v + cores * 9;
 }
+const WIN = 4000;  // 勝ち負けの点。前は10万で、相手の想像の手札に少しでも負け筋があると、その確率だけで手が決まり、殴れる番に何もせず終えていた（2026-12-27 レビュー）
 function score(st, p) {
-  if (st.winner) return st.winner === p ? 100000 - st.turn * 10 : -100000 + st.turn * 10;
+  if (st.winner) return st.winner === p ? WIN - st.turn * 10 : -WIN + st.turn * 10;
   return side(st, p) - side(st, E.other(p)) * 1.05;
 }
 
@@ -295,12 +399,17 @@ async function rollout(base, p, a, maxSteps) {
 
 // 1手を決める。opts：budget（1手の持ち時間ミリ秒）・yield（画面を止めないために間をあける）
 async function next(st, p, mem, opts) {
-  opts = opts || {};
+  // この対戦のカードに出てこない決まりは数えない（エンジンの下見）。先読みの間だけ使い、画面に戻る間は外す
+  const gate = E.flagKeysOf ? E.flagKeysOf(st) : null, on = () => E.setFlagGate && E.setFlagGate(gate), off = () => E.setFlagGate && E.setFlagGate(null);
+  on(); try { return await think(st, p, mem, opts || {}, async () => { off(); await tick(); on(); }); } finally { off(); }
+}
+async function think(st, p, mem, opts, pause) {
   const k = st.prompt.kind;
   mem.base = mem.base || {};
   const def = await policy(st, p, mem.base);
   if (k === "mulligan" || k === "order") return def;
   if (k === "main" && st.step === "main") { const g = contractFirst(st, p); if (g) return g; }  // 先読みにかけず、すぐ出す
+  if (k === "choose") { const c = choosePlan(st, p); if (c && tryApply(clone(st), p, c)) return c; }  // 打ち方が決まっている選択は、先読みにかけずに答える
   const list = [];
   const seen = new Set();
   const handNo = uid => { const c = st.players[p].hand.find(x => x.uid === uid); return c ? c.no : uid; };
@@ -310,15 +419,15 @@ async function next(st, p, mem, opts) {
   }
   if (!list.length) return def;
   if (list.length === 1) return list[0].a;
-  const budget = opts.budget || 2500, t0 = Date.now(), maxSteps = opts.maxSteps || 45;
+  const budget = opts.budget || 2500, t0 = Date.now(), maxSteps = opts.maxSteps || 100;
   let live = list.slice();
   const seed0 = (st.turn * 977 + (st.rng || 0) * 31 + 7) >>> 0;
-  for (let round = 0; round < (opts.maxRounds || 12) && live.length > 1; round++) {
+  for (let round = 0; round < (opts.maxRounds || 16) && live.length > 1; round++) {
     const world = hide(st, p, seed0 + round * 101);  // 同じ回は、どの候補も同じ「想像の世界」で比べる
     for (const c of live) {
       const v = await rollout(world, p, c.a, maxSteps);
       if (v != null) { c.sum += v; c.n++; }
-      if (opts.yield) await tick();
+      if (opts.yield) await pause();
       if (round > 0 && Date.now() - t0 > budget) break;
     }
     if (Date.now() - t0 > budget) break;
@@ -331,5 +440,5 @@ async function next(st, p, mem, opts) {
 }
 const mean = c => c.n ? c.sum / c.n : -1e9;
 
-root.StrongAI = {next, policy, candidates, score, hide, DECK};
+root.StrongAI = {next, policy, step, candidates, choosePlan, score, hide, DECK};
 })(typeof window !== "undefined" ? window : globalThis);

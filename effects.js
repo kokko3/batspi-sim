@@ -5008,7 +5008,7 @@ let SPLIT_ON = false;  // splitRenyo は 6期のカードを読むときだけ�
 function parseFace(f) {
   if (f.no && /^BS6[678]/.test(f.no) && f.effect) for (const m of f.effect.matchAll(/このカード\/スピリットは系統：((?:「[^」]+」\/?)+)を得る/g)) for (const x of m[1].matchAll(/「([^」]+)」/g)) if (!(f.families = f.families || []).includes(x[1])) f.families.push(x[1]);  // 15期 担当 BS66
   SPLIT_ON = !!f.no && (isEra7(f.no) || isEra6(f.no) || isEra5(f.no) || /カウント|煌臨|魂状態|顕現|ミラージュ/.test(f.effect || ""));  // 連用形で分ける読み方は5期・6期だけ
-  try { return openHandSrc(f, openMayX(braveSides(f, wuTrig(fusedLv(f, markBoth(parseFace0(f))))))); } finally { SPLIT_ON = false; }
+  try { return lifeFreeMagic(f, openHandSrc(f, openMayX(braveSides(f, wuTrig(fusedLv(f, markBoth(parseFace0(f)))))))); } finally { SPLIT_ON = false; }
 }
 // 「〔効果の出どころ〕の効果でデッキからオープンされた（か、〔出どころ〕の効果/《神託》でトラッシュに置かれた）このカードは手札に加えられる。」（2026-12-24 ユーザー「ベリオットでオープンされたのにスネークビジョンが手札に入らない」）
 // マジックの先頭の行は parseMagic が拾わず、黙って落ちていた（BS44-086・088 ほか）。文の形から、オープン時は onOpened（srcSpec）、トラッシュは milled_own（srcSpec）の効果を足す。読めない出どころの形は足さない
@@ -5024,6 +5024,19 @@ function srcSpecOf(d) {
   return null;
 }
 const OPEN_HAND_RE = /(?:^|\n|。)((?:〔[^〕]*〕)?([^\n。]*?)の効果でデッキからオープンされた(?:か、(?:([^\n。]*?)の(効果|《神託》)で)?トラッシュに置かれた)?この(?:スピリット|ネクサス|ブレイヴ)?カードは、?手札に加えられる。(?:この効果でトラッシュから手札に加えたとき、ボイドからコア1個を自分の([赤紫緑白黄青])1色の創界神ネクサスに置く。)?)/;
+// 「手札にあるこのカードは、（相手の効果を受けず、）相手によって自分のライフが減ったとき（N以下なら／、自分のトラッシュに〜があれば）、コストを支払わずに使用できる。」のマジック（2026-12-27。絶甲氷盾 SD56-RV009・BS52-067 ほか）
+// マジックの先頭の行なので parseMagic が拾わず、黙って落ちていた（openHandSrc と同じ理由）。手札で誘発する効果（部品 may・selSrc・usemagic）として足す。条件が読めないものは足さない
+const LIFE_FREE_RE = /^手札にあるこのカードは、(相手の効果を受けず、)?相手によって自分のライフが減ったとき(?:(\d+)以下なら|、自分のトラッシュに([赤紫緑白黄青])1色の(スピリット)?カードがあれば)?、コストを支払わずに使用できる。$/m;
+function lifeFreeMagic(f, abs) {
+  if (!abs || !(f.category || "").includes("マジック")) return abs;
+  const m = (f.effect || "").match(LIFE_FREE_RE); if (!m || abs.some(a => a.zone === "hand" && a.ev && a.ev.ev === "life_lost")) return abs;
+  const c = m[2] ? {t: "life_le", n: +m[2]} : m[3] ? {t: "count", who: "me", type: m[4] ? "spirit" : null, zone: "trash", f: {color: m[3], nColors: 1}, min: 1} : null;
+  const base = {line: m[0], text: m[0], zone: "hand", trig: null, lv: null, period: null, act: null, once: false};
+  abs.push(Object.assign({id: "lf", kind: "event", ev: {ev: "life_lost", subj: "me", byOp: true},
+    steps: (c ? [{op: "if", c, skip: 3}] : []).concat({op: "may", what: "手札のこのマジックを、コストを支払わずに使用する"}, {op: "selSrc"}, {op: "usemagic", timing: "flash"})}, base));
+  if (m[1]) abs.push(Object.assign({id: "lfi", kind: "static", steps: [{op: "flag", tgt: "self", k: "handImmune", dur: "static"}]}, base));
+  return abs;
+}
 function openHandSrc(f, abs) {
   const m = (f.effect || "").match(OPEN_HAND_RE); if (!m || !abs) return abs;
   if (abs.some(a => (a.steps || []).some(t => t && t.k === "onOpened"))) return abs;  // すでに読めている（カードごとの手直しを含む）
