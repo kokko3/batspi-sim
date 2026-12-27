@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.138</title>
+<title>バトスピシミュ v5.139</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -1999,7 +1999,8 @@ async function api(path, body) {
     const ex = !E.hasKeishou(f) ? [] : st.players[who].trash.filter(t => E.face(t.no).symbols.some(s => s.endsWith("EX"))).map(t => t.uid);
     // 【ソウル神速】（SD31-X01）：フラッシュの召喚で、リザーブのソウルコア1個でコストすべてを払える
     const soul_full = st.prompt && st.prompt.kind === "flash" && st.players[who].soul === "reserve" && !!(E.flashSummonAb(st, who, c) || {}).soulFull;
-    return {soul_full, cost, red, base: f.cost, lv1, soul_magic: f.kind === "magic" ? E.soulMagicOk(st, who, f) : false, keishou_candidates: ex, alt_cost: (f.abilities || []).some(x => x.kind === "static" && (x.steps || []).some(t => t.op === "costmod" && t.onlyVia === "alt")) ? f.abilities.flatMap(x => x.steps || []).find(t => t.op === "costmod" && t.onlyVia === "alt").set : null, hand_pay_candidates: hpc, tap_help_candidates: ths.map(x => ({uid: x.uid, v: x.v, how: x.how, max: x.max}))};
+    const cp15 = E.countPayMaxN15B65 ? E.countPayMaxN15B65(st, who, c) : 0;
+    return {count_max: cp15, soul_full, cost, red, base: f.cost, lv1, soul_magic: f.kind === "magic" ? E.soulMagicOk(st, who, f) : false, keishou_candidates: ex, alt_cost: (f.abilities || []).some(x => x.kind === "static" && (x.steps || []).some(t => t.op === "costmod" && t.onlyVia === "alt")) ? f.abilities.flatMap(x => x.steps || []).find(t => t.op === "costmod" && t.onlyVia === "alt").set : null, hand_pay_candidates: hpc, tap_help_candidates: ths.map(x => ({uid: x.uid, v: x.v, how: x.how, max: x.max}))};
   });
   if (p === "/api/search") {
     const kw = (q.q || "").trim();
@@ -4724,6 +4725,7 @@ async function playDialog(uid, type, fuse = null) {  // fuse：ブレイヴの�
       info.tap_help_candidates.map(k => `<label><input type="checkbox" class="th" value="${k.uid}" onchange="recost('${uid}', this)"> ${nameOf(k.uid)}${k.how === "discardW10" ? "" : k.how === "trashCoreT1" ? `（トラッシュのコアをここに置いて${k.v}コストまで払う）` : `（${k.v}コストまで）`}</label>`).join(" ") + `</div>` : ""}
     ${info.soul_magic ? `<label class="mini" hidden><input type="checkbox" id="pdSM"> ソウルマジック（ソウルコアだけで払う）</label>` : ""}
     ${soulAt === "reserve" || pl.field.some(fc => fc.uid === soulAt) ? `<button id="pdSoulBtn" class="pdSoul" onclick="pdSoulBtn()">ソウルコアを使う${info.soul_magic ? "（ソウルマジック：ソウルコアだけで払う）" : info.soul_full ? "（ソウル神速：ソウルコア1個でコストすべて）" : ""}</button>` : ""}
+    ${info.count_max ? `<div class="mini">カウントから払う（最大${info.count_max}）：<input class="pay" data-loc="count" type="number" min="0" max="${info.count_max}" value="0" onchange="pdCheck()"></div>` : ""}
     <div class="pdMode"><button id="pdMpay" onclick="pdMode('pay')">払う</button>${noCores ? "" : `<button id="pdMput" onclick="pdMode('put')">このカードに置く</button>`}</div>
     <div id="pdTally" class="mini"></div>
     <div class="pbBtns"><button onclick="pdUndo()">1つ戻す</button><button onclick="pdAuto()">おまかせ</button><button onclick="pdClear()">0から</button>
