@@ -102,7 +102,7 @@ let focus = null;  // フラッシュで狙う相手（アタック/ブロック
 function flashMagic(st, p, mem) {
   const b = st.battle; if (!b) return null;
   const key = `${st.turn}|${b.attacker}|${b.blocker}`; mem.flash = mem.flash && mem.flash.key === key ? mem.flash : {key, n: 0};
-  if (mem.flash.n >= 2) return null;
+  if (mem.flash.n >= 2 || !st.players[b.player].field.some(x => x.uid === b.attacker)) return null;  // アタックしているスピリットがいなくなった
   const q = E.other(p), atkP = b.player, at = E.cardAt(st, b.attacker), bl = b.blocker && E.cardAt(st, b.blocker);
   if (!at) return null;
   const abp = E.bp(st, atkP, at[2]), bbp = bl ? E.bp(st, E.other(atkP), bl[2]) : 0;

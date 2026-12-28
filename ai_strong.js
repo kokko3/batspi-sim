@@ -291,7 +291,7 @@ function flashPlan(st, p) {
     const att = st.players[b.player].field.find(x => x.uid === b.attacker);
     const dmg = att ? Math.max(1, faceOf(att).symbols.length) : 1;
     const shield = pl.hand.find(c => c.no === SHIELD);
-    if (shield && !b.blocker && pl.cores.life <= dmg && !attackEnds(st)) { const a = magicX(st, p, shield); if (a) return a; }
+    if (att && shield && !b.blocker && pl.cores.life <= dmg && !attackEnds(st)) { const a = magicX(st, p, shield); if (a) return a; }
     // ワイバルトはお互いのアタックステップで重ねられる。グロウが魂状態なら、ブロックの前に出して壁と除去にする
     const k = kourinBest(st, p);
     if (k && (b.blocker || isSoul(st, p, k.target))) return k;
