@@ -5061,7 +5061,16 @@ function cutLate(text, ev) {
 function parseFace(f) {
   if (f.no && /^BS6[678]/.test(f.no) && f.effect) for (const m of f.effect.matchAll(/このカード\/スピリットは系統：((?:「[^」]+」\/?)+)を得る/g)) for (const x of m[1].matchAll(/「([^」]+)」/g)) if (!(f.families = f.families || []).includes(x[1])) f.families.push(x[1]);  // 15期 担当 BS66
   SPLIT_ON = !!f.no && (isEra7(f.no) || isEra6(f.no) || isEra5(f.no) || /カウント|煌臨|魂状態|顕現|ミラージュ/.test(f.effect || ""));  // 連用形で分ける読み方は5期・6期だけ
-  try { return cutTexts(f, lifeFreeMagic(f, openHandSrc(f, openMayX(braveSides(f, wuTrig(fusedLv(f, markBoth(parseFace0(f))))))))); } finally { SPLIT_ON = false; }
+  try { return cutTexts(f, noDup16(f, lifeFreeMagic(f, openHandSrc(f, openMayX(braveSides(f, wuTrig(fusedLv(f, markBoth(parseFace0(f)))))))))); } finally { SPLIT_ON = false; }
+}
+// 〔重複不可〕：誘発は noDup16（engine の queueAbility）、常時の「すべてに」は noStack13（同じ名前の分は1つだけ数える）
+function noDup16(f, abs) {
+  for (const a of abs || []) {
+    if (!/〔重複不可〕/.test(a.line || "")) continue;
+    a.noDup16 = true;
+    if (a.kind === "static" && a.steps) a.steps = a.steps.map((s, i) => s.op === "flag" || s.op === "bpall" ? Object.assign({}, s, {noStack13: `重複不可:${f.name}:${i}:${a.line}`}) : s);
+  }
+  return abs;
 }
 // 「〔効果の出どころ〕の効果でデッキからオープンされた（か、〔出どころ〕の効果/《神託》でトラッシュに置かれた）このカードは手札に加えられる。」（2026-12-24 ユーザー「ベリオットでオープンされたのにスネークビジョンが手札に入らない」）
 // マジックの先頭の行は parseMagic が拾わず、黙って落ちていた（BS44-086・088 ほか）。文の形から、オープン時は onOpened（srcSpec）、トラッシュは milled_own（srcSpec）の効果を足す。読めない出どころの形は足さない

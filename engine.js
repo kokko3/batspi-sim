@@ -937,9 +937,10 @@ function staticActive1(st, p, c) {
   return out;
 }
 function staticBonus(st, p, fc) {  // 常時効果の BP+（このスピリットを BP+N／〜を持つ自分のスピリットすべてを BP+N）
-  let d = 0;
+  let d = 0; const dup = new Set();  // 〔重複不可〕の「すべてに BP+」は1回だけ
   const me = face(fc.no, fc.side);
   for (const c of st.players[p].field) for (const [s, k] of staticActive(st, p, c)) {
+    if (s.op === "bpall" && s.noStack13) { if (dup.has(s.noStack13)) continue; dup.add(s.noStack13); }
     if (s.op === "bp" && c.uid === fc.uid) d += s.d * k;
     if (s.op === "bpall" && s.who !== "op" && isUnitK(me.kind) && ((s.orSelf && c.uid === fc.uid) || cardOk(st, p, fc, me, s.f || {}, true))) d += s.d * k * (s.perCore ? totalCores(st, p, fc) : 1) * (s.perF ? st.players[p].field.filter(x => x.under !== true && cardOk(st, p, x, face(x.no, x.side), s.perF, true)).length : 1);  // perF：f に合う自分のスピリット1体につき（5期 BS23-019）  // perCore：コア1個につき（5期 BS20-025）
   }
@@ -3399,7 +3400,8 @@ function groupFlagsRule(st, p, k) { return ruleFlags(st, p, k).length > 0; }
 const RED_BLOCKS = new Set(["noKourin", "noSummonF", "noSummonFW2", "noFreeSummon", "noFreeSummonAll9W3", "noFxSummon", "noFreeFxSummon", "noFreeBrave"]);
 function ruleFlags(st, p, k) {
   if (k === "noLifeCore") { const a = ruleFlags0(st, p, k), r = ruleFlags0(st, p, "redCardW10"); return r.length ? a.concat(r) : a; }  // 10期 R CB07-057：ソウルコア以外のコアをライフに置けない
-  const out = ruleFlags0(st, p, k);
+  let out = ruleFlags0(st, p, k);
+  if (out.length > 1 && out.some(r => r.noStack13)) { const seen = new Set(); out = out.filter(r => !r.noStack13 || (!seen.has(r.noStack13) && !!seen.add(r.noStack13))); }  // 〔重複不可〕の決まりは1つ
   if (out.length && RED_BLOCKS.has(k) && (st.stays || []).some(y => y.p === p && y.name === "レッドカード")) { const own = new Set((st.players[p].field.concat([])).map(c => c.uid)); return out.filter(r => ruleFromSelfW10(st, p, k, r)); }  // レッドカード：相手の「召喚/《煌臨》できない」は発揮されない
   return out;
 }
@@ -4098,6 +4100,7 @@ function kourinOpts(st, p, c, zone = "hand") {
     if (/魂状態(?:\/煌臨元)?のこのカードには《契約煌臨》できる/.test(sf.effect || "") && !/魂状態のこのカードには《契約煌臨》できず/.test(sf.effect || "") && buddyNameOk(sc, face(c.no, c.side || "A")) && cardOk(st, p, null, sf, ab.kf, true)) targets.push(Object.assign({soul: true}, sc));
   }
   targets = targets.concat(buddyHosts(st, p, c));  // 14期【バディ】の隣
+  if (ab.superName && (st.used || {})[`${p}:${face(c.no, c.side || "A").name}#super`] === st.turn) return why("超契約煌臨はターンに1回（同じ名前）");  // 魂状態・隣に重ねる場合も
   const alts = pays.filter(x => (x === "lifeW5" || x === "coreW4" || x === "lifeB66") && kouSoulOk(st, p, x, ab)), mainR11 = pays.filter(x => x !== "lifeW5" && x !== "coreW4" && x !== "lifeB66").some(x => kouSoulOk(st, p, x, ab));  // 支払い方を選べるとき画面に出す（11期の仕上げ）
   if (ab.cost === "ura") return {ab, targets, alts: uraPaysN15B64(st, p), why: targets.length ? null : "煌臨できる自分のスピリットが無い"};
   return {ab, targets, alts: mainR11 ? alts : [], why: targets.length ? null : "煌臨できる自分のスピリットが無い"};
@@ -4138,7 +4141,7 @@ function kourinCore(st, p, c, fc, o = {}) {
   else if (pay === "ura") uraPayN15B64(st, p, o.uraPay);
   else if (pay === "removeFR") { takeCores(st, p, pl.soul, 1, true); pl.soul = null; log(st, p, "煌臨：ソウルコアをゲームから除外した"); }
   else if (pay === "soulTo") { const to = (cardOk(st, p, fc, face(fc.no, fc.side || "A"), ab.soulF || {}, true) ? fc : null) || pl.field.find(x => cardOk(st, p, x, face(x.no, x.side || "A"), ab.soulF || {}, true)); pl.soul = to.uid; log(st, p, `煌臨：ソウルコアを ${cnameFc(to)} に置いた`); }  // 推定：置けるなら重ねる先に置く
-  else if (pay === "soulSuper") n14w3SuperSoul(st, p, fc);  // 超契約煌臨（14期 W3）
+  else if (pay === "soulSuper") n14w3SuperSoul(st, p, fc, f.name);  // 超契約煌臨（14期 W3）
   else if (pay === "freeW3") { const g = kouFreeW3(st, p, c); if (g) (st.used = st.used || {})[`koufree:${g}`] = st.turn; log(st, p, "煌臨：ソウルコアをトラッシュに置いたものとして扱う"); }
   else if (pay === "opSoulW3") { const o = st.players[other(p)], x = o.field.find(y => y.uid === o.soul); takeCores(st, other(p), o.soul, 1, true); o.soul = "trash"; log(st, p, `煌臨：相手の ${x ? cnameFc(x) : ""} のソウルコアをトラッシュに置いた（相手の効果では防げない）`); if (st.battle) st.battle.ended = true; }
   else if (pay === "coreW4") { fc.cores--; pl.cores.trash++; log(st, p, `煌臨：ソウルコアのかわりに、${cnameFc(fc)} のコア1個をトラッシュに置いた`); }  // 11期 W4
@@ -5438,7 +5441,7 @@ function condOk0(st, p, c, srcUid, A = null) {
   if (c.t === "selGoneT1") return !!(A && A.ctx && (A.ctx.sel || []).length) && !["p1", "p2"].some(w => st.players[w].field.some(x => x.uid === A.ctx.sel[0]));  // 12期 W1：選んだカードがフィールドを離れた
   if (c.t === "fromTemotoT1") return RF(st, pl).some(x => x.uid === srcUid && x.fromTemoto === st.turn);  // 12期 W1：このターンに手元から召喚した
   if (c.t === "summonedThisTurnT1") return RF(st, pl).some(x => x.uid === srcUid && x.summonTurn === st.turn);  // 12期 W1
-  if (c.t === "noSummonNameT1") return !(st.summonLog || []).some(x => x.turn === st.turn && x.p === p && face(x.no, x.side || "A").name.includes(c.name));  // 12期 W1：このターンにその名前を召喚していない
+  if (c.t === "noSummonNameT1") return !(st.summonLog || []).concat(st.sumLogAnyN16 || []).some(x => x.turn === st.turn && x.p === p && face(x.no, x.side || "A").name.includes(c.name));  // 12期 W1：このターンにその名前を召喚していない
   if (c.t === "selfFusedT1") return RF(st, pl).some(x => x.uid === srcUid && !!x.brv);  // 12期 W1：このスピリットがブレイヴと合体している
   if (c.t === "selAnyKwT1") return ((A && A.ctx && A.ctx.sel) || []).some(u => { try { return cardOk(st, p, null, face(cardAt(st, u)[2].no, "A"), {kw: c.kw}, true); } catch (e) { return false; } });  // 12期 W1：選んだカードの中に kw を持つものがある
   if (c.t === "distinct_ge") return new Set(RF(st, st.players[p]).filter(x => x.under !== true && isSpK(face(x.no, x.side).kind) && cardOk(st, p, x, face(x.no, x.side), c.f || {}, true)).map(x => face(x.no, x.side).name)).size >= c.n;  // 部品 distinct_ge：カード名の異なる（f の）自分のスピリットが n 体以上（6期 BSC16）
@@ -5799,6 +5802,10 @@ function queueAbility(st, p, src, ab, why, evUid = null) {
   if (ab.lv && ab.lv.includes(1) && src && src.fx && hasFx(src, "lv1MuteN15C30")) return null;  // 15期 CB30-004
   if (st.muteDrawT1 === p && ab.ev && ["drew", "hand_added", "hand_up"].includes(ab.ev.ev)) return null;  // 12期 W1 BS52-052
   if (ab.pre && !condOk(st, p, ab.pre, src.uid)) return;  // 条件が整っていない効果は出さない
+  if (ab.noDup16 || (ab.noStack && !evUid)) {  // 〔重複不可〕（公式 Q31520）：同じカード名の同じ効果は、同時に起きた同じ出来事につき1回だけ（flushSeqW6＝積み上げの区切り）
+    const k3 = `nd:${p}:${face(src.no, src.side || "A").name}#${ab.line}:${evUid || ""}#${st.flushSeqW6 || 0}:${st.step}:${st.battleSeq || 0}`, u3 = st.used = st.used || {};
+    if (u3[k3] === st.turn) return; u3[k3] = st.turn;
+  }
   if (ab.noStack && evUid) {  // 「この効果は重複しない」：同じカード番号の同じ効果は、同じ出来事（同じバトル・同じカード）につき1回だけ
     const k2 = `ns:${p}:${src.no}#${ab.id}:${evUid}#b${st.battleSeq || 0}`, u2 = st.used = st.used || {};
     if (u2[k2] === st.turn) return; u2[k2] = st.turn;
@@ -5920,6 +5927,7 @@ function fireTurnTrigs(st, ev, info) {
 // 「自分の〜スピリットが破壊された時」はスピリットだけ（ネクサスの破壊では起きない）。ネクサスを含む書き方（orNexus・origNexus・kindIs）はその絞りに任せる（3期 発見されし世界樹で見つけた）
 function destroyedKindOk(ev, info, f) { return ev !== "destroyed_any" || f.orNexus || f.origNexus || f.kindIs || isSpK(face(info.card.no, info.card.side).kind); }
 function fireEvent(st, ev, info) {
+  if (ev === "summoned" && info && info.owner && info.card) (st.sumLogAnyN16 = (st.sumLogAnyN16 || []).filter(x => x.turn === st.turn)).push({turn: st.turn, p: info.owner, no: info.card.no, side: info.card.side || "A"});  // 効果での召喚も含む（「このターンに召喚していなければ」）
   if (ev === "life_lost" && info && info.owner) (st.lifeLostN15B67 = st.lifeLostN15B67 || {})[info.owner] = st.turn;  // 15期 BS67-CX02
   if (ev === "magic" && info.owner && ruleFlags(st, info.owner, "n16MagicDiscount").length) (st.used = st.used || {})[`${info.owner}:n16md`] = st.turn;  // 16期 BS68-055
   if (ev === "attack") { const m = st.n14w3Atk; st.n14w3Atk = m && m.turn === st.turn ? {turn: st.turn, n: m.n + 1} : {turn: st.turn, n: 1}; }  // このターンのアタックの回数
@@ -12367,8 +12375,8 @@ function n14w3EvenBanCheck(st, p, uid) {
   const c = st.players[p].hand.find(x => x.uid === uid); if (c && (face(c.no, c.side || "A").cost || 0) % 2 === 0) err("効果で、コストが偶数のカードは使用できない");
 }
 // 超契約煌臨：自分のソウルコア（ライフ/フィールド/リザーブ/トラッシュ）を煌臨先のスピリットに置く。同名はターンに1回
-function n14w3SuperSoul(st, p, fc) {
-  st.players[p].soul = fc.uid; (st.used = st.used || {})[`${p}:${face(fc.no, fc.side || "A").name}#super`] = st.turn;
+function n14w3SuperSoul(st, p, fc, name) {  // name：超契約煌臨したカードの名前（重ねる前に呼ぶと fc は下のカード）
+  st.players[p].soul = fc.uid; (st.used = st.used || {})[`${p}:${name || face(fc.no, fc.side || "A").name}#super`] = st.turn;
   log(st, p, `超契約煌臨：ソウルコアを ${cnameFc(fc)} に置いた`); ruleProcess(st);
 }
 // 自分が系統 f のスピリットの『召喚/煌臨時』効果を発揮している間か（BS63-036：その効果で相手はバースト効果を発揮できない）
