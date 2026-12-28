@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.147</title>
+<title>バトスピシミュ v5.148</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -2012,7 +2012,7 @@ async function api(path, body) {
     const lv1 = f.kind !== "nexus" && f.levels.length ? Math.min(...f.levels.map(x => x[1])) : 0;
     const ex = !E.hasKeishou(f) ? [] : st.players[who].trash.filter(t => E.face(t.no).symbols.some(s => s.endsWith("EX"))).map(t => t.uid);
     // 【ソウル神速】（SD31-X01）：フラッシュの召喚で、リザーブのソウルコア1個でコストすべてを払える
-    const soul_full = st.prompt && st.prompt.kind === "flash" && st.players[who].soul === "reserve" && !!(E.flashSummonAb(st, who, c) || {}).soulFull;
+    const soul_full = st.prompt && st.prompt.kind === "flash" && st.players[who].soul === "reserve" && !!(E.flashSummonAb(st, who, c) || {}).soulFull || (f.kind === "magic" && st.players[who].soul === "reserve" && E.ruleFlags(st, who, "soulPayMagicPrW3").length > 0);  // PX15-05 美嘉芙羽在局：マジックもソウルコア1個で払える
     const cp15 = E.countPayMaxN15B65 ? E.countPayMaxN15B65(st, who, c) : 0;
     return {count_max: cp15, soul_full, cost, red, base: f.cost, lv1, soul_magic: f.kind === "magic" ? E.soulMagicOk(st, who, f) : false, keishou_candidates: ex, alt_cost: (f.abilities || []).some(x => x.kind === "static" && (x.steps || []).some(t => t.op === "costmod" && t.onlyVia === "alt")) ? f.abilities.flatMap(x => x.steps || []).find(t => t.op === "costmod" && t.onlyVia === "alt").set : null, hand_pay_candidates: hpc, tap_help_candidates: ths.map(x => ({uid: x.uid, v: x.v, how: x.how, max: x.max}))};
   });
