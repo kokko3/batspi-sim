@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.143</title>
+<title>バトスピシミュ v5.144</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -609,6 +609,20 @@ body.paying .prompt, body.paying #prompt { visibility:hidden; }
 #netBadge{position:fixed;right:8px;bottom:8px;z-index:50;font-size:12px;padding:3px 8px;border-radius:10px;background:#244;color:#cfe;pointer-events:none}
 #netBadge.ng{background:#622;color:#fdd}
 .btnlike{display:inline-block;padding:4px 10px;border:1px solid #888;border-radius:6px;cursor:pointer;background:#2a2f3a;color:#eee}
+
+/* ---- 対象を選ぶ場面で候補が多いとき（件数と「決定」を上に固定・候補は絵で並べる。2026-12-28） */
+.chhead { position:sticky; top:0; z-index:3; width:100%; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:4px 0; background:#232838; font-size:13px; }
+.chhead b { font-size:16px; color:var(--acc); }
+.chlist { width:100%; display:grid; grid-template-columns:repeat(auto-fill, minmax(62px, 1fr)); gap:8px 6px; padding:3px; }
+.chc { min-width:0; text-align:center; }
+.chc .card { width:62px; margin:0 auto; }
+.chc .card img { width:62px; height:90px; }
+.chc span { display:block; font-size:10px; line-height:1.2; margin-top:4px; max-height:2.4em; overflow:hidden; overflow-wrap:anywhere; }
+#prompt:has(.chhead) { max-height:60vh; overflow:auto; }
+@media (max-width: 600px) {
+  #side:has(.chhead) { max-height:60dvh; }
+  #prompt:has(.chhead) { max-height:none; overflow:visible; }
+}
 </style>
 </head>
 <body>
@@ -3919,6 +3933,13 @@ function chooseHtml(pr) {
     return {who: f ? (f.p === ME ? "自分" : "相手") : "", name: f && f.c.no ? (cardCache[f.c.no]?.name || u) : u, bp: f && f.c.bp != null ? ` BP${f.c.bp}` : ""};
   };
   const need = pr.upto ? `${pr.n}つまで（選ばなくてもよい）` : `${Math.min(pr.n, pr.cands.length)}つ`;
+  // 候補が多いとき：件数と「決定」を上に固定して出す。トラッシュ・オープンしたカードは絵で並べる（スマホの縦では、文字のボタンだと5つほどしか見えず、続きがあると分からなかった。2026-12-28）
+  if (pr.cands.length > 4) {
+    const open = pr.what !== "hand" && pr.cands.every(u => (pr.cards || []).some(c => c.uid === u));
+    const head = `<div class="chhead"><span>対象 <b>${pr.cands.length}</b>枚から${need}</span><button class="main" onclick="act({type:'choose', cards: chosen.slice()})">決定（${chosen.length}）</button></div>`;
+    return head + (open ? `<div class="chlist">` + pr.cands.map(u => `<div class="chc">${cardHtml(pr.cards.find(c => c.uid === u))}<span>${esc(info(u).name)}</span></div>`).join("") + `</div>`
+      : pr.cands.map(u => { const i = info(u); return `<button class="${chosen.includes(u) ? "chosen" : ""}" onclick="toggleChoose('${u}')">${esc(i.who)} ${esc(i.name)}${esc(i.bp)}</button>`; }).join(""));
+  }
   return `<div class="mini" style="width:100%">${need}選ぶ。カードを押しても選べる</div>` + pr.cands.map(u => {
     const i = info(u);
     return `<button class="${chosen.includes(u) ? "chosen" : ""}" onclick="toggleChoose('${u}')">${esc(i.who)} ${esc(i.name)}${esc(i.bp)}</button>`;
