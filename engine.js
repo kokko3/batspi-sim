@@ -2597,7 +2597,7 @@ function askOrder(st) {
   st.windows.splice(0, k, ...grp);
   const who = grp[0].player, mine = grp.filter(x => x.player === who);
   if (mine.length < 2) { grp[0].ordered = true; return false; }
-  const cands = mine.map((x, i) => `${i + 1}：${face(x.auto.no, x.auto.side).name}「${(x.auto.inline || abilityOf(x.auto.no, x.auto.side, x.auto.ab) || {text: ""}).text.replace(/\n/g, " ").slice(0, 30)}…」`);
+  const cands = mine.map((x, i) => `${i + 1}：${face(x.auto.no, x.auto.side).name}「${cutOf(x.auto.inline || abilityOf(x.auto.no, x.auto.side, x.auto.ab)).replace(/\n/g, " ").slice(0, 30)}…」`);
   prompt(st, who, "choose", {reason: "同時に発揮する効果がある。先に処理する効果を選ぶ", cands, n: 1, upto: false, goal: "help", what: "order"});
   return true;
 }
@@ -3062,10 +3062,20 @@ function abKw(ab) {
   for (const m of head.matchAll(/【([^】]+)】/g)) if (!/^起動/.test(m[1])) return m[1];  // 与えた【起動：フラッシュ】【覚醒】は【覚醒】（2026-12-08 ユーザー指摘）
   return "";
 }
+// 画面・ログに出す文と名前（2026-12-28 ユーザー「発揮した効果以外の文字が表示される」）：文は、発揮した部分だけの ab.cut（effects.js の cutTexts）があればそれ。
+// 名前にする【】は行の頭に並ぶ印だけ（「【粉砕】を持つ自分の〜」「自分の【早撃】で破棄された〜」の【】は出さない）。処理の判定に使う abKw は変えない
+const CUT_HEAD = /^(?:\s|\/|・|⟦[^⟧]*⟧|【[^】]*】(?!を|の|と|か|が|で|は|に|も|した)|\[[^\]]*\]|［[^］]*］|《[^》]*》|『[^』]*』|〔[^〕]*〕)*/;
+const cutOf = ab => (ab && (ab.cut || ab.text)) || "";
+function cutKw(ab) {
+  if (!ab || ab.cutKw != null) return (ab && ab.cutKw) || "";
+  const k = abKw(ab); if (!k) return "";
+  const i = ab.text ? ab.line.lastIndexOf(ab.text) : -1;
+  return i > 0 || ab.line.match(CUT_HEAD)[0].includes(`【${k}】`) ? k : "";
+}
 function magicText(st, f) {
   const t = st.prompt && st.prompt.kind === "flash" ? "フラッシュ" : "メイン";
   const ab = f.abilities.find(a => a.kind === "magic" && (a.timing || []).some(x => x.includes(t === "フラッシュ" ? "flash" : "main") || x.includes(t))) || f.abilities.find(a => a.kind === "magic");
-  return {text: ((ab && ab.text) || "").replace(/\n/g, " ").slice(0, 90), kw: abKw(ab)};
+  return {text: ((ab && ab.text) || "").replace(/\n/g, " ").slice(0, 90), kw: cutKw(ab)};
 }
 // 初年度：マジックの使用の制限（ターンに1回・コストを払わないと使えない・コストN以下は使えない・シンボルと同じ色だけ）と、このバトル中のフラッシュ禁止
 function magicRules(st, p, c, f, a) {
@@ -5683,8 +5693,8 @@ function queueAbility(st, p, src, ab, why, evUid = null) {
   const nm = ab.fromBrave ? `${face(ab.fromBrave, "A").name}（${face(src.no, src.side || "A").name} に合体）` : face(src.no, src.side || "A").name;  // 《合体時》の効果はブレイヴの名前で
   st.pend = st.pend || [];
   if (ab.steps && ab.tenshou) { st.pend.unshift({player: p, ordered: true, reason: `${nm}【転召】：${ab.text}`, auto: {src: src.uid, no: src.no, side: src.side || "A", ab: ab.id, pc: 0, ctx: {sel: [], did: true, open: [], ev: evUid}}}); return st.pend[0]; }  // 積んだものを返す（fireEvent が ctx.evN を付ける）
-  else if (ab.steps) st.pend.push({player: p, sumTrig: why === "召喚時", kouTrig: why === "煌臨時", reason: `${nm}${why ? "『" + why + "』" : ""}：${ab.text}`,
-    auto: Object.assign({src: src.uid, no: src.no, side: src.side || "A", ab: ab.id, pc: 0, ctx: {sel: [], did: true, open: [], ev: evUid}}, ab.granted || ab.id === undefined ? {inline: {steps: ab.steps, text: ab.text}} : {}, ab.fromBrave ? {bno: ab.fromBrave} : {})});
+  else if (ab.steps) st.pend.push({player: p, sumTrig: why === "召喚時", kouTrig: why === "煌臨時", reason: `${nm}${why ? "『" + why + "』" : ""}：${cutOf(ab)}`,
+    auto: Object.assign({src: src.uid, no: src.no, side: src.side || "A", ab: ab.id, pc: 0, ctx: {sel: [], did: true, open: [], ev: evUid}}, ab.granted || ab.id === undefined ? {inline: Object.assign({steps: ab.steps, text: ab.text}, ab.cut ? {cut: ab.cut} : {})} : {}, ab.fromBrave ? {bno: ab.fromBrave} : {})});
   else st.pend.push({player: p, reason: `${nm}：${ab.line}（自動にできない効果。手動で処理して完了）`});
   const w0 = st.pend[st.pend.length - 1];
   if (w0 && w0.auto && w0.auto.ctx) w0.auto.ctx.batchW6 = st.flushSeqW6 || 0;  // 9期 W6：同時に起きた出来事の印（batchFreeW6・reviveBatchW6）
@@ -6110,7 +6120,7 @@ function fireDelayed(st, ev, uid, by) {
     const nm = face(d.no, d.side).name;
     (st.pend = st.pend || []).push({player: d.p, reason: `${nm}：あとで起きる効果`,
       auto: {src: d.uid, no: d.no, side: d.side, inline: {steps: d.steps, text: "（" + nm + " の効果の続き）"}, pc: 0, ctx: {sel: [d.uid], did: true, open: []},
-        fxLater: {uid: d.srcUid || d.uid, text: d.srcText || d.text, kw: d.srcKw || ""}}});  // 画面：発揮するこのときにカットイン
+        fxLater: {uid: d.srcUid || d.uid, text: d.srcText || d.text, kw: d.srcKw || "", cut: d.srcCut || "", cutKw: d.srcCutKw}}});  // 画面：発揮するこのときにカットイン
   }
 }
 // バーストの処理が終わった：発動していて、まだバーストの場所にあればトラッシュへ（召喚したものは場にある）。発動しなかったらセットしたまま
@@ -7038,7 +7048,7 @@ function whiteCancelW10(st, u) {
 function effFx(st, A, ab, p, at = null) {
   A.fxPending = false;
   const L = A.fxLater;
-  fx(st, "effect", p, [{uid: L ? L.uid : A.src, no: A.no, side: A.side}], {text: (L ? L.text : ab.text).replace(/\n/g, " ").slice(0, 90), kw: L ? L.kw || "" : abKw(ab)});
+  fx(st, "effect", p, [{uid: L ? L.uid : A.src, no: A.no, side: A.side}], {text: (L ? L.cut || L.text : cutOf(ab)).replace(/\n/g, " ").slice(0, 90), kw: L ? (L.cutKw != null ? L.cutKw : L.kw || "") : cutKw(ab)});
   if (at == null) return;  // at：効果の前の fx の番号。それより後に出た動きの前へ
   const e = st.fx.pop(), k0 = st.fx.findIndex(x => x.i > at); if (k0 < 0) { st.fx.push(e); return; }
   st.fx.splice(k0, 0, e); for (let k = k0; k < st.fx.length; k++) st.fx[k].i = at + 1 + (k - k0);
@@ -7140,7 +7150,7 @@ function runAuto0(st, w) {
   if (!ctx.srcKind) ctx.srcKind = face(A.no, A.side).kind;
   if (!A.logged && ab.burst && !A.inline && !(st.burstOpened || {})[p]) { /* バーストは発動を決める前は、カード名もログに出さない（非公開情報。2026-12-14 ユーザー指摘） */ }
   else if (!A.logged) {
-    log(st, p, `（自動）${A.bno ? `${face(A.bno, "A").name}（${face(A.no, A.side).name} に合体）` : face(A.no, A.side).name}：${ab.text.replace(/\n/g, " ")}`); A.logged = true;
+    log(st, p, `（自動）${A.bno ? `${face(A.bno, "A").name}（${face(A.no, A.side).name} に合体）` : face(A.no, A.side).name}：${cutOf(ab).replace(/\n/g, " ")}`); A.logged = true;
     if ((ab.kind !== "magic" && !A.inline) || A.fxLater) A.fxPending = true;  // 画面のカットインは、実際に何かが起きたときに出す（条件が合わず不発なら出さない）
   }
   if (ctx.h0 == null) ctx.h0 = st.players[p].hand.length;  // 出来事 hand_up：この効果で手札が増えた（6期バースト「相手の効果によって相手の手札が増えた後」）
@@ -7468,7 +7478,7 @@ function runAuto0(st, w) {
       if (s.n <= 0) { ctx.sel = []; ctx.did = false; A.pc++; continue; }
       if (!s.upto && cands.length <= s.n) { const nx = steps[A.pc + 1] || {}; if (nx.op === "act" && nx.what === "discard" && nx.tgt === "sel") log(st, hp, `${srcName}：${s.type || Object.keys(s.f || {}).length ? "対象の" : ""}手札が${cands.length}枚で${s.n}枚以下なので、選ばずにすべて破棄する`);  // 自動で選んだ理由をログに出す（2026-12-21 ディアボリカ・マンティスの報告）
         ctx.sel = cands; ctx.did = true; A.pc++; if (s.reveal) log(st, p, "手札を見せた：" + cands.map(u => cname(st, u)).join("・")); continue; }
-      prompt(st, s.chooser === "op" ? hp : p, "choose", {reason: `${face(A.no, A.side).name}：${ab.text}`.slice(0, 200) + `（${s.alsoTrash ? "手札/トラッシュ" : "手札"}から${s.n}枚${s.upto ? "まで" : ""}）`, cands, n: s.n, upto: !!s.upto, goal: "help",
+      prompt(st, s.chooser === "op" ? hp : p, "choose", {reason: `${face(A.no, A.side).name}：${cutOf(ab)}`.slice(0, 200) + `（${s.alsoTrash ? "手札/トラッシュ" : "手札"}から${s.n}枚${s.upto ? "まで" : ""}）`, cands, n: s.n, upto: !!s.upto, goal: "help",
         what: "hand", cards: cands.map(u => ({uid: u, no: pl.hand.concat(s.alsoTrash ? pl.trash : []).find(x => x.uid === u).no}))});
       return "wait";
     }
@@ -7592,7 +7602,7 @@ function runAuto0(st, w) {
       if (!cands.length) { ctx.sel = keep; ctx.did = keep.length > 0; A.pc++; continue; }
       if (s.sum) A.sum = s.sum; else delete A.sum;
       const chooser = s.chooser === "op" ? other(p) : p;
-      prompt(st, chooser, "choose", {reason: `${face(A.no, A.side).name}：${ab.text}`, cands, n: s.n, upto: !!s.upto,
+      prompt(st, chooser, "choose", {reason: `${face(A.no, A.side).name}：${cutOf(ab)}`, cands, n: s.n, upto: !!s.upto,
         goal: goalOf(steps, A.pc), what: "field"});
       return "wait";
     }
@@ -9326,7 +9336,7 @@ function execStep(st, p, s, A) {
         if (cands.length) { ctx.bnAsked = true; prompt(st, X, "choose", {reason: `相手のバースト：自分のスピリット1体を破壊して、バーストの発動を無効にする？（選ばなければ無効にしない）`, cands, n: 1, upto: true, goal: "help", what: "pick1", burstNegQ: X}); return "wait"; } }
       pl.burst.open = true; (st.burstOpened = st.burstOpened || {})[p] = A.src; log(st, p, `バースト発動：${face(pl.burst.no).name}`);
       if (st.step === "main") for (const r of ruleFlags(st, other(p), "burstCoreVoidW4")) { let n = r.n || 4; const t = Math.min(n, pl.cores.trash); pl.cores.trash -= t; n -= t; for (const x of pl.field) { if (n <= 0 || !isSpK(face(x.no, x.side).kind)) continue; const k = Math.min(n, x.cores || 0); x.cores -= k; n -= k; } log(st, p, `相手の効果で、スピリット/トラッシュのコア${(r.n || 4) - n}個をボイドに置いた`); }  // 11期 W4 BSC35-X03（推定：トラッシュから先に取る）
-      if (!A.logged) { A.logged = true; log(st, p, `（自動）${face(A.no, A.side).name}：${(A.inline || abilityOf(A.no, A.side, A.ab)).text.replace(/\n/g, " ")}`); A.fxPending = true; }
+      if (!A.logged) { A.logged = true; log(st, p, `（自動）${face(A.no, A.side).name}：${cutOf(A.inline || abilityOf(A.no, A.side, A.ab)).replace(/\n/g, " ")}`); A.fxPending = true; }
       { const tax = ruleFlags(st, p, "burstTax").reduce((x, r) => x + (r.v || 0), 0); if (tax) { if (pl.cores.reserve < tax) { log(st, p, `相手の効果で、リザーブのコア${tax}個をトラッシュに置けないので、バーストの効果を発揮できない`); ctx.did = false; A.pc = 1e9; break; } moveCores(st, p, "reserve", "trash", tax); log(st, p, `リザーブのコア${tax}個をトラッシュに置いて、バーストの効果を発揮する（推定：置けるなら置く）`); } }  // 決まり burstTax（4期 BS17-068）
       { const n0 = (st.pend || []).length; fireEvent(st, "burst_declare", {owner: p, by: p, card: pl.burst});  // 「相手のバーストが発動するとき」は、発動の宣言に割り込む（公式 Q17115・Q17127）
         const mine = (st.pend || []).splice(n0); if (mine.length) { st.windows.unshift(...mine); ctx.uYield = true; } }
@@ -9408,7 +9418,7 @@ function execStep(st, p, s, A) {
     case "delay": {
       const uids = s.tgt === "self" ? [A.src] : ctx.sel.slice();
       st.delayed = st.delayed || [];
-      for (const u of uids) st.delayed.push({ev: s.ev, p, uid: u, free: !!s.free, once: !!s.once, dur: s.dur, steps: s.steps, byF: s.byF, no: A.no, side: A.side, text: s.text || "", srcUid: A.src, srcText: (abilityOf(A.no, A.side, A.ab) || A.inline || {}).text || "", srcKw: abKw(abilityOf(A.no, A.side, A.ab))});
+      for (const u of uids) st.delayed.push({ev: s.ev, p, uid: u, free: !!s.free, once: !!s.once, dur: s.dur, steps: s.steps, byF: s.byF, no: A.no, side: A.side, text: s.text || "", srcUid: A.src, srcText: (abilityOf(A.no, A.side, A.ab) || A.inline || {}).text || "", srcKw: abKw(abilityOf(A.no, A.side, A.ab)), srcCut: root.EffectParser && root.EffectParser.cutLate ? root.EffectParser.cutLate(cutOf(abilityOf(A.no, A.side, A.ab) || A.inline), s.ev) : "", srcCutKw: cutKw(abilityOf(A.no, A.side, A.ab))});
       ctx.did = uids.length > 0; break;
     }
     case "movecore": {

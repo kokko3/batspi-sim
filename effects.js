@@ -5005,10 +5005,63 @@ function fixAbs(no, abs) {
   return abs;
 }
 let SPLIT_ON = false;  // splitRenyo は 6期のカードを読むときだけ（ほかの期の結果を変えない）
+// カットイン・ログに出す文 ab.cut（2026-12-28 ユーザー「発揮した効果以外の文字が表示される。リターンセブンショーグンを手札に加えたのにフラッシュ効果が出る」）
+// extra で足した能力や1文に2つの誘発がある能力は、もとの能力の line・text をそのまま持つ。発揮した部分の文だけを cut に入れる。line・text は処理の判定に使うので変えない。
+// 出来事ごとの言葉（CUT_KEY）で文を選ぶ：①自分の text の中の、その出来事の文から、別の出来事の文の手前まで ②text に無ければカードの効果文（raw）の中の文。選べないときは cut を付けない（今までどおり）
+const CUT_LEAVE = "フィールドを離れ|手札/デッキに戻|手札に戻[るっ]|手札/デッキに戻っ";
+const CUT_KEY = {
+  destroyed_any: "破壊(?:された|され|した|する)(?:スピリット)?[^。]{0,12}?(?:時|とき|後|/)|消滅/破壊|破壊されたか|破壊された/|" + CUT_LEAVE, bounced: CUT_LEAVE, vanished: "消滅|" + CUT_LEAVE, left_any_w6: CUT_LEAVE, brave_destroyed: "破壊された|" + CUT_LEAVE,
+  summoned: "召喚(?:/[^。、]{1,8})?(?:された|した|されたか|したか)|召喚/|召喚後|召喚時", brave_summoned: "召喚された", placed: "配置(?:された|した)", milled_own: "トラッシュに置かれた|破棄された", milled_self: "破棄された|トラッシュに置かれた", milled: "破棄した|破棄された", hand_discarded: "破棄された",
+  life_lost: "ライフが減|ライフ減少|ライフのコア[^。]*置かれた", life_up: "ライフが増", attack: "アタックした|アタック/ブロックし|アタック後|アタック/|アタックし", block_ev: "ブロックした|バトルした", block: "ブロックした", blocked: "ブロックされた|ブロックしたか|バトルした", unblocked: "ブロックされなかった", life_hit: "ブロックされなかった|ライフを減らし",
+  battle_end: "バトル終了|アタック終了", changeW8: "入れ替わ|入れ替え", step_start: "ステップ開始|エンドステップ|開始時", tapped: "疲労した|疲労させた", untapped: "回復した", magic: "マジック[^。]*使用した", bp_win: "だけを破壊した|破壊した", kourin: "煌臨", kourinOnW1: "《煌臨》した", contractKourinN14W1: "《契約煌臨》した",
+  god_used: "神技", hand_added: "手札が増|ドローした", mirage_set13: "セットした|セット時|セットされた", summon_trig_done: "『召喚(?:/煌臨)?時』発揮後", kou_trig_done: "『(?:召喚/)?煌臨時』発揮後", tenkaied: "転醒した", start_attack: "アタックステップ開始", burst_set: "セットした", burst_done: "発動した|発揮後",
+  n14w3Fire: "早撃", accel: "【アクセル】", count_up: "カウントが増|カウント\\+", burst_declare: "バーストが発動", end_step: "エンドステップ", drew: "ドロー"};
+const CUT_RE = {}; const cutRe = k => CUT_RE[k] || (CUT_KEY[k] ? CUT_RE[k] = new RegExp(CUT_KEY[k]) : null);
+// 「。」で分ける。“ ”・（ ）の中の「。」では分けない
+function cutSents(t) { const out = []; let d = 0, s = ""; for (const ch of t) { if ("“（".includes(ch)) d++; else if ("”）".includes(ch)) d = Math.max(0, d - 1); if (ch === "\n" && !d) { if (s.trim()) out.push(s.trim()); s = ""; continue; } s += ch; if (ch === "。" && !d) { out.push(s.trim()); s = ""; } } if (s.trim()) out.push(s.trim()); return out; }
+function cutTexts(f, abs) {
+  if (!abs || abs.length < 2) return abs;
+  const live = a => a.steps && a.steps.length && typeof a.text === "string" && a.text && a.kind !== "keyword", evOf = a => a.kind === "event" && a.ev ? a.ev.ev : null;
+  const zoneOk = (a, s) => a.zone === "hand" ? /手札/.test(s) : a.zone === "trash" ? /トラッシュ|破棄された|手札に加え|早撃/.test(s) : true;
+  for (const a of abs) {
+    if (!live(a) || a.kind === "static" || a.kind === "magic") continue;
+    const sib = abs.filter(b => b !== a && live(b) && b.line === a.line); if (!sib.some(b => b.text === a.text)) continue;  // 文を共有していない（自分の文を持つ）ものはそのまま
+    const ev = evOf(a), re = ev && cutRe(ev), mag = sib.some(b => b.kind === "magic"), S = cutSents(a.text);
+    const others = sib.map(evOf).filter(e => e && e !== ev).map(cutRe).filter(Boolean), other = s => others.some(r => r.test(s));
+    const stat = sib.some(b => b.kind === "static");
+    let i = re ? S.findIndex(s => re.test(s) && zoneOk(a, s) && (!mag || /この(?:マジック)?カード/.test(s))) : -1;
+    if (i >= 0) {
+      if (S.length < 2 || /^(?:この効果|このマジックカードが)/.test(S[i])) continue;  // 「この効果は〜したときにも発揮する」：発揮するのは前の文なので全文
+      if (i > 0 && !stat && !sib.some(b => !evOf(b)) && !others.length) i = 0;
+      let e = i + 1; while (e < S.length && !(other(S[e]) && !re.test(S[e]) && !/^(?:この効果|そうした|その後)/.test(S[e]))) e++;
+      let from = i; if (i > 0 && !stat && !sib.some(b => !evOf(b)) && !S.slice(0, i).some(other)) from = 0;  // 前の文がどの出来事のものでもなければ、対象の指定などの前置きなので残す
+      if (from > 0 || e < S.length) a.cut = S.slice(from, e).join("");
+    } else if (a.kind === "trigger" && others.length) {
+      const e = S.findIndex((s, k) => k > 0 && other(s) && !/^(?:この効果|そうした|その後)/.test(s)); if (e > 0) a.cut = S.slice(0, e).join("");
+    } else if (mag) {  // マジックの文を借りている：効果文から、その出来事の行を探す
+      const raw = String(f.effect || "").split("\n"); let sec = "";
+      for (const l of raw) {
+        if (/^(?:【[^】]*】|［[^］]*］|『[^』]*』|〔[^〕]*〕)+$/.test(l)) { sec = l; continue; }
+        const set = /【セット中】/.test(sec + l), ok = re ? re.test(sec + l) && zoneOk(a, l) : a.kind === "activated" && set;
+        if (ok && !(/^［(?:フラッシュ|メイン)/.test(sec) && !set)) { a.cut = l.replace(/^［(?:フラッシュ|メイン)］/, ""); a.cutKw = ""; break; }  // マジックの行の頭の【早撃：1】などは、この効果の名前ではない
+        sec = "";
+      }
+    }
+    if (a.cut) a.cut = a.cut.replace(/^(?:さらに|また|その後)、/, "");
+  }
+  return abs;
+}
+// あとで起きる効果（手順 delay）が発揮するときに出す文：その時点の文から後ろ。先に済んだ前の文は出さない。該当する文が2つ以上なら、その文だけ
+const CUT_LATE = {battle_end: /バトル終了|アタック終了/, end_step: /エンドステップ/, blocked: /ブロックされた|ブロックしていた/, unblocked: /ブロックされなかった/, bp_win: /破壊した/, life_hit: /ライフを減らした/};
+function cutLate(text, ev) {
+  const S = cutSents(String(text || "")), re = CUT_LATE[ev], hit = re ? S.map((s, i) => re.test(s) ? i : -1).filter(i => i >= 0) : [];
+  if (S.length < 2 || !hit.length) return text;
+  return (hit.length > 1 ? hit.map(i => S[i]).join("") : S.slice(hit[0]).join("")).replace(/^(?:さらに|また|その後)、/, "");
+}
 function parseFace(f) {
   if (f.no && /^BS6[678]/.test(f.no) && f.effect) for (const m of f.effect.matchAll(/このカード\/スピリットは系統：((?:「[^」]+」\/?)+)を得る/g)) for (const x of m[1].matchAll(/「([^」]+)」/g)) if (!(f.families = f.families || []).includes(x[1])) f.families.push(x[1]);  // 15期 担当 BS66
   SPLIT_ON = !!f.no && (isEra7(f.no) || isEra6(f.no) || isEra5(f.no) || /カウント|煌臨|魂状態|顕現|ミラージュ/.test(f.effect || ""));  // 連用形で分ける読み方は5期・6期だけ
-  try { return lifeFreeMagic(f, openHandSrc(f, openMayX(braveSides(f, wuTrig(fusedLv(f, markBoth(parseFace0(f)))))))); } finally { SPLIT_ON = false; }
+  try { return cutTexts(f, lifeFreeMagic(f, openHandSrc(f, openMayX(braveSides(f, wuTrig(fusedLv(f, markBoth(parseFace0(f))))))))); } finally { SPLIT_ON = false; }
 }
 // 「〔効果の出どころ〕の効果でデッキからオープンされた（か、〔出どころ〕の効果/《神託》でトラッシュに置かれた）このカードは手札に加えられる。」（2026-12-24 ユーザー「ベリオットでオープンされたのにスネークビジョンが手札に入らない」）
 // マジックの先頭の行は parseMagic が拾わず、黙って落ちていた（BS44-086・088 ほか）。文の形から、オープン時は onOpened（srcSpec）、トラッシュは milled_own（srcSpec）の効果を足す。読めない出どころの形は足さない
@@ -18720,5 +18773,5 @@ N69("X09", /コストのマジックカードを使用できない/, N15ST([...N
 N69("009", /このカードをコストを支払わずに召喚する$/, N68NOP);
 for (const t of [FIX7C_EARLY, FIX7C_W1, FIX7C_W2, FIX7C_W3, FIX7C_W4, FIX7C_W5, FIX7C_W6, FIX7C_8W1, FIX7C_8W2, FIX7C_8W3, FIX7C_8W4, FIX7C_8W5, FIX7C_8W6, FIX7C_8D, FIX7C_9K, FIX7C_9K2, FIX7C_9W1, FIX7C_9W2, FIX7C_9W3, FIX7C_9W4, FIX7C_9W5, FIX7C_9W6, FIX7C_9W7, FIX7C_9W8, FIX7C_10W1, FIX7C_10W2, FIX7C_10W3, FIX7C_10W4, FIX7C_10R, FIX7C_9D, FIX7C_11W1, FIX7C_11W2, FIX7C_11W3, FIX7C_11W4, FIX7C_11W5, FIX7C_11W6, FIX7C_11R, FIX7C_12W1, FIX7C_12W2, FIX7C_12W3, FIX7C_12W4, FIX7C_12W5, FIX7C_12W6, FIX7C_12R, FIX7C_13W1, FIX7C_13W2, FIX7C_13W3, FIX7C_14W1, FIX7C_14W2, FIX7C_14W3, FIX7C_14W4, FIX7C_14W5, FIX7C_14W6, FIX7C_14R, FIX7C_15B64, FIX7C_15B66, FIX7C_15B65, FIX7C_15B67, FIX7C_15CB, FIX7C_15C30, FIX7C_15SD, FIX7C_15C29, FIX7C_16B68, FIX7C_16B69]) for (const [no, v] of Object.entries(t)) FIX7C[no] = (FIX7C[no] || []).concat(v);
 function fix7c(no, abs) { const save = FIX[no]; FIX[no] = FIX7C[no]; try { return fixAbs(no, abs); } finally { if (save) FIX[no] = save; else delete FIX[no]; } }
-root.EffectParser = {parseFace, sentence, parseDesc, parseEvent: c => parseEvent(c), parseCond: c => parseCond(c), normalize, isOldCard, isEra1, isEra2, isEra3, isEra4, isEra5, isEra6, isEra7, isEra7Open, isEraArcOpen, eraOfArc, ERA7_OPEN, eternalReady, isEternalFormat, faceReady, abReady, body, with6: fn => { SPLIT_ON = true; try { return fn(); } finally { SPLIT_ON = false; } }};
+root.EffectParser = {parseFace, cutLate, sentence, parseDesc, parseEvent: c => parseEvent(c), parseCond: c => parseCond(c), normalize, isOldCard, isEra1, isEra2, isEra3, isEra4, isEra5, isEra6, isEra7, isEra7Open, isEraArcOpen, eraOfArc, ERA7_OPEN, eternalReady, isEternalFormat, faceReady, abReady, body, with6: fn => { SPLIT_ON = true; try { return fn(); } finally { SPLIT_ON = false; } }};
 })(typeof window !== "undefined" ? window : globalThis);
