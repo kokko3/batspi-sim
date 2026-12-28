@@ -131,7 +131,7 @@ function flashKourin(st, p, mem) {
     if ((f.abilities || []).some(a => a.kind === "kourin")) {
       const o = E.kourinOpts(st, p, c); if (!o || o.why || !o.targets.length) continue;
       if (pl.soul === "life") continue;  // ライフのソウルコアを払うとライフが減るので、AI は使わない
-      const ts = o.targets.filter(t => !t.soul).sort((a, b) => (inB.includes(b.uid) - inB.includes(a.uid)) || E.bp(st, p, b) - E.bp(st, p, a));
+      const ts = o.targets.filter(t => !t.soul && E.face(t.no, t.side || "A").kind !== "nexus").sort((a, b) => (inB.includes(b.uid) - inB.includes(a.uid)) || E.bp(st, p, b) - E.bp(st, p, a));
       if (!ts.length) continue;
       mem.kou.n++; return {type: "kourin", card: c.uid, target: ts[0].uid};
     }
@@ -207,6 +207,10 @@ function easyMain(st, p, plan) {
   }
   const fu = st.step === "main" && fuseAction(st, p);
   if (fu) return fu;
+  if (st.step === "main") for (const c of st.players[p].hand) {  // メインステップの《顕現》（17期）：コアが足りれば出す
+    const o = E.kengenOpts(st, p, c); if (!o || o.why || !o.ab.main || !o.targets.length) continue;
+    const lv1 = Math.max(1, minLv1(E.face(c.no, c.side || "A"))); if (st.players[p].cores.reserve >= lv1) return {type: "kengen", card: c.uid, target: o.targets[0].uid, cores: {reserve: lv1}};
+  }
   const gd = st.step === "main" && godAction(st, p);
   if (gd) return gd;
   const lu = levelUpAction(st, p);
@@ -265,7 +269,7 @@ function easyBlock(st, p, plan) {
 function chooseCards(st, p, pr) {
   if (pr.ask) return [];  // 読めない条件は、確かめられないので「満たしていない」で控えめに
   if (pr.what === "hand") {  // デッキの下に戻す手札：コストの高いものから
-    const P = st.players[p].hand.concat(st.players[p].trash); return pr.cands.slice().sort((a, b) => E.face(P.find(c => c.uid === b).no).cost - E.face(P.find(c => c.uid === a).no).cost).slice(0, pr.n);  // trash：hsel alsoTrash（4期 BS16-X05）
+    const P = st.players[p].hand.concat(st.players[p].trash, pr.cards || []); return pr.cands.slice().sort((a, b) => E.face(P.find(c => c.uid === b).no).cost - E.face(P.find(c => c.uid === a).no).cost).slice(0, pr.n);  // pr.cards：相手の手札・トラッシュから選ぶとき（16期）  // trash：hsel alsoTrash（4期 BS16-X05）
   }
   if (pr.what === "fusehost") {  // 効果で召喚するブレイヴの合体先：ブレイヴの付いていないスピリットのうち BP の高いもの。無ければ単体で召喚
     const hs = pr.cands.map(u => E.cardAt(st, u)[2]).filter(fc => !fc.brv).sort((x, y) => E.bp(st, p, y) - E.bp(st, p, x)); return hs.length ? [hs[0].uid] : [];

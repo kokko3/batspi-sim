@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.145</title>
+<title>バトスピシミュ v5.146</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -606,9 +606,6 @@ body.paying .prompt, body.paying #prompt { visibility:hidden; }
 .uRes.guard .tx { border:none; background:none; }
 #uDemoCap { position:fixed; left:50%; top:8px; transform:translateX(-50%); z-index:70; background:#0b0f18ee; color:#fff; border:1px solid #ff8a3a88; border-radius:6px; padding:6px 12px; font:700 13px/1.4 system-ui, sans-serif; white-space:nowrap; }
 #uDemoCap button { margin-left:8px; font:700 12px system-ui, sans-serif; padding:3px 10px; border-radius:4px; border:none; background:#ff8a3a; color:#111; pointer-events:auto; }
-#netBadge{position:fixed;right:8px;bottom:8px;z-index:50;font-size:12px;padding:3px 8px;border-radius:10px;background:#244;color:#cfe;pointer-events:none}
-#netBadge.ng{background:#622;color:#fdd}
-.btnlike{display:inline-block;padding:4px 10px;border:1px solid #888;border-radius:6px;cursor:pointer;background:#2a2f3a;color:#eee}
 
 /* ---- 対象を選ぶ場面で候補が多いとき（件数と「決定」を上に固定・候補は絵で並べる。2026-12-28） */
 .chhead { position:sticky; top:0; z-index:3; width:100%; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:4px 0; background:#232838; font-size:13px; }
@@ -623,6 +620,9 @@ body.paying .prompt, body.paying #prompt { visibility:hidden; }
   #side:has(.chhead) { max-height:60dvh; }
   #prompt:has(.chhead) { max-height:none; overflow:visible; }
 }
+#netBadge{position:fixed;right:8px;bottom:8px;z-index:50;font-size:12px;padding:3px 8px;border-radius:10px;background:#244;color:#cfe;pointer-events:none}
+#netBadge.ng{background:#622;color:#fdd}
+.btnlike{display:inline-block;padding:4px 10px;border:1px solid #888;border-radius:6px;cursor:pointer;background:#2a2f3a;color:#eee}
 </style>
 </head>
 <body>
@@ -2930,7 +2930,7 @@ const ROOM = {on: false, host: false, code: "", tok: "", name: "", core: null, p
 const roomOn = () => ROOM.on;
 const roomShown = () => ROOM.on && ROOM.show;
 const netSaveOn = () => netOn() && !ROOM.on;  // 部屋の対戦は「続きから」に出さない（部屋の続きから、は別）
-const RM_FMTS = ["eternal", "eternal2", "eternal3", "eternal4", "eternal5", "eternal6", "eternal7", "eternal8", "eternal9", "eternal10", "eternal11", "eternal12", "eternal13", "eternal14", "eternal15"];
+const RM_FMTS = ["eternal", "eternal2", "eternal3", "eternal4", "eternal5", "eternal6", "eternal7", "eternal8", "eternal9", "eternal10", "eternal11", "eternal12", "eternal13", "eternal14", "eternal15", "eternal16", "eternal17"];
 const RM_FORMAT = [["auto", "おまかせ（3人は総当たり・4人以上の偶数はトーナメント・奇数は総当たり）"], ["rr", "総当たり"], ["swiss", "スイスドロー"], ["tour", "トーナメント"]];
 const RM_SCHED = {rr: "総当たり", swiss: "スイスドロー", tour: "トーナメント"};
 const rmJ = x => JSON.parse(JSON.stringify(x));
@@ -4274,9 +4274,9 @@ function renderPrompt() {
     h = `<div class="what">あなたの番：${PROMPT_JA[pr.kind]}${pr.reason ? "<br>「" + esc(pr.reason) + "」" : ""}</div><div class="btns">`;
     if (pr.kind === "order") h += `<button class="main" onclick="act({type:'order',choice:'first'})">先攻</button><button onclick="act({type:'order',choice:'second'})">後攻</button>`;
     if (pr.kind === "mulligan") h += `<button onclick="act({type:'mulligan',redraw:true})">引き直す</button><button class="main" onclick="act({type:'mulligan',redraw:false})">このまま</button>`;
-    if (pr.kind === "main") h += `<button onclick="coreMoveDialog()">コア移動</button><button onclick="effectStart()">効果を使う</button>${(V.earlyActs || []).map(x => `<button onclick="act({type:'${x.type}',card:'${x.uid}'})">${esc(x.name)}：${x.label}</button>`).join("")}<button class="main" onclick="act({type:'end_step'})">${V.step === "main2" ? "ターン終了" : "メインステップ終了"}</button>`;
+    if (pr.kind === "main") h += `<button onclick="coreMoveDialog()">コア移動</button><button onclick="effectStart()">効果を使う</button>${(V.earlyActs || []).map(x => `<button onclick="act({type:'${x.type}',card:'${x.uid}'${x.ability != null ? `,ability:${typeof x.ability === "number" ? x.ability : "'" + x.ability + "'"}` : ""}})">${esc(x.name)}：${x.label}</button>`).join("")}<button class="main" onclick="act({type:'end_step'})">${V.step === "main2" ? "ターン終了" : "メインステップ終了"}</button>`;
     if (pr.kind === "attack") h += `<button onclick="effectStart()">効果を使う</button><button class="main" onclick="act({type:'end_step'})">アタックステップ終了</button>`;
-    if (pr.kind === "flash") h += `<button onclick="effectStart()">効果を使う</button><button class="main" onclick="act({type:'pass'})">パス</button>`;
+    if (pr.kind === "flash") h += `<button onclick="effectStart()">効果を使う</button>${(V.earlyActs || []).map(x => `<button onclick="act({type:'${x.type}',card:'${x.uid}'${x.ability != null ? `,ability:${typeof x.ability === "number" ? x.ability : "'" + x.ability + "'"}` : ""}})">${esc(x.name)}：${x.label}</button>`).join("")}<button class="main" onclick="act({type:'pass'})">パス</button>`;
     if (pr.kind === "block") h += `<button class="main" onclick="act({type:'no_block'})">ブロックしない</button>`;
     if (pr.kind === "window") h += opButtons();
     if (pr.kind === "choose") h += chooseHtml(pr);
@@ -4645,8 +4645,8 @@ function cardActions(p, z, c, fa) {
   }
   if (mine && z === "hand" && isBraveFace(fa) && (k === "main" || (k === "flash" && flashSummonable(u, fa)))) b += `<button onclick="fuseHostDialog('${u}','summon')">直接合体して召喚</button>`;  // 【神速】などのフラッシュ召喚でも直接合体できる
   if (k === "flash" && mine && z === "hand" && fa.kind === "magic") b += `<button class="main" onclick="playDialog('${u}','magic')">使用</button>`;
-  if (k === "flash" && mine && z === "hand" && /《顕現[:：]/.test(fa.effect || "")) b += `<button class="main" onclick="kengenGo('${u}')">顕現</button>`;  // 顕現（7期〜）
-  if (k === "flash" && mine && z === "hand" && /《煌臨[:：][^》]/.test(fa.effect || "")) b += `<button class="main" onclick="kourinDialog('${u}')">煌臨</button>`;  // 煌臨（7期〜）：手札から自分のスピリットに重ねる
+  if (mine && z === "hand" && /《顕現[:：]/.test(fa.effect || "") && (k === "flash" || k === "main" && /[\[［]メイン[\]］]《顕現/.test(fa.effect || ""))) b += `<button class="main" onclick="kengenGo('${u}')">顕現</button>`;  // 顕現（7期〜）
+  if (k === "flash" && mine && z === "hand" && /《(?:[FＦ]?契約|裏契約|最終契約|神|超|超雷|檀黎斗神)?煌臨[:：][^》]/.test(fa.effect || "")) b += `<button class="main" onclick="kourinDialog('${u}')">煌臨</button>`;  // 煌臨（7期〜）：手札から自分のスピリットに重ねる
   if (k === "main" && mine && z === "field") b += `<button onclick="coreMoveDialog('${u}')">コア移動</button>`;
   if (k === "main" && mine && z === "field" && isBraveFace(fa)) b += `<button onclick="fuseHostDialog('${u}','fuse')">合体</button>`;
   if (k === "main" && mine && z === "field" && c.brv) {  // 分離：ブレイヴを Lv1 にするコアはリザーブから（足りなければトラッシュへ）。交換：ブレイヴをほかのスピリットへ
@@ -4689,12 +4689,12 @@ async function kourinDialog(uid) {
   const me = V.players[ME], f = findCard(uid), kf = (await card(f.c.no)).faces.A;
   let opts = null; try { const c = typeof Engine !== "undefined" && typeof G !== "undefined" && G.st && G.st.players[ME].hand.find(x => x.uid === uid); if (c) opts = Engine.kourinOpts(G.st, ME, c); } catch (e) {}
   const ok = opts ? new Set(opts.targets.map(x => x.uid)) : null;
-  const hosts = []; for (const fc of me.field) { const fa = (await card(fc.no)).faces[fc.side || "A"]; if (!/スピリット|アルティメット/.test(fa.category || "") || /ブレイヴ/.test(fa.category || "")) continue; hosts.push({fc, fa, no: ok && !ok.has(fc.uid)}); }
+  const hosts = []; for (const fc of me.field) { const fa = (await card(fc.no)).faces[fc.side || "A"]; const fcon = !!(opts && opts.ab.fcon), nx = fcon && /ネクサス/.test(fa.category || ""); if (!nx && (!/スピリット|アルティメット/.test(fa.category || "") || /ブレイヴ/.test(fa.category || ""))) continue; hosts.push({fc, fa, no: ok && !ok.has(fc.uid), cores: nx}); }
   for (const sc of (me.souls || [])) { const fa = (await card(sc.no)).faces.A; hosts.push({fc: {uid: sc.uid}, fa, no: ok && !ok.has(sc.uid), soul: true}); }  // 魂状態のカード（契約煌臨）
   for (const t of (opts && opts.targets || []).filter(t => t.buddy)) { const fa = (await card(t.no)).faces.A; hosts.push({fc: {uid: t.uid}, fa, no: false, soul: true, buddy: true}); }  // 【バディ】の隣（14期）
-  const cond = ((kf.effect || "").match(/《(?:契約)?煌臨[:：]([^》]*)》/) || [])[1] || "";
+  const cond = ((kf.effect || "").match(/《(?:[FＦ]?契約)?煌臨[:：]([^》]*)》/) || [])[1] || "";
   dlg(`<h3>${esc(kf.name)} の煌臨元${cond ? `（煌臨：${esc(cond)}）` : ""}</h3>` + (opts && opts.why ? `<p class="mini">${esc(opts.why)}</p>` : "") +
-    (hosts.length ? hosts.map(h => `<button ${h.no ? "disabled" : ""} onclick="kourinGo('${uid}','${h.fc.uid}',${!!h.soul})">${h.buddy ? "隣に：" : h.soul ? "魂状態：" : ""}${esc(h.fa.name)}（コスト${h.fa.cost}${(h.fc.kou || []).length ? "・煌臨元" + h.fc.kou.length : ""}）</button>`).join(" ") : `<p class="mini">重ねられる自分のスピリットがいない</p>`) +
+    (hosts.length ? hosts.map(h => `<button ${h.no ? "disabled" : ""} onclick="kourinGo('${uid}','${h.fc.uid}',${!!(h.soul || h.cores)})">${h.buddy ? "隣に：" : h.soul ? "魂状態：" : ""}${esc(h.fa.name)}（コスト${h.fa.cost}${(h.fc.kou || []).length ? "・煌臨元" + h.fc.kou.length : ""}）</button>`).join(" ") : `<p class="mini">重ねられる自分のスピリットがいない</p>`) +
     (opts && (opts.alts || []).length ? `<p>支払い：<select id="kouPay"><option value="">${opts.alts[0].startsWith("ura") ? "おまかせ" : "ソウルコアをトラッシュに置く"}</option>${opts.alts.map(x => `<option value="${x}">${x === "uraSoul" ? "自分のソウルコアをトラッシュに置く" : x === "uraOpSoul" ? "相手のソウルコアをトラッシュに置く" : x === "uraOpCnt" ? "相手のカウント-1" : x === "lifeW5" ? "ライフのコア1個をボイドに置く" : "重ねる先のコア1個をトラッシュに置く"}</option>`).join("")}</select></p>` : "") +
     `<p class="mini">ソウルコア1個をトラッシュに置いて、選んだスピリットに重ねる（コアと状態はそのまま）。</p><p><button onclick="closeDlg()">やめる</button></p>`);
 }
@@ -4742,8 +4742,8 @@ async function playDialog(uid, type, fuse = null) {  // fuse：ブレイヴの�
       info.keishou_candidates.map(k => `<label><input type="checkbox" class="ks" value="${k}" onchange="recost('${uid}', this)"> ${esc(cardCache[findCard(k).c.no]?.name || nameOf(k))}</label>`).join(" ") + `</div>` : ""}
     ${(info.hand_pay_candidates || []).length ? `<div class="mini pbKs">手札を破棄して払う（1枚でコスト1）：` +
       info.hand_pay_candidates.map(k => `<label><input type="checkbox" class="hp" value="${k}" onchange="recost('${uid}', this)"> ${esc(cardCache[findCard(k).c.no]?.name || nameOf(k))}</label>`).join(" ") + `</div>` : ""}
-    ${(info.tap_help_candidates || []).length ? `<div class="mini pbKs">${info.tap_help_candidates.every(k => k.how === "discardW10") ? "破棄する手札（4枚まで）：" : "疲労させて払ったものとする："}` +
-      info.tap_help_candidates.map(k => `<label><input type="checkbox" class="th" value="${k.uid}" onchange="recost('${uid}', this)"> ${nameOf(k.uid)}${k.how === "discardW10" ? "" : k.how === "trashCoreT1" ? `（トラッシュのコアをここに置いて${k.v}コストまで払う）` : `（${k.v}コストまで）`}</label>`).join(" ") + `</div>` : ""}
+    ${(info.tap_help_candidates || []).length ? `<div class="mini pbKs">${info.tap_help_candidates.every(k => k.how === "discardW10") ? "破棄する手札（4枚まで）：" : info.tap_help_candidates.every(k => k.how === "soulGodF17") ? "コストのかわり：" : "疲労させて払ったものとする："}` +
+      info.tap_help_candidates.map(k => `<label><input type="checkbox" class="th" value="${k.uid}" onchange="recost('${uid}', this)"> ${nameOf(k.uid)}${k.how === "discardW10" ? "" : k.how === "trashCoreT1" ? `（トラッシュのコアをここに置いて${k.v}コストまで払う）` : k.how === "soulGodF17" ? "（ソウルコアをトラッシュに置いて、コストを支払わずに使用）" : `（${k.v}コストまで）`}</label>`).join(" ") + `</div>` : ""}
     ${info.soul_magic ? `<label class="mini" hidden><input type="checkbox" id="pdSM"> ソウルマジック（ソウルコアだけで払う）</label>` : ""}
     ${soulAt === "reserve" || pl.field.some(fc => fc.uid === soulAt) ? `<button id="pdSoulBtn" class="pdSoul" onclick="pdSoulBtn()">ソウルコアを使う${info.soul_magic ? "（ソウルマジック：ソウルコアだけで払う）" : info.soul_full ? "（ソウル神速：ソウルコア1個でコストすべて）" : ""}</button>` : ""}
     ${info.count_max ? `<div class="mini">カウントから払う（最大${info.count_max}）：<input class="pay" data-loc="count" type="number" min="0" max="${info.count_max}" value="0" onchange="pdCheck()"></div>` : ""}
@@ -5020,7 +5020,7 @@ function renderLobby() {
         <button onclick="clearImages()">覚えた画像を消す</button></p>
       <p class="mini" id="imgStatus"></p>
     </details>
-    <div class="grid2" style="margin:8px 0"><span>フォーマット</span><select id="fmtSel" onchange="setFormat(this.value)"><option value="standard"${V.format === "standard" ? " selected" : ""}>スタンダード</option><option value="eternal"${V.format === "eternal" ? " selected" : ""}>エターナル1期（BS01〜05・P001〜016）</option><option value="eternal2"${V.format === "eternal2" ? " selected" : ""}>エターナル2期（BS01〜BS09【超星】・SD01〜02・P001〜027・PX01〜07）</option><option value="eternal3"${V.format === "eternal3" ? " selected" : ""}>エターナル3期（BS01〜BS13【星空の王者】・SD01〜03・BSC05・P001〜047・PX01〜13）</option><option value="eternal4"${V.format === "eternal4" ? " selected" : ""}>エターナル4期（BS01〜BS18【覇王大決戦】・SD01〜03・SD06・BSC05・P001〜084・PX01〜19）</option><option value="eternal5"${V.format === "eternal5" ? " selected" : ""}>エターナル5期（BS01〜BS23・SD10〜17・P13-01〜28）</option><option value="eternal6"${V.format === "eternal6" ? " selected" : ""}>エターナル6期（〜BS30・SD19〜28・BSC15〜19・P14）</option><option value="eternal7"${V.format === "eternal7" ? " selected" : ""}>エターナル7期（烈火伝）</option><option value="eternal8"${V.format === "eternal8" ? " selected" : ""}>エターナル8期（十二神皇編）</option><option value="eternal9"${V.format === "eternal9" ? " selected" : ""}>エターナル9期（煌臨編）</option><option value="eternal10"${V.format === "eternal10" ? " selected" : ""}>エターナル10期（神煌臨編）</option><option value="eternal11"${V.format === "eternal11" ? " selected" : ""}>エターナル11期（超煌臨編）</option><option value="eternal12"${V.format === "eternal12" ? " selected" : ""}>エターナル12期（転醒編）</option><option value="eternal13"${V.format === "eternal13" ? " selected" : ""}>エターナル13期（真・転醒編）</option><option value="eternal14"${V.format === "eternal14" ? " selected" : ""}>エターナル14期（契約編）</option><option value="eternal15"${V.format === "eternal15" ? " selected" : ""}>エターナル15期（契約編:界）</option></select>
+    <div class="grid2" style="margin:8px 0"><span>フォーマット</span><select id="fmtSel" onchange="setFormat(this.value)"><option value="standard"${V.format === "standard" ? " selected" : ""}>スタンダード</option><option value="eternal"${V.format === "eternal" ? " selected" : ""}>エターナル1期（BS01〜05・P001〜016）</option><option value="eternal2"${V.format === "eternal2" ? " selected" : ""}>エターナル2期（BS01〜BS09【超星】・SD01〜02・P001〜027・PX01〜07）</option><option value="eternal3"${V.format === "eternal3" ? " selected" : ""}>エターナル3期（BS01〜BS13【星空の王者】・SD01〜03・BSC05・P001〜047・PX01〜13）</option><option value="eternal4"${V.format === "eternal4" ? " selected" : ""}>エターナル4期（BS01〜BS18【覇王大決戦】・SD01〜03・SD06・BSC05・P001〜084・PX01〜19）</option><option value="eternal5"${V.format === "eternal5" ? " selected" : ""}>エターナル5期（BS01〜BS23・SD10〜17・P13-01〜28）</option><option value="eternal6"${V.format === "eternal6" ? " selected" : ""}>エターナル6期（〜BS30・SD19〜28・BSC15〜19・P14）</option><option value="eternal7"${V.format === "eternal7" ? " selected" : ""}>エターナル7期（烈火伝）</option><option value="eternal8"${V.format === "eternal8" ? " selected" : ""}>エターナル8期（十二神皇編）</option><option value="eternal9"${V.format === "eternal9" ? " selected" : ""}>エターナル9期（煌臨編）</option><option value="eternal10"${V.format === "eternal10" ? " selected" : ""}>エターナル10期（神煌臨編）</option><option value="eternal11"${V.format === "eternal11" ? " selected" : ""}>エターナル11期（超煌臨編）</option><option value="eternal12"${V.format === "eternal12" ? " selected" : ""}>エターナル12期（転醒編）</option><option value="eternal13"${V.format === "eternal13" ? " selected" : ""}>エターナル13期（真・転醒編）</option><option value="eternal14"${V.format === "eternal14" ? " selected" : ""}>エターナル14期（契約編）</option><option value="eternal15"${V.format === "eternal15" ? " selected" : ""}>エターナル15期（契約編:界）</option><option value="eternal16"${V.format === "eternal16" ? " selected" : ""}>エターナル16期（契約編:真）</option><option value="eternal17"${V.format === "eternal17" ? " selected" : ""}>エターナル17期（契約編:環）</option></select>
       <span>相手（CPU）のデッキ</span><select id="aiColor">${aiOptions()}</select>
       <span>CPU の考え方</span><select id="aiMode"><option value="easy">かんたん（速い）</option></select></div>
     <p class="mini" style="margin-bottom:2px">デッキを入れる（押すと今のデッキと入れ替わる）</p>

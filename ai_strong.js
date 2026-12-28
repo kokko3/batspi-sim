@@ -131,7 +131,7 @@ function kourinOk(st, p, no, uid) {
 const isSoul = (st, p, uid) => (st.players[p].souls || []).some(x => x.uid === uid);
 // 魂状態へ重ねるときは、乗せるコアを一緒に指定する（指定しないと Lv1 コストが足りず、通らない）。リザーブから最高Lvの分まで、足りなければ場のカードから
 function withCores(st, p, c, a) {
-  if (!isSoul(st, p, a.target)) return a;
+  if (!isSoul(st, p, a.target) && !st.players[p].field.some(x => x.uid === a.target && faceOf(x).kind === "nexus")) return a;  // ネクサスに《F契約煌臨》するときもコアを置く（18期 W1）
   const pl = st.players[p], top = Math.max(1, ...(faceOf(c).levels || []).map(l => l[1] || 0));
   for (let n = Math.min(pl.cores.reserve, top); n >= 0; n--) {
     const x = Object.assign({}, a, {cores: {reserve: n}});
