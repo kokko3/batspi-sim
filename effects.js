@@ -2530,11 +2530,11 @@ const isEra6 = no => !!no && (ERA6.test(no) || ERA6_PROMO.test(no));
 // 7期（ソウルコア編〜。BS31 以降・SD29〜・BSC20〜・P15〜。煌臨・契約・創界神・ミラージュ・顕現が入る。2026-12-15 ユーザー「7期実装とデバッグ」）
 // 7期の範囲の終わりは未確認（BS31〜BS59 を候補として並べ、弾単位で整備して公開する）。isEra7＝候補すべて（読めない行の洗い出し用）。
 // ERA7_OPEN＝デバッグが済んで公開した弾の接頭辞（例 "BS31"）。エターナル7期（eternal7）のデッキにはこの弾のカードだけが入る（弾を足す＝公開）。
-const ERA7 = /^(?:P2[0-5]|PX1[5-9]|PX2[0-6]|BS7[67]|PB49|PB50|26RSD0[1-6]|BS7[2-5]|BSC4[7-9]|BSC5[01]|PB4[1-8]|BS6[89]|BS7[01]|BSC4[3-6]|CB3[1-4]|PB3[4-9]|PB40|SD69|SD70|BS6[0-7]|BSC4[12]|CB28|CB29|CB30|CBX01|PB3[23]|PC0[4-9]|PC1[0-2]|SD6[6-8]|BSC40|CB2[3-7]|PB2[5-9]|PB3[01]|PC0[1-3]|SD6[45]|BS(?:3[1-9]|[45]\d)|SD(?:29|3\d|4[0-7])|BSC(?:2\d|3\d)|CB0[124-9]|CB1[0-2]|SD4[89]|SD5\d|SD6[0-3]|PB0[1-9]|PB1[0-5]|PB19|PB20|CB1[3-9]|CB2[0-2])-/;  // 9期（煌臨編）の SD40〜SD44・CB01・CB02・CB04 を 2026-12-23 に足した（packs.sort_order で煌臨編の範囲）
+const ERA7 = /^(?:CB03|PB1[6-8]|LM1[6-9]|SJ1[5-9]|KF|RP26|RPX26|P2[0-5]|PX1[5-9]|PX2[0-6]|BS7[67]|PB49|PB50|26RSD0[1-6]|BS7[2-5]|BSC4[7-9]|BSC5[01]|PB4[1-8]|BS6[89]|BS7[01]|BSC4[3-6]|CB3[1-4]|PB3[4-9]|PB40|SD69|SD70|BS6[0-7]|BSC4[12]|CB28|CB29|CB30|CBX01|PB3[23]|PC0[4-9]|PC1[0-2]|SD6[6-8]|BSC40|CB2[3-7]|PB2[5-9]|PB3[01]|PC0[1-3]|SD6[45]|BS(?:3[1-9]|[45]\d)|SD(?:29|3\d|4[0-7])|BSC(?:2\d|3\d)|CB0[124-9]|CB1[0-2]|SD4[89]|SD5\d|SD6[0-3]|PB0[1-9]|PB1[0-5]|PB19|PB20|CB1[3-9]|CB2[0-2])-/;  // 9期（煌臨編）の SD40〜SD44・CB01・CB02・CB04 を 2026-12-23 に足した（packs.sort_order で煌臨編の範囲）
 const ERA7_PROMO = /^P1[5-9]-/;
 // BS70 は 2026-12-27 に弾として実装した。先行分（FIX7C_EARLY）の定義は、7期の言い換えの前後どちらの文にも当たる
 const isEra7 = no => !!no && (ERA7.test(no) || ERA7_PROMO.test(no));
-const ERA7_OPEN = ["BS31", "BS32", "BS33", "BS34", "BS35", "BS36", "BS37", "BS38", "BS39", "BS40", "BS41", "BS42", "BS43", "BS44", "BS45", "BS46", "BS47", "BS48", "BS49", "BS50", "BS51", "BS52", "BS53", "BS54", "BS55", "BS56", "BS57", "BS58", "BS59", "BSC22", "BSC23", "BSC24", "BSC25", "BSC26", "BSC28", "BSC29", "BSC30", "BSC31", "BSC32", "BSC33", "BSC34", "BSC35", "BSC37", "BSC39", "P16", "P17", "P18", "P19", "SD29", "SD30", "SD31", "SD32", "SD33", "SD34", "SD35", "SD36", "SD37", "SD38", "SD39", "BSC20", "BSC21", "P15", "SD40", "SD41", "SD42", "SD43", "SD44", "CB01", "CB02", "CB04", "SD45", "SD46", "SD47", "CB05", "CB06", "CB07", "CB08", "CB09", "CB10", "CB11", "CB12", "PB01", "PB02", "PB05", "SD48", "SD49", "SD50", "SD51", "SD52", "SD53", "SD54", "SD55", "CB13", "CB14", "CB15", "CB16", "CB17", "PB08", "PB09", "SD56", "SD57", "SD58", "CB18", "CB19", "CB20", "CB21", "CB22", "PB12", "PB13", "PB14", "PB15", "SD59", "SD60", "SD61", "SD62", "SD63", "BS60", "BS61", "BS62", "BS63", "BSC40", "CB23", "CB24", "CB25", "CB26", "CB27", "PB25", "PB26", "PB27", "PB28", "PB29", "PB30", "PB31", "PC01", "PC02", "PC03", "SD64", "SD65", "BS64", "BS65", "BS66", "BS67", "SD66", "SD67", "SD68", "CB28", "CB29", "CB30", "BSC42", "PB33", "PC04", "PC05", "PC06", "PC07", "PC08", "PC09", "PC10", "PC11", "PC12", "CBX01", "BS68", "BS69", "BS70", "BS71", "BSC43", "BSC44", "BSC45", "BSC46", "CB31", "CB32", "CB33", "CB34", "PB39", "SD69", "SD70", "BS72", "BS73", "BS74", "BS75", "BSC47", "BSC48", "BSC49", "BSC50", "BSC51", "PB41", "PB42", "PB44", "PB46", "PB48", "26RSD01", "26RSD02", "26RSD03", "26RSD04", "26RSD05", "26RSD06", "26RBS01", "26RBS02", "26RBS03", "26RCB01", "26RDB01", "26RSD07", "26RSD08", "26RSD09", "26RSD10", "BS76", "BS77", "P20", "P21", "P22", "P23", "P24", "P25", "PX15", "PX16", "PX17", "PX18", "PX19", "PX20", "PX21", "PX22", "PX23", "PX24", "PX25", "PX26"];  // BS33〜BS37 は 2026-12-19 v5.70 で公開（読めない行 0・カードごとの試験の失敗は《封印時》の場面など8件）／SD29〜SD39・BSC20・BSC21・P15 は v5.71 で公開（手動の理由は文の型から付けた。試験の失敗3＝《封印時》・【煌臨中】の場面）  // SD40〜SD44・CB01・CB02・CB04（9期 煌臨編）は 2026-12-24 に開けた（9期の読めない行 0）／SD45〜SD47・CB05〜CB08（10期 神煌臨編）は 2026-12-24 に開けた（10期の読めない行 0）
+const ERA7_OPEN = ["BS31", "BS32", "BS33", "BS34", "BS35", "BS36", "BS37", "BS38", "BS39", "BS40", "BS41", "BS42", "BS43", "BS44", "BS45", "BS46", "BS47", "BS48", "BS49", "BS50", "BS51", "BS52", "BS53", "BS54", "BS55", "BS56", "BS57", "BS58", "BS59", "BSC22", "BSC23", "BSC24", "BSC25", "BSC26", "BSC28", "BSC29", "BSC30", "BSC31", "BSC32", "BSC33", "BSC34", "BSC35", "BSC37", "BSC39", "P16", "P17", "P18", "P19", "SD29", "SD30", "SD31", "SD32", "SD33", "SD34", "SD35", "SD36", "SD37", "SD38", "SD39", "BSC20", "BSC21", "P15", "SD40", "SD41", "SD42", "SD43", "SD44", "CB01", "CB02", "CB04", "SD45", "SD46", "SD47", "CB05", "CB06", "CB07", "CB08", "CB09", "CB10", "CB11", "CB12", "PB01", "PB02", "PB05", "SD48", "SD49", "SD50", "SD51", "SD52", "SD53", "SD54", "SD55", "CB13", "CB14", "CB15", "CB16", "CB17", "PB08", "PB09", "SD56", "SD57", "SD58", "CB18", "CB19", "CB20", "CB21", "CB22", "PB12", "PB13", "PB14", "PB15", "SD59", "SD60", "SD61", "SD62", "SD63", "BS60", "BS61", "BS62", "BS63", "BSC40", "CB23", "CB24", "CB25", "CB26", "CB27", "PB25", "PB26", "PB27", "PB28", "PB29", "PB30", "PB31", "PC01", "PC02", "PC03", "SD64", "SD65", "BS64", "BS65", "BS66", "BS67", "SD66", "SD67", "SD68", "CB28", "CB29", "CB30", "BSC42", "PB33", "PC04", "PC05", "PC06", "PC07", "PC08", "PC09", "PC10", "PC11", "PC12", "CBX01", "BS68", "BS69", "BS70", "BS71", "BSC43", "BSC44", "BSC45", "BSC46", "CB31", "CB32", "CB33", "CB34", "PB39", "SD69", "SD70", "BS72", "BS73", "BS74", "BS75", "BSC47", "BSC48", "BSC49", "BSC50", "BSC51", "PB41", "PB42", "PB44", "PB46", "PB48", "26RSD01", "26RSD02", "26RSD03", "26RSD04", "26RSD05", "26RSD06", "26RBS01", "26RBS02", "26RBS03", "26RCB01", "26RDB01", "26RSD07", "26RSD08", "26RSD09", "26RSD10", "BS76", "BS77", "P20", "P21", "P22", "P23", "P24", "P25", "PX15", "PX16", "PX17", "PX18", "PX19", "PX20", "PX21", "PX22", "PX23", "PX24", "PX25", "PX26", "PB16", "PB17", "PB18", "LM16", "LM17", "LM18", "LM19", "SJ15", "SJ16", "SJ17", "SJ18", "SJ19", "KF", "RP26", "RPX26", "CB03"];  // BS33〜BS37 は 2026-12-19 v5.70 で公開（読めない行 0・カードごとの試験の失敗は《封印時》の場面など8件）／SD29〜SD39・BSC20・BSC21・P15 は v5.71 で公開（手動の理由は文の型から付けた。試験の失敗3＝《封印時》・【煌臨中】の場面）  // SD40〜SD44・CB01・CB02・CB04（9期 煌臨編）は 2026-12-24 に開けた（9期の読めない行 0）／SD45〜SD47・CB05〜CB08（10期 神煌臨編）は 2026-12-24 に開けた（10期の読めない行 0）
 const setOf = no => String(no || "").split("-")[0];
 const isEra7Open = no => isEra7(no) && ERA7_OPEN.includes(setOf(no));
 // 期＝編（2026-12-20 ユーザー「烈火伝が7期、十二神皇編が8期、煌臨編が9期、以降は編が変わるごとに期が重なる」。knowledge/batspi-eras.md）
@@ -2552,7 +2552,7 @@ const ERA7_ARC = Object.fromEntries([
   [15, "BS64 BS65 BS66 BS67 BSC41 BSC42 CB28 CB29 CB30 CBX01 PB32 PB33 PC04 PC05 PC06 PC07 PC08 PC09 PC10 PC11 PC12 SD66 SD67 SD68"],
   [16, "BS68 BS69 BS70 BS71 BSC43 BSC44 BSC45 BSC46 CB31 CB32 CB33 CB34 PB34 PB35 PB36 PB37 PB38 PB39 PB40 SD69 SD70"],
   [17, "26RSD01 26RSD02 26RSD03 26RSD04 26RSD05 26RSD06 BS72 BS73 BS74 BS75 BSC47 BSC48 BSC49 BSC50 BSC51 PB41 PB42 PB43 PB44 PB45 PB46 PB47 PB48"],
-  [18, "26RBS01 26RBS02 26RBS03 26RCB01 26RDB01 26RSD07 26RSD08 26RSD09 26RSD10 BS76 BS77 PB49 PB50 P20 P21 P22 P23 P24 P25 PX15 PX16 PX17 PX18 PX19 PX20 PX21 PX22 PX23 PX24 PX25 PX26"]
+  [18, "26RBS01 26RBS02 26RBS03 26RCB01 26RDB01 26RSD07 26RSD08 26RSD09 26RSD10 BS76 BS77 PB49 PB50 P20 P21 P22 P23 P24 P25 PX15 PX16 PX17 PX18 PX19 PX20 PX21 PX22 PX23 PX24 PX25 PX26 PB16 PB17 PB18 LM16 LM17 LM18 LM19 SJ15 SJ16 SJ17 SJ18 SJ19 KF RP26 RPX26 CB03"]
 ].flatMap(([n, ks]) => ks.split(" ").map(k => [k, n])));
 // プロモ P15〜P19 は年ごとの連番で、中身から期を割った（P15＝ソウルコア・戦国／P16＝封印・十二神皇／P17＝煌臨／P19＝創界神）。P18 は煌臨と創界神の間で10期に置いた（推定・未確認）
 const ERA7_PROMO_ARC = {P15: 7, P16: 8, P17: 9, P18: 10, P19: 10};
@@ -8262,6 +8262,7 @@ function sentence9W8(x) {
   return null;
 }
 for (const k of ["changeSelW8", "changeDoW8", "useChangeW8", "swapSelfW8", "ctxOtherW8"]) REAL.add(k);
+for (const k of ["countBluePrW8", "stayPutPrW8", "kaiMarkPrW8", "copyCardPrW8", "freeMagicPrW8", "banWhitePrW8", "bravedSkipPrW8"]) REAL.add(k);  // プロモ W8
 for (const k of ["knightOrderPrW1", "symCountPrW1", "symMultPrW1", "drawTenkaiPrW1", "bpLimPrW1", "drawToOpPrW1", "tenkaiNxPrW1", "drawNxPrW1", "temotoHandPrW1", "leafPrW1", "gameMarkPrW1"]) REAL.add(k);  // プロモ W1
 const FIX7C_9W8 = {
   // 手札で誘発：相手のスピリット（のアタックか効果）によって自分のライフが減ったとき、コストを支払わずに召喚できる（3枚あれば3枚とも：Q&A CB04-016）
@@ -23631,7 +23632,185 @@ DW4("PX26-21", /フィールドを離れた後[\]］]/, T2BURST("left_any_w6", "
 DW4("PX26-21", /系統3つ以上を持つ相手のスピリット1体を破壊できる/, PW4({kind: "trigger", trig: ["summon", "attack"], once: true, steps: [UW4("op", "spirit", 1, {spu: true, famMin: 3}), AW4("destroy")]}));
 DW4("PX26-21", /自分のスピリットすべてをBP\+10000する/, ST4([{op: "if", c: {t: "anySetPrW4"}, skip: 1}, {op: "bpall", f: {}, d: 10000}], {zone: null, lv: [2, 3, 4]}));
 
-for (const t of [FIX7C_EARLY, FIX7C_W1, FIX7C_W2, FIX7C_W3, FIX7C_W4, FIX7C_W5, FIX7C_W6, FIX7C_8W1, FIX7C_8W2, FIX7C_8W3, FIX7C_8W4, FIX7C_8W5, FIX7C_8W6, FIX7C_8D, FIX7C_9K, FIX7C_9K2, FIX7C_9W1, FIX7C_9W2, FIX7C_9W3, FIX7C_9W4, FIX7C_9W5, FIX7C_9W6, FIX7C_9W7, FIX7C_9W8, FIX7C_10W1, FIX7C_10W2, FIX7C_10W3, FIX7C_10W4, FIX7C_10R, FIX7C_9D, FIX7C_11W1, FIX7C_11W2, FIX7C_11W3, FIX7C_11W4, FIX7C_11W5, FIX7C_11W6, FIX7C_11R, FIX7C_12W1, FIX7C_12W2, FIX7C_12W3, FIX7C_12W4, FIX7C_12W5, FIX7C_12W6, FIX7C_12R, FIX7C_13W1, FIX7C_13W2, FIX7C_13W3, FIX7C_14W1, FIX7C_14W2, FIX7C_14W3, FIX7C_14W4, FIX7C_14W5, FIX7C_14W6, FIX7C_14R, FIX7C_15B64, FIX7C_15B66, FIX7C_15B65, FIX7C_15B67, FIX7C_15CB, FIX7C_15C30, FIX7C_15SD, FIX7C_15C29, FIX7C_16B68, FIX7C_16B69, FIX7C_16B70, FIX7C_16B71, FIX7C_16C43, FIX7C_16C44, FIX7C_16C45, FIX7C_16C46, FIX7C_16B31, FIX7C_16B32, FIX7C_16B33, FIX7C_16B34, FIX7C_16B39, FIX7C_17W1, FIX7C_17W2, FIX7C_17W3, FIX7C_17W4, FIX7C_17W5, FIX7C_17W6, FIX7C_17F, FIX7C_18W1, FIX7C_18W2, FIX7C_18W3, FIX7C_18W4, FIX7C_18W5, FIX7C_18W6, FIX7C_PRW1, FIX7C_PRW2, FIX7C_PRW3, FIX7C_PRW4]) for (const [no, v] of Object.entries(t)) FIX7C[no] = (FIX7C[no] || []).concat(v);
+// ===== プロモ 担当 W6（LM16〜LM19・CB03-CP01・RP26・RPX26。定義はこの区切りの中に足す。手順は engine.js「プロモ W6」）=====
+const FIX7C_PRW6 = {};
+// ---- LM16〜LM19・CB03-CP01（担当 W6・2026-12-29） ----
+const DW6 = (no, re, v) => (FIX7C_PRW6[no] = FIX7C_PRW6[no] || []).push([re16(re), v]);
+REAL.add("kouAnyPrW6");
+const PrW6Ab = (o) => () => Object.assign({manual: undefined, noImpl: false}, o, {steps: JSON.parse(JSON.stringify(o.steps || []))});
+const PrW6Sel = (who, type, n, f, o) => Object.assign({op: "sel", who, type, n, upto: false, chooser: "me", f: f || {}}, o || {});
+const PrW6Act = (what, o) => Object.assign({op: "act", what, tgt: "sel"}, o || {});
+const PrW6Flag = (tgt, k, o) => Object.assign({op: "flag", tgt, k, dur: "static"}, o || {});
+const PrW6Names = (...v) => ({anyOf: v.map(nameHas => ({nameHas}))});
+const PrW6If = (c, ...steps) => [{op: "if", c, skip: steps.length}].concat(steps);
+const PrW6Cnt = (type, f, o) => Object.assign({t: "count", who: "me", type, f}, o || {min: 1});
+// LM16：「手元から召喚したとき、手札の「異魔神」ブレイヴを召喚できる」と、甲寅獣の【アクセル】（コストの数字がデータに無いので、同じ型の LM16-03 と同じ 4 とした：推定）
+for (const no of ["LM16-01", "LM16-03"]) DW6(no, /手元から召喚したとき/, PrW6Ab({steps: PrW6If({t: "from_temoto"}, {op: "hsel", f: {fam: ["異魔神"], brave: true}, type: null, n: 1, upto: true}, {op: "summon", tgt: "sel", how: "召喚", free: true})}));
+DW6("LM16-01", /【アクセル】コスト赤赤/, PrW6Ab({kind: "activated", act: ["メイン"], zone: "hand", accel: true, trig: null, steps: [{op: "pay", n: 4, reds: ["赤", "赤"]}, {op: "open", n: 3, mayX: true, mayEndX: 3}, {op: "pick", f: {fam: ["異魔神"]}, type: "brave", n: 1, upto: false, to: "hand"}, {op: "pick", f: {fam: ["神皇", "十冠"]}, type: "spirit", n: 1, upto: false, to: "hand"}, {op: "rest", to: "trash"}, {op: "temotoSelf"}]}));
+// LM16-D01・D04
+DW6("LM16-D01", /BP10000以下の相手のスピリットからブロックされない/, PrW6Ab({kind: "static", steps: [PrW6Flag("all", "unblockBy", {f: {kwIn: ["シャイニーハーツ", "セイクリッドソーズ"]}, by: {bpMax: 10000}})]}));
+DW6("LM16-D04", /が召喚された時、コストを支払わずに召喚できる/, PrW6Ab({kind: "event", zone: "hand", ev: {ev: "summoned", subj: "mine", f: {nameHas: "レイ・オーバ"}}, steps: [{op: "may", what: "このカードをコストを支払わずに召喚する"}, {op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚", free: true}]}));
+DW6("LM16-D04", /「レイ・オーバ」1体以外/, PrW6Ab({steps: PrW6If({t: "and", a: PrW6Cnt("spirit", {spu: true, notSelf: true}, {max: 1}), b: {t: "or", a: PrW6Cnt("spirit", {spu: true, notSelf: true}, {max: 0}), b: PrW6Cnt("spirit", {spu: true, notSelf: true, nameHas: "レイ・オーバ"})}}, PrW6Sel("op", "spirit", 0, {spu: true}, {all: true}), PrW6Act("bounce"))}));
+// LM17-01：メインステップに、手札の赤のスピリットカードを赤のスピリットに《煌臨》（条件は問わない。ソウルコアはトラッシュに置く：推定）
+DW6("LM17-01", /《煌臨》で重ねられる/, PrW6Ab({kind: "activated", act: ["メイン"], trig: null, once: true, steps: [{op: "hsel", f: {color: "赤"}, type: "spirit", n: 1, upto: true}, {op: "ifdid"}, {op: "selSave"}, PrW6Sel("me", "spirit", 1, {color: "赤"}), {op: "kouAnyPrW6"}]}));
+// LM18 ゴジラ
+DW6("LM18-G01", /指定してアタックできる/, PrW6Ab({kind: "static", steps: [PrW6Flag("all", "grant", {who: "me", f: PrW6Names("ゴジラ", "モスラ"), v: {id: 96801, granted: true, kind: "trigger", trig: ["attack"], lv: null, period: null, line: "『アタック時』相手のスピリット/アルティメット1体を指定してアタックできる", text: "『アタック時』相手のスピリット/アルティメット1体を指定してアタックできる", steps: [PrW6Sel("op", "spirit", 1, {spu: true}, {upto: true}), {op: "designate"}]}})]}));
+DW6("LM18-G02", /1枚ドローする/, PrW6Ab({steps: [{op: "draw", n: 1}].concat(PrW6If(PrW6Cnt("spirit", Object.assign({notSelf: true}, PrW6Names("ゴジラ", "ギドラ"))), PrW6Sel("op", "spirit", 1, {spu: true, bpMax: 10000}), PrW6Act("destroy")))}));
+DW6("LM18-G02", /相手の効果ではフィールドから手札\/デッキに戻らない/, PrW6Ab({kind: "static", steps: [PrW6Flag("rule", "noBounceField", {who: "me", deck: true, opOnly: true, f: PrW6Names("ゴジラ", "ギドラ"), text: "相手の効果では手札/デッキに戻らない"})]}));
+DW6("LM18-G04", /赤シンボル1つを追加する/, PrW6Ab({steps: [{op: "may", what: "自分のデッキを上から2枚破棄する"}, {op: "selfmill", n: 2}, {op: "count", what: "milledFT5", f: Object.assign({kindIs: "spirit"}, PrW6Names("ゴジラ", "デストロイア")), per: 1}, {op: "flag", tgt: "self", k: "sym", v: "赤", dur: "battle", mult: true}]}));
+DW6("LM18-G05", /相手のバースト1つを破棄する/, PrW6Ab({steps: [{op: "open", n: 3, mayX: true, mayEndX: 2}, {op: "pick", f: PrW6Names("ゴジラ", "3式機龍"), type: "spirit", n: 1, upto: false, to: "hand"}, {op: "rest", to: "trash"}, {op: "if", c: {t: "picked_kind", kind: "spirit"}, skip: 1}, {op: "burstDiscard", who: "op"}]}));
+DW6("LM18-G05", /の効果を受けない/, PrW6Ab({kind: "static", steps: [PrW6Flag("all", "armor", {who: "me", v: "赤紫緑白黄青", kinds: ["spirit", "ultimate"], f: PrW6Names("ゴジラ", "3式機龍")})]}));
+DW6("LM18-G06", /としても扱う/, PrW6Ab({kind: "static", steps: [PrW6Flag("self", "nameAs", {v: "シン・ゴジラ（第4形態）", anyZone: true})]}));
+DW6("LM18-G07", /BP合計12000まで/, PrW6Ab({steps: [{op: "choice", q: "どちらにする？", a: "BP合計12000まで好きなだけ破壊する", b: "「シン・ゴジラ」を含む相手のスピリット1体を重疲労させる", skipA: 3}, PrW6Sel("op", "spirit", 99, {spu: true}, {upto: true, sum: {k: "bp", max: 12000}}), PrW6Act("destroy"), {op: "jump", n: 3}, PrW6Sel("op", "spirit", 1, {nameHas: "シン・ゴジラ"}), PrW6Act("heavy"), {op: "unstoppable"}]}));
+// CB03-CP01 ズバモン：【進化：全色】と、【超進化】のとき召喚されたスピリットへ合体し直す（engine の evoKeepPrW6）
+DW6("CB03-CP01", /【進化：全色】/, PrW6Ab({kind: "trigger", steps: [{op: "hsel", f: {fam: ["成熟期"]}, type: "spirit", n: 1, upto: true}, {op: "ifdid"}, {op: "evoW7", k: "進化"}, {op: "ifdid"}, {op: "summon", tgt: "sel", how: "召喚", free: true, via: "evo"}, {op: "evoDoneW7", k: "進化"}]}));
+DW6("CB03-CP01", /召喚されたスピリットに合体できる/, PrW6Ab({kind: "static", fused: true, steps: [PrW6Flag("self", "evoKeepPrW6")]}));
+// LM19
+DW6("LM19-01", /【ネクサス合体中】/, PrW6Ab({kind: "keyword", steps: []}));
+DW6("LM19-01", /このネクサスを疲労できる/, PrW6Ab({kind: "activated", act: ["フラッシュ"], trig: null, period: "自分のアタックステップ", fused: true, steps: [{op: "may", what: "このネクサスを疲労させる"}, {op: "act", what: "tap", tgt: "self", cost: true}, {op: "ifdid"}, PrW6Sel("me", "spirit", 1, {fam: ["超星"]}), {op: "soulmove", from: "trash", to: "sel"}, PrW6Sel("me", "spirit", 0, {soul: true}, {all: true}), {op: "bp", tgt: "sel", d: 5000, dur: "turn"}]}));
+DW6("LM19-U01", /手札に戻すことで/, PrW6Ab({steps: [{op: "may", what: "このスピリットを手札に戻して、「ウルトラマンタイタス」/「ウルトラマンフーマ」を召喚する"}, {op: "act", what: "bounce", tgt: "self"}, {op: "ifdid"}, {op: "hsel", f: PrW6Names("ウルトラマンタイタス", "ウルトラマンフーマ"), type: "spirit", n: 1, upto: true}, {op: "summon", tgt: "sel", how: "召喚", free: true}]}));
+DW6("LM19-U02", /ボイドからコア1個を自分の青のネクサス/, PrW6Ab({steps: [PrW6Sel("me", "both", 1, {notSelf: true, anyOf: [{kindIs: "nexus", color: "青"}, {kindIs: "spirit", nameHas: "ウルトラマン"}]}), {op: "addcore", from: "void", n: 1, to: "sel"}]}));
+DW6("LM19-U02", /2枚ドローする/, PrW6Ab({steps: [{op: "draw", n: 2}, {op: "hsel", f: {}, type: null, n: 1, upto: false}, PrW6Act("discard")].concat(PrW6If({t: "sel_f", f: {nameHas: "ウルトラマン"}}, PrW6Sel("op", "spirit", 1, {costMax: 5}), PrW6Act("destroy")))}));
+DW6("LM19-U04", /コスト5以下の相手のスピリットすべてを破壊する/, PrW6Ab({steps: [{op: "if", c: {t: "kouHas", f: {nameHas: "ウルトラマン", kindIs: "spirit"}}, skip: 3}, PrW6Sel("op", "spirit", 0, {spu: true, costMax: 7}, {all: true}), PrW6Act("destroy"), {op: "jump", n: 2}, PrW6Sel("op", "spirit", 0, {costMax: 5}, {all: true}), PrW6Act("destroy")]}));
+DW6("LM19-U05", /このカードをコストを支払わずに召喚する/, PrW6Ab({steps: [{op: "may", what: "バーストを発動する", burst: true}, {op: "burstOpen"}, PrW6Sel("op", "spirit", 1, {spu: true}), {op: "rmcore", tgt: "sel", n: 3, to: "reserve", keepSoul: false}, {op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚", free: true}].concat(PrW6If({t: "life_le", n: 3}, PrW6Sel("op", "nexus", 1, {god: true}), {op: "rmcore", tgt: "sel", n: 5, to: "void", keepSoul: false}, ...PrW6If({t: "and", a: {t: "turn_of", who: "op"}, b: {t: "not", c: {t: "step_not_main"}}}, {op: "endTurnSoon"})))}));
+DW6("LM19-U05", /コア3個以下の相手のスピリット1体を破壊する/, PrW6Ab({steps: [PrW6Sel("op", "spirit", 1, {coresMax: 3}), PrW6Act("destroy", {coresTrashT2: {t: "not", c: {t: "mult", min: 999}}})]}));
+DW6("LM19-U06", /青のネクサスカード1枚/, PrW6Ab({kind: "activated", steps: [{op: "pay", n: 4, reds: ["青", "青"]}, {op: "open", n: 4}, {op: "pick", f: {color: "青", costMax: 4}, type: "nexus", n: 1, upto: false, to: "sel"}, {op: "summon", tgt: "sel", how: "配置", free: true}, {op: "pick", f: {nameHas: "ウルトラマン"}, type: "spirit", n: 1, upto: false, to: "hand"}, {op: "rest", to: "deck_bottom"}, {op: "temotoSelf"}], zone: "hand", accel: true}));
+DW6("LM19-U07", /このネクサスのコア1個ずつを、それらのスピリットに置ける/, PrW6Ab({kind: "static", steps: [PrW6Flag("all", "stayRule", {who: "me", f: {nameHas: "ウルトラマン"}, v: {from: ["destroy", "vanish", "bounce", "deck", "leave"], via: "fx", state: "same", onceBatchPrW6: true, cost: {k: "srcCoresToItW4", n: 1}}})]}));
+DW6("LM19-U07", /最高Lvとして扱う/, PrW6Ab({kind: "static", steps: [PrW6Flag("all", "lvAsAll", {who: "me", v: "max", f: {nameHas: "ウルトラマン"}}), {op: "bpall", who: "me", f: {nameHas: "ウルトラマン"}, d: 5000}]}));
+DW6("LM19-U08", /コスト8以下の相手/, PrW6Ab({steps: [{op: "choice", q: "どちらにする？", a: "コスト5以下の相手のスピリット1体を破壊する", b: "コスト8以下の相手のスピリット/アルティメット1体を破壊する（「ウルトラマン」がいるとき）", skipA: 3}, PrW6Sel("op", "spirit", 1, {costMax: 5}), PrW6Act("destroy"), {op: "jump", n: 3}].concat(PrW6If({t: "or", a: PrW6Cnt("spirit", {nameHas: "ウルトラマン"}), b: PrW6Cnt("nexus", {god: true, nameHas: "ウルトラマン"})}, PrW6Sel("op", "spirit", 1, {spu: true, costMax: 8}, {unstopF17: {v: "heavyOnlyN14W2"}}), PrW6Act("destroy", {}), {op: "unstoppable", v: "heavyOnlyN14W2"}))}));
+
+// ===== プロモ 担当 W5（PB16〜PB18。定義はこの区切りの中に足す。手順は engine.js「プロモ W5」）=====
+const FIX7C_PRW5 = {};
+const D5 = (no, re, v) => (FIX7C_PRW5[no] = FIX7C_PRW5[no] || []).push([re16(re), v]);
+const Ab5 = (o, steps) => () => Object.assign({trig: null, ev: undefined, manual: undefined, noImpl: false, steps: JSON.parse(JSON.stringify(steps))}, o);
+const Body5 = steps => () => ({steps: JSON.parse(JSON.stringify(steps)), manual: undefined, noImpl: false});
+const St5 = (steps, o) => Ab5(Object.assign({kind: "static"}, o || {}), steps);
+const Fl5 = (tgt, k, o) => Object.assign({op: "flag", tgt, k, dur: "static"}, o || {});
+const Sel5 = (who, type, n, f, o) => Object.assign({op: "sel", who, type, n, upto: false, chooser: "me", f: f || {}}, o || {});
+const Act5 = what => ({op: "act", what, tgt: "sel"});
+const If5 = (c, steps) => [{op: "if", c, skip: steps.length}].concat(steps);
+const May5 = (what, steps) => [{op: "may", what, skip: steps.length}].concat(steps);
+const Sum5 = o => Object.assign({op: "summon", tgt: "sel", how: "召喚", free: true}, o || {});
+// ---- PB16 ----
+D5("PB16-D02", /2体を疲労させる/, Body5([Sel5("op", "spirit", 2), Act5("tap"), ...If5({t: "self_byfx"}, [{op: "addcore", from: "void", n: 2, to: "self"}])]));
+D5("PB16-D03", /【オンステージ】で召喚された(?:時|とき)、コストを支払わずに召喚できる/, Ab5({kind: "event", zone: "hand", lv: null, ev: {ev: "summoned", subj: "mine", f: {nameHas: "ノア・フルール", via: "onstage"}}}, [{op: "may", what: "このカードをコストを支払わずに召喚する"}, {op: "selSrc"}, Sum5()]));
+D5("PB16-D03", /2体につき、相手のスピリット\/アルティメット1体を手札に戻す/, Body5([{op: "count", what: "field", who: "me", type: "spirit", f: {anyOf: [{kw: "トワイライトゴシック"}, {kw: "シャイニーハーツ"}]}, per: 2}, Sel5("op", "spirit", 1, {spu: true}, {mult: true}), Act5("bounce")]));
+D5("PB16-D04", /「レイ・オーバ」1体のシンボルを黄のシンボル3つにする/, St5(If5({t: "onlyOthersPrW5", name: "レイ・オーバ"}, [Fl5("all", "symSet", {who: "me", f: {nameHas: "レイ・オーバ"}, v: "黄黄黄"})])));
+D5("PB16-DD01", /1コスト以上支払わなければ召喚できない/, St5([Fl5("self", "minPay", {v: 1})]));
+D5("PB16-DD01", /自分のデッキすべてを破棄する/, Body5([{op: "selfmill", n: 999}, {op: "tsel", f: {fam: ["神皇"]}, type: "spirit", n: 12, upto: true}, Sum5({noTrig: true})]));
+D5("PB16-DD01", /左右に合体しているスピリットのBPを合計し/, Body5(If5({t: "twin_both", self: true, f: {fam: ["神皇"]}}, [{op: "otherHostPrW5", fam: "神皇"}])));
+// ---- PB17 ----
+D5("PB17-RV X02", /好きなだけ召喚する/, Body5([{op: "gatherInclN14W1", f: {nameHas: "ペンタン", braveOk: true}, zones: ["hand", "trash"], to: "summon", n: 99, braveOk: true}]));
+D5("PB17-RV X03", /持たないブレイヴ1つずつと合体できる/, St5([Fl5("self", "brave2", {oneImaPrW5: true})]));
+D5("PB17-X01", /このスピリットを回復させる。オープンしたカードは手札に加える/, Body5([{op: "open", n: 1, mayX: true, mayEndX: 3}, ...If5({t: "openDeckPrW5", f: {nameHas: "ペンタン", braveOk: true}}, [{op: "act", what: "untap", tgt: "self"}]), {op: "rest", to: "hand"}]));
+D5("PB17-X02", /6体以上いる(?:なら|間)、このスピリットのシンボルを/, St5(If5({t: "nameCountPrW5", name: "ペンタン", min: 6}, [Fl5("self", "symSet", {v: "黄黄黄黄黄黄"})])));
+D5("PB17-X03", /自分のトラッシュにあるソウルコアをこのスピリットに置くことで/, Body5([{op: "soulmove", from: "trash", to: "self"}, {op: "ifdid"}, {op: "hsel", f: {nameHas: "ペンタン"}, type: "spirit", n: 1, upto: false}, Sum5()]));
+D5("PB17-X04", /ブロックされない/, Body5([Sel5("op", "spirit", 1), {op: "bp", tgt: "sel", d: -5000, dur: "turn"}, {op: "selBp0", ult: false}, Act5("destroy"), ...If5({t: "twin_both", self: true, f: {nameHas: "ペンタン"}}, [Fl5("self", "unblockBy", {by: {lvIn: [2, 3]}, dur: "battle"})])]));
+D5("PB17-X05", /^(?:《合体時》)?\[フラッシュ\]『アタック時』$/, St5([]));
+D5("PB17-X05", /1体を疲労させることで▷相手のスピリット1体を手札に戻す/, Ab5({kind: "activated", act: ["フラッシュ"], period: "アタック中", fused: true}, [Sel5("me", "spirit", 1, {nameHas: "ペンタン", state: "up"}), Act5("tap"), {op: "ifdid"}, Sel5("op", "spirit", 1), Act5("bounce")]));
+// ---- PB18 ----
+D5("PB18-U01", /含むカードを破棄した(?:時|とき)、コスト4以下の/, Body5([{op: "draw", n: 1}, {op: "hsel", f: {}, type: null, n: 1, upto: false}, Act5("discard"), ...If5({t: "selTrash13", f: {nameHas: "ウルトラマン"}}, [Sel5("op", "spirit", 1, {costMax: 4}), Act5("destroy")])]));
+D5("PB18-U01", /このスピリットに青(?:の)?シンボル2つを追加する/, St5([Fl5("self", "summonSym", {f: {nameHas: "ウルトラマン", kindIs: "spirit"}, v: "青"}), Fl5("self", "summonSym", {f: {nameHas: "ウルトラマン", kindIs: "spirit"}, v: "青"})]));
+D5("PB18-U02", /指定したカードのバースト効果/, Body5([{op: "choice", q: "どちらを指定する？", a: "スピリットカード", b: "マジックカード", skipA: 2}, {op: "turnRule", r: {k: "noBurst", who: "op", f: {kindIs: "spirit"}}, text: "このターン中、相手はスピリットカードのバースト効果を発揮できない"}, {op: "jump", n: 1}, {op: "turnRule", r: {k: "noBurst", who: "op", f: {kindIs: "magic"}}, text: "このターン中、相手はマジックカードのバースト効果を発揮できない"}]));
+D5("PB18-U04", /コスト\+2する/, St5([{op: "bp", tgt: "all", who: "me", f: {nameHas: "ウルトラマン"}, d: 5000, dur: "static"}, Fl5("all", "costPlus", {who: "me", f: {nameHas: "ウルトラマン"}, v: 2})]));
+const U05 = [{op: "may", what: "ソウルコアをトラッシュに置いて、トラッシュのこのカードを手札に戻す"}, {op: "soulmove", to: "trash"}, {op: "ifdid"}, {op: "selSrc"}, Act5("bounce")];  // お互いのエンドステップ：自分の番（me）と相手の番（opp）
+D5("PB18-U05", /手札に戻る/, () => ({kind: "event", zone: "trash", trig: null, lv: null, manual: undefined, noImpl: false, ev: {ev: "end_step", subj: "me"}, steps: JSON.parse(JSON.stringify(U05)), extra: [{kind: "event", zone: "trash", trig: null, lv: null, ev: {ev: "end_step", subj: "opp"}, steps: JSON.parse(JSON.stringify(U05))}]}));
+D5("PB18-U06", /カード名：「ウルトラマン」としても扱う/, St5([Fl5("self", "nameAs", {v: "ウルトラマン", anyZone: true})]));
+D5("PB18-U06", /置かなければ手札のカードを使用できない/, Body5([{op: "if", c: {t: "self_kou"}, skip: 2}, {op: "turnRule", r: {k: "handRsvTaxPrW5", who: "op", v: 4, battle: true}, text: "このバトル中、相手はリザーブのコア4個をトラッシュに置かなければ手札のカードを使用できない"}, {op: "jump", n: 1}, {op: "turnRule", r: {k: "handRsvTaxPrW5", who: "op", v: 2, battle: true}, text: "このバトル中、相手はリザーブのコア2個をトラッシュに置かなければ手札のカードを使用できない"}]));
+D5("PB18-U07", /フィールドを離れる自分のスピリットすべてを疲労状態でフィールドに残す/, St5([Fl5("all", "stayRule", {who: "me", f: {nameHas: "ウルトラマン"}, v: {from: ["destroy", "vanish", "bounce", "deck"], via: "fx", state: "tapped", tapped: true, cost: {k: "tapSrcAllPrW5"}}})]));
+D5("PB18-U07", /1コストずつ支払って好きなだけ召喚する/, Body5([{op: "open", n: 4, mayX: true, mayEndX: 2}, {op: "summonOpenedPrW5", f: {nameHas: "ウルトラマン"}, cost: 1}, {op: "rest", to: "trash"}]));
+D5("PB18-X01", /「レイ・オーバ」とブレイヴカードすべてを手札に加える/, Body5([{op: "open", n: 3, mayX: true, mayEndX: 2}, {op: "pick", f: {anyOf: [{nameHas: "レイ・オーバ", braveOk: true}, {brave: true}]}, type: null, n: 3, upto: false, to: "hand"}, {op: "rest", to: "trash"}]));
+D5("PB18-X01", /以外の自分の「レイ・オーバ」すべてを回復させる/, Body5([Sel5("op", "spirit", 1), Act5("bounce"), ...If5({t: "selfFusedT1"}, [Sel5("me", "spirit", 99, {nameHas: "レイ・オーバ", notNames: ["[学園祭プリンセス]レイ・オーバ"]}, {all: true}), Act5("untap")])]));
+D5("PB18-X02", /マジックカードすべてを手札に加える/, Body5([{op: "open", n: 3, mayX: true, mayEndX: 2}, {op: "pick", f: {anyOf: [{nameHas: "ディアナ・フルール", braveOk: true}, {kindIs: "magic", song: true}]}, type: null, n: 3, upto: false, to: "hand"}, {op: "rest", to: "trash"}]));
+D5("PB18-X02", /「ディアナ・フルール」1体はブロックされない/, () => Object.assign(Body5([{op: "hsel", f: {kindIs: "magic", song: true}, type: null, n: 1, upto: true}, {op: "useMagicN15B65"}, {op: "ifdid"}, Sel5("me", "spirit", 1, {nameHas: "ディアナ・フルール"}), Fl5("sel", "unblockable", {dur: "turn"})])(), {once: "turn"}));
+D5("PB18-X03", /その中の「フォンニーナ」すべてを手札に加える/, Body5([{op: "open", n: 3, mayX: true, mayEndX: 2}, {op: "pick", f: {nameHas: "フォンニーナ", braveOk: true}, type: null, n: 3, upto: false, to: "hand"}, {op: "rest", to: "trash"}]));
+D5("PB18-X03", /このスピリットのコア1個を自分のトラッシュに置くことで/, Ab5({kind: "trigger", trig: ["attack"], once: "turn"}, [{op: "may", what: "このスピリットのコア1個をトラッシュに置いて「フォンニーナ」1体を回復させる"}, {op: "rmcore", tgt: "self", n: 1, to: "trash", keepSoul: true}, {op: "ifdid"}, Sel5("me", "spirit", 1, {nameHas: "フォンニーナ", state: "tapped"}), Act5("untap")]));
+
+// ===== プロモ 担当 W7（SJ15・SJ16。定義はこの区切りの中に足す。手順は engine.js「プロモ W7」）=====
+const FIX7C_PRW7 = {};
+// SJ15・SJ16（2026-12-29）。行（ab.line）に当てて手順を組み立てる。engine.js の手順は「プロモ W7」
+for (const k of ["lifeSpreadPrW7", "absorbPrW7", "bpLeKeepPrW7", "soulOnOwnPrW7", "soulHopPrW7"]) REAL.add(k);
+const PRW7 = (no, re, v) => (FIX7C_PRW7[no] = FIX7C_PRW7[no] || []).push([re, v]);
+const DestroyPrW7 = max => [SEL3("op", "spirit", 99, {}, {upto: true, sum: {k: "bp", max}}), ACT3("destroy")];
+PRW7("SJ15-01", /【連刃】/, AB3(W3REN().steps));  // ソウルコアをトラッシュ → 2体で強制ブロックさせて同時にバトル（既存の【連刃】）
+PRW7("SJ15-02", /デッキに1枚しか入れられない/, ST3([]));  // engine.js checkDeck が効果文を見て1枚にする
+PRW7("SJ15-05", /すべてをコスト4にする/, ST3([{op: "if", c: {t: "and", a: {t: "count", who: "me", type: "spirit", f: {nameExact: "三臣竜 槍撃のショウゲン"}, min: 1}, b: {t: "and", a: {t: "count", who: "me", type: "spirit", f: {nameExact: "三臣竜 知略のヒョウブ"}, min: 1}, b: {t: "count", who: "me", type: "spirit", f: {nameExact: "三臣竜 火縄のクランド"}, min: 1}}}, skip: 1}, F3("rule", "handCostSet", {who: "me", v: 4, f: {names: ["戦極武龍ブライドラゴン"]}})]));
+PRW7("SJ15-06", /BP合計5000まで/, AB3([{op: "if", c: {t: "soul_paid"}, skip: 3}, ...DestroyPrW7(10000), {op: "jump", n: 2}, ...DestroyPrW7(5000)]));
+PRW7("SJ15-07", /BP以下の相手のスピリット/, ab => ({steps: ab.steps.map(t => t.op === "sel" ? Object.assign({}, t, {f: {spu: true, bpLeEv: true}}) : t)}));  // 「そのスピリット（アタックしたスピリット）のBP以下」
+PRW7("SJ15-07", /ライフのコアを1個だけになるように/, AB3([{op: "may", what: "ライフのコアが1個になるまで自分のスピリットに置く"}, {op: "lifeSpreadPrW7"}, {op: "ifdid"}, ...LOOP3([SEL3("me", "spirit", 1, {}), {op: "addcore", from: "life", n: 1, to: "sel"}]), SEL3("me", "spirit", 99, {fam: ["戦極"]}, {all: true}), {op: "bp", tgt: "sel", d: 10000, dur: "turn"}, {op: "flag", tgt: "sel", k: "sym", v: "赤", dur: "turn"}]));
+PRW7("SJ15-08", /BP比べで相手の/, ab => ({manual: undefined, noImpl: false, steps: ab.steps.map(t => t.op === "note" ? {op: "delay", ev: "bp_win", tgt: "sel", dur: "turn", steps: [{op: "draw", n: 2}]} : t)}));
+PRW7("SJ15-09", /BPとシンボルすべてを/, AB3([{op: "may", what: "このスピリットのソウルコアをトラッシュに置く", both: true}, {op: "soulmove", to: "trash", from: "self"}, {op: "ifdid"}, SEL3("me", "spirit", 1, {notSelf: true}), {op: "absorbPrW7"}]));
+PRW7("SJ15-10", /デッキの下に戻す/, ab => ({manual: undefined, noImpl: false, steps: ab.steps.flatMap(t => t.op === "sel" ? [Object.assign({}, t, {f: {state: "up"}})] : t.op === "note" ? [{op: "bpLeKeepPrW7", max: 5000}, ACT3("deck_bottom")] : [t])}));
+PRW7("SJ15-11", /コア1個を自分のライフに置ける/, ab => ({manual: undefined, noImpl: false, steps: ab.steps.flatMap(t => t.op === "note" ? [{op: "may", what: "このスピリットのコア1個（リザーブに戻ったコア）を自分のライフに置く"}, {op: "addcore", from: "reserve", n: 1, to: "life"}] : [t])}));
+PRW7("SJ15-12", /ブレイヴカード1枚を手札に戻す/, AB3([{op: "if", c: {t: "soul_paid"}, skip: 3}, {op: "hsel", f: {brave: true}, type: "spirit", n: 1, upto: true, alsoTrash: true}, {op: "summon", tgt: "sel", how: "召喚", free: true}, {op: "jump", n: 2}, {op: "tsel", f: {brave: true}, type: "spirit", n: 1, upto: false}, ACT3("bounce")]));
+PRW7("SJ15-16", /2体を破壊した時、1枚ドロー/, ab => ({manual: undefined, noImpl: false, steps: ab.steps.flatMap(t => t.op === "note" ? [{op: "count", what: "selGone", per: 2}, {op: "draw", n: 1, mult: true}] : [t])}));
+PRW7("SJ15-19", /好きなだけ召喚する/, ab => ({manual: undefined, noImpl: false, steps: ab.steps.flatMap(t => t.op === "if" ? [Object.assign({}, t, {skip: 2})] : t.op === "note" ? [{op: "hsel", f: {nameHas: "ソウルドラゴン"}, type: "spirit", n: 99, upto: true}, {op: "summon", tgt: "sel", how: "召喚", free: true}] : [t])}));
+PRW7("SJ15-20", /としても扱う/, ST3([F3("self", "nameAs", {v: "天魔王ゴッド・ゼクス", anyZone: true})]));
+PRW7("SJ16-06", /ソウルコアを他の自分のスピリットに移動/, AB3([{op: "if", c: {t: "uses_lt", key: "t1:soulHopPrW7", n: 1}, skip: 7}, {op: "soulOnOwnPrW7"}, {op: "ifdid"}, SEL3("me", "spirit", 1, {noSoul: true}, {upto: true}), {op: "soulHopPrW7"}, {op: "ifdid"}, ACT3("untap"), {op: "useMark", key: "t1:soulHopPrW7"}]));
+for (const [no, nm] of [["SJ16-08", "緋の鳥ゲイル・フェニックス・イグナ"], ["SJ16-10", "翠の神馬エグゼシード・グリーン"]]) PRW7(no, /そのコストを-1する/, ST3([F3("rule", "costTax", {who: "me", type: "spirit", f: {names: [nm]}, v: -1})]));
+PRW7("SJ16-13", /^【Uトリガー】/, AB3([{op: "utrig", n: 1}, {op: "if", c: {t: "uhit"}, skip: 2}, SEL3("me", "spirit", 1, {ult: true}), {op: "flag", tgt: "sel", k: "sym", v: "極", dur: "turn"}, {op: "if", c: {t: "life_le", n: 3}, skip: 6}, {op: "utrig", n: 1, xu: true}, {op: "if", c: {t: "uhit"}, skip: 4}, {op: "if", c: {t: "uses_lt", key: "t1:xuUntapPrW7", n: 1}, skip: 3}, SEL3("me", "spirit", 1, {ult: true}), ACT3("untap"), {op: "useMark", key: "t1:xuUntapPrW7"}]));
+PRW7("SJ16-13", /^【XUトリガー】/, ST3([]));  // 上の【Uトリガー】の中に入れた
+PRW7("SJ16-14", /ブロックした相手のスピリットとシンボル/, ab => { const i = ab.steps.findIndex(t => t.what === "symDiff"); return i < 0 ? {} : {steps: ab.steps.slice(0, i).concat({op: "delay", ev: "blocked", tgt: "self", dur: "battle", steps: ab.steps.slice(i)})}; });  // ブロックされてから数える
+PRW7("SJ16-15", /ブロックするならスピリット2体か/, AB3([{op: "utrig", n: 1}, {op: "if", c: {t: "uhit", whole: true}, skip: 4}, {op: "flag", tgt: "self", k: "blockPair", v: 1, dur: "battle"}, {op: "flag", tgt: "self", k: "blockPairSame", v: 1, dur: "battle"}, {op: "if", c: {t: "uhitCard", type: "spirit", f: {}}, skip: 1}, {op: "turnTrig", ev: {ev: "life_hit", subj: "self"}, text: "このスピリットのアタックによって相手のライフを減らした時、相手のライフのコア2個をリザーブに置く", steps: [{op: "life", n: 2, to: "reserve"}]}]));
+
+// ===== プロモ 担当 W8（SJ17〜SJ19・KF。定義はこの区切りの中に足す。手順は engine.js「プロモ W8」）=====
+const FIX7C_PRW8 = {};
+const DW8 = (no, re, v) => (FIX7C_PRW8[no] = FIX7C_PRW8[no] || []).push([re16(re), v]);
+const PW8 = o => () => Object.assign({manual: undefined, noImpl: false}, o, {steps: (o.steps || []).slice()});
+const SW8 = (who, type, n, f, o) => Object.assign({op: "sel", who, type, n, upto: false, chooser: "me", f: f || {}}, o || {});
+const AW8 = (what, o) => Object.assign({op: "act", what, tgt: "sel"}, o || {});
+const IFW8 = (c, steps) => [{op: "if", c, skip: steps.length}].concat(steps);
+const UNTAPSELF8 = {op: "act", what: "untap", tgt: "self"};
+// ---- SJ17 ----
+// 17-03 戦国龍ソウルドラゴン・煌：トラッシュのソウルコアを置く／武竜に煌臨していたら BP20000以下のアルティメットすべて破壊／2体まで指定して同時にバトル
+DW8("SJ17-03", /自分のトラッシュのソウルコアを、このスピリットに置く/, PW8({steps: [{op: "soulmove", from: "trash", to: "self"}, ...IFW8({t: "kouOnto", f: {fam: ["武竜"]}}, [SW8("op", "spirit", 99, {ult: true, bpMax: 20000}, {all: true}), AW8("destroy")])]}));
+DW8("SJ17-03", /2体までを指定して同時にバトル/, PW8({steps: [SW8("op", "spirit", 2, {}, {upto: true}), {op: "designate", two: true}]}));
+// 17-06 二丁拳銃の海賊ディー・ジョーンズ：破棄した青1枚につきコスト5以下を破壊
+DW8("SJ17-06", /この効果で破棄した青のカード1枚につき/, PW8({steps: [{op: "draw", n: 2}, {op: "hsel", f: {}, type: null, n: 2, upto: false}, AW8("discard"), {op: "countBluePrW8"}, SW8("op", "spirit", 1, {costMax: 5}, {mult: true}), AW8("destroy", {mult: true})]}));
+// 17-07 大海賊ジェットフィン・シャーク：相手の手札のマジック/【アクセル】スピリット1枚を破棄
+DW8("SJ17-07", /相手の手札すべてを見て/, PW8({steps: [{op: "hsel", who: "op", type: null, f: {anyOf: [{kindIs: "magic"}, {kindIs: "spirit", hasAccel: true}]}, n: 1, upto: false}, AW8("discard")]}));
+// 17-10 黒竜サイファードラゴン：《煌臨：【アクセル】を持つ》／煌臨元1枚を手元に置き、その【アクセル】を0コストで
+DW8("SJ17-10", /《煌臨：【アクセル】を持つ》/, PW8({kind: "kourin", period: "お互いのアタックステップ", kf: {hasAccel: true}, tk: ["spirit"], cost: "soul", steps: []}));
+DW8("SJ17-10", /このスピリットの煌臨元カード1枚をオープンして手元に置く/, PW8({steps: [{op: "kouSel", host: "self", n: 1}, {op: "kouOut", to: "hand"}, {op: "ifdid"}, {op: "temoto", act: "put"}, {op: "may", what: "手元に置いたカードの【アクセル】を、コストを支払わずに発揮する"}, {op: "useAccelW3"}]}));
+// ---- SJ18 ----
+// 18-02・03 《輝石封印》
+for (const no of ["SJ18-02", "SJ18-03"]) DW8(no, /このスピリットのソウルコアを自分のライフに置くことで/, PW8({steps: [{op: "may", what: "このスピリットのソウルコアを自分のライフに置いて、コスト6として扱う", both: true}, {op: "soulmove", from: "self", to: "life"}, {op: "ifdid"}, {op: "flag", tgt: "self", k: "costAs", v: 6, dur: "battle"}]}));
+// 18-04 回復した時、ターンに1回、相手のライフ-1
+DW8("SJ18-04", /この効果で回復した(?:とき|時)、ターンに1回/, PW8({steps: [{op: "delay", ev: "battle_end", tgt: "self", dur: "battle", steps: [{op: "may", what: "2コスト支払って、このスピリットを回復させる", both: true}, {op: "pay", n: 2, pre: true}, {op: "ifdid"}, UNTAPSELF8, {op: "ifdid"}, {op: "if", c: {t: "uses_lt", key: "t1:prw8sj1804", n: 1}, skip: 2}, {op: "life", n: 1, to: "reserve"}, {op: "useMark", key: "t1:prw8sj1804"}]}]}));
+// 18-07 ダブルヒット：ターンに1回回復
+DW8("SJ18-07", /ヒットしたUトリガー1回につき/, PW8({steps: [{op: "utrig", n: 2}, {op: "count", what: "uhit", per: 1}, {mult: true, op: "flag", tgt: "self", k: "sym", v: "緑", dur: "static"}, ...IFW8({t: "uhit", n: 2}, IFW8({t: "uses_lt", key: "t1:prw8sj1807", n: 1}, [UNTAPSELF8, {op: "useMark", key: "t1:prw8sj1807"}]))]}));
+// 18-08 爆炎の覇神皇エグゼシード・バゼル：バーストで召喚か《煌臨》／指定アタックのあとライフ2・バースト発動
+DW8("SJ18-08", /または、《煌臨》で重ねる/, ab => { const i = ab.steps.findIndex(t => t.op === "selSrc"); return {manual: undefined, noImpl: false, steps: ab.steps.slice(0, i).concat(ALT("このカードをコストを支払わずに召喚する", "《煌臨》で自分のスピリットに重ねる", [{op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚", free: true}], KOUFX({from: ["src"], onto: "any", must: true})).steps)}; });
+DW8("SJ18-08", /自分のバースト1つをただちに発動できる/, PW8({steps: [SW8("op", "spirit", 1, {spu: true}, {upto: true}), {op: "designate"}, {op: "ifdid"}, {op: "delay", ev: "battle_end", tgt: "self", dur: "battle", steps: IFW8({t: "self_blocked"}, [{op: "may", what: "相手のライフのコア2個を相手のリザーブに置く"}, {op: "life", n: 2, to: "reserve"}])}, {op: "may", what: "自分のバースト1つをただちに発動する"}, {op: "burstForce"}]}));
+// 18-09 異魔神ブレイヴを左右に／ほかの「ゲイル・フェニックス」はブレイヴ2つまで
+DW8("SJ18-09", /異魔神ブレイヴを左右に1つずつ合体できる/, PW8({kind: "static", steps: [{op: "flag", tgt: "self", k: "brave2", bf: {fam: ["異魔神"]}, dur: "static"}, {op: "flag", tgt: "all", who: "me", k: "brave2", f: {nameHas: "ゲイル・フェニックス"}, notSelf: true, dur: "static"}]}));
+// 18-10 龍神皇ジーク・エグゼシード
+DW8("SJ18-10", /自分のトラッシュにあるソウルコアをこのスピリットに置き/, PW8({steps: [{op: "may", what: "トラッシュのソウルコアをこのスピリットに置いて、指定アタックする", both: true}, {op: "soulmove", from: "trash", to: "self"}, {op: "ifdid"}, SW8("op", "spirit", 1, {spu: true}, {upto: true}), {op: "designate"}]}));
+DW8("SJ18-10", /煌臨元カードとして追加することで/, PW8({kind: "activated", once: true, steps: [{op: "hsel", f: {fam: ["神皇", "十冠"]}, type: null, n: 1, upto: false}, {op: "kouAddHost", cards: "sel", host: "self"}, {op: "kouAdd"}, {op: "ifdid"}, {op: "life", n: 2, to: "reserve"}, UNTAPSELF8]}));
+// ---- SJ19 ----
+const KIMF8 = {fam: ["古竜", "星竜", "光導", "戦竜", "武竜", "神皇"], costMin: 7, anyOf: [{color: "赤", nColors: 1}, {color: "緑", nColors: 1}]};
+const PUTF8 = [{op: "hsel", f: KIMF8, type: "spirit", n: 1, upto: true}, {op: "stayPutPrW8"}, {op: "ifdid"}];
+DW8("SJ19-02", /スピリットカード1枚をオープンしてフィールドに置くことで(?:▷|、)?1枚ドローする/, PW8({steps: [...PUTF8, {op: "draw", n: 1}]}));
+DW8("SJ19-02", /フィールドに置かれた自分のスピリットカード1枚を指定する/, PW8({steps: [{op: "if", c: {t: "count", who: "me", type: "nexus", f: {god: true, coresMin: 2}, min: 1}, skip: 4}, {op: "may", what: "創界神ネクサスのコア2個を置いて、2枚を指定する", skip: 3}, SW8("me", "nexus", 1, {god: true, coresMin: 2}), {op: "n16CoreToSelf", n: 2}, {op: "kaiMarkPrW8"}, {op: "copyCardPrW8"}]}));
+DW8("SJ19-03", /スピリットカード1枚をオープンしてフィールドに置くことで/, PW8({kind: "activated", once: true, act: ["メイン"], steps: [...PUTF8, {op: "addcore", from: "void", n: 1, to: "reserve"}]}));
+// 19-04 転聖剣キャバルシフトオーダー（合体元が1色のときの効果）
+const COL8 = (c, steps) => IFW8({t: "selfOneColorPrW8", v: c}, steps);
+DW8("SJ19-04", /合体元のスピリットが赤1色の間/, PW8({steps: [
+  ...COL8("赤", [{op: "delay", ev: "battle_end", tgt: "self", dur: "battle", steps: IFW8({t: "self_blocked"}, COL8("赤", [{op: "life", n: 1, to: "reserve"}]))}]),
+  ...COL8("紫", [SW8("op", "spirit", 1, {spu: true}), {op: "rmcore", tgt: "sel", n: 2, to: "reserve", keepSoul: false}]),
+  ...COL8("緑", [SW8("op", "spirit", 2, {spu: true, state: "up"}), AW8("tap")]),
+  ...COL8("白", [SW8("op", "spirit", 1, {spu: true}), AW8("bounce")]),
+  ...COL8("黄", [{op: "freeMagicPrW8", max: 5}]),
+  ...COL8("青", [SW8("op", "spirit", 1, {spu: true, costMax: 6}), AW8("destroy")])]}));
+// 19-05・06 光導騎士：召喚したブレイヴで相手のバーストは発動できない／赤は合体中、白のマジック/【アクセル】を使えなくする
+for (const no of ["SJ19-05", "SJ19-06"]) DW8(no, /この効果で相手のバーストは発動できない/, ab => ({manual: undefined, noImpl: false, steps: ab.steps.filter(t => t.op !== "note").map(t => t.op === "summon" ? Object.assign({}, t, {noBurstW2: "op"}) : t)}));
+DW8("SJ19-05", /白のマジックカード\/【アクセル】を使用できない/, ab => ({manual: undefined, noImpl: false, steps: ab.steps.filter(t => t.op !== "note").concat([{op: "banWhitePrW8"}])}));
+// 19-07 相手を破壊したら回復
+DW8("SJ19-07", /相手の(?:スピリット\/アルティメット)を破壊した(?:とき|時)、このスピリットを回復させる/, PW8({steps: [{op: "turnTrig", ev: {ev: "destroyed_any", subj: "opp", spu: true, killerSelf: true}, inBattle: true, text: "このスピリットが相手を破壊したので回復する", steps: [UNTAPSELF8]}]}));
+// 19-08 合体中、疲労状態の相手2体をデッキの下へ
+DW8("SJ19-08", /疲労状態の相手の/, ab => ({manual: undefined, noImpl: false, steps: ab.steps.filter(t => t.op !== "note").concat([{op: "bravedSkipPrW8", skip: 2}, SW8("op", "spirit", 2, {spu: true, state: "tapped"}), AW8("deck_bottom")])}));
+
+for (const t of [FIX7C_EARLY, FIX7C_W1, FIX7C_W2, FIX7C_W3, FIX7C_W4, FIX7C_W5, FIX7C_W6, FIX7C_8W1, FIX7C_8W2, FIX7C_8W3, FIX7C_8W4, FIX7C_8W5, FIX7C_8W6, FIX7C_8D, FIX7C_9K, FIX7C_9K2, FIX7C_9W1, FIX7C_9W2, FIX7C_9W3, FIX7C_9W4, FIX7C_9W5, FIX7C_9W6, FIX7C_9W7, FIX7C_9W8, FIX7C_10W1, FIX7C_10W2, FIX7C_10W3, FIX7C_10W4, FIX7C_10R, FIX7C_9D, FIX7C_11W1, FIX7C_11W2, FIX7C_11W3, FIX7C_11W4, FIX7C_11W5, FIX7C_11W6, FIX7C_11R, FIX7C_12W1, FIX7C_12W2, FIX7C_12W3, FIX7C_12W4, FIX7C_12W5, FIX7C_12W6, FIX7C_12R, FIX7C_13W1, FIX7C_13W2, FIX7C_13W3, FIX7C_14W1, FIX7C_14W2, FIX7C_14W3, FIX7C_14W4, FIX7C_14W5, FIX7C_14W6, FIX7C_14R, FIX7C_15B64, FIX7C_15B66, FIX7C_15B65, FIX7C_15B67, FIX7C_15CB, FIX7C_15C30, FIX7C_15SD, FIX7C_15C29, FIX7C_16B68, FIX7C_16B69, FIX7C_16B70, FIX7C_16B71, FIX7C_16C43, FIX7C_16C44, FIX7C_16C45, FIX7C_16C46, FIX7C_16B31, FIX7C_16B32, FIX7C_16B33, FIX7C_16B34, FIX7C_16B39, FIX7C_17W1, FIX7C_17W2, FIX7C_17W3, FIX7C_17W4, FIX7C_17W5, FIX7C_17W6, FIX7C_17F, FIX7C_18W1, FIX7C_18W2, FIX7C_18W3, FIX7C_18W4, FIX7C_18W5, FIX7C_18W6, FIX7C_PRW1, FIX7C_PRW2, FIX7C_PRW3, FIX7C_PRW4, FIX7C_PRW5, FIX7C_PRW6, FIX7C_PRW7, FIX7C_PRW8]) for (const [no, v] of Object.entries(t)) FIX7C[no] = (FIX7C[no] || []).concat(v);
 function fix7c(no, abs) { const save = FIX[no]; FIX[no] = FIX7C[no]; try { return fixAbs(no, abs); } finally { if (save) FIX[no] = save; else delete FIX[no]; } }
 root.EffectParser = {parseFace, cutLate, sentence, parseDesc, parseEvent: c => parseEvent(c), parseCond: c => parseCond(c), normalize, isOldCard, isEra1, isEra2, isEra3, isEra4, isEra5, isEra6, isEra7, isEra7Open, isEraArcOpen, eraOfArc, ERA7_OPEN, eternalReady, isEternalFormat, faceReady, abReady, body, with6: fn => { SPLIT_ON = true; try { return fn(); } finally { SPLIT_ON = false; } }};
 })(typeof window !== "undefined" ? window : globalThis);
