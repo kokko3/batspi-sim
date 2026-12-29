@@ -55,7 +55,7 @@ function fuseAction(st, p) {
 // 《継召》：トラッシュの EX シンボルを持つカードを、コストが下がるあいだ1枚ずつ除外に使う
 function keishouPick(st, p, no) {
   const f = E.face(no); if (!E.hasKeishou(f)) return [];
-  const pool = st.players[p].trash.filter(c => E.face(c.no, c.side || "A").symbols.some(x => x.endsWith("EX"))).map(c => c.uid);
+  const pool = st.players[p].trash.filter(c => E.keiSymsW9(st, c, f).some(x => x.endsWith("EX"))).map(c => c.uid);
   let ks = [], best; try { best = E.payCost(st, p, no, "A", [])[0]; } catch (e) { return []; }
   for (const u of pool) {
     try { const c2 = E.payCost(st, p, no, "A", ks.concat(u))[0]; if (c2 < best) { ks = ks.concat(u); best = c2; } } catch (e) { /* 色が合わない・数の上限 */ }
