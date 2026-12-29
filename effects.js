@@ -1758,11 +1758,11 @@ function parseEvent(c) {
   if (/^相手がドローした$/.test(c)) return {ev: "drew", subj: "opp"};  // 5期
   if (/^相手のスピリットがアタックした$/.test(c)) return {ev: "attack", subj: "op"};
   if ((m = c.match(/^(.+?)相手のスピリットがアタックした$/))) { const f = desc(m[1]); return f && {ev: "attack", subj: "op", f}; }
-  if (/^自分のネクサスが破壊された$/.test(c)) return {ev: "destroyed_any", subj: "mine", f: {orNexus: true}};
+  if (/^自分のネクサスが破壊された$/.test(c)) return {ev: "destroyed_any", subj: "mine", f: {orNexus: true, kindIs: "nexus"}};
   if (/^お互いのネクサスが破壊された$/.test(c)) return {ev: "destroyed_any", subj: "anyNexus"};
   if (/^相手のスピリットが疲労した$/.test(c)) return {ev: "tapped", subj: "op"};
   if ((m = c.match(/^(.*?)お互いの(.*?)スピリットが(疲労|アタック)した$/))) { const f = desc(m[1] + m[2]); return f && {ev: m[3] === "疲労" ? "tapped" : "attack", subj: "anyF", f}; }  // 初年度 藍紫の虚空・魔帝の墓標
-  if (/^自分のネクサスが配置された$/.test(c)) return {ev: "placed", subj: "mine", f: {orNexus: true}};
+  if (/^自分のネクサスが配置された$/.test(c)) return {ev: "placed", subj: "mine", f: {orNexus: true, kindIs: "nexus"}};
   if ((m = c.match(/^自分がターンの(\d+)回目以降のアタックをした$/))) return {ev: "attack", subj: "mine", f: {}, nth: +m[1]};
   if ((m = c.match(/^自分の「([^」]+)」が(アタック|ブロック)した$/))) return {ev: m[2] === "アタック" ? "attack" : "block_ev", subj: "mine", f: {nameHas: m[1]}};
   if (/^このスピリットが回復した$/.test(c)) return {ev: "untapped", subj: "self"};
@@ -3227,7 +3227,7 @@ const FIX2 = {
     [/自分の手札を好きなだけ破棄する。その破棄したカード1枚につき、1枚ドローする/, {steps: [{op: "hsel", f: {}, type: null, n: 99, upto: true}, {op: "act", what: "discard", tgt: "sel"}, {op: "count", what: "sel", per: 1}, {op: "draw", n: 1, mult: true}]}],
     [/自分のトラッシュにある黄のマジックカード1枚を、手札にあるときと同様に使用できる/, {steps: [{op: "tsel", f: {color: "黄"}, type: "magic", n: 1, upto: true}, {op: "usemagic", timing: "flash"}]}]],
   "BS09-058": [[/相手がマジックの効果を使用したとき、相手のスピリット1体を指定する。それのコア1個をリザーブに置く/, {kind: "event", trig: null, ev: {ev: "magic", subj: "opMagic"}, steps: [SEL1("op"), {op: "rmcore", tgt: "sel", n: 1, to: "reserve", keepSoul: false}]}]],
-  "BS09-050": [[/自分のネクサスが配置されたとき、ボイドからコア1個をこのスピリットに置く/, {kind: "event", trig: null, ev: {ev: "placed", subj: "mine", f: {orNexus: true}}, steps: [{op: "addcore", from: "void", n: 1, to: "self"}]}]],
+  "BS09-050": [[/自分のネクサスが配置されたとき、ボイドからコア1個をこのスピリットに置く/, {kind: "event", trig: null, ev: {ev: "placed", subj: "mine", f: {orNexus: true, kindIs: "nexus"}}, steps: [{op: "addcore", from: "void", n: 1, to: "self"}]}]],
   "P026": [[/このスピリットがブロックした系統：「空牙」を持つ相手のスピリット1体を手札に戻す/, {steps: [SEL1("op", "spirit", {battle: "アタック", fam: ["空牙"]}), {op: "act", what: "bounce", tgt: "sel"}]}]],
   "SD02-002": [[/アタックしている相手のスピリットと同じコストのスピリットすべてを疲労させる/, {steps: [{op: "sel", who: "any", type: "spirit", all: true, f: {costEqAttacker: true}}, {op: "act", what: "tap", tgt: "sel"}]}]],
   "BS09-084": [[/自分のデッキを上から1枚破棄する。破棄されたカードと同じコストの相手のスピリットすべてを破壊する/, {steps: [{op: "selfmill", n: 1}, {op: "sel", who: "op", type: "spirit", all: true, f: {costEqMilled: true}}, {op: "act", what: "destroy", tgt: "sel"}]}]],
@@ -3859,7 +3859,7 @@ const FIX5 = {
   "BS14-055": [[/「導魔」を持つ自分のスピリットすべては、系統：「覇皇」を持たない相手のスピリットからブロックされない/, ST([{op: "flag", tgt: "all", who: "me", k: "unblockBy", f: {fam: ["導魔"]}, by: {famNot: ["覇皇"]}, dur: "static"}])],
     [/自分の黄のマジックカード1枚を、フラッシュタイミングでコストを支払わずに使用できる/, {steps: [{op: "may", what: "手札の黄のマジックカード1枚のフラッシュ効果をコストを支払わずに使う"}, {op: "hsel", f: {color: "黄"}, type: "magic", n: 1, upto: true}, {op: "usemagic", timing: "flash"}]}]],
   "BS14-057": [[/自分のトラッシュにある青のネクサスカード1枚をコストを支払わずに配置できる/, {steps: [{op: "if", c: {t: "burst_set"}, skip: 3}, {op: "may", what: "トラッシュの青のネクサスカード1枚を配置する"}, {op: "tsel", f: {color: "青"}, type: "nexus", n: 1, upto: true}, {op: "summon", tgt: "sel", how: "配置", free: true}]}]],
-  "BS14-060": [[/手札にあるこのスピリットカードは、自分のネクサスを配置したとき/, {kind: "event", zone: "hand", lv: null, ev: {ev: "placed", subj: "mine", f: {orNexus: true}}, text: "自分のネクサスを配置したとき、手札のこのカードをコストを支払わずに召喚できる", steps: [{op: "may", what: "手札のこのカードをコストを支払わずに召喚する"}, {op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚", free: true}]}],
+  "BS14-060": [[/手札にあるこのスピリットカードは、自分のネクサスを配置したとき/, {kind: "event", zone: "hand", lv: null, ev: {ev: "placed", subj: "mine", f: {orNexus: true, kindIs: "nexus"}}, text: "自分のネクサスを配置したとき、手札のこのカードをコストを支払わずに召喚できる", steps: [{op: "may", what: "手札のこのカードをコストを支払わずに召喚する"}, {op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚", free: true}]}],
     [/コスト3以下の相手のスピリットだけを破壊した時、このスピリットを回復させる/, {kind: "event", trig: null, ev: {ev: "bp_win", subj: "mine", f: {}, loseF: {costMax: 3}}, text: "自分のスピリットがBP比べでコスト3以下の相手のスピリットだけを破壊した時、このスピリットを回復させる", steps: [UNTAP_SELF]}]],
   "BS14-064": [[/自分のネクサス1つを疲労させることで▷破壊されたスピリット1体を疲労状態/, {steps: [{op: "may", what: "自分のネクサス1つを疲労させて、破壊されたスピリットを疲労状態で残す"}, SEL1("me", "nexus", {state: "up"}), TAP, {op: "ifdid"}, {op: "revive", tgt: "ev", tapped: true}]}]],
   "BS14-066": [[/このスピリットの【強襲】は、『ブロック時』に発揮される/, ST([{op: "flag", tgt: "rule", who: "me", k: "kwOnBlock", v: "強襲", dur: "static"}], "自分の【強襲】は『ブロック時』にも発揮される（推定：このスピリットに限らず自分のスピリットの【強襲】）")]],
@@ -4018,7 +4018,7 @@ const FIX5 = {
   "BS18-069": [[/自分のスピリットが相手によって破壊された時、ターンに1回、自分の手札のカード名に「グリム」と入っているスピリットカード1枚をコストを支払わずに召喚できる/, {kind: "event", trig: null, once: true, ev: {ev: "destroyed_any", subj: "mine", f: {}, how: "相手によって"}, text: "自分のスピリットが相手によって破壊された時、ターンに1回、手札のカード名に「グリム」と入っているスピリットカード1枚をコストを支払わずに召喚できる", steps: [{op: "hsel", f: {nameHas: "グリム"}, type: "spirit", n: 1, upto: true}, {op: "summon", tgt: "sel", how: "召喚", free: true}]}]],
   "BS18-X03": [[/相手のライフのコア1個を相手のリザーブに置き、このスピリットを回復させる/, {steps: [{op: "delay", ev: "bp_win", tgt: "self", dur: "battle", text: "このバトル中、このスピリットがBP比べで相手のスピリットだけを破壊した時、相手のライフのコア1個をリザーブに置き、このスピリットを回復させる", steps: [{op: "life", n: 1, to: "reserve"}, UNTAP_SELF]}]}]],
   "BS15-X01": [[/相手の合体しているスピリットのブレイヴ1つか、相手のネクサス1つを破壊する/, {steps: [{op: "delay", ev: "bp_win", tgt: "self", dur: "battle", text: "このバトル中、このスピリットがBP比べで相手のスピリットだけを破壊した時、相手のブレイヴ1つか、相手のネクサス1つを破壊する", steps: [{op: "choice", q: "どちらを破壊する？", a: "相手の合体しているスピリットのブレイヴ1つ", b: "相手のネクサス1つ", skipA: 3}, SEL1("op", "spirit", {fused: true}), {op: "braveKill"}, {op: "jump", n: 2}, SEL1("op", "nexus"), DESTROY]}]}]],
-  "P058": [[/自分のネクサスが配置されたとき、配置されたネクサス1つにつき、コスト3以下の相手のスピリット1体を破壊する/, {kind: "event", trig: null, ev: {ev: "placed", subj: "mine", f: {orNexus: true}}, text: "自分のネクサスが配置されたとき、コスト3以下の相手のスピリット1体を破壊する", steps: [SEL1("op", "spirit", {costMax: 3}), DESTROY]}]],
+  "P058": [[/自分のネクサスが配置されたとき、配置されたネクサス1つにつき、コスト3以下の相手のスピリット1体を破壊する/, {kind: "event", trig: null, ev: {ev: "placed", subj: "mine", f: {orNexus: true, kindIs: "nexus"}}, text: "自分のネクサスが配置されたとき、コスト3以下の相手のスピリット1体を破壊する", steps: [SEL1("op", "spirit", {costMax: 3}), DESTROY]}]],
   "P064": [[/自分のバーストがあるなら、コスト6以上の相手のスピリットすべては、召喚されたとき疲労する/, {kind: "event", trig: null, pre: {t: "burst_set"}, ev: {ev: "summoned", subj: "op", f: {costMin: 6}}, text: "自分のバーストがあるなら、コスト6以上の相手のスピリットは召喚されたとき疲労する", steps: [{op: "selev"}, TAP]}]],
   "P074": [[/自分のリザーブのコア2個を自分のトラッシュに置くことで▷相手はバーストを発動できない/, {steps: [{op: "may", what: "自分のリザーブのコア2個をトラッシュに置いて、このバトル中、相手はバーストを発動できなくする"}, {op: "rsvmove", who: "me", n: 2, to: "trash"}, {op: "ifdid"}, {op: "battleRule", k: "noBurst", text: "このバトル中、相手はバーストを発動できない"}]}]],
   "P076": [[/自分がマジックカードを使用した時、使用したマジックカードのコスト以下の相手のスピリット1体を手札に戻す/, {kind: "event", trig: null, ev: {ev: "magic", subj: "me", f: {}}, text: "自分がマジックカードを使用した時、使用したマジックカードのコスト以下の相手のスピリット1体を手札に戻す", steps: [SEL1("op", "spirit", {costLeEvMagic: true}), BOUNCE]}]],
@@ -5136,12 +5136,28 @@ function banBattle(abs) {
   };
   return abs && abs.map(inner);
 }
+// 「この効果によって相手はバースト効果を発揮できない」などは、その効果の解決の間だけ（ターンの終わりまで残さない。2026-12-29）。手順に effOnly の印を付け、engine が効果の終わりに外す
+const EFF_BAN = /(?:この効果|これらの効果|このドロー)によって(?:相手は|自分は|お互い)[^。]*バースト|この効果で、?(?:相手は|お互い|自分は|相手の効果は)[^。]*バースト|この効果で破壊した[^。]*相手のバースト|そうした時、相手のバーストは発動できない/;
+function effBan(abs) {
+  const isBan = t => /^noBurst/.test((t.op === "turnRule" && t.r && t.r.k) || (t.op === "flag" && t.tgt === "rule" && t.k) || "");
+  const inner = v => { if (Array.isArray(v)) { let ch = false; const o = v.map(x => { const y = inner(x); if (y !== x) ch = true; return y; }); return ch ? o : v; } if (!v || typeof v !== "object") return v; let o = v; for (const k of Object.keys(v)) { const y = inner(v[k]); if (y !== v[k]) { if (o === v) o = Object.assign({}, v); o[k] = y; } } return mark(o); };
+  const mark = a => {
+    if (!Array.isArray(a.steps) || !EFF_BAN.test(String(a.line || a.text || "").replace(/“[^”]*”/g, "")) || !a.steps.some(isBan)) return a;
+    const steps = a.steps.map(t => isBan(t) ? Object.assign({}, t, {effOnly: true}) : t);
+    const d = steps.findIndex(t => t.op === "act" && t.what === "destroy"), b = steps.findIndex(isBan);  // 「この効果で破壊したとき」は破壊の前に封じる（後ろに置くと間に合わない）
+    if (d >= 0 && b > d && /この効果で破壊した|そうした時、相手のバースト/.test(a.line || a.text || "") && !steps.slice(0, d).some(t => t.skip)) steps.splice(d, 0, steps[b]);
+    return Object.assign({}, a, {steps});
+  };
+  return abs && abs.map(inner);
+}
+// コアをボイドに置いて発揮する起動（【神技】【転神】【契約技】）で、コストの印 godPay が落ちている定義に付ける（2026-12-29。無いと開始時に聞かれず、「発揮できない」効果も効かなかった）
+const godProp = abs => abs && abs.map(a => a.kind === "activated" && a.godPay == null && a.steps && a.steps[0] && a.steps[0].op === "godPay" ? Object.assign({}, a, {godPay: a.steps[0].n}) : a);
 function parseFace(f) {
   if (f.no && /^(?:BS6[678]|BS71|BSC48|BSC49|BS77-X08|P23-12)/.test(f.no) && f.effect) for (const m of f.effect.matchAll(/このカード\/スピリットは系統：((?:「[^」]+」\/?)+)を得る/g)) for (const x of m[1].matchAll(/「([^」]+)」/g)) if (!(f.families = f.families || []).includes(x[1])) f.families.push(x[1]);  // 15期 担当 BS66
   SPLIT_ON = !!f.no && (isEra7(f.no) || isEra6(f.no) || isEra5(f.no) || /カウント|煌臨|魂状態|顕現|ミラージュ/.test(f.effect || ""));  // 連用形で分ける読み方は5期・6期だけ
   W1ON17 = !!f.no && /^(?:BS72|PB4[12])-/.test(f.no);  // 17期 W1
   W2ON18 = !!f.no && /^(?:BS7[67]|26R)/.test(f.no);  // 18期 W2
-  try { return banBattle(cutTexts(f, unstopF17(headDown17(fusedMarkF17(compose18(f, accelTemoto16(f, noDup16(f, lifeFreeMagic(f, compose17(f, altBurstW5(rokutenW5(f, qidouW3(openHandSrc(f, openMayX(braveSides(f, wuTrig(fusedLv(f, markBoth(parseFace0(f))))))))))))))))), f))); } finally { SPLIT_ON = false; W1ON17 = false; W2ON18 = false; }
+  try { return godProp(effBan(banBattle(cutTexts(f, unstopF17(headDown17(fusedMarkF17(compose18(f, accelTemoto16(f, noDup16(f, lifeFreeMagic(f, compose17(f, altBurstW5(rokutenW5(f, qidouW3(openHandSrc(f, openMayX(braveSides(f, wuTrig(fusedLv(f, markBoth(parseFace0(f))))))))))))))))), f))))); } finally { SPLIT_ON = false; W1ON17 = false; W2ON18 = false; }
 }
 // 【アクセル】は使ったあと手元に置く。この手順が無い定義（後から足した弾の書き方）には足す。無いと手札に裏のまま残り、【アクセル】を縛る効果も掛からない
 function accelTemoto16(f, abs) {
@@ -14128,7 +14144,7 @@ const FIX7C_13W3 = {
   "SD63-CP01": [[/BP5000以下の相手のスピリット1体を破壊できる。または、ボイドからコア1個を自分の赤白2色/, K13K([{op: "choice", q: "どちらを行う？", a: "BP5000以下の相手のスピリット1体を破壊する", b: "ボイドからコア1個を自分の赤白2色の創界神ネクサスに置く", skipA: 3}, K13SEL("op", "spirit", 1, {bpMax: 5000}), W6ACT("destroy"), {op: "jump", n: 2}, K13SEL("me", "nexus", 1, K13RW), {op: "addcore", from: "void", n: 1, to: "sel"}], {noStack: true})]],
   "SD63-RV001": [[/増えたカード1枚につき、相手は、相手の手札1枚を破棄する/, K13EV({ev: "hand_up", subj: "op"}, [{op: "count", what: "evN", per: 1}, ...[1, 2, 3, 4, 5, 6, 7, 8].flatMap(k => W6IF({t: "mult", min: k}, {op: "hand", who: "op", n: 1, to: "trash"}))], {period: "相手のターン"})]],
   "SD63-TCP01": [
-    [/ブロックされた時、相手のデッキの上から12枚を破棄する/, K13K([{op: "turnTrig", ev: {ev: "blocked", subj: "self"}, text: "ブロックされた時、相手のデッキの上から12枚を破棄する", steps: [{op: "mill", n: 12}]}, {op: "turnTrig", ev: {ev: "life_hit", subj: "self"}, text: "ブロックされず相手のライフを減らした時、相手のデッキを上から7枚破棄し、相手は[自分のライフ減少後]のバーストを発揮できない", steps: [{op: "mill", n: 7}, {op: "turnRule", r: {k: "noBurst", who: "op", f: {notF: {burstEv: "life_lost"}}}, text: "相手は[自分のライフ減少後]のバースト効果を発揮できない"}]}])],
+    [/ブロックされた時、相手のデッキの上から12枚を破棄する/, K13K([/* バーストを封じるのは、ライフが減る前に（減ってからでは間に合わない）。ブロックされてもこのバトル中は封じる（推定・簡略） */ {op: "turnRule", r: {k: "noBurst", who: "op", f: {burstEv: "life_lost"}, battle: "$attacker"}, text: "相手は[自分のライフ減少後]のバースト効果を発揮できない"}, {op: "turnTrig", ev: {ev: "blocked", subj: "self"}, text: "ブロックされた時、相手のデッキの上から12枚を破棄する", steps: [{op: "mill", n: 12}]}, {op: "turnTrig", ev: {ev: "life_hit", subj: "self"}, text: "ブロックされず相手のライフを減らした時、相手のデッキを上から7枚破棄し、相手は[自分のライフ減少後]のバーストを発揮できない", steps: [{op: "mill", n: 7}]}])],
     [/自分のトラッシュにミラージュ効果を持つカードがあれば、このスピリットを裏返せる/, () => Object.assign(T1LEAVE(5, {needTrashW3: {hasMirageW3: true}}), {extra: [{kind: "event", trig: null, ev: {ev: "life_lost", subj: "opp"}, manual: undefined, steps: W6IF({t: "and", a: {t: "selfInBattleW3"}, b: {t: "and", a: {t: "cnt", who: "me", n: 5, cmp: "le"}, b: {t: "trash_count", who: "me", f: {hasMirageW3: true}, type: null, min: 1}}}, W6MAY("このスピリットを裏返す（転醒）"), {op: "tenkai", cntMax: 5})}]})],
     [/相手のライフが減って転醒していた時、相手のライフのコア1個をリザーブに置く/, K13K([W6MAY("相手のスピリット1体を破壊する", {skip: 2}), K13SEL("op", "spirit", 1, {}), W6ACT("destroy"), ...W6IF({t: "lifeLostTurnW3"}, {op: "life", n: 1, to: "reserve"})])],
     [/自分か相手のネクサス1つを破壊することで▷このスピリットを回復させる/, K13AC([W6MAY("自分か相手のネクサス1つを破壊して、このスピリットを回復させる"), {op: "sel", who: "any", type: "nexus", n: 1, upto: false, chooser: "me", f: {}}, {op: "act", what: "destroy", tgt: "sel", pre: true, noTrig: true}, {op: "ifdid"}, W6ACT("untap", "self")])]],
@@ -14291,9 +14307,9 @@ const FIX7C_13W3 = {
   "CB22-048": [[/最もコストの低い相手のスピリット1体を破壊する/, K13CHG(5, ["青", "青", "赤"], [K13SEL("op", "spirit", 1, {costLowOp: true}), W6ACT("destroy")], K13TIGA)]],
   "CB22-049": [[/カード名：「ウルトラマン」としても扱う/, K13ST(K13NAME("ウルトラマン"))],
     [/コスト3\/6\/9の相手のスピリット1体を破壊する/, K13CHG(6, ["青", "青", "赤", "赤"], [K13SEL("op", "spirit", 1, {costIn: [3, 6, 9]}), W6ACT("destroy")], K13TIGA)]],
-  "CB22-050": [[/カード名に「マルチ」を含むスピリットとの合体中、1枚ドローする/, K13K([...W6IF({t: "self_f", f: {nameHas: "マルチ"}}, {op: "draw", n: 1}), ...W6IF({t: "self_f", f: {nameHas: "スカイ"}}, W6F("self", "unblockable", {by: {bpLeAtkW3: true}, dur: "battle"})), ...W6IF({t: "self_f", f: {nameHas: "パワー"}}, {op: "bp", tgt: "self", d: 5000, dur: "battle"}, W6F("rule", "noBurst", {who: "op", dur: "battle", f: {notF: {kindIs: "magic"}}}))])]],
+  "CB22-050": [[/カード名に「マルチ」を含むスピリットとの合体中、1枚ドローする/, K13K([...W6IF({t: "self_f", f: {nameHas: "マルチ"}}, {op: "draw", n: 1}), ...W6IF({t: "self_f", f: {nameHas: "スカイ"}}, W6F("self", "unblockable", {by: {bpLeAtkW3: true}, dur: "battle"})), ...W6IF({t: "self_f", f: {nameHas: "パワー"}}, {op: "bp", tgt: "self", d: 5000, dur: "battle"}, W6F("rule", "noBurst", {who: "op", dur: "battle", f: {kindIs: "magic"}}))])]],
   "CB22-051": [[/《神託》でトラッシュに置かれた時/, K13EV({ev: "milled_own", subj: "self", srcSpec: {kinds: ["god"]}}, [K13SEL("me", "nexus", 1, {names: ["ウルトラ兄弟の父 ウルトラマンケン"], godOk: true}), {op: "addcore", from: "void", n: 1, to: "sel"}], {zone: "trash"})]],
-  "CB22-052": [[/スピリットカードのバースト効果を発揮できない/, K13ST(W6IF({t: "attacker_f", f: K13ULTRA}, W6F("rule", "noBurst", {who: "op", f: {notF: {kindIs: "spirit"}}})), {period: "自分のアタックステップ"})]],
+  "CB22-052": [[/スピリットカードのバースト効果を発揮できない/, K13ST(W6IF({t: "attacker_f", f: K13ULTRA}, W6F("rule", "noBurst", {who: "op", f: {kindIs: "spirit"}})), {period: "自分のアタックステップ"})]],
   "CB22-053": [[/除外するかわりに、手札に加えられる/, K13ST([W6F("rule", "removeSaveW3", {who: "me"})], {setOn: true})],
     [/除外されたカード1枚につきコア1個を/, K13EV({ev: "deckRemovedW3", subj: "me"}, [W6MAY("相手の創界神ネクサスからコアをボイドに置く"), K13SEL("op", "nexus", 1, {god: true, costMax: 4}), {op: "count", what: "evN", per: 1}, {op: "rmcore", tgt: "sel", n: 1, mult: true, to: "void", keepSoul: false}])]],
   "CB22-054": [[/自分の効果で相手のスピリットが疲労した時/, K13EV({ev: "tapped", subj: "op", byMe: true}, [K13SEL("me", "both", 1, {nameHas: K13KAI, godOk: true}), {op: "addcore", from: "void", n: 1, to: "sel"}])],
@@ -16571,7 +16587,7 @@ const FIX7C_14W6 = {
     [/このスピリットが相手によってフィールドを離れる時、自分はデッキの下から|このスピリットが相手によってフィールドを離れる(?:とき|時)/, W6ST([W6F("self", "onLeaveW1", {selfOnly: true, byOpW1: true, v: [W6MAY("デッキの下から1枚ドローする"), {op: "drawBottomW3", n: 1}]})])],
     [/かわりにこのスピリットでバトルを続けられる/, T6T([W6MAY("このスピリットでバトルを続ける"), {op: "swapBattler", tgt: "self"}, {op: "ifdid"}, ...W6IF(N14W6HASNAME("グエル"), W6SEL("me", "spirit", 2, {fam: ["学園"], state: "tapped"}, {upto: true}), W6ACT("untap"))], {once: "name", pre: {t: "or", a: {t: "count", who: "me", type: "spirit", f: {fam: ["学園"], battle: "アタック"}, min: 1}, b: {t: "count", who: "me", type: "spirit", f: {fam: ["学園"], battle: "ブロック"}, min: 1}}})]],
   "CB27-005": [
-    [/軽減シンボル3つまでを満たして召喚できる/, W6AC([{op: "fillRedOnceN14W6", v: 3, f: N14W6FAM("学園")}, {op: "hsel", f: N14W6FAM("学園"), type: null, n: 1, upto: true}, {op: "summon", tgt: "sel", how: "召喚"}, {op: "ifdid"}, ...N14W6BPK(1, 4000)], {once: "name", setOn: true, period: "自分のメインステップ", zone: undefined})],
+    [/軽減シンボル3つまでを満たして召喚できる/, W6AC([{op: "fillRedOnceN14W6", v: 3, f: N14W6FAM("学園")}, {op: "hsel", f: N14W6FAM("学園"), type: null, n: 1, upto: true}, {op: "summon", tgt: "sel", how: "召喚"}, {op: "ifdid"}, ...N14W6BPK(1, 4000)], {once: "name", setOn: true, period: "自分のメインステップ", zone: undefined, act: ["メイン"]})],
     [/自分のカウント\+1する。その後、このターン中、相手のスピリット3体/, T6T([{op: "cnt", d: 1, who: "me"}, ...N14W6BPK(3, 3000)])]],
   "CB27-006": [
     [/以外の「スレッタ」\/「ミオリネ」\/「グエル」/, T6T([W6MAY("デッキの上から3枚をオープンする", {skip: 3}), {op: "open", n: 3}, {op: "pick", f: {anyOf: [{nameHas: "スレッタ"}, {nameHas: "ミオリネ"}, {nameHas: "グエル"}], notName: "ディランザ グエル専用機"}, type: null, n: 1, upto: false, to: "hand"}, {op: "rest", to: "deck_bottom"}])],
@@ -23066,9 +23082,9 @@ Q4("072", /シンボル2つ以上の相手の/, N15M([N15SEL("op", "spirit", 1, 
 Q4("073", /裏向きのカードの枚数以下のコア/, N15M([{op: "coreTake", who: "op", from: ["fieldAll"], n: 2, to: "reserve"}, {op: "sel", who: "me", type: "nexus", n: 1, upto: true, chooser: "me", f: Object.assign({coresMin: 1}, Q4GOD("シヴァ"))}, {op: "rmcore", tgt: "sel", n: 1, to: "void"}, {op: "ifdid"}, {op: "n18w4DownKill"}]));
 Q4("074", /アタックでは減らない/, ab => ({manual: undefined, noImpl: false, steps: ab.steps.filter(t => t.op !== "note" && t.op !== "ask").flatMap(t => t.op === "flag" ? Q4IF(Q4INC("紫", ["field"]).f ? {t: "soulKouN14W6", f: {color: "紫"}, zones: ["soul", "field"]} : {}, t) : [t]).concat([{op: "n18w4ExileIfTrash"}])}));
 Q4("075", /赤\/緑の創界神ネクサスカード1枚をコストを支払わずに配置する/, N15M([{op: "gatherInclN14W1", f: {anyOf: [{god: true, color: "赤"}, {god: true, color: "緑"}]}, zones: ["trash", "soul"], to: "summon", n: 1}, {op: "sel", who: "me", type: "nexus", n: 1, upto: true, chooser: "me", f: {anyOf: [Object.assign({coresMin: 2}, Q4GOD("サラスヴァティー")), Object.assign({coresMin: 2}, Q4GOD("ブラフマー"))]}}, {op: "rmcore", tgt: "sel", n: 2, to: "void"}, {op: "ifdid"}, N15SEL("me", "nexus", 1, {god: true, colorIn: ["赤", "緑"], state: "tapped"}), N68A("untap")]));
-Q4("076", /重疲労状態の相手の/, N15M([N15SEL("op", "spirit", 1, {spu: true}), N68A("heavy"), N15SEL("op", "spirit", 1, {spu: true}), N68A("tap"), ...Q4IF({t: "count", who: "me", type: "spirit", f: {color: "緑", orNexus: true}, min: 1}, {op: "lifeguard", f: {state: "heavy"}, max: 0}), {op: "n18w4ExileIfTrash"}]));
+Q4("076", /重疲労状態の相手の/, N15M([N15SEL("op", "spirit", 1, {spu: true}), N68A("heavy"), N15SEL("op", "spirit", 1, {spu: true}), N68A("tap"), ...Q4IF({t: "count", who: "me", type: "both", f: {color: "緑", orNexus: true}, min: 1}, {op: "lifeguard", f: {state: "heavy"}, max: 0}), {op: "n18w4ExileIfTrash"}]));
 Q4("077", /疲労状態でブロックできる/, N15M([{op: "sel", who: "me", type: "both", n: 1, upto: true, chooser: "me", f: {god: true, color: "白", orNexus: true}}, {op: "flag", tgt: "sel", k: "blockTapped", dur: "turn"}, {op: "sel", who: "me", type: "nexus", n: 1, upto: true, chooser: "me", f: {anyOf: [Object.assign({coresMin: 3}, Q4GOD("ヴィシュヌ")), Object.assign({coresMin: 3}, Q4GOD("クリシュナ"))]}}, {op: "rmcore", tgt: "sel", n: 3, to: "void"}, {op: "ifdid"}, {op: "n18w4FxCap"}]));
-Q4("078", /デッキの下に戻す。その後/, N15M([N15SEL("op", "spirit", 1, {spu: true}), N68A("deck_bottom"), {op: "n18w4GameOnce"}, {op: "ifdid"}, ...Q4IF({t: "and", a: {t: "hand_le_op"}, b: {t: "count", who: "me", type: "spirit", f: {color: "白", orNexus: true}, min: 1}}, {op: "rsv2life", n: 2}), {op: "n18w4ExileIfTrash"}]));
+Q4("078", /デッキの下に戻す。その後/, N15M([N15SEL("op", "spirit", 1, {spu: true}), N68A("deck_bottom"), {op: "n18w4GameOnce"}, {op: "ifdid"}, ...Q4IF({t: "and", a: {t: "hand_le_op"}, b: {t: "count", who: "me", type: "both", f: {color: "白", orNexus: true}, min: 1}}, {op: "rsv2life", n: 2}), {op: "n18w4ExileIfTrash"}]));
 Q4("079", /下から1枚ドローする。その後/, () => ({kind: "activated", zone: "hand", accel: true, asMagic: false, act: ["フラッシュ"], trig: null, manual: undefined, noImpl: false, timing: undefined, steps: [{op: "pay", n: 3, reds: ["黄", "黄"]}, {op: "draw", n: 1, bottom: true}, N15SEL("op", "spirit", 1, {}), {op: "bp", tgt: "sel", d: -2000, dur: "turn"}, {op: "selBp0"}, N68A("destroy"), {op: "temotoSelf"}]}));
 Q4("079", /手札\/トラッシュにある「デュプリシティー」以外の/, N15M([{op: "tsel", f: {fam: ["旗種"], notName: "デュプリシティー"}, type: null, n: 1, upto: true, orHandW4: true}, {op: "temotoPutSelN18W4"}, {op: "n18w4Dupli"}], {once: "name"}));
 Q4("080", /3枚ドローする。そうした時/, N15M([...Q4IF(Q4RIJE, {op: "draw", n: 3}), {op: "ifdid"}, {op: "hsel", f: {}, type: null, n: 2, upto: false}, N68A("discard"), {op: "n18w4MilledFromSel"}, {op: "ifdid"}, ...KOUFX({from: ["milled"], f: {fam: ["旗種"]}, onto: "any"})]));
