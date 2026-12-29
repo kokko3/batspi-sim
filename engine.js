@@ -201,7 +201,15 @@ function unfusedUltOf(st, p, c) {  // 決まり unfusedUlt を集める（fieldA
   if (unfusedDepth || !st.players[p].field.some(h => (face(h.no, h.side || "A").abilities || []).some(a => (a.steps || []).some(t => t.k === "unfusedUlt")) || bravesOf(h).some(b => (braveFace(b).abilities || []).some(a => (a.steps || []).some(t => t.k === "unfusedUlt"))))) return [];
   unfusedDepth++; try { return groupFlags(st, p, c, "unfusedUlt"); } catch (e) { return []; } finally { unfusedDepth--; }
 }
+// 一番外側の問い合わせ（memoRoot）の間は、札ごとに結果を使い回す（盤面は変わらない）。場が埋まると同じ札を何百回も集め直し、1手が数秒になった（2026-12-29）
 function fieldAbs(c, st, p) {
+  if (!staticMemo || !st || !p) return fieldAbs0(c, st, p);
+  let m = staticMemo.get(c); if (!m) staticMemo.set(c, m = new Map());
+  const key = p + depthSig() + ":" + unfusedDepth;
+  let r = m.get(key); if (!r) m.set(key, r = fieldAbs0(c, st, p));
+  return r;
+}
+function fieldAbs0(c, st, p) {
   if (c.inSoul) return face(c.no, c.side || "A").abilities.filter(x => x.soulSt);  // 魂状態：【魂状態】の効果だけ（Lvに関係なく発揮）
   if (c.inMirage) { const fm = face(c.no, c.side || "A"), base = fm.abilities.filter(x => x.setOn);  // 13期 W1 mirageTrans13：紫/青のミラージュは、配置時以外のネクサスのLv1/Lv2効果も発揮する
     if (st && p && fm.kind === "nexus" && /[紫青]/.test(fm.attributes || "") && st.players[p].field.some(x => (face(x.no, x.side || "A").abilities || []).some(a => (a.steps || []).some(t => t.k === "mirageTrans13")))) return base.concat(fm.abilities.filter(x => !x.setOn && x.kind !== "keyword" && !(x.trig || []).includes("place") && (!x.lv || x.lv.some(l => l <= 2))).map(x => Object.assign({}, x, {lv: null})));
@@ -3527,7 +3535,13 @@ function ruleFlags(st, p, k) {
 }
 function ruleFromSelfW10(st, p, k, r) { if (r.p != null) return r.p === p; for (const c of st.players[p].field) for (const [s] of staticActive(st, p, c)) if (s === r || (s.k === r.k && s.tgt === "rule" && s.who !== "op")) return true; return false; }
 function atkFamT2(st, p, fams) { const b = st.battle; if (!b || b.player !== p) return false; const fc = st.players[p].field.find(x => x.uid === b.attacker); return !!fc && (face(fc.no, fc.side || "A").families || []).some(y => fams.includes(y)); }  // 12期 W2 r.atkFamT2：系統を持つ自分のスピリットがアタックしている間
-function ruleFlags0(st, p, k) {
+function ruleFlags0(st, p, k) {  // 同じ問い合わせの中では、同じ決まりを数え直さない（level と呼び合って何百回も数えていた）
+  if (!staticMemo) return memoRoot(() => ruleFlags0(st, p, k));
+  const key = "RF" + p + k + "#" + depthSig() + ":" + unfusedDepth + ":" + nullDepth;
+  let r = staticMemo.get(key); if (!r) staticMemo.set(key, r = ruleFlags1(st, p, k));
+  return r.slice();
+}
+function ruleFlags1(st, p, k) {
   const out = [];
   for (const r of st.turnRules || []) if (r.turn === st.turn && r.k === k && ((r.who === "me") === (r.p === p) || r.who === "both") && (!r.battle || (!!st.battle && st.battle.attacker === r.battle)) && (r.battleSeq == null || r.battleSeq === st.battleSeq) && (!r.atkFamT2 || atkFamT2(st, r.p, r.atkFamT2))) out.push(r);  // r.battle：そのバトルの間だけ（6期【分散】）  // このターン中だけの決まり（皇帝アンプルール）
   for (const r of st.longRules || []) if (r.ks.includes(k) && !(r.from && st.turn < r.from) && !(r.toTurn && st.turn > r.toTurn) && ((r.who === "me") === (r.p === p) || r.who === "both")) out.push(r);  // 部品 longRule：「『自分のエンドステップ』をN回行うまで」の決まり（3期 ルナティックシール）
@@ -6571,6 +6585,7 @@ function fireBurst(st, ev, info) {
         if (ok && e.subj === "me" && ev === "destroyed_any") ok = false;
         const kd = info.card && face(info.card.no, info.card.side).kind, kOk = e.ult ? kd === "ultimate" : isSpK(kd) || (!!e.spu && kd === "ultimate") || (kd === "nexus" && !!(e.f && e.f.orNexus));  // 6期：⟦両⟧（e.spu）はアルティメットも・⟦極⟧（e.ult）はアルティメットだけ
         if (e.subj === "mine") ok = info.owner === q && !!info.card && kOk && (info.by != null ? info.by !== q : ev === "left_any_w6" && !!st.battle);  // バトルで離れるときは効果の持ち主が無い（by なし）＝相手による（2026-12-29）
+        if (ok && ev === "n17GodDown" && e.f) ok = !!info.card && cardOk(st, q, info.card, face(info.card.no, info.card.side || "A"), e.f, true);  // バーストの「〜のコアが減ったとき」は、減ったネクサスの名前を見る
         if (ok && ev === "attack" && info.card) ok = kOk;  // 相手による（BP比べの破壊も含む。manual-eternal）
         if (tdOk) ok = true;
         if (alias || alsoW5 || (exT2 && ev === "n18TokenOutW1")) ok = true;  // 18期 W1（BS76-042）
