@@ -9963,7 +9963,7 @@ function execStepF17(st, p, s, A) {
         const dur = s.dur === "static" ? (st.battle ? "battle" : "step") :  // 期間の書かれていない効果は、その『〇〇時』の間だけ（バトル中ならバトル終了まで、ほかはそのステップの終わりまで。2026-12-15 ユーザー判断）
            s.dur === "battle" && !st.battle ? "turn" : s.dur;  // 誘発で付く「このスピリットは〜」はそのバトル中
         (fc.fx = fc.fx || []).push({k: s.k, v: s.k === "symLose" || s.v === "$color" ? ctx.color : s.v === "$colors" ? [ctx.color, ctx.color2].filter(Boolean) : s.k === "unblockBy" ? (s.by && s.by.costMaxSelfW3 ? {costMax: (() => { const me = st.players[p].field.find(x => x.uid === A.src); return me ? curCost(st, p, me) : 0; })()} : s.by && s.by.costMaxU ? {costMax: ctx.uCost || 0} : s.by) : s.v, dur, by: p, ...(s.first ? {first: true} : {}), ...(s.des ? {des: fuseHostUid(st, p, A.src)} : {}), ...(s.kws ? {kws: s.kws} : {}), ...(s.opOnly ? {opOnly: true} : {}), ...(s.kinds ? {kinds: s.kinds} : {}), ...(s.k === "noUntapGameW2" ? {srcNo: A.no, srcSide: A.side} : {})});  // opOnly：相手の効果でだけ（9期 担当 K。noFxDestroy が見る）  /* 9期 W1：armor の kinds を fx にも残す（BS41-093） */  // noUntapGameW2：効果の元（9期 W2）
-        log(st, who, `${cnameFc(fc)}：${FX_JA[s.k] || s.k}${s.k === "sym" ? s.v : s.k === "lvAs" ? s.v : ""}（${s.dur === "battle" ? "このバトル中" : s.dur === "game" ? "このゲーム中" : "このターン中"}）`); n++;
+        log(st, who, s.first ? `${cnameFc(fc)}：可能なら${dur === "step" ? "このステップの最初に" : "次に"}アタックしなければならない` : `${cnameFc(fc)}：${FX_JA[s.k] || s.k}${s.k === "sym" ? s.v : s.k === "lvAs" ? s.v : ""}（${s.dur === "battle" ? "このバトル中" : s.dur === "game" ? "このゲーム中" : "このターン中"}）`); n++;
       }
       ctx.did = n > 0; break;
     case "summon": {
