@@ -347,7 +347,7 @@ function splitWho(d) { const m = d.match(/(自分|相手|お互い)の/); return
 // 《神託》の〔…〕1つ → 条件の並び（どれかに合えばよい）。読めない書き方は [null]（神託そのものを読まない）
 function oracleGroup16(body) {
   if (body.includes("、") && /バースト/.test(body)) return [null];  // 「コスト3以上、バースト効果を持つ」は「かつ」か「または」か未確認
-  const KIND = {"ネクサス": {kindIs: "nexus"}, "マジック": {kindIs: "magic"}, "ブレイヴ": {brave: true}, "アルティメット": {ult: true}, "ミラージュ": {textRe: "[\\[［]ミラージュ"}};
+  const KIND = {"ネクサス": {kindIs: "nexus"}, "マジック": {kindIs: "magic"}, "ブレイヴ": {brave: true}, "アルティメット": {ult: true}, "ミラージュ": {textRe: "[\\[［]ミラージュ"}, "転醒ネクサス": {kindIs: "nexus", textRe: "《(零)?転醒"}, "転醒スピリット": {kindIs: "spirit", textRe: "《(零)?転醒"}};
   return body.split("、").map(alt => { const f = {}, ands = []; let q;
     for (const tk of alt.split(/[＆&]/)) {
       if ((q = tk.match(/^コスト(\d+)以上$/))) { f.costMin = +q[1]; continue; }
@@ -18935,7 +18935,7 @@ for (const no of ["026", "040"]) N70(no, /自分の効果で手元に置かれ�
 N70("027", /自分の手札にある「花相棒フラウ」1枚を手元に置くことで/, N15T([{op: "n16ExileOpTrash", n: 3}, ...N15ONCE("n70-027", "手札の「花相棒フラウ」を手元に置いて、カウント+2とライフ+2", [{op: "n16HandToTemotoOnly", name: "花相棒フラウ"}, {op: "ifdid"}, N15CNT(2), {op: "addcore", from: "void", n: 2, to: "life"}])]));
 N70("028", /《顕現》していたとき、自分の創界神/, N15T([N15MAY("ボイドからコア1個を自分のトラッシュに置く", {skip: 1}), {op: "addcore", from: "void", n: 1, to: "trash"}, ...N15IF({t: "n16KouOrFx"}, N68GOD("契約神ヘルメス"), N70CORE(1))]));
 N70("028", /相手のトラッシュにあるカード1枚を手元に置ける。そうしたとき、相手のスピリット/, N15T([{op: "n16OpTrashToTemoto"}, {op: "ifdid"}, N68SEL(1), N68A("heavy")]));
-N70("029", /相手の手元のカード1枚を手札に戻す/, N15E({ev: "start_attack_self", subj: "me"}, [...N15IF(N70INC("契約神ヘルメス"), {op: "oppHandToTemotoW1"}, {op: "n16OpTemotoBack"})], {setOn: true}));
+N70("029", /相手の手元のカード1枚を手札に戻す/, N15E({ev: "start_attack", subj: "me"}, [...N15IF(N70INC("契約神ヘルメス"), {op: "oppHandToTemotoW1"}, {op: "n16OpTemotoBack"})], {setOn: true}));
 N70("030", /系統：「華兵」を持つ自分のスピリット1体に置ける/, N15T([N68SELF, N70CORE(1), N15UP("me", "spirit", 1, {fam: ["華兵"], notSelf: true}), N70CORE(1)]));
 N70("031", /自分のスピリットが《顕現》したとき、自分の「契約神ヘルメス」/, N15E({ev: "kengen", subj: "mine"}, [...N15IF(N70INC("契約神ヘルメス"), N15MAY("このカードを召喚する"), ...N68SUMSELF)], {zone: "hand", once: "name"}));
 N70("031", /そうしたとき、自分のカウント\+1し、1枚ドローする/, N15T([{op: "n16OpTrashToTemoto"}, {op: "ifdid"}, N15CNT(1), {op: "draw", n: 1}], {once: "turn"}));
@@ -19247,7 +19247,7 @@ N71("CP05", /このネクサスは相手の効果を受けない/, N15ST([N71ARM
 N71("CP06", /手札に加えられる/, N71ORACLE("爆走神器クギバット"));
 N71("CP06", /バースト効果を発揮できない/, N15E({ev: "attack", subj: "self"}, [{op: "turnRule", r: {k: "noBurst", who: "op", battle: "$attacker", f: {anyOf: [{kindIs: "spirit"}, {kindIs: "ultimate"}]}}, text: "相手はスピリット/アルティメットのバースト効果を発揮できない"}]));
 N71("CP06", /このネクサスは相手の効果を受けない/, N15ST([N71ARM], {extra: [{kind: "event", trig: null, once: "name", ev: {ev: "god_used", subj: "me"}, steps: [...N15IF({t: "turn_of", who: "me"}, {op: "draw", n: 2}, {op: "hsel", f: {}, type: null, n: 2, upto: false}, {op: "act", what: "discard", tgt: "sel"})]}]}));
-N71("CP07", /この効果で置いたコア3個につき/, N15E({ev: "start_attack_self", subj: "me"}, [N68SELF, {op: "n16TrashCoresToSel", per: 3}, ...N15IF(N68INC("契約神ブラフマー", ["field"]), {op: "token", name: "リグ・アバタードラゴン", n: 1, upto: true, mult: true})], {lv: [1, 2, 3]}));
+N71("CP07", /この効果で置いたコア3個につき/, N15E({ev: "start_attack", subj: "me"}, [N68SELF, {op: "n16TrashCoresToSel", per: 3}, ...N15IF(N68INC("契約神ブラフマー", ["field"]), {op: "token", name: "リグ・アバタードラゴン", n: 1, upto: true, mult: true})], {lv: [1, 2, 3]}));
 N71("CP07", /すべてに赤シンボル1つを追加する/, N15E({ev: "attack", subj: "mine", f: {fam: ["古竜"]}}, [N68UP(1, {bpLeEv: true}), N68A("destroy"), {op: "flag", tgt: "all", who: "me", k: "sym", v: "赤", f: {fam: ["古竜"]}, dur: "battle"}], {period: "自分のアタックステップ", lv: [2, 3]}));
 N71("CP08", /破壊したトークン1体につき/, N15M([{op: "n16BpKillPlusTokens", base: 15000, per: 5000}]));
 for (const no of ["CX01", "CX02", "CX03"]) N71(no, /魂状態のこのカードは配置できる/, N68NOP);
@@ -19408,7 +19408,7 @@ C43("063", /BP-10000する/, N15T(C43BP(-10000), {lv: [2, 3]}));
 C43("064", /ただちに発動できる/, T2BURST("attack", "mine", "【百華繚乱】のコスト7以上がアタックしたとき", () => [...N68SUMSELF], {noSummon: true, e: {f: {kw: "百華繚乱", costMin: 7}}}));
 C43("065", /手札にあるバーストカード1枚をセットできる/, N15T([N68UP(1), {op: "flag", tgt: "sel", k: "noAttack", dur: "turn"}, {op: "flag", tgt: "sel", k: "noBlock", dur: "turn"}, ...N15IF({t: "n16ByFx"}, {op: "n16SetBurstFromHand"})]));
 C43("066", /自分のライフが2以下なら/, N15T([N68SEL(1), ...N15IF({t: "not", c: {t: "life_ge", n: 3}}, {op: "rmcore", tgt: "sel", n: 2, to: "trash"}, {op: "jump", n: 1}), {op: "rmcore", tgt: "sel", n: 2, to: "reserve"}], {once: "name"}));
-C43("067", /疲労状態のこのスピリットは相手のスピリットの効果を受けない/, N15E({ev: "start_attack_self", subj: "me"}, [{op: "may", what: "このスピリットを疲労させる", skip: 3}, {op: "act", what: "tap", tgt: "self"}, {op: "ifdid"}, {op: "n16SpGuard"}], {lv: [1, 2, 3]}));
+C43("067", /疲労状態のこのスピリットは相手のスピリットの効果を受けない/, N15E({ev: "start_attack", subj: "me"}, [{op: "may", what: "このスピリットを疲労させる", skip: 3}, {op: "act", what: "tap", tgt: "self"}, {op: "ifdid"}, {op: "n16SpGuard"}], {lv: [1, 2, 3]}));
 C43("067", /1枚ドローできる/, C43LEAVE(DIVA, [{op: "may", what: "1枚ドローする", skip: 1}, {op: "draw", n: 1}], {lv: [2, 3]}));
 C43("068", /「ペンタン」が召喚された(?:とき|時)/, N15E({ev: "summoned", subj: "me", f: {nameHas: "ペンタン"}}, [N15MAY("このカードをコストを支払わずに召喚する"), ...N68SUMSELF], {zone: "hand", once: "name"}));
 C43("068", /自分の「ペンタン」に置く/, N15T([C43MY(1, {nameHas: "ペンタン"}), C43N(1)]));
@@ -19490,7 +19490,7 @@ C44("003", /^\[バースト/, T2BURST("life_lost", "me", "自分のライフ減�
 C44("003", /自分のリザーブのソウルコア以外のコア1個をライフに置ける/, N15T([{op: "n16LifeGuardF", f: {coresMax: 2}, max: 0}, ...N15IF({t: "not", c: {t: "n16GameUsed", key: "c44-003"}}, N15MAY("リザーブのコア1個をライフに置く（ゲームに1回）", {skip: 1}), {op: "n16ReserveToLife", key: "c44-003"})]));
 C44("004", /ボイドからコア1個をこのスピリットに置く/, N15T([...C44IF("アレス", {op: "addcore", from: "void", n: 1, to: "self"})]));
 C44("004", /このスピリットを回復させる/, N15T([...C44IF("アレス", N15CNT(1)), ...N15IF({t: "n16CountGe", n: 6}, ...N15ONCE("c44-004", "このスピリットを回復させる", [{op: "act", what: "untap", tgt: "self"}]))], {lv: [2]}));
-C44("006", /系統：「殻人」を持つスピリットカード1枚を、1コスト支払って召喚できる/, N15E({ev: "start_attack_self", subj: "me"}, [...N15IF({t: "count", who: "me", type: "spirit", f: {notSelf: true}, min: 1}, {op: "jump", n: 2}), {op: "hsel", f: {fam: ["殻人"], costLeMyCountN16: true}, type: "spirit", n: 1, upto: true, alsoTrash: true}, {op: "summon", tgt: "sel", how: "召喚", fixCost: 1}], {lv: [1, 2]}));
+C44("006", /系統：「殻人」を持つスピリットカード1枚を、1コスト支払って召喚できる/, N15E({ev: "start_attack", subj: "me"}, [...N15IF({t: "count", who: "me", type: "spirit", f: {notSelf: true}, min: 1}, {op: "jump", n: 2}), {op: "hsel", f: {fam: ["殻人"], costLeMyCountN16: true}, type: "spirit", n: 1, upto: true, alsoTrash: true}, {op: "summon", tgt: "sel", how: "召喚", fixCost: 1}], {lv: [1, 2]}));
 C44("006", /このスピリットを回復させる/, N15T([...N15ONCE("c44-006", "このスピリットを回復させる", [{op: "act", what: "untap", tgt: "self"}])], {lv: [2]}));
 C44("007", /手元に置かれた(?:とき|時)、自分のカウント\+1する/, N15E({ev: "temotoPutN14W2", subj: "self", srcFamN14W2: "甲獣"}, [N15CNT(1)], {zone: "hand", once: "name"}));
 C44("007", /系統：「甲獣」を持つカード1枚を手元に置ける/, N15T([{op: "hsel", f: {fam: ["甲獣"]}, type: null, n: 1, upto: true}, {op: "temoto", act: "put"}, {op: "ifdid"}, {op: "addcore", from: "void", n: 1, to: "self"}]));
@@ -19621,7 +19621,7 @@ C45("062", /手札1枚を手元に置く。そうした(?:とき|時)、1枚ド�
 C45("063", /相手の青のネクサスの効果を受けない/, N15ST([N15F("all", "armor", {who: "me", v: "青", kinds: ["nexus"], kws: [], f: {nameHas: "勇者"}})]));
 C45("063", /1枚ドローできる/, C45ATK({nameHas: "勇者", lvMin: 2}, [{op: "may", what: "1枚ドローする", skip: 1}, {op: "draw", n: 1}], {period: "自分のアタックステップ", lv: [2, 3]}));
 C45("066", /このスピリットをBP\+1000する/, N15ST([{op: "count", what: "field", who: "me", type: "spirit", f: {anyOf: [{fam: ["虚神", "神将"]}, {cost: 2}]}, per: 1}, {op: "bp", tgt: "self", d: 1000, mult: true, dur: "static"}], {lv: [2, 3]}));
-C45("067", /Lv2\/Lv3の相手のスピリットからブロックされない/, N15E({ev: "start_attack_self", subj: "me"}, [{op: "flag", tgt: "all", who: "me", k: "unblockBy", by: {lvMin: 2}, f: {textRe: "聖命"}, dur: "turn"}], {lv: [2, 3]}));
+C45("067", /Lv2\/Lv3の相手のスピリットからブロックされない/, N15E({ev: "start_attack", subj: "me"}, [{op: "flag", tgt: "all", who: "me", k: "unblockBy", by: {lvMin: 2}, f: {textRe: "聖命"}, dur: "turn"}], {lv: [2, 3]}));
 c45acc("068", [N68SEL(1), {op: "flag", tgt: "sel", k: "noAttack", dur: "turn"}, {op: "flag", tgt: "sel", k: "noBlock", dur: "turn"}]);
 C45("069", /このバトルで使用したマジックカードすべては手札に戻る/, N15E({ev: "battle_end", subj: "self"}, [{op: "n16ReturnBattleMagic"}], {lv: [2, 3]}));
 C45("070", /Lv1の相手のスピリットからブロックされない/, N15ST([N15F("all", "unblockBy", {who: "me", by: {lv: 1}, f: YUSHA})], {period: "自分のアタックステップ", lv: [2, 3]}));
