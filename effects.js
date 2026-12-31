@@ -21306,7 +21306,7 @@ Y3N("BS74-X07", /手札に戻す。この効果発揮後/, N68AB("activated", [{
 Y3N("BS74-X07", /フラッシュ効果をコストを支払わずに発揮できる/, Y3S(Y3X07));
 Y3N("BS74-X08", /お互いの効果を受けない/, N15ST([Y3FLAG("self", "trashImmune", {anyZone: true})]));
 Y3N("BS74-X08", /^\[バースト/, T2BURST("left_any_w6", "mine", "相手によって自分のスピリット/ネクサスがフィールドを離れた後", () => [{op: "may", what: "創界神のコア1個をリザーブに置く", skip: 2}, ...Y3GODRSV, {op: "n17X08BackW3"}, ...Y3BURSTSUM], {noSummon: true, ev2: "vanished", e: {byOpAny: true, f: {orNexus: true}}}));
-Y3N("BS74-X08", /BP1000にできる/, Y3S([N15SEL("op", "spirit", 1, {spu: true}), Y3FLAG("sel", "bpSet13", {v: 1000, dur: "turn"})]));
+Y3N("BS74-X08", /BP1000にできる/, Object.assign(Y3S([N15SEL("op", "spirit", 1, {spu: true}), Y3FLAG("sel", "bpSet13", {v: 1000, dur: "turn"})]), {once: true}));
 Y3N("BS74-X09", /自分の手札2枚をデッキの下に戻す/, Y3S([{op: "may", what: "2枚ドローする"}, {op: "draw", n: 2}, {op: "hsel", f: {fam: ["動器", "氣兵"], costLeCnt: true}, type: null, n: 1, upto: true}, {op: "summon", tgt: "sel", free: true}, {op: "if", c: {t: "not", c: {t: "did"}}, skip: 2}, {op: "hsel", f: {}, type: null, n: 2, upto: false}, N15ACT("deck_bottom")]));
 Y3N("BS74-X09", /デッキの下に戻さなければ、バースト効果を発揮できない/, N68NOP);
 Y3N("BS74-X10", /^\[バースト/, T2BURST("summon_trig_done", "op", "相手の『召喚/配置時』発揮後", () => [{op: "may", what: "創界神のコア1個をリザーブに置く", skip: 2}, ...Y3GODRSV, {op: "choice", q: "どちらのデッキを5枚破棄する？", a: "自分", b: "相手", skipA: 2}, {op: "selfmill", n: 5}, {op: "jump", n: 1}, {op: "mill", n: 5}, {op: "n17X10AfterW3"}], {noSummon: true}));
