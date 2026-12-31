@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.183</title>
+<title>バトスピシミュ v5.184</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -4507,11 +4507,16 @@ function toggleChoose(u) {
   else { if (chosen.length >= pr.n) chosen.shift(); chosen.push(u); }
   renderPrompt(); render();
 }
+// 起動効果・【アクセル】・【チェンジ】を使う：コストがあれば、召喚と同じ支払いの帯で払うコア（リザーブ・場・ソウルコア）を選ぶ
+async function useAbility(u, ability) {
+  let n = null; try { n = Engine.activateCost(G.st, ME, u, ability); } catch (e) {}
+  return n > 0 ? playDialog(u, "activate", null, ability, n) : act({type: "activate", card: u, ability});
+}
 function activateButtons(u, fa, k, z = "field") {
   let abs = fa.abilities || []; try { if (G.st) abs = Engine.fieldAbilities(G.st, u); } catch (e) {}  // 与えられた起動効果も（手札はマジックとして使える効果も）
   return abs.filter(ab => ab.kind === "activated" && (z !== "mirage" || ab.setOn) && ((z === "stay") === (ab.zone === "stay")) && ((z === "hand") === (ab.zone === "hand")) && ((z === "burst") === (ab.zone === "burst")) && !(z === "stay" && ((ab.turnN15B65 === "me" && G.st && G.st.active !== ME) || (ab.turnN15B65 === "op" && G.st && G.st.active === ME))) && (k === "attack" ? ab.act.includes("アタック") : k === "main" ? !(ab.act.length === 1 && ab.act[0] === "アタック") : ab.act.includes("フラッシュ"))).map(ab => {  // 4期：手札から使う起動効果は手札のカードにだけ
     const t = (ab.text.split("▶")[1] || ab.text).replace(/\n/g, " ");
-    return `<button onclick="act({type:'activate',card:'${u}',ability:${ab.id}})">起動：${esc(t.slice(0, 16))}${t.length > 16 ? "…" : ""}</button>`;
+    return `<button onclick="useAbility('${u}','${ab.id}')">起動：${esc(t.slice(0, 16))}${t.length > 16 ? "…" : ""}</button>`;
   }).join("");
 }
 
@@ -4560,7 +4565,8 @@ function decorate() {
   if (pr && pr.player === ME && pr.kind === "flash") {
     for (const fc of pl.field.concat(pl.burst ? [pl.burst] : [])) for (const ab of Engine.fieldAbilities(st, fc.uid)) {  // 伏せたバーストの起動効果（BS51-027）も
       if (ab.kind !== "activated" || !(ab.act || "").includes("フラッシュ")) continue;
-      try { Engine.apply(JSON.parse(JSON.stringify(st)), ME, {type: "activate", card: fc.uid, ability: ab.id}); document.querySelector(`[data-cloc="${ME}|${fc.uid}"]`)?.classList.add("flashok"); break; } catch (e) {}
+      try { Engine.apply(JSON.parse(JSON.stringify(st)), ME, {type: "activate", card: fc.uid, ability: ab.id}); document.querySelector(`[data-cloc="${ME}|${fc.uid}"]`)?.classList.add("flashok"); break; }
+      catch (e) { const n = Engine.activateCost(st, ME, fc.uid, ab.id); if (n > 0 && n <= have) { document.querySelector(`[data-cloc="${ME}|${fc.uid}"]`)?.classList.add("flashok"); break; } }  // リザーブだけでは足りなくても、場のコア・ソウルコアで払える
     }
   }
   flashCue(pr && pr.player === ME && pr.kind === "flash", document.querySelectorAll(".flashok").length);
@@ -5273,10 +5279,10 @@ function locOptions(p, withVoid, withAll) {
 }
 // 召喚・配置・使用：下に支払いの帯を出し、場のスピリット・リザーブをタップした数だけコアを取る
 // 取るのは通常コアから。通常コアを取りきったら、そこにあるソウルコアを取る
-async function playDialog(uid, type, fuse = null) {  // fuse：ブレイヴの直接合体先（コアは置かない）
-  const c = findCard(uid).c, cd = await card(c.no), fa = cd.faces.A;
-  const info = await api(`/api/cost?as=${ME}&card=${uid}${type === "mirage_set" ? "&mode=mirage" : ""}`);
-  const noCores = type === "magic" || type === "mirage_set" || !!fuse || (/ネクサス/.test(fa.category || "") && (fa.families || []).includes("創界神"));  // 創界神ネクサスは配置するときもコアを置けない
+async function playDialog(uid, type, fuse = null, ability = null, actCost = 0) {  // fuse：ブレイヴの直接合体先（コアは置かない）
+  const c = findCard(uid).c, cd = await card(c.no), fa = type === "activate" ? cd.faces[c.side || "A"] || cd.faces.A : cd.faces.A;
+  const info = type === "activate" ? {cost: actCost, red: 0, base: actCost, lv1: 0, keishou_candidates: []} : await api(`/api/cost?as=${ME}&card=${uid}${type === "mirage_set" ? "&mode=mirage" : ""}`);
+  const noCores = type === "magic" || type === "activate" || type === "mirage_set" || !!fuse || (/ネクサス/.test(fa.category || "") && (fa.families || []).includes("創界神"));  // 創界神ネクサスは配置するときもコアを置けない
   const pl = V.players[ME];
   for (const fc of pl.field) await card(fc.no);
   for (const k of info.keishou_candidates) await card(findCard(k).c.no);
@@ -5285,8 +5291,8 @@ async function playDialog(uid, type, fuse = null) {  // fuse：ブレイヴの�
   const soulAt = pl.soul;
   closeDlg(); if (typeof closeSheet === "function") closeSheet(); pdClose();
   const bar = document.createElement("div"); bar.id = "payBar";
-  bar.innerHTML = `<div class="pbHead"><b>${esc(fa.name)}</b> を${{summon:"召喚",place:"配置",magic:"使用",mirage_set:"ミラージュとしてセット"}[type]}${fuse ? `（${esc(nameOf(fuse))} に直接合体）` : ""}
-      <span class="mini">コスト ${info.base}−軽減 <span id="pdRed">${info.red}</span>＝<b id="pdCost">${info.cost}</b></span></div>
+  bar.innerHTML = `<div class="pbHead"><b>${esc(fa.name)}</b> を${{summon:"召喚",place:"配置",magic:"使用",activate:"使用",mirage_set:"ミラージュとしてセット"}[type]}${fuse ? `（${esc(nameOf(fuse))} に直接合体）` : ""}
+      <span class="mini">コスト ${type === "activate" ? `<span id="pdRed" hidden>0</span>` : `${info.base}−軽減 <span id="pdRed">${info.red}</span>＝`}<b id="pdCost">${info.cost}</b></span></div>
     ${info.keishou_candidates.length ? `<div class="mini pbKs">継召（トラッシュから除外して軽減）：` +
       info.keishou_candidates.map(k => `<label><input type="checkbox" class="ks" value="${k}" onchange="recost('${uid}', this)"> ${esc(cardCache[findCard(k).c.no]?.name || nameOf(k))}</label>`).join(" ") + `</div>` : ""}
     ${(info.hand_pay_candidates || []).length ? `<div class="mini pbKs">手札を破棄して払う（1枚でコスト1）：` +
@@ -5303,7 +5309,7 @@ async function playDialog(uid, type, fuse = null) {  // fuse：ブレイヴの�
     <div hidden>${srcs.map(v => `<input class="pay" data-loc="${v}" value="0"><input class="put" data-loc="${v}" value="0">`).join("")}
       <input type="checkbox" id="pdPS"><input type="checkbox" id="pdST"></div>`;
   document.body.appendChild(bar); document.body.classList.add("paying");
-  window.pdInfo = {uid, lv1: noCores ? 0 : info.lv1, noCores, soulAt, mode: "pay", hist: [], fuse, soulFull: !!info.soul_full};
+  window.pdInfo = {uid, lv1: noCores ? 0 : info.lv1, noCores, soulAt, mode: "pay", hist: [], fuse, ability, soulFull: !!info.soul_full};
   bar.querySelectorAll("input[type=checkbox]").forEach(i => i.addEventListener("change", pdCheck));
   pdAuto();
   // ソウルマジックで使えるのにコストが足りないときは、初めからソウルマジックを選ぶ
@@ -5483,6 +5489,7 @@ async function recost(uid, el) {
 }
 async function doPlay(uid, type, soulAt) {
   const a = {type, card: uid, pay: {}, cores: {}};
+  if (type === "activate") a.ability = window.pdInfo.ability;
   document.querySelectorAll(".pay").forEach(i => { if (+i.value) a.pay[i.dataset.loc] = +i.value; });
   document.querySelectorAll(".put").forEach(i => { if (+i.value) a.cores[i.dataset.loc] = +i.value; });
   if ($("#pdPS")?.checked || window.pdInfo?.forceSoul) a.pay_soul = soulAt;
