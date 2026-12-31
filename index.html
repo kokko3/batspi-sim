@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.170</title>
+<title>バトスピシミュ v5.171</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -670,6 +670,7 @@ body.paying .prompt, body.paying #prompt { visibility:hidden; }
 .tenStage > div { position:absolute; }
 html.tenOn { overflow:hidden; } html.tenOn body { overflow:clip; }
 .tenCover { position:absolute !important; inset:0; width:100%; height:100%; object-fit:cover; border-radius:inherit; }
+.tenVeil { position:absolute; inset:0; background:radial-gradient(circle at var(--x) var(--y), #0003 0, #000a 60vmin); }
 .tenMove { left:0; top:0; }
 .tenCard { position:absolute; transform-style:preserve-3d; }
 .tenCard > * { position:absolute; inset:0; width:100%; height:100%; border-radius:5px; object-fit:cover; background:#222; backface-visibility:hidden; -webkit-backface-visibility:hidden; }
@@ -1825,17 +1826,17 @@ function fxCharge(layer, s, e, delay) {
 // ---- 転醒の演出（2026-12-31 ユーザー「バーストと同じような感じでカードが跳ねて裏面になって叩き付けられるイメージ。ただし乱回転にして、
 //      カメラはカード側にフォーカス（背景で上昇してるみたいな表現に）」）
 //   カードが沈んで真上へ跳ぶ。カメラはカードを追うので、カードは画面の真ん中に残り、盤面が下へ落ちて、光の筋と雲が下へ流れる
-//   → 上るにつれて流れも回転も遅くなり、頂点で転醒後の面が止まる（背景の色も転醒前の色から後の色へ）
-//   → 流れが上向きに変わって一気に落ち、盤面が迫ってきて、フィールドの元の位置に叩き付けられる
-//   回り方は毎回でたらめ（3つの軸の回数と向き）。見本は ?tenkai=demo（&uslow=4 でゆっくり）、試験は test_tenkaifx.js
+//   → 上るにつれて流れがゆるみ、止まらずにそのまま向きが変わって落ちる（背景の色も転醒前の色から後の色へ）
+//   → 盤面が迫ってきて、フィールドの元の位置に転醒後の面で叩き付けられる → そこで初めて止まり、光と「転醒」の文字が出る
+//     （2026-12-31 ユーザー「止まるのもカットインを出すのも叩きつけてからで良いかも」）
+//   回り方は斜めの軸1本で1回転半（軸の傾きと向きは毎回変わる）。見本は ?tenkai=demo（&uslow=4 でゆっくり）、試験は test_tenkaifx.js
 const tenkaid = () => 3000 * uSp();
-const TEN = {hop: .06, away: .15, top: .47, fall: .72, land: .8, out: .97};  // 跳ねる・盤面が画面から消える・頂点・落ち始め・着地・終わり（全体に対する割合）
+const TEN = {hop: .06, away: .15, top: .36, fall: .46, land: .57, back: .88, out: .97};  // 跳ねる・盤面が画面から消える・頂点・盤面が迫り始める・着地・寄っていた盤面が戻り始める・終わり（全体に対する割合）
 // 上る速さ（+ 上り・− 落ち）。背景の流れはすべてこれで動かす
 function tenSpeed(p) {
   if (p < TEN.hop) return 0;
-  if (p < TEN.top) { const q = (p - TEN.hop) / (TEN.top - TEN.hop); return Math.min(1, q * 12) * (Math.pow(1 - q, 1.5) * .97 + .03); }
-  if (p < TEN.fall) return .03 * (1 - (p - TEN.top) / (TEN.fall - TEN.top));
-  return -1.7 * Math.pow(Math.min(1, (p - TEN.fall) / (TEN.land - TEN.fall)), 1.4);
+  if (p < TEN.top) { const q = (p - TEN.hop) / (TEN.top - TEN.hop); return Math.min(1, q * 10) * Math.pow(1 - q, 1.2); }
+  return -1.7 * Math.pow(Math.min(1, (p - TEN.top) / (TEN.land - TEN.top)), 1.3);
 }
 // 光の筋（上下がぼけた線）と雲の絵。色ごとに1回だけ描く
 const tenSprites = {};
@@ -1869,13 +1870,13 @@ function tenFlow(back, front, cA, cB, t0, D) {
   };
   requestAnimationFrame(step);
 }
-// 乱回転の角度：軸ごとに回数・向き・ふらつきを変え、頂点で転醒後の面（Y が 180°）がまっすぐ止まる
+// 回り方：斜めの軸1本で2回転半、跳ねてから叩き付けられるまで止まらずに大きく翻る（頂点のあたりだけ少しゆるむ）。軸は起き上がりながら、着地で転醒後の面がまっすぐになる。軸の傾きと向きは毎回変える
+//   （3つの軸をいっぺんに回していたのを変更。2026-12-31 ユーザー「乱回転が乱回転過ぎてダサい」）
 function tenSpin() {
-  const sg = () => Math.random() < .5 ? -1 : 1, X = sg() * (Math.random() < .5 ? 2 : 3) * 360, Y = 180 + sg() * 2 * 360, Z = sg() * (Math.random() < .5 ? 1 : 2) * 360;
-  const ph = [0, 1, 2].map(() => Math.random() * 6.28), amp = [40, 30, 35], ez = [2, 1.7, 2.3], out = [], n = 48;
+  const sg = () => Math.random() < .5 ? -1 : 1, tilt = sg() * (28 + Math.random() * 20), turn = sg() * 900, lean = sg() * (10 + Math.random() * 8), out = [], n = 48;
   for (let i = 0; i <= n; i++) {
-    const q = i / n, wob = Math.sin(q * Math.PI) * (1 - q), g = j => (1 - Math.pow(1 - q, ez[j])), w = j => amp[j] * wob * Math.sin(q * 9 + ph[j]);
-    out.push([X * g(0) + w(0), Y * g(1) + w(1), Z * g(2) + w(2)]);
+    const q = i / n, th = tilt * (1 + Math.cos(q * Math.PI)) / 2;  // 軸の傾き → 0
+    out.push([lean * Math.sin(q * Math.PI), th, turn * (q + .55 * Math.sin(q * 2 * Math.PI) / (2 * Math.PI))]);
   }
   return out;
 }
@@ -1898,15 +1899,15 @@ function tenPlay(layer, s, e) {
   const sT = Math.max(.15, to.w / w), sF = o || fr === to ? fr.w / w : sT, rF = fr.rot || 0, rT = to.rot || 0;
   const mk = (cls, par) => { const n = document.createElement("div"); n.className = cls; par.appendChild(n); return n; };
   const an = (n, a, b, k, easing = "linear") => n.animate(k, {duration: D * (b - a), delay: delay + D * a, easing, fill: "both"});
-  const {hop, away, top, fall, land, out} = TEN, rel = (a, b, v) => (v - a) / (b - a);
+  const {hop, away, top, fall, land, back: ret, out} = TEN, Z = Math.max(1.35, Math.min(2.1, w * .72 / to.w));  // Z：着地のとき盤面へ寄る倍率
 
   const wr = mk("tenWrap", layer);
   // 空：転醒前の色 → 頂点で転醒後の色。下の明るみ（地面）は上るほど遠ざかり、落ちると戻る
   const sky = mk("tenSky", wr); sky.innerHTML = `<i class="a" style="--c:${cA[0]}"></i><i class="b" style="--c:${cB[0]}"></i><i class="gnd" style="--c:${cA[0]};--c2:${cA[1]}"></i><i class="gnd" style="--c:${cB[0]};--c2:${cB[1]}"></i><i class="top"></i>`;
   const [sa, sb, g1, g2] = sky.children;
   an(sky, 0, 1, [{opacity: 0}, {opacity: 0, offset: hop}, {opacity: 1, offset: away}, {opacity: 1, offset: land - .035}, {opacity: 0, offset: land}, {opacity: 0}]);
-  an(sa, top - .04, top + .05, [{opacity: 1}, {opacity: 0}]); an(sb, top - .04, top + .05, [{opacity: 0}, {opacity: 1}]);
-  an(g1, hop, top - .1, [{transform: "translateY(0)"}, {transform: "translateY(100%)"}], "ease-out");
+  an(sa, top - .08, top + .08, [{opacity: 1}, {opacity: 0}]); an(sb, top - .08, top + .08, [{opacity: 0}, {opacity: 1}]);
+  an(g1, hop, top - .04, [{transform: "translateY(0)"}, {transform: "translateY(100%)"}], "ease-out");
   an(g2, fall, land, [{transform: "translateY(100%)"}, {transform: "translateY(0)"}], "ease-in");
   const cv = () => { const n = document.createElement("canvas"); n.className = "tenCv"; return n; }, back = cv(), front = cv();
   wr.appendChild(back); const st = mk("tenStage", wr); wr.appendChild(front);
@@ -1917,46 +1918,46 @@ function tenPlay(layer, s, e) {
   const app = $("#app"), root = document.documentElement; if (app) {
     root.classList.add("tenOn"); clearTimeout(tenPlay.t); tenPlay.t = setTimeout(() => root.classList.remove("tenOn"), D);  // 拡大した盤面のはみ出しで、スマホの画面幅が広がらないように
     const m = (y, z, bx) => { const r = app.getBoundingClientRect(), ox = bx.x - r.left, oy = bx.y - r.top; return `translate(${ox * (1 - z)}px,${oy * (1 - z) + y}px) scale(${z})`; }, H = innerHeight;
-    const jolt = (y, z) => m(y, z, to);
-    app.animate([{transform: m(0, 1, fr), opacity: 1, easing: "ease-out"}, {transform: m(0, 1.12, fr), opacity: 1, offset: hop, easing: "cubic-bezier(.5,0,.9,.6)"}, {transform: m(H * .95, 1.25, fr), opacity: 0, offset: away}, {transform: m(H * .95, 1.7, to), opacity: 0, offset: fall + .03, easing: "cubic-bezier(.3,0,.8,.7)"},
-      {transform: m(0, 1.45, to), opacity: 1, offset: land}, {transform: jolt(16, 1.4), offset: land + .012}, {transform: jolt(-10, 1.36), offset: land + .028}, {transform: jolt(6, 1.32), offset: land + .046}, {transform: jolt(-3, 1.28), offset: land + .062, easing: "cubic-bezier(.3,0,.2,1)"}, {transform: m(0, 1, to), opacity: 1, offset: out}, {transform: m(0, 1, to), opacity: 1}].map(k => ({...k, transformOrigin: "0 0"})), {duration: D, delay});
+    app.animate([{transform: m(0, 1, fr), opacity: 1, easing: "ease-out"}, {transform: m(0, 1.12, fr), opacity: 1, offset: hop, easing: "cubic-bezier(.5,0,.9,.6)"}, {transform: m(H * .95, 1.25, fr), opacity: 0, offset: away}, {transform: m(H * .95, Z * 1.2, to), opacity: 0, offset: fall, easing: "cubic-bezier(.3,0,.8,.7)"},
+      {transform: m(0, Z, to), opacity: 1, offset: land}, {transform: m(18, Z * .97, to), offset: land + .012}, {transform: m(-11, Z * .985, to), offset: land + .028}, {transform: m(6, Z * .97, to), offset: land + .046}, {transform: m(0, Z * .975, to), offset: land + .062}, {transform: m(0, Z, to), opacity: 1, offset: ret, easing: "cubic-bezier(.4,0,.2,1)"}, {transform: m(0, 1, to), opacity: 1, offset: out}, {transform: m(0, 1, to), opacity: 1}].map(k => ({...k, transformOrigin: "0 0"})), {duration: D, delay});
   }
   // 盤面のカードはもう裏返っているので、着地して落ち着くまで隠す
   if (el) el.animate([{opacity: 0}, {opacity: 0}], {duration: delay + D * out});
 
-  // カード：外側（位置・大きさ・フィールドでの向き）と内側（乱回転）に分ける
+  // カード：外側（位置・大きさ・フィールドでの向き）と内側（回転）に分ける
   st.style.left = X + "px"; st.style.top = Y + "px";
   const pos = (bx, z, r, y = 0) => `translate(${bx.x - X}px,${bx.y - Y + y}px) scale(${z}) rotate(${r}deg)`, mid = (x, y, z) => `translate(${x}px,${y}px) scale(${z}) rotate(0deg)`;
   const add = (cls, par, W, HH = W) => { const n = mk(cls, par); Object.assign(n.style, {width: W + "px", height: HH + "px", left: -W / 2 + "px", top: -HH / 2 + "px"}); return n; };
   st.style.setProperty("--c1", cB[0]); st.style.setProperty("--c2", cB[1]);
-  const sp = add("bstSpikes", st, w * 2.5); sp.innerHTML = bstSpikes(cB[1]);  // 頂点：転醒後の面が出た瞬間に、後ろで光が弾ける
-  an(sp, top - .02, top + .15, [{transform: "scale(.1)", opacity: 0}, {transform: "scale(1)", opacity: 1, offset: .16, easing: "ease-out"}, {transform: "scale(1.2) rotate(5deg)", opacity: .9, offset: .5}, {transform: "scale(1.35) rotate(8deg)", opacity: 0}]);
-  for (let i = 0; i < 2; i++) an(add("bstRing", st, w * 2.6), top + i * .03, top + i * .03 + .16, [{transform: "scale(.2)", opacity: 0}, {transform: "scale(.4)", opacity: 1, offset: .15}, {transform: "scale(1.5)", opacity: 0}], "ease-out");
   const mv = mk("tenMove", st), j = () => (Math.random() - .5) * w * .22;
   an(mv, 0, 1, [{transform: pos(fr, sF, rF), easing: "ease-out"}, {transform: pos(fr, sF * 1.03, rF, 5), offset: hop, easing: "cubic-bezier(.2,.7,.4,1)"}, {transform: mid(0, -h * .1, 1.02), offset: away + .02},
-    {transform: mid(j(), j(), .96), offset: away + .09, easing: "ease-in-out"}, {transform: mid(j(), j(), 1), offset: away + .18, easing: "ease-in-out"}, {transform: mid(0, 0, 1.04), offset: top}, {transform: mid(0, -h * .05, 1.12), offset: fall, easing: "cubic-bezier(.6,0,1,.7)"},
-    {transform: pos(to, sT * 1.45, rT), offset: land}, {transform: pos(to, sT * 1.4, rT, 16), offset: land + .012}, {transform: pos(to, sT * 1.36, rT, -10), offset: land + .028}, {transform: pos(to, sT * 1.32, rT, 6), offset: land + .046}, {transform: pos(to, sT * 1.28, rT, -3), offset: land + .062, easing: "cubic-bezier(.3,0,.2,1)"}, {transform: pos(to, sT, rT), offset: out}, {transform: pos(to, sT, rT)}]);
+    {transform: mid(j(), j(), .96), offset: away + .09, easing: "ease-in-out"}, {transform: mid(j(), j(), 1), offset: away + .18, easing: "ease-in-out"}, {transform: mid(0, -h * .06, 1.08), offset: top + .03, easing: "ease-in"}, {transform: mid(0, -h * .04, 1.16), offset: fall, easing: "cubic-bezier(.5,0,1,.7)"},
+    {transform: pos(to, sT * Z, rT), offset: land}, {transform: pos(to, sT * Z * .97, rT, 18), offset: land + .012}, {transform: pos(to, sT * Z * .985, rT, -11), offset: land + .028}, {transform: pos(to, sT * Z * .97, rT, 6), offset: land + .046}, {transform: pos(to, sT * Z * .975, rT), offset: land + .062}, {transform: pos(to, sT * Z, rT), offset: ret, easing: "cubic-bezier(.4,0,.2,1)"}, {transform: pos(to, sT, rT), offset: out}, {transform: pos(to, sT, rT)}]);
   const cd = add("tenCard", mv, w, h); cd.innerHTML = `<img class="ft" alt=""><img class="bk" alt=""><div class="lit"></div>`;
   const end = performance.now() + delay + D, put = (im, b) => { const u = imgSrc(c.no, b); im.src = u === BLANK ? textCard(c.no, b) : u; if (u === BLANK && performance.now() < end) setTimeout(() => put(im, b), 80); };  // 絵がまだ読めていなければ文字の札を出しておく
   put(cd.querySelector(".ft"), false); put(cd.querySelector(".bk"), true);
-  const rot = ([x, y, z]) => `perspective(900px) rotateX(${x.toFixed(1)}deg) rotateY(${y.toFixed(1)}deg) rotateZ(${z.toFixed(1)}deg)`, spin = tenSpin();
-  an(cd, hop, top, spin.map(a => ({transform: rot(a)})));
-  const lit = cd.querySelector(".lit"); an(lit, top + .02, top + .16, [{backgroundPosition: "160% 0", opacity: 1}, {backgroundPosition: "-60% 0", opacity: 1, offset: .95}, {backgroundPosition: "-60% 0", opacity: 0}]);
+  const rot = ([x, th, a]) => `perspective(900px) rotateX(${x.toFixed(1)}deg) rotateZ(${th.toFixed(1)}deg) rotateY(${a.toFixed(1)}deg) rotateZ(${(-th).toFixed(1)}deg)`, spin = tenSpin();
+  an(cd, hop, land, spin.map(a => ({transform: rot(a)})));
+  const lit = cd.querySelector(".lit"); an(lit, land + .05, land + .19, [{backgroundPosition: "160% 0", opacity: 1}, {backgroundPosition: "-60% 0", opacity: 1, offset: .95}, {backgroundPosition: "-60% 0", opacity: 0}]);
 
   // 着地：衝撃の光と輪はカードの下に
   const hit = mk("tenStage", wr); wr.insertBefore(hit, st); hit.style.left = to.x + "px"; hit.style.top = to.y + "px"; hit.style.setProperty("--c1", cB[0]); hit.style.setProperty("--c2", cB[1]);
-  const R = Math.max(220, to.w * 5);
+  const veil = mk("tenVeil", wr); wr.insertBefore(veil, hit); veil.style.setProperty("--x", to.x + "px"); veil.style.setProperty("--y", to.y + "px");  // まわりを少し暗くして、カードと文字を立てる
+  an(veil, land, out, [{opacity: 0}, {opacity: 1, offset: .12}, {opacity: 1, offset: .76}, {opacity: 0}]);
+  const R = Math.max(300, to.w * Z * 3.6), sp = add("bstSpikes", hit, to.w * Z * 2.6); sp.innerHTML = bstSpikes(cB[1]);
+  an(sp, land, land + .2, [{transform: "scale(.2)", opacity: 0}, {transform: "scale(1)", opacity: 1, offset: .12, easing: "ease-out"}, {transform: "scale(1.2) rotate(5deg)", opacity: .9, offset: .55}, {transform: "scale(1.35) rotate(8deg)", opacity: 0}]);
   an(add("bstImpact", hit, R), land, land + .13, [{transform: "scale(.25)", opacity: 0}, {transform: "scale(.35)", opacity: 1, offset: .03}, {transform: "scale(.8)", opacity: 1, offset: .25}, {transform: "scale(1.15)", opacity: 0}], "ease-out");
-  for (let i = 0; i < 2; i++) an(add("bstRing", hit, R), land + i * .025, land + .17 + i * .025, [{transform: "scale(.2)", opacity: 0}, {transform: "scale(.35)", opacity: 1, offset: .08}, {transform: `scale(${1.7 - i * .4})`, opacity: 0}], "ease-out");
+  for (let i = 0; i < 3; i++) an(add("bstRing", hit, R), land + i * .025, land + .17 + i * .025, [{transform: "scale(.2)", opacity: 0}, {transform: "scale(.35)", opacity: 1, offset: .08}, {transform: `scale(${1.7 - i * .4})`, opacity: 0}], "ease-out");
   uLater(t0 + D * land, () => { if (wr.isConnected) sparks({x: to.x, y: to.y}, cB[0], hy ? 40 : 24, 0, Math.max(120, to.w * (hy ? 3 : 2.2))); });
-  if (hy) { flashScreen(cB[1], delay + D * top, .35); flashScreen("#fff", delay + D * land, .3); }
+  if (hy) { flashScreen(cB[1], delay + D * land, .4); }
 
-  // 文字：頂点で「転醒」と転醒後の名前
-  const tx = mk("bstText", wr); tx.style.setProperty("--c1", cB[0]); Object.assign(tx.style, {left: X + "px", top: Y + h * .56 + 18 + "px"});
+  // 文字：叩き付けられてから「転醒」と転醒後の名前。カードのすぐ下に出し、画面の下にはみ出すなら上に出す
+  const tx = mk("bstText", wr); tx.style.setProperty("--c1", cB[0]); Object.assign(tx.style, {top: (() => { const half = (rT % 180 ? to.w : to.w * 1.4) * Z / 2, dn = to.y + half + 12; return dn + 84 < innerHeight ? dn : Math.max(8, to.y - half - 96); })() + "px"});
   let nm = ""; try { nm = Engine.face(c.no, "B").name; } catch (err) { nm = cardName(c); }
   tx.innerHTML = `<b>${mine ? "" : "<small>相手の</small>"}転醒</b><span>${esc(nm)}</span>`;
+  { const hw = Math.min(tx.offsetWidth / 2 + 16, innerWidth / 2); tx.style.left = Math.max(hw, Math.min(innerWidth - hw, to.x)) + "px"; }  // カードの真下。画面の端からははみ出さない
   const tr = z => `translateX(-50%) skewX(-8deg) scale(${z})`;
-  an(tx, top, fall + .04, [{transform: tr(2.2), opacity: 0, easing: "cubic-bezier(.2,.8,.2,1)"}, {transform: tr(1), opacity: 1, offset: .2}, {transform: tr(1), opacity: 1, offset: .85}, {transform: tr(.8), opacity: 0}]);
+  an(tx, land + .02, ret + .03, [{transform: tr(2.2), opacity: 0, easing: "cubic-bezier(.2,.8,.2,1)"}, {transform: tr(1), opacity: 1, offset: .2}, {transform: tr(1), opacity: 1, offset: .85}, {transform: tr(.8), opacity: 0}]);
   wr.animate([{opacity: 1}, {opacity: 1}], {duration: D, delay}).onfinish = () => wr.remove();
 }
 // 見本：?tenkai=demo で、転醒の演出を順に流す
