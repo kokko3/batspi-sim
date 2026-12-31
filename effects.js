@@ -5065,6 +5065,17 @@ function rokutenW5(f, abs) {
   for (const a of abs) walk(a.steps);
   return abs;
 }
+// 【連鎖】【六天連鎖】の条件の if に、画面のオーラ用の印 ren を付ける（engine.js renCols。2026-12-31 ユーザー「対象の色のシンボルがある時だけ、連鎖の色のオーラを」）
+//   ren："六"＝六天連鎖（自分のシンボルの色すべて）／"赤" "赤極" など＝連鎖の色の候補（見出しの色だけ。連鎖でない色の条件には付けない）
+function renMark(f, abs) {
+  const hd = [...String(f.effect || "").matchAll(/【(六天)?連鎖[:：]条件《([^》]*)》】/g)]; if (!abs || !hd.length) return abs;
+  const six = hd.some(m => m[1]), cols = hd.filter(m => !m[1]).map(m => m[2].replace("究極", "極").replace(/シンボル/g, "")).join("");
+  const of = c => !c ? "" : c.t === "and" ? of(c.a) || of(c.b) : six && ["sym_colors", "symcol_ge", "symcolors_ge"].includes(c.t) && c.who !== "op" ? "六"
+    : c.t === "sym_ge" ? (c.anyOf || [c.c]).filter(x => cols.includes(x)).join("") : "";
+  const walk = ss => { for (const t of ss || []) if (t && typeof t === "object") { if (t.op === "if") { const r = of(t.c); if (r) t.ren = r; } if (Array.isArray(t.steps)) walk(t.steps); } };
+  for (const a of abs) { walk(a.steps); walk(a.statics); }
+  return abs;
+}
 function altBurstW5(abs) {
   if (!abs) return abs;
   const main = abs.find(a => a.zone === "burst" && a.kind === "event" && a.burst), alts = abs.filter(a => (a.steps || []).some(t => t && t.k === "w5AltBurst"));
@@ -5157,7 +5168,7 @@ function parseFace(f) {
   SPLIT_ON = !!f.no && (isEra7(f.no) || isEra6(f.no) || isEra5(f.no) || /カウント|煌臨|魂状態|顕現|ミラージュ/.test(f.effect || ""));  // 連用形で分ける読み方は5期・6期だけ
   W1ON17 = !!f.no && /^(?:BS72|PB4[12])-/.test(f.no);  // 17期 W1
   W2ON18 = !!f.no && /^(?:BS7[67]|26R)/.test(f.no);  // 18期 W2
-  try { return firstAtk(godProp(effBan(banBattle(cutTexts(f, unstopF17(headDown17(fusedMarkF17(compose18(f, accelTemoto16(f, noDup16(f, lifeFreeMagic(f, compose17(f, altBurstW5(rokutenW5(f, qidouW3(openHandSrc(f, openMayX(braveSides(f, wuTrig(fusedLv(f, markBoth(parseFace0(f))))))))))))))))), f)))))); } finally { SPLIT_ON = false; W1ON17 = false; W2ON18 = false; }
+  try { return renMark(f, firstAtk(godProp(effBan(banBattle(cutTexts(f, unstopF17(headDown17(fusedMarkF17(compose18(f, accelTemoto16(f, noDup16(f, lifeFreeMagic(f, compose17(f, altBurstW5(rokutenW5(f, qidouW3(openHandSrc(f, openMayX(braveSides(f, wuTrig(fusedLv(f, markBoth(parseFace0(f))))))))))))))))), f))))))); } finally { SPLIT_ON = false; W1ON17 = false; W2ON18 = false; }
 }
 // 「このステップの最初に／次に可能ならアタックする」：mustAttack に first（ほかのスピリットより先にアタックする）の印を付ける。「このスピリットにアタックする」は des（この効果の元を指定する）も
 function firstAtk(abs) {

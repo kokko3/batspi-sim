@@ -2513,6 +2513,24 @@ Object.assign(OPSW1, {
   },
 });
 // ---------------------------------------------------------------- 表示用（伏せる）
+// 画面のオーラの色：連鎖は候補のうち自分のシンボルにある色（条件を無視して発揮したときは連鎖の色）、六天連鎖は自分のシンボルの色すべて
+function renCols(st, p, ren) {
+  if (ren === "六") return [...COLORS].filter(x => symColors(st, p).has(x)).join("");
+  const sy = fieldSymbols(st, p).map(x => x[0]); return [...ren].filter(x => sy.some(y => y.includes(x))).join("") || ren[0];
+}
+// 続けて発揮する（常時の）【連鎖】【六天連鎖】のうち、いま条件を満たしている色。無ければ ""
+function renStatic(st, p, c) {
+  if (!/連鎖[:：]/.test([face(c.no, c.side || "A"), ...bravesOf(c).map(braveFace)].map(f => f.effect || "").join())) return "";
+  return memoRoot(() => {
+    if (loseFx(c) || silenced(st, p, c)) return "";
+    let out = ""; const lv = level(st, p, c);
+    for (const ab of fieldAbs(c, st, p)) {
+      const ss = ab.statics || ab.steps || []; if ((ab.kind !== "static" && !ab.statics) || !ss.some(t => t.ren) || !lvOk(ab, lv) || !periodOk(st, p, c, kwPeriod(st, p, ab))) continue;
+      for (let i = 0; i < ss.length; i++) { const t = ss[i]; if (t.op === "jump") { i += t.n; continue; } if (t.op !== "if") continue; if (!condOk(st, p, t.c, c.uid)) i += t.skip; else if (t.ren) out += renCols(st, p, t.ren); }
+    }
+    return [...new Set(out)].join("");
+  });
+}
 function view(st, viewer) {
   const v = clone(st);
   v.viewer = viewer;
@@ -2529,6 +2547,7 @@ function view(st, viewer) {
       pl.peek = st.players[p].peek.filter(u => pool[u]).map(u => pool[u]);
     }
     // スピリット化していないネクサスは BP を出さない（bp: null）
+    pl.field.forEach((fc, i) => { const r = renStatic(st, p, st.players[p].field[i]); if (r) fc.ren = r; });  // 常時の【連鎖】のオーラ
     for (const fc of pl.field) { fc.lv = level(st, p, fc); fc.bp = face(fc.no, fc.side).kind === "nexus" && !hasFx(fc, "asSpirit") ? null : bp(st, p, fc); fc.total_cores = totalCores(st, p, fc); }
   }
   v.legal = legal(st, viewer);
@@ -8395,6 +8414,7 @@ function runAuto0(st, w) {
     if (s.op === "if" && s.c && s.c.t === "uhit" && steps.some(t => t.op === "hitOnceGame") && condOk(st, p, s.c, A.src, A)) { const U = st.usesT = st.usesT || {}, k = `${A.src}#hitOnceGame`;
       if (U[k]) { log(st, p, `${face(A.no, A.side).name}：このヒット効果はゲーム中に1回しか発揮しない（使用済み）`); A.pc += 1 + s.skip; continue; } U[k] = {turn: st.turn, n: 1}; }
     if (s.op === "if") { const okc = condOk(st, p, s.c, A.src, A); if (!okc && steps[A.pc - 1] && steps[A.pc - 1].op === "burstOpen" && !(steps[A.pc + s.skip] || {}).op?.startsWith("jump")) ctx.leadFail = true; if (okc && s.chain) { ctx.chain = s.chain; const cc = st.players[p].field.find(x => x.uid === A.src); if (cc) fireEvent(st, "chain", {owner: p, card: cc, by: p, color: s.chain}); }  // 5期【連鎖】が発揮した（出来事 chain。s.chain＝連鎖の色。BS23-027・033）
+      if (okc && s.ren) { const cs = [...renCols(st, p, s.ren)].filter(x => !(ctx.renFx || "").includes(x)).join(""); if (cs) { if (A.fxPending) effFx(st, A, ab, p); ctx.renFx = (ctx.renFx || "") + cs; fx(st, "chain", p, [{uid: A.src, no: A.no, side: A.side}], {cols: cs}); } }  // 【連鎖】【六天連鎖】が発揮した（画面のオーラ。同じ効果の中では1色1回）
       if (okc && !ctx.critFx && condHasT(s.c, "uhitCard")) { ctx.critFx = true; const hs = (ctx.uHits || []).map(h => ({uid: "", no: h.no, side: h.side})); fx(st, "ucrit", p, hs, {name: face(A.no, A.side).name}); log(st, p, `${face(A.no, A.side).name}：クリティカルヒット`); }  // 【クリティカルヒット】が発揮した（画面の演出。2026-12-21 ユーザー指示）
       A.pc += okc ? 1 : 1 + s.skip; if (!okc && !s.chain) ctx.did = false; continue; }  // 条件を満たさないなら、その中の効果は発揮されていない（「この効果発揮後」「ifdid」用。連鎖は別）
     if (s.op === "pickcolor") {  // 「色1色を指定できる」：次の手順の対象が持つ色を、多い順に候補にする

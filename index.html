@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.159</title>
+<title>バトスピシミュ v5.160</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -620,6 +620,17 @@ body.paying .prompt, body.paying #prompt { visibility:hidden; }
   #side:has(.chhead) { max-height:60dvh; }
   #prompt:has(.chhead) { max-height:none; overflow:visible; }
 }
+
+/* 【連鎖】【六天連鎖】のオーラ（2026-12-31）：絵は anim.js の renCls が焼く。動かすのは transform と opacity だけ（軽くするため） */
+.renFx { position:fixed; pointer-events:none; z-index:1; }
+.renFx img { width:100%; height:100%; object-fit:cover; border-radius:5px; display:block; }
+.ren { position:absolute; left:0; top:0; width:100%; height:100%; pointer-events:none; }
+.ren i, .renFx i { position:absolute; left:-30%; top:-55%; width:160%; height:175%; background-size:100% 100%; background-repeat:no-repeat; pointer-events:none; }
+.card.tapped .ren { left:50%; top:50%; width:var(--rw, 145.7%); height:68.7%; transform:translate(-50%,-50%) rotate(-90deg); }  /* 疲労状態でも炎は上へ */
+.ren i { opacity:.75; }
+.ren i + i { transform:scaleX(-1); opacity:.1; animation:renBreath 2.6s ease-in-out infinite alternate; }
+@keyframes renBreath { to { opacity:.85; transform:scale(-1.03,1.06); } }
+@media (prefers-reduced-motion: reduce) { .ren i + i { animation:none; opacity:.4; } }
 /* ---- バースト発動（anim.js の fxBurst。2026-12-31） */
 .bstFly { position:fixed; will-change:transform; }
 .bstFlip { position:absolute; inset:0; transform-style:preserve-3d; }
@@ -1028,6 +1039,8 @@ function animFx(s, layer, evs, base = 0) {
       t += 1000 + n * 60;
     } else if (e.k === "utrig") {  // Uトリガー：めくる→ヒットは撃ち抜いて砕く・ガードは灰色→結果の文字（2026-12-21 ユーザー指示）
       t += fxUtrig(layer, e, t, cw);
+    } else if (e.k === "chain") {
+      t += fxChain(layer, e, t, cw);
     } else if (e.k === "burst") {  // バースト発動：伏せたカードが跳ねて表になる（2026-12-31 ユーザー指示）
       t += fxBurst(layer, s, e, t);
     } else if (e.k === "ucrit") {
@@ -1305,6 +1318,7 @@ function fxWait(evs, base = 0) {  // カードの uid → 動かし始めを遅�
     if (e.k === "effect" || e.k === "magic") { t += efd(); continue; }
     if (e.k === "charge") { t += chgd() * .72; continue; }
     if (e.k === "step") { if (!window.skipStages && stepBand(e)) t += stepd(e); continue; }
+    if (e.k === "chain") { t += chaind(); continue; }
     if (e.k === "burst") { t += burstd(); continue; }
     if (t) for (const c of e.cards || []) if (w[c.uid] == null) w[c.uid] = t;
     if (handDisc(e)) t += discd(e); else if (e.k === "open") t += 1000 + e.cards.length * 60; else if (e.k === "draw") t += 120; else if (e.k === "move") t += 150; else if (e.k === "destroy" || e.k === "vanish") t += 80;
@@ -1328,6 +1342,63 @@ function fxEffect(layer, s, e, delay) {
   layer.appendChild(box);
   box.animate([{opacity: 0, transform: "translate(-50%,-50%) scaleY(.2)"}, {opacity: 1, transform: "translate(-50%,-50%) scaleY(1)", offset: .15},
     {opacity: 1, transform: "translate(-50%,-50%) scaleY(1)", offset: .82}, {opacity: 0, transform: "translate(-50%,-50%) scaleY(.6)"}], {duration: efd(), delay, easing: "ease-out", fill: "both"}).onfinish = () => box.remove();
+}
+// ---- 【連鎖】【六天連鎖】のオーラ（2026-12-31 ユーザー「連鎖の色のオーラを。闇の効果だから禍々しいイメージで」「品質は落とさず、めっちゃ軽く」）
+//   黒い煙と色の炎の絵を、色の組・向きごとに1回だけ canvas で焼いて CSS のクラスにし、使い回す。動かすのは transform と opacity だけ（毎コマの描き直し・filter・blur・box-shadow は使わない）
+//   発揮した瞬間：fxChain（エンジンの fx k:"chain"）／常時の連鎖：fc.ren がある間、カードに .ren を重ねる（renHtml。cardHtml から）
+const REN_COL = {赤: [255, 34, 22], 紫: [176, 48, 255], 緑: [30, 225, 90], 白: [214, 232, 255], 黄: [255, 200, 20], 青: [30, 116, 255], 神: [255, 226, 150], 極: [255, 110, 20]};
+const chaind = () => fastMode() ? 700 : 1400;
+const renMade = {};
+function renCls(cols, wide) {
+  const key = [...cols].map(c => "赤紫緑白黄青神極".indexOf(c)).filter(i => i >= 0).join("") + (wide ? "w" : "t"), cls = "renT" + key;
+  if (renMade[cls]) return cls;
+  renMade[cls] = 1;
+  const cw = wide ? 210 : 150, ch = wide ? 150 : 210, W = Math.round(cw * 1.6), H = Math.round(ch * 1.75), x0 = cw * .3, y0 = ch * .55;  // 絵の大きさはカードの幅1.6倍・高さ1.75倍（extra.css の .ren i と合わせる）。上に炎が伸びるぶん下寄せ
+  const cv = document.createElement("canvas"); cv.width = W; cv.height = H; const g = cv.getContext("2d", {willReadFrequently: true});
+  let sd = 7; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  const list = [...cols].map(c => REN_COL[c]).filter(Boolean), per = 2 * (cw + ch), dots = {};
+  const dot = c => dots[c] || (() => { const d = document.createElement("canvas"); d.width = d.height = 32; const q = d.getContext("2d"), r = q.createRadialGradient(16, 16, 0, 16, 16, 16); r.addColorStop(0, `rgba(${c},1)`); r.addColorStop(.45, `rgba(${c},.42)`); r.addColorStop(1, `rgba(${c},0)`); q.fillStyle = r; q.fillRect(0, 0, 32, 32); return dots[c] = d; })();
+  const at = d => (d %= per, d < cw ? [x0 + d, y0, 0, 1] : d < cw + ch ? [x0 + cw, y0 + d - cw, .8, .62] : d < 2 * cw + ch ? [x0 + cw - (d - cw - ch), y0 + ch, 0, .16] : [x0, y0 + ch - (d - 2 * cw - ch), -.8, .62]);  // 位置・外向き・上への伸び
+  const flame = (d, len, w, c, a) => {  // 炎の舌：縁の少し内側から出て、外へふくらんでから上へ流れ、うねりながら細くなる
+    const [x, y, nx, up] = at(d), ph = rnd() * 6.3, wv = 3 + rnd() * 5, lean = (rnd() - .5) * 14, im = dot(c), n = Math.max(8, Math.round(len / 4.2));
+    for (let k = 0; k < n; k++) { const u = k / n, r = Math.max(1.2, w * (1 - u) ** .8), out = nx * Math.sin(u * 2.2) * Math.min(20, len * .32);
+      g.globalAlpha = a * (1 - u) ** .7; g.drawImage(im, x + out - nx * 3 + lean * u * u + Math.sin(ph + u * 4.6) * wv * u - r, y + (up === 1 ? 5 : 0) + (up < .2 ? 3 : 0) - len * up * u - r, 2 * r, 2 * r); }
+  };
+  const colAt = d => list[Math.floor(d / per * list.length * (list.length > 1 && list.length < 4 ? 2 : 1)) % list.length], mix = (c, k, b) => c.map(v => Math.round(v * k + b)).join();
+  const long = () => 24 + 66 * rnd() ** 2.2;  // 短い炎に、ときどき長い舌
+  for (let i = 0; i < 60; i++) { const d = rnd() * per; flame(d, long() * 1.15, 17, i % 3 ? mix(colAt(d), .2, 4) : "5,0,10", .34); }  // 色のにじんだ黒い煙
+  g.globalCompositeOperation = "lighter";
+  for (let d = 0; d < per; d += 7) { const [x, y] = at(d), r = 15; g.globalAlpha = .2; g.drawImage(dot(mix(colAt(d), .8, 0)), x - r, y - r, 2 * r, 2 * r); }  // 縁の切れ目のない光
+  for (let i = 0; i < 80; i++) { const d = rnd() * per; flame(d, long(), 8.5, mix(colAt(d), .9, 0), .26); }
+  for (let i = 0; i < 44; i++) { const d = rnd() * per; flame(d, long() * .55, 4, mix(colAt(d), .55, 100), .3); }  // 芯の明るい炎
+  g.globalCompositeOperation = "source-over";
+  for (let i = 0; i < 34; i++) { const d = rnd() * per; flame(d, long() * .9, 4.5, "4,0,9", .42); }  // 炎を裂く黒い筋
+  g.lineJoin = "bevel";
+  for (let i = 0; i < 7; i++) {  // 縁を這う稲妻（黒い縁取り→色の芯）
+    let d = (i + rnd() * .8) / 7 * per; const c = colAt(d), pt = []; for (let k = 0; k < 7; k++) { const [x, y, nx, up] = at(d), o = 2 + rnd() * 15; pt.push([x + nx * o, y - (up === 1 ? o : up < .2 ? -o * .6 : 0)]); d += 6 + rnd() * 7; }
+    for (const [lw, cc, a] of [[4, "4,0,9", .55], [1.5, mix(c, .5, 127), .95]]) { g.globalAlpha = a; g.strokeStyle = `rgb(${cc})`; g.lineWidth = lw; g.beginPath(); pt.forEach((q, k) => k ? g.lineTo(...q) : g.moveTo(...q)); g.stroke(); }
+  }
+  g.globalAlpha = 1; g.globalCompositeOperation = "destination-out";  // カードの絵と数字が読めるよう、内側を抜く
+  for (let k = 0; k < 9; k++) { g.fillStyle = "rgba(0,0,0,.36)"; g.fillRect(x0 + k, y0 + k, cw - 2 * k, ch - 2 * k); }
+  cv.toBlob(b => { const fr = new FileReader(); fr.onload = () => { const st = document.createElement("style"); st.textContent = `.${cls}{background-image:url(${fr.result})}`; document.head.appendChild(st); }; fr.readAsDataURL(b); }, "image/webp", .85);  // 圧縮（時間の8割）は裏で行い、画面を止めない
+  return cls;
+}
+const renHtml = c => { if (!c.ren) return ""; const k = renCls(c.ren, c.state === "tapped"); return `<div class="ren"><i class="${k}"></i><i class="${k}"></i></div>`; };
+function fxChain(layer, e, delay, cw) {
+  const c = e.cards[0], dur = chaind(); if (!c || !e.cols) return 0;
+  if (delay > 0) { setTimeout(() => { if (V && V.step !== "lobby" && !$("#app").hidden) fxChain(flyLayer(), e, 0, cw); }, delay); return dur; }  // 位置は始まる時に測る（召喚で飛んでいる途中のカードを測らない）
+  const el = visEl(`#board [data-uid="${c.uid}"]`), im = el && (el.querySelector("img") || el), r = im && im.getBoundingClientRect();
+  const w = r ? r.width : Math.min(150, cw * 2), h = r ? r.height : w * 1.4, x = r ? r.left + w / 2 : innerWidth / 2, y = r ? r.top + h / 2 : innerHeight * .42;
+  const box = document.createElement("div"); box.className = "renFx"; Object.assign(box.style, {left: x - w / 2 + "px", top: y - h / 2 + "px", width: w + "px", height: h + "px"});
+  const k = renCls(e.cols, w > h);
+  box.innerHTML = (r ? "" : `<img src="${imgSrc(c.no, c.side === "B")}">`) + `<i class="${k}"></i><i class="${k}"></i><i class="${k}"></i>`;  // 盤面に無いカード（マジック・破壊されたカード）は真ん中に出す
+  layer.appendChild(box);
+  box.animate([{opacity: 0}, {opacity: 1, offset: .14}, {opacity: 1, offset: .74}, {opacity: 0}], {duration: dur, fill: "both"}).onfinish = () => box.remove();
+  const [a, b, d] = box.querySelectorAll("i"), o = {duration: dur, fill: "both", easing: "ease-out"};
+  a.animate([{transform: "scale(.8)"}, {transform: "scale(1.06)", offset: .18}, {transform: "scale(1)", offset: .4}, {transform: "scale(1.05,1.1)"}], o);
+  b.animate([0, 1, 2, 3, 4, 5, 6].map(i => ({opacity: i % 2 ? .95 : .3, transform: `scale(${i % 2 ? -1.04 : -1},${1 + i * .025}) translateY(${-i * .6}%)`})), o);
+  d.animate([{opacity: 0, transform: "scale(.95)"}, {opacity: .8, transform: "scale(1.02)", offset: .15}, {opacity: 0, transform: "scale(1.3,1.42) translateY(-5%)", offset: .7}, {opacity: 0, transform: "scale(1.3,1.42)"}], o);
+  return dur;
 }
 function cardName(c) { try { return Engine.face(c.no, c.side || "A").name; } catch (e) { return (cardCache[c.no] || {}).name || ""; } }
 
@@ -1487,6 +1558,12 @@ function confetti(win) {
   }
   if (win) { flashScreen("#fff6c0", 0, .6); shake(10, 0); }
 }
+// 見本：?ren=demo で【連鎖】のオーラを色ごとに流す（盤面に無いカードの見せ方。2026-12-31）
+async function renDemo() {
+  const L = flyLayer(); try { if (typeof loadFormat === "function") await loadFormat(FORMAT); } catch (e) {}
+  for (const cols of [..."赤紫緑白黄青", "赤青", "緑白", "赤紫緑", "赤紫緑白黄青"]) { fxChain(L, {cards: [{uid: "", no: Object.keys(Engine.cards())[0], side: "A"}], cols}, 0, 90); await new Promise(r => setTimeout(r, chaind() + 300)); }
+}
+setTimeout(() => { try { if (new URLSearchParams(location.search).get("ren")) renDemo().catch(e => console.warn("ren", e)); } catch (e) {} }, 1800);
 // 見本：ページの末尾に ?utrig=demo を付けて開くと、Uトリガーの演出を順に流す（ヒット・ガード・ダブルヒット・片方ガード・トリプル・クロス・クリティカル・トリガーカウンター。2026-12-21）
 async function utrigDemo() {
   const me = typeof ME !== "undefined" && ME ? ME : "p1", L = flyLayer(), C = (no, k) => ({uid: "", no, side: "A", k});
@@ -4423,7 +4500,7 @@ function cardHtml(c, pl) {
     extra = (c.brv ? `<img class="brv${posLr(c.brv)}" ${pl === V.players[ME] ? `data-brv="${c.uid}" data-bu="${c.brv.uid}" draggable="true"` : 'draggable="false"'} loading="lazy" src="${imgSrc(c.brv.no)}" alt="" title="合体しているブレイヴ">` : "") + (c.brv2 ? `<img class="brv brv2${posLr(c.brv2)}" ${pl === V.players[ME] ? `data-brv="${c.uid}" data-bu="${c.brv2.uid}" draggable="true"` : 'draggable="false"'} loading="lazy" src="${imgSrc(c.brv2.no)}" alt="" title="合体しているブレイヴ（2つ目）">` : "") + lrTag(c, c.brv, pl, "") + lrTag(c, c.brv2, pl, " lr2") + `<span class="cores">${pl.soul === c.uid && !c.cores ? "" : c.cores}${pl.soul === c.uid ? '<i class="sbadge" title="ソウルコア">' + (c.cores ? "+S" : "S") + '</i>' : ""}</span><span class="badge">Lv${c.lv}${c.bp != null ? " BP" + c.bp : ""}${c.brv ? " 合体" : ""}</span>`;
   }
   const dzA = pl ? dz(pl === V.players.p1 ? "p1" : "p2", c.uid) : "";
-  return `<div class="${cls.join(" ")}" data-uid="${c.uid}" ${dzA} onclick="pick('${c.uid}')"><img draggable="false" src="${img}" alt="">${extra}</div>`;
+  return `<div class="${cls.join(" ")}" data-uid="${c.uid}" ${dzA} onclick="pick('${c.uid}')"><img draggable="false" src="${img}" alt="">${renHtml(c)}${extra}</div>`;
 }
 const posLr = b => b && b.lr ? (b.lr === "R" ? " posR" : " posL") : "";
 // 左右合体（異魔神ブレイヴ）の「右」「左」の札。自分のメインステップなら押して付け替える
