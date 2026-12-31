@@ -5157,7 +5157,17 @@ function parseFace(f) {
   SPLIT_ON = !!f.no && (isEra7(f.no) || isEra6(f.no) || isEra5(f.no) || /カウント|煌臨|魂状態|顕現|ミラージュ/.test(f.effect || ""));  // 連用形で分ける読み方は5期・6期だけ
   W1ON17 = !!f.no && /^(?:BS72|PB4[12])-/.test(f.no);  // 17期 W1
   W2ON18 = !!f.no && /^(?:BS7[67]|26R)/.test(f.no);  // 18期 W2
-  try { return godProp(effBan(banBattle(cutTexts(f, unstopF17(headDown17(fusedMarkF17(compose18(f, accelTemoto16(f, noDup16(f, lifeFreeMagic(f, compose17(f, altBurstW5(rokutenW5(f, qidouW3(openHandSrc(f, openMayX(braveSides(f, wuTrig(fusedLv(f, markBoth(parseFace0(f))))))))))))))))), f))))); } finally { SPLIT_ON = false; W1ON17 = false; W2ON18 = false; }
+  try { return firstAtk(godProp(effBan(banBattle(cutTexts(f, unstopF17(headDown17(fusedMarkF17(compose18(f, accelTemoto16(f, noDup16(f, lifeFreeMagic(f, compose17(f, altBurstW5(rokutenW5(f, qidouW3(openHandSrc(f, openMayX(braveSides(f, wuTrig(fusedLv(f, markBoth(parseFace0(f))))))))))))))))), f)))))); } finally { SPLIT_ON = false; W1ON17 = false; W2ON18 = false; }
+}
+// 「このステップの最初に／次に可能ならアタックする」：mustAttack に first（ほかのスピリットより先にアタックする）の印を付ける。「このスピリットにアタックする」は des（この効果の元を指定する）も
+function firstAtk(abs) {
+  for (const a of abs || []) {
+    const m = (a.text || a.line || "").match(/(ステップの最初に|次に)、?(?:可能なら(?:ば)?|必ず)[^。]*?アタック(?:する|し|\/|させ)|可能ならこのステップの最初にアタックし/); if (!m) continue;
+    const step = m[1] !== "次に", des = /このスピリットにアタック/.test(m[0]);
+    const walk = v => { if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === "object") { if (v.op === "flag" && v.k === "mustAttack" && v.tgt === "sel") { v.first = true; if (step && v.dur === "turn") v.dur = "step"; if (des) v.des = true; } for (const k in v) walk(v[k]); } };
+    walk(a.steps);
+  }
+  return abs;
 }
 // 【アクセル】は使ったあと手元に置く。この手順が無い定義（後から足した弾の書き方）には足す。無いと手札に裏のまま残り、【アクセル】を縛る効果も掛からない
 function accelTemoto16(f, abs) {
@@ -5399,7 +5409,7 @@ function sentence7(x) {
   if (/^(自分|お互い)のライフは、ターンごとに、相手の(?:⟦[両極]⟧)?スピリット1体から1までしか減らされない$/.test(x)) return [{op: "flag", tgt: "rule", who: /^自分/.test(x) ? "me" : "both", k: "lifePerSpirit", f: {}, dur: "static"}];
   if (/^相手は、最もBPの高い相手のスピリットでしかブロックできない$/.test(x)) return [{op: "flag", tgt: "rule", who: "op", k: "blockOnlyF", f: {bpTop: true}, dur: "static"}];  // 7期 BS34-071
   if ((m = x.match(/^相手は、(アタックしている自分のスピリットと同じコストの|(.*?))(⟦[両極]⟧)?スピリットでしかブロックできない$/))) { const f = m[2] != null ? parseDesc(m[2].replace(/(^|の)相手の$/, "$1") + (m[3] || "")) : Object.assign({costEqAtk: true}, m[3] ? {spu: true} : {}); return f && [{op: "flag", tgt: "rule", who: "op", k: "blockOnlyF", f, dur: "static"}]; }  // 部品 blockOnlyF（engine.js blockOnlyOk）
-  if ((m = x.match(/^(.*?)相手の(⟦[両極]⟧)?スピリットすべては、可能ならこのスピリットにアタックしなければならない$/))) { const f = parseDesc(m[1] + (m[2] || "")); return f && [{op: "flag", tgt: "self", k: "forceDesignate", f, dur: "static"}]; }  // 既存の forceDesignate
+  if ((m = x.match(/^(.*?)相手の(⟦[両極]⟧)?スピリットすべては、可能ならこのスピリットにアタックしなければならない$/))) { const f = parseDesc(m[1] + (m[2] || "")); return f && [{op: "flag", tgt: "self", k: "forceDesignate", f, must: true, dur: "static"}]; }  // 既存の forceDesignate
   if ((m = x.match(/^この効果でバーストを破棄した(?:とき|時)、(.+)$/))) { const r = sentence(m[1]); return r && !r.some(t => t.op === "note") ? [{op: "ifdid"}].concat(r) : null; }
   if (/^⟦両⟧スピリット\/相手のネクサス1つを指定する$/.test(x)) return [{op: "sel", who: "op", type: "both", n: 1, upto: false, chooser: "me", f: {spu: true}}];
   if ((m = x.match(/^ボイドからコア1個ずつを(.*?)自分の(.*?)スピリット(\d+)体に置く$/))) { const f = parseDesc(m[1] + m[2]); return f && [{op: "sel", who: "me", type: "spirit", n: +m[3], upto: false, chooser: "me", f}, {op: "addcore", from: "void", n: 1, to: "sel"}]; }

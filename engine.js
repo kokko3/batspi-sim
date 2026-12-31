@@ -2543,7 +2543,7 @@ function view(st, viewer) {
 
 // ---------------------------------------------------------------- 手番
 function prompt(st, p, kind, kw = {}) {
-  if (kind === "attack" && st.attackNowW4 && st.attackNowW4.p === p && st.attackNowW4.turn === st.turn && st.step === "attack" && !st.battle) { const u = st.attackNowW4.uid; delete st.attackNowW4; st.prompt = {player: p, kind}; try { actAttack(st, p, {card: u}); const fc = st.players[p].field.find(x => x.uid === u); if (fc) (fc.fx = fc.fx || []).push({k: "unblockable", v: true, dur: "battle", by: p}); return; } catch (e) { log(st, p, "ただちにアタックできなかった：" + e.message); } }  // 11期 W4 attackNowW4（BSC35-A018）
+  if (kind === "attack" && st.attackNowW4 && st.attackNowW4.p === p && st.attackNowW4.turn === st.turn && st.step === "attack" && !st.battle) { const u = st.attackNowW4.uid; delete st.attackNowW4; st.prompt = {player: p, kind}; try { actAttack(st, p, {card: u}, true); const fc = st.players[p].field.find(x => x.uid === u); if (fc) (fc.fx = fc.fx || []).push({k: "unblockable", v: true, dur: "battle", by: p}); return; } catch (e) { log(st, p, "ただちにアタックできなかった：" + e.message); } }  // 11期 W4 attackNowW4（BSC35-A018）
   if (kind === "attack" && st.charmR11 && st.charmR11.turn === st.turn && st.charmR11.p === p && st.step === "attack" && !st.battle) { st.prompt = {player: p, kind}; if (charmAttackR11(st, p)) return; }
   if (kind === "attack" && attackEnded(st) && st.step === "attack" && !st.battle) { log(st, p, "効果でアタックステップを終了"); return runSteps(st, "main2"); }  // 1期 サイレントウォール・妖機妃ソール
   st.prompt = Object.assign({player: p, kind}, kw);
@@ -4909,8 +4909,16 @@ function actEffect(st, p, a) {  // 自分の手番で、カードの効果を手
 }
 // 「アタックできるとき、必ずアタックする」：アタックできる状態のまま残っていれば、アタックステップを終了できない（2026-12-08 ユーザー指示。場を離れれば効力なし）
 // 14期 W6（CB26-059）：このスピリットの BP 以下の相手のスピリットは、可能ならこのスピリットを指定してアタックする（forceDesignate の bpLeSelfN14W6）
-const mustN14W6 = (st, p, fc) => st.step === "attack" && st.active === p && st.players[other(p)].field.some(c => staticActive(st, other(p), c).some(([s]) => s.op === "flag" && s.k === "forceDesignate" && s.bpLeSelfN14W6 && s.must && bp(st, p, fc) <= bp(st, other(p), c)));
-function mustAttackers(st, p) { const once = st.step === "attack" && ruleFlags(st, p, "mustAttackOnce").length > 0 && !(st.atk && st.atk.turn === st.turn && st.atk[p] > 0); return st.players[p].field.filter(fc => (once || hasState(st, p, fc, "mustAttack") || mustN14W6(st, p, fc)) && canAttack(st, p, fc)); }  // 部品 mustAttackOnce（常時 tgt rule）：可能ならターンに1回以上アタックする（4期 BS18-029）
+const mustN14W6 = (st, p, fc) => st.step === "attack" && st.active === p && st.players[other(p)].field.some(c => staticActive(st, other(p), c).some(([s]) => s.op === "flag" && s.k === "forceDesignate" && s.must && cardOk(st, p, fc, face(fc.no, fc.side || "A"), s.f || {}, true) && (!s.bpLeSelfN14W6 || bp(st, p, fc) <= bp(st, other(p), c))));  // must：BP の絞り（f）だけのものも同じ（BS31-048 ほか。公式 Q5305・Q5307）
+// 「このステップの最初に／次に可能ならアタックする」（fx mustAttack の first）：指定されたスピリットがアタックできる間は、ほかのスピリットでアタックできない（公式 Q2521・Q22438・Q20924・Q13459・Q26049）
+// des：「このスピリットにアタックする」の相手。その相手が場にいなければ効力なし。印は、本人がアタックするか、（本人がアタックできず）ほかのスピリットがアタックした時に消える
+const fuseHostUid = (st, p, u) => { const h = st.players[p].field.find(x => x.uid === u || [x.brv, x.brv2].some(b => b && b.uid === u)); return h ? h.uid : u; };
+const firstAtkLive = (st, p, x) => x.k === "mustAttack" && (!x.des || st.players[other(p)].field.some(y => y.uid === x.des));
+const firstAtkFx = (st, p, fc) => (fc.fx || []).find(x => x.first && firstAtkLive(st, p, x));
+function firstAttackers(st, p) { return st.step === "attack" && st.active === p ? st.players[p].field.filter(fc => firstAtkFx(st, p, fc) && canAttackAny(st, p, fc)) : []; }
+function clearFirstAtk(st, p, attackers) { const own = attackers.some(fc => firstAtkFx(st, p, fc)); for (const fc of own ? attackers : st.players[p].field) if (fc.fx) fc.fx = fc.fx.filter(x => !x.first); }
+const mustState = (st, p, fc) => { const l = fxOf(fc, "mustAttack"); return l.some(x => firstAtkLive(st, p, x)) || (l.length ? staticActive(st, p, fc).some(([s]) => s.op === "flag" && s.k === "mustAttack" && s.tgt !== "all") || groupFlags(st, p, fc, "mustAttack").length > 0 : hasState(st, p, fc, "mustAttack")); };
+function mustAttackers(st, p) { const once = st.step === "attack" && ruleFlags(st, p, "mustAttackOnce").length > 0 && !(st.atk && st.atk.turn === st.turn && st.atk[p] > 0); return st.players[p].field.filter(fc => (once || mustState(st, p, fc) || mustN14W6(st, p, fc)) && canAttack(st, p, fc)); }  // 部品 mustAttackOnce（常時 tgt rule）：可能ならターンに1回以上アタックする（4期 BS18-029）
 function actEndStep(st, p) {
   const s = st.step;
   if (s === "main" && st.active === p && fireMainEndN18W4(st, p)) { setAfter(st, {then: "step18w4", step: s}); if (!nextWindow(st)) windowsDone(st); return; }  // 18期 W4：メインステップ終了時
@@ -4926,9 +4934,10 @@ const fights = fc => canFight(face(fc.no, fc.side)) || hasFx(fc, "asSpirit");
 const isSpK = k => k === "spirit" || k === "token";  // トークンスピリットもスピリット（2026-12-08）
 const canFight = f => ["spirit", "token", "ultimate"].includes(f.kind) && !f.category.includes("ネクサス");
 const isUnitK = k => isSpK(k) || k === "ultimate";  // 6期：スピリットかアルティメット（アタック・ブロック・Lv・コアなど、場で戦うカードの決まり）
-function actAttack(st, p, a) {
+function actAttack(st, p, a, byFx) {
   const fc = fieldCard(st, p, a.card), f = face(fc.no, fc.side);
   if (!fights(fc)) err("アタックできるのはスピリットだけ [3-2-3]");
+  if (!byFx && !reAtkNow(st, p)) { const fs = firstAttackers(st, p); if (fs.length && !fs.includes(fc)) err(`先に ${fs.map(cnameFc).join("・")} でアタックしなければならない（効果で、可能なら最初にアタックする）`); }
   const ra = reAtkNow(st, p); if (ra && ra.uid !== fc.uid) err("続けてもう1回アタックできるスピリットのアタックの途中（ほかのスピリットではアタックできない）"); if (ra) delete st.reAtk;
   const taW2 = tappedAtkT2(st, p, fc); if (fc.state !== "up" && !ra && !taW2) err("回復状態のスピリットでアタックする [8-1-1-1]");
   if (noAttackNow(st, p, fc)) err("このスピリットは効果でアタックできない");
@@ -4954,8 +4963,9 @@ function actAttack(st, p, a) {
   else fc.state = taW2 || heavyAsTapN16(st) ? "heavy" : "tapped";
   st.battleSeq = (st.battleSeq || 0) + 1;
   st.battle = {player: p, attacker: fc.uid, blocker: null, gone: []};
-  if (fc.forceDesW3 && fc.forceDesW3.turn === st.turn) { const u = fc.forceDesW3.uid; delete fc.forceDesW3; if (st.players[other(p)].field.some(x => x.uid === u)) st.battle.designated = u; }  // 13期 W3 forceAtkDesW3
+  { const x = firstAtkFx(st, p, fc); if (x && x.des) { st.battle.designated = x.des; log(st, p, `効果で、${cnameFc(st.players[other(p)].field.find(y => y.uid === x.des))} を指定してアタックする`); } }
   const coFc = co.map(u => st.players[p].field.find(x => x.uid === u));
+  clearFirstAtk(st, p, [fc, ...coFc]);
   if (coFc.length) { st.battle.co = co; for (const x of coFc) { if (!(hasState(st, p, x, "noTapAtk") || (atkFirst && hasState(st, p, x, "noTapAtkFirst")))) x.state = "tapped"; log(st, p, `${cnameFc(x)}（BP${bp(st, p, x)}）も同時にアタック`); } }
   for (const c of st.players[other(p)].field) if (!st.battle.designated && fights(c)) for (const [s] of staticActive(st, other(p), c)) if (s.op === "flag" && s.k === "forceDesignate" && cardOk(st, p, fc, f, s.f || {}, true) && (!s.bpLeSelfN14W6 || bp(st, p, fc) <= bp(st, other(p), c))) { st.battle.designated = c.uid; log(st, p, `相手の効果で、${cnameFc(c)} を指定してアタックする`); break; }  // 部品 forceDesignate（常時 tgt self）：f に合う相手のスピリットは、このスピリットを指定してアタックしなければならない（4期 BS18-035）
   log(st, p, `${f.name}（BP${bp(st, p, fc)}）でアタック`);
@@ -5244,7 +5254,8 @@ function noAttackNow(st, p, fc) {
 function godBrave(st, p, fc) { if (!st || !p || !fc) return false; const f = face(fc.no, fc.side || "A"); if (!f.brave || !(f.families || []).includes("異魔神") || !st.players[p].field.includes(fc) || totalCores(st, p, fc) < 1 || godBrave.busy) return false; godBrave.busy = true; try { return ruleFlags(st, p, "godBrave").length > 0; } finally { godBrave.busy = false; } }
 function reAtkNow(st, p) { return st.reAtk && st.reAtk.turn === st.turn && st.reAtk.p === p ? st.reAtk : null; }  // 9期 担当 K：「バトル終了後、続けてもう1回だけアタックできる」（BS40-RV002。公式Q&A：疲労状態でもアタックでき、ほかのアタックを挟めない）
 const tapOtherOk13 = (st, p, fc) => hasState(st, p, fc, "tapOtherAtk13") && st.players[p].field.some(x => x.uid !== fc.uid && x.state === "up" && isSpK(face(x.no, x.side || "A").kind));
-function canAttack(st, p, fc) { const ra = reAtkNow(st, p); if (ra) return fc.uid === ra.uid && canAttack0(st, p, Object.assign({}, fc, {state: "up"})); return canAttack0(st, p, fc); }
+function canAttack(st, p, fc) { if (!canAttackAny(st, p, fc)) return false; if (reAtkNow(st, p)) return true; const fs = firstAttackers(st, p); return !fs.length || fs.some(x => x.uid === fc.uid); }  // 「最初にアタックする」ものがいる間は、それだけがアタックできる
+function canAttackAny(st, p, fc) { const ra = reAtkNow(st, p); if (ra) return fc.uid === ra.uid && canAttack0(st, p, Object.assign({}, fc, {state: "up"})); return canAttack0(st, p, fc); }
 function tappedAtkT2(st, p, fc) { return fc.state === "tapped" && st.active === p && hasState(st, p, fc, "tappedAtkT2"); }
 function canAttack0(st, p, fc) { return !(ruleFlags(st, p, "n17BounceTax").length && st.players[p].field.filter(x => isSpK(face(x.no, x.side || "A").kind)).length < 2) && (fc.state === "up" || tappedAtkT2(st, p, fc) || tapOtherOk13(st, p, fc)) && (!face(fc.no, fc.side).braveNoFight || (fc.godAtk !== st.turn && godBrave(st, p, fc))) && !atkLimited(st, p, fc) && fights(fc) && !noAttackNow(st, p, fc) && !(fc.manualCore === st.turn && hasState(st, p, fc, "noAtkAfterManual")) && st.players[p].cores.reserve >= stateVal(st, p, fc, "atkTax") && (fc.cores || 0) >= stateVal(st, p, fc, "atkSelfCore") + stateVal(st, p, fc, "atkSelfVoid") && st.players[p].hand.length >= stateVal(st, p, fc, "atkHandTaxW4");; }
 function blockers(st) {
@@ -5517,7 +5528,7 @@ function groupAtkR11(st, p, fc) {
     const ok = x => cardOk(st, p, x, face(x.no, x.side), {fam: v.fam || ["殻人"]}, true) && symsOf(x, st).length <= (v.symMax || 2) && (!v.teamT4 || (teamsOf(face(x.no, x.side || "A")).length > 0 && !x.brv && (x.uid === fc.uid || face(x.no, x.side || "A").name !== face(fc.no, fc.side || "A").name))) && (!v.nameN15SD || face(x.no, x.side || "A").name.includes(v.nameN15SD)) && (!v.sameCostN15SD || (face(x.no, x.side || "A").cost || 0) === (face(fc.no, fc.side || "A").cost || 0));  // teamT4：12期 W4（CB14-060：チームを持つ合体していない別名の2体）
     if (!ok(fc)) continue;
     const nm = x => face(x.no, x.side || "A").name, pair = x => !v.pairNames || v.pairNames.some((a, i) => nm(fc).includes(a) && v.pairNames.some((b, k) => i !== k && nm(x).includes(b)));  // pairNames：14期（CB24-CX01「リバイ」/「バイス」1体ずつ）
-    const ids = st.players[p].field.filter(x => x.uid !== fc.uid && ok(x) && pair(x) && canAttack(st, p, x) && (!v.teamT4 || teamsOf(face(x.no, x.side || "A")).some(t => teamsOf(face(fc.no, fc.side || "A")).includes(t)))).map(x => x.uid);
+    const ids = st.players[p].field.filter(x => x.uid !== fc.uid && ok(x) && pair(x) && canAttackAny(st, p, x) && (!v.teamT4 || teamsOf(face(x.no, x.side || "A")).some(t => teamsOf(face(fc.no, fc.side || "A")).includes(t)))).map(x => x.uid);
     if (ids.length) return {max: ruleFlags(st, p, "groupAtk3R11").length ? 3 : 2, ids};
   }
   return null;
@@ -9931,7 +9942,7 @@ function execStepF17(st, p, s, A) {
         if (s.selF && !cardOk(st, who, fc, face(fc.no, fc.side), s.selF, true)) continue;  // selF：対象のうち合うものだけ（2期 キャバルリー）
         const dur = s.dur === "static" ? (st.battle ? "battle" : "step") :  // 期間の書かれていない効果は、その『〇〇時』の間だけ（バトル中ならバトル終了まで、ほかはそのステップの終わりまで。2026-12-15 ユーザー判断）
            s.dur === "battle" && !st.battle ? "turn" : s.dur;  // 誘発で付く「このスピリットは〜」はそのバトル中
-        (fc.fx = fc.fx || []).push({k: s.k, v: s.k === "symLose" || s.v === "$color" ? ctx.color : s.v === "$colors" ? [ctx.color, ctx.color2].filter(Boolean) : s.k === "unblockBy" ? (s.by && s.by.costMaxSelfW3 ? {costMax: (() => { const me = st.players[p].field.find(x => x.uid === A.src); return me ? curCost(st, p, me) : 0; })()} : s.by && s.by.costMaxU ? {costMax: ctx.uCost || 0} : s.by) : s.v, dur, by: p, ...(s.kws ? {kws: s.kws} : {}), ...(s.opOnly ? {opOnly: true} : {}), ...(s.kinds ? {kinds: s.kinds} : {}), ...(s.k === "noUntapGameW2" ? {srcNo: A.no, srcSide: A.side} : {})});  // opOnly：相手の効果でだけ（9期 担当 K。noFxDestroy が見る）  /* 9期 W1：armor の kinds を fx にも残す（BS41-093） */  // noUntapGameW2：効果の元（9期 W2）
+        (fc.fx = fc.fx || []).push({k: s.k, v: s.k === "symLose" || s.v === "$color" ? ctx.color : s.v === "$colors" ? [ctx.color, ctx.color2].filter(Boolean) : s.k === "unblockBy" ? (s.by && s.by.costMaxSelfW3 ? {costMax: (() => { const me = st.players[p].field.find(x => x.uid === A.src); return me ? curCost(st, p, me) : 0; })()} : s.by && s.by.costMaxU ? {costMax: ctx.uCost || 0} : s.by) : s.v, dur, by: p, ...(s.first ? {first: true} : {}), ...(s.des ? {des: fuseHostUid(st, p, A.src)} : {}), ...(s.kws ? {kws: s.kws} : {}), ...(s.opOnly ? {opOnly: true} : {}), ...(s.kinds ? {kinds: s.kinds} : {}), ...(s.k === "noUntapGameW2" ? {srcNo: A.no, srcSide: A.side} : {})});  // opOnly：相手の効果でだけ（9期 担当 K。noFxDestroy が見る）  /* 9期 W1：armor の kinds を fx にも残す（BS41-093） */  // noUntapGameW2：効果の元（9期 W2）
         log(st, who, `${cnameFc(fc)}：${FX_JA[s.k] || s.k}${s.k === "sym" ? s.v : s.k === "lvAs" ? s.v : ""}（${s.dur === "battle" ? "このバトル中" : s.dur === "game" ? "このゲーム中" : "このターン中"}）`); n++;
       }
       ctx.did = n > 0; break;
@@ -11741,7 +11752,7 @@ const funsai = k === "lv";      if (k === "lv") { const me = st.players[p].field
     }
     case "forceAtkDesW3": {  // 13期 W3：このスピリットは次のアタックで、選んだスピリットに可能ならアタックする（指定アタック）
       const me = st.players[p].field.find(x => x.uid === A.src), u = ctx.sel[0];
-      if (me && u) { me.forceDesW3 = {turn: st.turn, uid: u}; (me.fx = me.fx || []).push({k: "mustAttack", turn: st.turn, dur: "turn"}); ctx.did = true; log(st, p, `${cnameFc(me)} はこのステップの最初に指定アタックする`); }
+      if (me && u) { (me.fx = me.fx || []).push({k: "mustAttack", first: true, des: u, dur: "step"}); ctx.did = true; log(st, p, `${cnameFc(me)} はこのステップの最初に指定アタックする`); }
       break;
     }
     case "designate": {
@@ -12615,7 +12626,7 @@ function actActivate(st, p, a) {
   const k = st.prompt.kind;
   if (k === "main" && !(ab.act.includes("メイン") || ab.act.includes("フラッシュ"))) err("メインステップで使える起動効果ではない");
   if (k === "attack" && !ab.act.includes("アタック")) err("アタックするかわりに使える起動効果ではない");
-  if (k === "attack" && ab.steps && ab.steps.some(s => s.op === "act" && s.tgt === "self" && s.pre) && !canAttack(st, p, fc)) err("アタックできるスピリットだけ（アタックするかわりに使う）");
+  if (k === "attack" && ab.steps && ab.steps.some(s => s.op === "act" && s.tgt === "self" && s.pre) && !canAttackAny(st, p, fc)) err("アタックできるスピリットだけ（アタックするかわりに使う）");
   if (k === "flash" && !ab.act.includes("フラッシュ")) err("フラッシュタイミングで使えるのは【起動：フラッシュ】だけ");
   if (k === "flash" && flashBanned(st, p, "act")) err("このバトル中は、相手の効果でフラッシュタイミングの効果を使えない");
   if (!inHand && !inTrash && z !== "soul" && !lvOk(ab, level(st, p, fc))) err(`Lv${ab.lv.join("/")}のときだけ使える`);
@@ -14571,7 +14582,7 @@ Object.assign(OPSW1, {
     const q = other(p), ol = st.players[q], L = ol.hand.filter(c => !c.temoto && ["spirit", "ultimate"].includes(face(c.no, c.side || "A").kind) && face(c.no, c.side || "A").cost >= 5); ctx.did = false; (ol.revealed = ol.revealed || []).push(...ol.hand.map(c => c.uid)); if (!L.length) { log(st, p, "相手の手札に対象がない"); return; }
     const a = choiceW1(st, p, A, {reason: "相手の手札から召喚するカードを選ぶ", cands: L.map(c => c.uid), cards: handCardsW1(L), n: 1, upto: false, goal: "harm"}); if (a === "wait") return a; if (!a.length) return;
     const A2 = Object.assign({}, A, {src: a[0], ctx: {sel: [a[0]]}}); execStep(st, q, {op: "summon", tgt: "sel", how: "召喚", free: true, noTrig: true}, A2);
-    const fc = ol.field.find(x => x.uid === a[0]); if (fc) { (fc.fx = fc.fx || []).push({k: "mustAttack", turn: st.turn, dur: "turn"}); ctx.did = true; }
+    const fc = ol.field.find(x => x.uid === a[0]); if (fc) { (fc.fx = fc.fx || []).push({k: "mustAttack", first: true, dur: "turn"}); ctx.did = true; }
   },
 });
 // 【幻魂】のマジックの効果は、このターン相手の効果では防げない（BS66-X12）
