@@ -5169,7 +5169,71 @@ function parseFace(f) {
   SPLIT_ON = !!f.no && (isEra7(f.no) || isEra6(f.no) || isEra5(f.no) || /カウント|煌臨|魂状態|顕現|ミラージュ/.test(f.effect || ""));  // 連用形で分ける読み方は5期・6期だけ
   W1ON17 = !!f.no && /^(?:BS72|PB4[12])-/.test(f.no);  // 17期 W1
   W2ON18 = !!f.no && /^(?:BS7[67]|26R)/.test(f.no);  // 18期 W2
-  try { return renMark(f, firstAtk(godProp(effBan(banBattle(cutTexts(f, unstopF17(headDown17(fusedMarkF17(compose18(f, accelTemoto16(f, noDup16(f, lifeFreeMagic(f, compose17(f, altBurstW5(rokutenW5(f, qidouW3(openHandSrc(f, openMayX(braveSides(f, wuTrig(fusedLv(f, markBoth(parseFace0(f))))))))))))))))), f))))))); } finally { SPLIT_ON = false; W1ON17 = false; W2ON18 = false; }
+  try { return turnOnceT1(f, renMark(f, firstAtk(godProp(effBan(banBattle(cutTexts(f, unstopF17(headDown17(fusedMarkF17(compose18(f, accelTemoto16(f, noDup16(f, lifeFreeMagic(f, compose17(f, altBurstW5(rokutenW5(f, qidouW3(openHandSrc(f, openMayX(braveSides(f, wuTrig(fusedLv(f, markBoth(parseFace0(f))))))))))))))))), f)))))))); } finally { SPLIT_ON = false; W1ON17 = false; W2ON18 = false; }
+}
+// 「ターンに1回」の付け忘れを、最後にまとめて補う（2026-12-31 ユーザー報告「BS74-X08 にターン1が付いていない。これ系多い」）。
+// カードごとの定義で手順を書き直すと、文頭の「ターンに1回、」「〔ターンに1回：同名〕」が落ちやすい。文にあって once も回数の制御も無いものに付ける
+//  1. 文頭にあるもの：起動・マジックは once。誘発は、断ったら使ったことにしない形（uses_lt・useMark）にできればそうし、できなければ once
+//  2. 文の途中の一部だけのもの：T1PART に、カードごとにその部分だけを囲む
+//  3. stayRule（フィールドに残す）：once は「残る側のスピリットごと」なので、効果を持つカードごと（onceSrcN16）か、同時に離れた分をまとめて1回（onceBatchPrW6）に直す
+//  4. onOpened（デッキからオープンされたこのカードは）：onceOpenT1（engine.js が同名で数える）
+const T1_CTRL = /uses_lt|once_turn|OnceName|turnKey|onceNm|n16NameUnused|keyFreeNm|earlyOnce|"once/;
+const T1_HEAD = /^(?:\[[^\]]*\]|【[^】]*】|《[^》]*》|『[^』]*』|〔(?!ターンに1回)[^〕]*〕|コスト\d+[赤紫緑白黄青◇]*|\/|■)*(〔ターンに1回：同名〕|ターンに1回、)/;
+// 同じ文から作った別の効果で、ターン1の外にあるもの（「さらに／このスピリットが相手のライフを減らした時」など）
+const T1_SKIP = new Set(["BS64-065", "BS68-080", "BSC50-036", "CB13-068", "CB23-061", "BS70-X01"]);
+// steps の i 番目の前に add を入れる。前にある skip・skipA・jump の行き先は、入れたぶんだけずらす
+function insT1(steps, i, add) {
+  const out = steps.map((s, k) => { if (k >= i) return s; const o = Object.assign({}, s); for (const key of ["skip", "skipA"]) if (typeof s[key] === "number" && k + 1 + s[key] > i) o[key] = s[key] + add.length; if (s.op === "jump" && k + 1 + s.n > i) o.n = s.n + add.length; return o; });
+  out.splice(i, 0, ...add); return out;
+}
+const T1_KEY = "t1:head", T1IF = (n, key = T1_KEY) => ({op: "if", c: {t: "uses_lt", key, n: 1}, skip: n}), T1MARK = (key = T1_KEY) => ({op: "useMark", key});
+const T1NMIF = (no, n) => ({op: "if", c: {t: "n16NameUnused", key: `t1nm:${no}`}, skip: n}), T1NMUSE = no => ({op: "n16UseName", key: `t1nm:${no}`});
+// 誘発の手順：選ぶ・聞く（may）までは何も起きないので、「する」と答えたところで使ったことにする
+function wrapT1(steps) {
+  const pre = new Set(["sel", "hsel", "tsel", "ifdid"]); let i = 0; while (i < steps.length && pre.has(steps[i].op)) i++;
+  const m = steps[i]; if (!m || m.op !== "may" || m.skip) return null;
+  if (m.both) { i = steps.findIndex((t, k) => k > i && t.op === "ifdid"); if (i < 0 || steps.slice(0, i).some(t => t.skip || t.skipA || t.op === "jump")) return null; }
+  const out = insT1(steps, i + 1, [T1MARK()]); return [T1IF(out.length)].concat(out);
+}
+const T1PART = {
+  "BS33-010": [/ターンに1回ずつ、そのスピリットを回復できる/, s => [s[1], {op: "if", c: {t: "sel_f", f: {unmarked: "t1:kaku"}}, skip: 4}, s[0], s[1], {op: "mark", k: "t1:kaku"}, s[2]]],
+  "BS49-10thX02": [/ターンに1回、このスピリットを回復させる/, s => s.map(t => t.op !== "turnTrig" ? t : Object.assign({}, t, {steps: [t.steps[0], T1IF(6), ...t.steps.slice(1, 5), T1MARK(), ...t.steps.slice(5)]}))],
+  "BS65-XV05": [/ターンに1回、このスピリットを回復させる/, s => [...s.slice(0, 2), Object.assign({}, s[2], {skip: 4}), T1IF(3), ...s.slice(3), T1MARK()]],
+  "BS70-XV02": [/〔ターンに1回：同名〕手元から召喚していた時/, s => insT1(s, 3, [{op: "n18OnceName", key: "t1", skip: 2}]).map((t, i) => i === 2 ? Object.assign({}, t, {skip: 3}) : t)],
+  "BS70-087": [/〔ターンに1回：同名〕ボイドからコア1個を自分のライフに置く/, s => s.map(t => t.op !== "turnTrig" ? t : Object.assign({}, t, {steps: [T1NMIF("BS70-087", 3), {op: "may", what: "ボイドからコア1個をライフに置く", skip: 2}, T1NMUSE("BS70-087"), {op: "addcore", from: "void", n: 1, to: "life"}]}))],
+  "BS72-032": [/〔ターンに1回：同名〕この効果で疲労した対象1つにつき/, s => insT1(s, s.length - 1, [{op: "n18OnceName", key: "t1", skip: 1}])],
+  "BS72-CX02": [/〔ターンに1回：同名〕このターン中、相手のスピリット\/アルティメットすべてのLvコストを\+1/, s => insT1(s, s.length - 1, [{op: "n18OnceName", key: "t1", skip: 1}])],
+  "BS73-TX02": [/〔ターンに1回：同名〕自分のデッキの上から4枚をオープン/, s => insT1(s, s.findIndex(t => t.op === "n17KinshoSummonW2"), [{op: "n18OnceName", key: "t1", skip: 1}])],
+  "BS74-034": [/〔ターンに1回：同名〕ボイドからコア1個ずつを自分の「菌床」3つに置ける/, s => [Object.assign({}, s[0], {skip: 3}), s[1], {op: "n18OnceName", key: "t1", skip: 1}, s[2]]],
+  "BSC45-057": [/〔ターンに1回：同名〕このスピリットを手札に戻せる/, s => s.map(t => t.op !== "delay" ? t : Object.assign({}, t, {steps: [T1NMIF("BSC45-057", 4), Object.assign({}, t.steps[0], {skip: 3}), T1NMUSE("BSC45-057"), ...t.steps.slice(1)]}))],
+  "BSC46-022": [/この効果に書かれた「1枚」を「2枚まで」に変更する/, s => [Object.assign({}, s[0], {c: {t: "and", a: s[0].c, b: {t: "n16NameUnused", key: "t1nm:BSC46-022"}}, skip: 3}), s[1], T1NMUSE("BSC46-022"), ...s.slice(2)]],
+  "CB33-CP01": [/〔ターンに1回：同名〕自分のカウント4以上なら/, s => s.map(t => t.op === "n33OpenPick" ? Object.assign({}, t, {nmKeyT1: "t1nm:CB33-CP01"}) : t)],
+};
+function turnOnceT1(f, abs) {
+  const part = T1PART[f.no];
+  for (const a of abs || []) {
+    const line = (a.line || "").replace(/（[^）]*）/g, ""); if (!Array.isArray(a.steps) || !a.steps.length || !/ターンに1回/.test(line + (f.effect || ""))) continue;
+    const js = () => JSON.stringify([a.steps, a.ev, a.pre]);
+    for (const [i, t] of a.steps.entries()) {
+      if (f.no === "BSC48-023" && t.k === "stayRule" && t.v && t.v.f) { const {f: tf, turnOnce, ...v} = t.v; a.steps[i] = Object.assign({}, t, {tgt: "all", who: "me", f: tf, v: Object.assign(v, {byOpW4: true, onceSrcN16: true})}); continue; }  // 守るのは「蓮華王」「明王」「童子」（前はこのカード自身だけを、何度でも残していた）
+      if (t.k === "stayRule" && t.v && /ターンに1回(?!ずつ)/.test(line) && /残/.test(line.split(/ターンに1回/).slice(1).join("")) && !/onceSrcN16|onceBatchPrW6|onceNm|onceSrc16|gameOnceN16|uses_lt|millKetsuN14W1|n16UranosPay|n17BurnCrow|n17DiscardLife|w3Ojiro|w3Ura1|millSp13|once13|onceSrcN14W6/.test(JSON.stringify(t.v))) {
+        const v = Object.assign({}, t.v), one = t.tgt === "self" || /(?:1体|1つ)を/.test(line.split(/ターンに1回/).slice(1).join("").split("。").filter(x => /残|手札に戻せる|その/.test(x)).slice(-1)[0] || "");
+        if (t.tgt === "self" && v.once) continue;
+        if (t.tgt === "self") v.once = true; else { delete v.once; v[one ? "onceSrcN16" : "onceBatchPrW6"] = true; if (/〔ターンに1回：同名〕/.test(line)) v.onceNmT1 = true; }
+        a.steps[i] = Object.assign({}, t, {v});
+      }
+      if (t.k === "onOpened" && !t.onceN15cb && (f.effect || "").split("\n").some(l => /デッキから(?:、?オープンされた)|デッキから、オープン/.test(l) && (/^\s*(?:【[^】]*】)*〔ターンに1回：同名〕/.test(l) || /オープンされた[^。]*。この効果はターンに1回しか使えない/.test(l)))) a.steps[i] = Object.assign({}, t, {onceOpenT1: true});
+    }
+    if (part && part[0].test(a.line || "") && !a.once && !(f.no === "BS70-087" && a.kind !== "magic")) { a.steps = part[1](a.steps); continue; }
+    if (a.once || T1_SKIP.has(f.no) || !["trigger", "event", "activated", "magic"].includes(a.kind) || T1_CTRL.test(js())) continue;
+    const m = line.match(T1_HEAD); if (!m) continue;
+    const name = m[1][0] === "〔", sib = abs.find(b => b !== a && b.once && b.line === a.line);
+    if (sib) { a.once = sib.once; if (sib.kind === "magic") a.onceMg = (sib.timing || []).includes("flash") ? "f" : "m"; else { a.onceId = sib.onceId ?? sib.id; sib.onceId = a.onceId; } continue; }  // 同じ文の別の誘発（召喚とブレイヴの召喚など）は合わせて1回
+    const w = !name && (a.kind === "trigger" || a.kind === "event") ? wrapT1(a.steps) : null;
+    if (w) a.steps = w; else a.once = name ? "name" : true;
+  }
+  if ((abs || []).some(a => (a.steps || []).some(t => t.onceOpenT1))) for (const a of abs) if (a.once === "name" && a.ev && a.ev.ev === "milled_own" && /オープンされた/.test(a.line || "")) a.onceId = "openT1";  // 「オープンされたか、トラッシュに置かれた」は合わせて1回
+  return abs;
 }
 // 「このステップの最初に／次に可能ならアタックする」：mustAttack に first（ほかのスピリットより先にアタックする）の印を付ける。「このスピリットにアタックする」は des（この効果の元を指定する）も
 function firstAtk(abs) {
@@ -22356,7 +22420,7 @@ M17("X06", /最低Lvとして扱う/, M17ST([{op: "flag", tgt: "self", k: "brave
 M17("X06", /黄シンボル1つを追加する/, M17EV({ev: "oppLeftN14W6", subj: "mine"}, [{op: "flag", tgt: "self", k: "sym", v: "黄", dur: "turn"}]));
 M17("X07", /「鱗徒」を持つ自分のブレイヴが召喚された時、自分のカウント5以上/, M17EV({ev: "brave_summoned", subj: "mine", f: {fam: ["鱗徒"]}}, [{op: "may", what: "バーストを発動する", burst: true}, {op: "burstOpen"}, Z17.self, Z17.sumSel(), {op: "tsel", f: {fam: ["鱗徒"], brave: true}, type: null, n: 1, upto: true}, Z17.sumSel(), {op: "ifdid"}, Z17.opp(1, {costTopT2: true}), Z17.act("destroy")], {zone: "burst", burst: "自分の「鱗徒」のブレイヴ召喚後", pre: Z17.cntGe(5)}));
 M17("X07", /コストを支払わずに召喚する。その後、自分の手札\/トラッシュ/, T2BURST("summon_trig_done", "op", "相手の『召喚/配置時』発揮後", () => [Z17.self, Z17.sumSel(), {op: "tsel", f: {fam: ["鱗徒"], brave: true}, type: null, n: 1, upto: true}, Z17.sumSel(), {op: "ifdid"}, Z17.opp(1, {costTopT2: true}), Z17.act("destroy")], {noSummon: true}));
-M17("X08", /その対象1体を疲労状態でフィールドに残せる/, M17ST([M17F("all", "stayRule", {f: {fused: true}, v: {from: ["destroy", "vanish", "bounce", "deck"], via: "fx", byOpW4: true, state: "tapped", askW6: "yn", cost: {k: "none17"}, once17: true}})]));
+M17("X08", /その対象1体を疲労状態でフィールドに残せる/, M17ST([M17F("all", "stayRule", {f: {fused: true}, v: {from: ["destroy", "vanish", "bounce", "deck"], via: "fx", byOpW4: true, state: "tapped", askW6: "yn", cost: {k: "none"}, onceSrcN16: true}})]));
 M17("X09", /BP\+5000され、相手のネクサスの効果を受けない/, M17ST([{op: "bpall", f: {fam: ["眷属", "締皇"]}, d: 5000}, M17F("all", "armor", {v: W1ALL, kinds: ["nexus"], kws: [], f: {fam: ["眷属", "締皇"]}})]));
 // ----- PB41 -----
 M17("PB41-001", /契約カードの「ゼット」1枚を、1コスト支払って召喚できる/, M17AC([{op: "gatherInclN14W1", f: {nameHas: "ゼット", color: "白"}, zones: ["soul", "kou"], n: 1, to: "summon", pay: true}], {act: ["メイン"], soulSt: false}));
