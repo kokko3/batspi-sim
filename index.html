@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.163</title>
+<title>バトスピシミュ v5.164</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -1657,6 +1657,8 @@ setTimeout(() => { try { if (new URLSearchParams(location.search).get("burst")) 
 // エンジンの fx『charge』：cards＝数字を増やした【強化】持ち、cols＝それぞれの色（赤・赤青 など）、to＝その効果を発揮したカード
 // 流れ：【強化】持ちに光の粒が集まる → 白い芯にカードの色の輪郭が付いた線が、発揮したカードへ走る → 届いた所で光がはじける → 根元から細くなって消える
 // 発揮したカードが場に無いとき（マジック・破壊時など）は、画面の中ほどにそのカードを出して、そこへ集める
+// 始点と行き先は別の高さ（2026-12-31 ユーザー「強化持ちの始点の位置と、適用先の位置を別にして欲しい」）：始点＝カードの下寄り、行き先＝カードの上寄り。横に並んでいても線が斜めになり、重ならない
+//   ブレイヴの【強化】・ブレイヴの効果は、重ねてあるブレイヴの小さい絵から・小さい絵へ（at・to.at：0＝本体、1・2＝ブレイヴ）
 // 1枚の canvas に描く（ぼかしは先に焼いた絵を引き伸ばすだけなので軽い）。長さはふだん 1.3 秒・高速モード 0.7 秒
 const chgd = () => fastMode() ? 700 : 1300;
 const CHG = {col: {}};  // 焼いた絵：dot＝丸い白い光、ray＝十字のきらめき、col[色]＝{bar：色の輪郭が付いた線, dot：その色の丸い光, rgb}
@@ -1686,8 +1688,14 @@ function chgCol(attr) {  // 2色以上のカードは、線に沿って色が移
   return CHG.col[key] = {bar: c, dot: d, rgb, ends: [chgEdge(cs[0]), chgEdge(cs[cs.length - 1])]};
 }
 function fxCharge(layer, s, e, delay) {
-  const box = u => { const el = visEl(`#board [data-uid="${u}"]`); return el ? Object.assign(boxOf(el), {el}) : s.cards[u] || null; };
-  const from = e.cards.map((c, i) => { const b = box(c.uid); return b && Object.assign({}, b, {c: chgCol((e.cols || [])[i])}); }).filter(Boolean);
+  const box = u => { const el = visEl(`#board [data-uid="${u}"]`); return el ? Object.assign(boxOf(el), {el}) : s.cards[u] ? Object.assign({}, s.cards[u]) : null; };
+  const place = (b, at, end) => {  // 光の付く点 px・py を決める。at：ブレイヴの番号、end：行き先なら true。カードが動いている間も追うので、毎コマ呼ぶ
+    if (b.el && b.el.isConnected) { const r = b.el.getBoundingClientRect(); if (r.width) Object.assign(b, {x: r.left + r.width / 2, y: r.top + r.height / 2, h: r.height}); }
+    const im = at && b.el ? b.el.querySelectorAll("img.brv")[at - 1] : null, r = im && im.getBoundingClientRect();
+    if (r && r.width) { b.px = r.left + r.width / 2; b.py = r.top + r.height * (end ? .4 : .7); } else { b.px = b.x; b.py = b.y + b.h * (end ? -.2 : .24); }
+    return b;
+  };
+  const from = e.cards.map((c, i) => { const b = box(c.uid); return b && Object.assign(b, {c: chgCol((e.cols || [])[i]), at: (e.at || [])[i] || 0}); }).filter(Boolean);
   if (!from.length || !e.to) return 0;
   let tgt = box(e.to.uid), show = null;
   if (!tgt || (!tgt.el && !tgt.fld)) {  // 場に無い（手札から使ったマジックなど）：画面の中ほどにカードを出す
@@ -1697,13 +1705,15 @@ function fxCharge(layer, s, e, delay) {
     show = document.createElement("img"); show.className = "flyCard"; show.src = imgSrc(e.to.no, e.to.side === "B");
     Object.assign(show.style, {left: tgt.x - w / 2 + "px", top: tgt.y - w * .7 + "px", width: w + "px", height: w * 1.4 + "px"}); layer.appendChild(show);
   }
-  const to = [tgt];
+  const to = [tgt], self = from.find(a => a.at && a.at === e.to.at && a.el && a.el === tgt.el); if (self) { if (from.some(a => a.el === self.el && !a.at)) from.splice(from.indexOf(self), 1); else self.at = 0; }  // 自分の【強化】で自分の効果が強まったブレイヴ：合体先のカードから、そのブレイヴへ（合体先も【強化】持ちなら、その1本にまとめる）
+  from.forEach(a => place(a, a.at, false)); place(tgt, e.to.at || 0, true);
   const D = chgd(), S = chgSprites(), W = innerWidth, H = innerHeight, dpr = Math.min(2, devicePixelRatio || 1);
   const cv = document.createElement("canvas"); cv.className = "fxCharge"; cv.width = W * dpr; cv.height = H * dpr;
   const g = cv.getContext("2d"), U = Math.max(34, Math.min(90, from[0].w || 56));  // U：カードの幅。光の大きさの基準
   const clamp = x => Math.max(0, Math.min(1, x)), seg = (t, a, b) => clamp((t - a) / (b - a)), out = x => 1 - (1 - x) ** 3;
   const FIRE = .34, HIT = .48, FADE = .68;  // 撃つ・当たる・消え始める（全体を1として）
-  const beams = from.flatMap((a, i) => to.map((b, j) => ({a, b, lag: Math.min(.1, i * .02 + j * .03), len: Math.hypot(b.x - a.x, b.y - a.y), ang: Math.atan2(b.y - a.y, b.x - a.x)})));
+  const beams = from.flatMap((a, i) => to.map((b, j) => ({a, b, lag: Math.min(.1, i * .02 + j * .03)})));
+  const aim = () => { for (const m of beams) { m.len = Math.hypot(m.b.px - m.a.px, m.b.py - m.a.py); m.ang = Math.atan2(m.b.py - m.a.py, m.b.px - m.a.px); } }; aim();
   const slim = 1 / (1 + .07 * (beams.length - 1));  // 本数が多いときは1本を細く（白く潰れないように）
   const motes = from.flatMap(a => Array.from({length: 16}, () => ({a, th: Math.random() * 6.283, r: U * (.8 + Math.random() * .9), t0: Math.random() * .14, sz: U * (.07 + Math.random() * .1)})));
   const burst = to.flatMap(b => Array.from({length: 26}, () => ({b, c: from[Math.floor(Math.random() * from.length)].c, th: Math.random() * 6.283, r: U * (.8 + Math.random() * 1.2), sz: U * (.1 + Math.random() * .16)})));
@@ -1711,40 +1721,41 @@ function fxCharge(layer, s, e, delay) {
   const dot = (x, y, r, al, im = S.dot) => { if (al <= 0 || r <= 0) return; g.globalAlpha = Math.min(1, al); g.drawImage(im, x - r, y - r, r * 2, r * 2); };
   const ray = (x, y, w, h, rot, al) => { if (al <= 0) return; g.save(); g.translate(x, y); g.rotate(rot); g.globalAlpha = Math.min(1, al); g.drawImage(S.ray, -w / 2, -h / 2, w, h); g.restore(); };
   function draw(t) {
+    from.forEach(a => place(a, a.at, false)); if (tgt.el) place(tgt, e.to.at || 0, true); aim();
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.globalCompositeOperation = "lighter";
     const gone = 1 - seg(t, FADE, .92);
-    for (const m of motes) { const k = seg(t, m.t0, m.t0 + .2); if (k > 0 && k < 1) { const r = m.r * (1 - k * k), th = m.th + k * 1.2; dot(m.a.x + Math.cos(th) * r, m.a.y + Math.sin(th) * r, m.sz * 1.5, Math.sin(k * 3.1416), m.a.c.dot); } }
+    for (const m of motes) { const k = seg(t, m.t0, m.t0 + .2); if (k > 0 && k < 1) { const r = m.r * (1 - k * k), th = m.th + k * 1.2; dot(m.a.px + Math.cos(th) * r, m.a.py + Math.sin(th) * r, m.sz * 1.5, Math.sin(k * 3.1416), m.a.c.dot); } }
     for (const a of from) {  // 根元の光：溜まって、撃つ瞬間にふくらむ
       const c = out(seg(t, .04, FIRE)), p = Math.sin(seg(t, FIRE - .04, FIRE + .14) * 3.1416);
-      dot(a.x, a.y, U * (.45 + c * .75 + p * .5), c * gone * .8, a.c.dot); dot(a.x, a.y, U * (.12 + c * .3 + p * .3), c * gone); ray(a.x, a.y, U * (1.2 + p * 2.2), U * .16, 0, (c * .5 + p) * gone);
+      dot(a.px, a.py, U * (.45 + c * .75 + p * .5), c * gone * .8, a.c.dot); dot(a.px, a.py, U * (.12 + c * .3 + p * .3), c * gone); ray(a.px, a.py, U * (1.2 + p * 2.2), U * .16, 0, (c * .5 + p) * gone);
     }
     for (const m of beams) {
-      if (m.len < 8) continue;  // 自分自身が対象（自分を回復など）：線は無し、当たりの光だけ
+      if (m.len < 8) continue;  // 始点と行き先がほぼ同じ：線は無し、当たりの光だけ
       const head = out(seg(t, FIRE + m.lag, HIT + m.lag)), tail = seg(t, FADE + m.lag * .5, .97) ** 2; if (!head || tail >= 1) continue;
       const x0 = m.len * tail, x1 = m.len * head, thin = 1 - seg(t, FADE, .97) * .75, w = U * (.42 + .03 * Math.sin(t * 60)) * thin * slim;
-      g.save(); g.translate(m.a.x, m.a.y); g.rotate(m.ang);
+      g.save(); g.translate(m.a.px, m.a.py); g.rotate(m.ang);
       g.globalAlpha = 1; g.globalCompositeOperation = "source-over";
       const cap = (x, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, 0, r, 0, 6.2832); g.fill(); };
       [x0, x1].forEach((x, i) => cap(x, w * .3, `rgb(${m.a.c.ends[i]})`));  // 端を丸く
       g.drawImage(m.a.c.bar, x0, -w, x1 - x0, w * 2); for (const x of [x0, x1]) cap(x, w * .12, "#fff");  // 色の輪郭＋白い芯（足し合わせないので、重なっても輪郭が残る）
       g.restore();
-      if (tail) dot(m.a.x + Math.cos(m.ang) * x0, m.a.y + Math.sin(m.ang) * x0, w * .7, 1, m.a.c.dot);  // 抜けていく端を丸く
-      const hx = m.a.x + Math.cos(m.ang) * x1, hy = m.a.y + Math.sin(m.ang) * x1;
+      if (tail) dot(m.a.px + Math.cos(m.ang) * x0, m.a.py + Math.sin(m.ang) * x0, w * .7, 1, m.a.c.dot);  // 抜けていく端を丸く
+      const hx = m.a.px + Math.cos(m.ang) * x1, hy = m.a.py + Math.sin(m.ang) * x1;
       if (head < 1) { dot(hx, hy, U * .6 * slim, 1, m.a.c.dot); dot(hx, hy, U * .26 * slim, 1); ray(hx, hy, U * 1.6, U * .14 * slim, m.ang, 1); }
     }
     for (const d of dust) {  // 線に沿ってただよう光の粒
       const k = seg(t, FIRE + m0(d) , .98); if (k <= 0 || k >= 1) continue;
       const x = d.m.len * Math.min(1, d.k + k * .12), y = d.side * (.4 + k);
-      dot(d.m.a.x + Math.cos(d.m.ang) * x - Math.sin(d.m.ang) * y, d.m.a.y + Math.sin(d.m.ang) * x + Math.cos(d.m.ang) * y, d.sz, Math.sin(k * 3.1416) * (.6 + .4 * Math.sin((t * 6 + d.ph) * 6.283)), d.m.a.c.dot);
+      dot(d.m.a.px + Math.cos(d.m.ang) * x - Math.sin(d.m.ang) * y, d.m.a.py + Math.sin(d.m.ang) * x + Math.cos(d.m.ang) * y, d.sz, Math.sin(k * 3.1416) * (.6 + .4 * Math.sin((t * 6 + d.ph) * 6.283)), d.m.a.c.dot);
     }
     to.forEach((b, j) => {  // 当たった所：光の玉・斜めの光条・広がる輪
       const t0 = HIT + Math.min(.1, j * .03), k = seg(t, t0 - .02, 1); if (k <= 0) return;
-      const p = (1 - k) ** 1.6; dot(b.x, b.y, U * (.62 + k * .4), p);
-      ray(b.x, b.y, U * 2.8 * (.7 + k * .5), U * .24, 0, p); ray(b.x, b.y, U * 2.2 * (.7 + k * .5), U * .2, 1.5708, p);
-      ray(b.x, b.y, U * 1.8, U * .12, .7854, p * .7); ray(b.x, b.y, U * 1.8, U * .12, -.7854, p * .7);
-      from.forEach((a, i) => { g.globalAlpha = p * .9; g.strokeStyle = `rgb(${a.c.rgb})`; g.lineWidth = Math.max(1.5, U * .06 * (1 - k)); g.beginPath(); g.arc(b.x, b.y, U * (.35 + i * .13 + out(k) * .75), 0, 6.2832); g.stroke(); });  // 輪も【強化】持ちの色で
+      const p = (1 - k) ** 1.6; dot(b.px, b.py, U * (.62 + k * .4), p);
+      ray(b.px, b.py, U * 2.8 * (.7 + k * .5), U * .24, 0, p); ray(b.px, b.py, U * 2.2 * (.7 + k * .5), U * .2, 1.5708, p);
+      ray(b.px, b.py, U * 1.8, U * .12, .7854, p * .7); ray(b.px, b.py, U * 1.8, U * .12, -.7854, p * .7);
+      from.forEach((a, i) => { g.globalAlpha = p * .9; g.strokeStyle = `rgb(${a.c.rgb})`; g.lineWidth = Math.max(1.5, U * .06 * (1 - k)); g.beginPath(); g.arc(b.px, b.py, U * (.35 + i * .13 + out(k) * .75), 0, 6.2832); g.stroke(); });  // 輪も【強化】持ちの色で
     });
-    for (const m of burst) { const k = seg(t, HIT, .95); if (k > 0 && k < 1) { const r = m.r * out(k); dot(m.b.x + Math.cos(m.th) * r, m.b.y + Math.sin(m.th) * r, m.sz * (1 - k * .5), 1 - k, m.c.dot); } }
+    for (const m of burst) { const k = seg(t, HIT, .95); if (k > 0 && k < 1) { const r = m.r * out(k); dot(m.b.px + Math.cos(m.th) * r, m.b.py + Math.sin(m.th) * r, m.sz * (1 - k * .5), 1 - k, m.c.dot); } }
   }
   const m0 = d => d.k * (HIT - FIRE);
   for (const [L, a, b] of [[from, 0, FIRE], [to, HIT, .62]]) for (const x of L) if (x.el) x.el.animate([{filter: "none"}, {filter: "none", offset: a}, {filter: `brightness(1.45) drop-shadow(0 0 3px rgb(${(x.c || from[0].c).rgb})) drop-shadow(0 0 9px rgb(${(x.c || from[0].c).rgb}))`, offset: b}, {filter: "none"}], {duration: D, delay});

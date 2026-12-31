@@ -7708,15 +7708,19 @@ function killPlusByKyoka(st, p, r) {
 // 【強化】の演出（画面用の fx『charge』。2026-12-31 ユーザー指示）：いま数字を増やしている【強化】持ち（合体中のブレイヴが持つ場合は合体先）の uid。k は決まりの名前、ok はその決まりが今回の効果に効くか
 function chargeSrc(st, p, k, ok) {
   const has = (no, side) => /【強化/.test(face(no, side || "A").effect || "");
-  return st.players[p].field.filter(c => (has(c.no, c.side) || bravesOf(c).some(b => has(b.no, b.side))) && staticActive(st, p, c).some(([s]) => s.op === "flag" && s.tgt === "rule" && s.who !== "op" && s.k === k && ok(s) && !flagNulled(st, p, c, s))).map(c => c.uid);
+  return st.players[p].field.filter(c => (has(c.no, c.side) || bravesOf(c).some(b => has(b.no, b.side))) ).flatMap(c => staticActive(st, p, c).filter(([s]) => s.op === "flag" && s.tgt === "rule" && s.who !== "op" && s.k === k && ok(s) && !flagNulled(st, p, c, s)).map(() => c.uid));  // 効いている【強化】の数だけ uid を並べる
 }
-// 効果を実行する前に、光の線の出どころ（cards：【強化】持ち。cols＝それぞれの色）と行き先（to：その効果を発揮したカード。ブレイヴの効果なら合体先）を控える（2026-12-31 ユーザー「チャージを持ってるやつから効果を発揮したやつに向けて線を伸ばして」）
+// 効果を実行する前に、光の線の出どころ（cards：【強化】持ち。cols＝それぞれの色）と行き先（to：その効果を発揮したカード。ブレイヴの効果なら合体先）を控える。at・to.at：カードの中のどれか（0＝本体、1・2＝合体しているブレイヴ）。画面はその絵の位置を始点・行き先にする（2026-12-31 ユーザー「チャージを持ってるやつから効果を発揮したやつに向けて線を伸ばして」）
 function chargePlan(st, p, A) {
   const g = A.ctx.chg; if (!g || g.pc !== A.pc) return null; delete A.ctx.chg;
   const H = st.players[p].field.filter(c => g.src.includes(c.uid)); if (!H.length || !A.no) return null;
-  const col = c => { const k = [c].concat(bravesOf(c)).find(x => /【強化/.test(face(x.no, x.side || "A").effect || "")) || c; return face(k.no, k.side || "A").attributes || ""; };
+  const L = H.flatMap(c => {  // 本体とブレイヴの両方が【強化】を持てば別々に。効いている数が足りないときはブレイヴから（本体の Lv が足りないなど）
+    const all = [c].concat(bravesOf(c)).map((x, at) => ({c, x, at})).filter(o => /【強化/.test(face(o.x.no, o.x.side || "A").effect || "")), n = g.src.filter(u => u === c.uid).length;
+    return all.length <= n ? all : all.filter(o => o.at).concat(all.filter(o => !o.at)).slice(0, n);
+  });
+  if (!L.length) return null;
   const host = st.players[p].field.find(c => c.uid === A.src || bravesOf(c).some(b => b.uid === A.src));
-  return {cards: H.map(c => ({uid: c.uid, no: c.no, side: c.side})), more: {cols: H.map(col), to: host ? {uid: host.uid, no: host.no, side: host.side || "A"} : {uid: A.src, no: A.no, side: A.side || "A"}}};
+  return {cards: L.map(({c}) => ({uid: c.uid, no: c.no, side: c.side})), more: {cols: L.map(({x}) => face(x.no, x.side || "A").attributes || ""), at: L.map(o => o.at), to: host ? {uid: host.uid, no: host.no, side: host.side || "A", at: 1 + bravesOf(host).findIndex(b => b.uid === A.src)} : {uid: A.src, no: A.no, side: A.side || "A"}}};
 }
 // 効果のカットイン（画面用の fx『effect』）。at を渡すと、その効果で起きた動き（破壊など）より前に差し込む
 function effFx(st, A, ab, p, at = null) {
