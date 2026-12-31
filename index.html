@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.179</title>
+<title>バトスピシミュ v5.180</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -4295,7 +4295,7 @@ function deckButtons() {
 function aiOptions() {
   return Object.keys(STARTERS).map(c => `<option value="${c}">${c}（スターター ${esc(STARTERS[c].name)}）</option>`).join("") +
     Object.keys(DECKS).filter(k => !k.startsWith("スターター") && deckUsable(DECKS[k])).map(k => `<option value="deck:${esc(k)}">登録デッキ ${esc(k)}</option>`).join("") +
-    Object.keys(MY).map(k => `<option value="deck:${esc(k)}">マイデッキ ${esc(k)}</option>`).join("") + `<option value="">おまかせ</option><option value="strong:glow">炎契約グロウ（強いCPU・14/15期）</option>`;
+    Object.keys(MY).map(k => `<option value="deck:${esc(k)}">マイデッキ ${esc(k)}</option>`).join("") + `<option value="">おまかせ</option><option value="strong:glow">${Engine.isEternal(FORMAT) ? "炎契約グロウ（強いCPU）" : "炎契約グロウ（強いCPU・エターナルだけ）"}</option>`;
 }
 function refreshDeckLists() {
   acctRender();
@@ -5607,7 +5607,7 @@ async function submitDeck() {
   store.set("batspiDeck", text); store.set("batspiName", name);
   let color = $("#aiColor").value; store.set("batspiAiColor", color); aiMode = $("#aiMode").value; store.set("batspiAiMode", aiMode);
   if (!color) color = "赤紫緑白黄青"[Math.floor(Math.random() * 6)];
-  if (color === "strong:glow" && !/^eternal1[45]$/.test(FORMAT)) { $("#deckErr").textContent = "強いCPU（炎契約）は、エターナル14期か15期で遊べる"; return; }
+  if (color === "strong:glow" && !Engine.isEternal(FORMAT)) { $("#deckErr").textContent = "強いCPU（炎契約）は、エターナルで遊べる"; return; }
   if (NET.room && !NET.started) {  // 2人対戦：デッキを相手に送って、そろったら始める
     try { const cards = Engine.parseDeck(text), errs = Engine.checkDeck(cards, FORMAT); if (errs.length) throw new Error(errs.join(" / "));
       NET.deck = cards; NET.name = name; NET.fmt = FORMAT; netPresence(); netPeers(); } catch (e) { $("#deckErr").textContent = e.message; }
@@ -5621,7 +5621,7 @@ async function submitDeck() {
     const strong = color === "strong:glow";
     const sc = strong || preset != null ? null : (STARTERS[color] ? color : Object.keys(STARTERS)[G.st.seed % 6]);  // 色を選んだら・おまかせならその色のスターター
     let aiCards, aiName;
-    if (strong) { aiCards = StrongAI.DECK.slice(); aiName = "CPU（炎契約グロウ・強い）"; }
+    if (strong) { G.st.anyDeck = AIP; aiCards = StrongAI.DECK.slice(); aiName = "CPU（炎契約グロウ・強い）"; }
     else try {
       aiCards = Engine.parseDeck(preset != null ? preset : STARTERS[sc].text);
       if (Engine.isEternal(FORMAT) && Engine.checkDeck(aiCards, FORMAT).length) throw new Error("eternal");

@@ -145,6 +145,39 @@ function flashKourin(st, p, mem) {
   return null;
 }
 
+// 打ってみて通るか（写しの盤面で。画面には出さない）
+function works(st, p, a) {
+  const h = E.onStep, log = st.log; let s; st.log = []; try { s = JSON.parse(JSON.stringify(st)); } finally { st.log = log; }
+  E.onStep = null; try { E.apply(s, p, a); return true; } catch (e) { return false; } finally { E.onStep = h; }
+}
+// 自分のメインステップの《煌臨》（『自分のターン』・［メイン］のもの。2026-12-31 ユーザー指示）
+// 魂状態のカードに重ねれば1体増えるので先に。フィールドのスピリットには、弱くならないときだけ重ねる（BP が下がるなら『煌臨時』があるときだけ）
+function mainKourin(st, p) {
+  const pl = st.players[p]; if (pl.soul === "life") return null;  // ライフのソウルコアは払わない
+  const own = pl.field.find(x => x.uid === pl.soul), opts = [];
+  const bpAt = (f, n) => Math.max(0, ...(f.levels || []).filter(l => l[1] <= n).map(l => l[2] || 0));
+  for (const c of pl.hand) {
+    const f = E.face(c.no, c.side || "A"); if (!(f.abilities || []).some(a => a.kind === "kourin")) continue;
+    let o; try { o = E.kourinOpts(st, p, c); } catch (e) { continue; } if (!o || o.why) continue;
+    const lv1 = minLv1(f), trig = (f.abilities || []).some(a => (a.trig || []).includes("kourin"));
+    for (const t of o.targets) {
+      const tf = E.face(t.no, t.side || "A"), a = {type: "kourin", card: c.uid, target: t.uid};
+      if (!t.soul && own && own.uid !== t.uid && E.totalCores(st, p, own) - 1 < E.lv1Cost(own)) continue;  // ソウルコアを払うと、別のスピリットが消滅する
+      if (t.soul || tf.kind === "nexus") {
+        const need = Math.max(1, lv1) - (t.soul ? 0 : t.cores || 0); if (need > pl.cores.reserve) continue;
+        if (need > 0) a.cores = {reserve: need}; opts.push({a, v: 1e6 + bpAt(f, lv1)}); continue;
+      }
+      const left = E.totalCores(st, p, t) - (pl.soul === t.uid ? 1 : 0), lack = Math.max(1, lv1) - left;  // ソウルコアを払ったあと Lv1 に足りないなら、先にリザーブからコアを置く
+      if (lack > pl.cores.reserve) continue;
+      const n = left + pl.cores.reserve, gain = bpAt(f, n) - bpAt(tf, n);
+      if (gain < 0 && !(trig && (f.cost || 0) >= (tf.cost || 0))) continue;
+      opts.push({a: lack > 0 ? {type: "core", src: "reserve", dst: t.uid, n: lack, soul: false} : a, v: gain + (trig ? 3000 : 0)});
+    }
+  }
+  for (const x of opts.sort((x, y) => y.v - x.v)) if (works(st, p, x.a)) return x.a;
+  return null;
+}
+
 // 創界神の【神技】【契約技】（コアをボイドに置く起動効果）：メインで使える・コアが足りるものを、同じ効果は1ターンに1回まで試す
 const godTried = new WeakMap();
 function godAction(st, p) {
@@ -190,6 +223,7 @@ function easyMain(st, p, plan) {
     const b = pl.hand.find(c => E.hasBurst(E.face(c.no)));
     if (b && pl.hand.length > 2) return {type: "burst_set", card: b.uid};
   }
+  if (st.step === "main") { const k = mainKourin(st, p); if (k) return k; }  // 召喚でソウルコアを使う前に
   let cand = pl.hand.slice();
   if (plan && plan.summon) {  // Claude が選んだ順
     const order = plan.summon.filter(u => cand.some(c => c.uid === u));
@@ -207,9 +241,9 @@ function easyMain(st, p, plan) {
   }
   const fu = st.step === "main" && fuseAction(st, p);
   if (fu) return fu;
-  if (st.step === "main") for (const c of st.players[p].hand) {  // メインステップの《顕現》（17期）：コアが足りれば出す
-    const o = E.kengenOpts(st, p, c); if (!o || o.why || !o.ab.main || !o.targets.length) continue;
-    const lv1 = Math.max(1, minLv1(E.face(c.no, c.side || "A"))); if (st.players[p].cores.reserve >= lv1) return {type: "kengen", card: c.uid, target: o.targets[0].uid, cores: {reserve: lv1}};
+  if (st.step === "main") for (const c of st.players[p].hand) {  // メインステップの《顕現》（17期の［メイン］と、『自分のターン』のもの）：コアが足りれば出す
+    const o = E.kengenOpts(st, p, c); if (!o || o.why || !o.targets.length) continue;
+    const lv1 = Math.max(1, minLv1(E.face(c.no, c.side || "A"))); if (st.players[p].cores.reserve >= lv1) { const a = {type: "kengen", card: c.uid, target: o.targets[0].uid, cores: {reserve: lv1}}; if (works(st, p, a)) return a; }
   }
   const gd = st.step === "main" && godAction(st, p);
   if (gd) return gd;

@@ -3280,7 +3280,7 @@ function apply(st, p, a) {
 function actDeck(st, p, a) {
   if (st.step !== "lobby") err("デッキはゲーム開始前にだけ出せる");
   const cards = Array.isArray(a.cards) ? a.cards : parseDeck(a.text || "");
-  const errs = checkDeck(cards, st.format, st.free);
+  const errs = st.anyDeck === p ? [] : checkDeck(cards, st.format, st.free);  // anyDeck：強いCPU（炎契約グロウ）は、カードが出ていない期の対戦でも使う（画面が CPU の側にだけ付ける。2026-12-31 ユーザー指示）
   if (errs.length) err("デッキが条件を満たさない：\n" + errs.join("\n"));
   const pl = st.players[p];
   pl.deck = cards.map(no => ({uid: newUid(st), no, side: "A"}));

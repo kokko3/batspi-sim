@@ -65,6 +65,14 @@ function mirageActions(st, p) {
   }
   return out;
 }
+function kourinActions(st, p) {
+  const out = []; if (st.players[p].soul === "life") return out;  // ライフのソウルコアは払わない
+  for (const c of st.players[p].hand) if ((faceOf(c).abilities || []).some(a => a.kind === "kourin")) {
+    const o = E.kourinOpts(st, p, c);
+    if (o && !o.why) for (const t of o.targets) if (kourinOk(st, p, c.no, t.uid)) out.push(withCores(st, p, c, {type: "kourin", card: c.uid, target: t.uid}));
+  }
+  return out;
+}
 function candidates(st, p) {
   const pr = st.prompt, k = pr.kind, pl = st.players[p], out = [];
   if (k === "main") {
@@ -75,6 +83,7 @@ function candidates(st, p) {
       if (E.hasBurst(f) && !pl.burst && c.no !== SHIELD) out.push({type: "burst_set", card: c.uid});
       if (f.kind === "magic") { const a = magicX(st, p, c); if (a) out.push(a); }
     }
+    out.push(...kourinActions(st, p));  // 『自分のターン』の《契約煌臨》はメインステップでもできる（2026-12-31）
     for (const fc of pl.field) {
       const f = faceOf(fc);
       if (f.kind === "spirit" || f.kind === "nexus") {
@@ -96,11 +105,8 @@ function candidates(st, p) {
     for (const c of pl.hand) {
       const f = faceOf(c);
       if (f.kind === "magic") { const a = magicX(st, p, c); if (a) out.push(a); }
-      if ((f.abilities || []).some(a => a.kind === "kourin")) {
-        const o = E.kourinOpts(st, p, c);
-        if (o && !o.why) for (const t of o.targets) if (kourinOk(st, p, c.no, t.uid)) out.push(withCores(st, p, c, {type: "kourin", card: c.uid, target: t.uid}));
-      }
     }
+    out.push(...kourinActions(st, p));
   } else if (k === "block") {
     out.push({type: "no_block"});
     for (const fc of E.blockers(st)) out.push({type: "block", card: fc.uid});
@@ -210,6 +216,8 @@ function* mainPlan(st, p) {
   const ms = mirageActions(st, p);  // ① ミラージュ（ドロー役を先に）
   if (ms.length) yield ms.find(a => DRAW_MIRAGE.includes(pl.hand.find(c => c.uid === a.card).no)) || ms[0];
   if (!pl.burst) { const c = pl.hand.find(c => c.no === PHARAOH); if (c) yield {type: "burst_set", card: c.uid}; }  // ② ファラオムを伏せる（絶甲氷盾は伏せない：手札にあれば、ライフが減ったときコストなしで使える。2026-12-27 ユーザー指示）
+  // 魂状態のグロウに重ねて1体増やす（フィールドのグロウには、殴ってカウント+2とドローをしてからフラッシュで重ねる）
+  if (st.turn > 1 && !attackEnds(st)) { const k = kourinBest(st, p); if (k && isSoul(st, p, k.target)) yield k; }
   // ③ 出す順：砦（カウント+1と除去）→ グロウ（カウントとドロー）→ ラルヴァンダード → ワイバーン（グロウを拾う）→ ほかは軽い順
   const rank = c => { const i = [EDERA, GLOW, RALVA, WYVERN].indexOf(c.no); return i >= 0 ? i : 10 + faceOf(c).cost; };
   const holdSoul = pl.hand.some(c => KOURIN_ORDER.includes(c.no));  // 煌臨を持っているなら、ソウルコアは払いに使わない
@@ -302,7 +310,7 @@ function flashPlan(st, p) {
   }
   return null;
 }
-// 魂状態のグロウに重ねるにはフラッシュタイミングが要る。重ねられる札があれば、ほかのスピリットで殴って作る
+// 魂状態のグロウに重ねられる札が残っていれば（メインで重ねられなかったとき・ワイバルト）、ほかのスピリットで殴ってフラッシュタイミングを作る
 function soulKourinReady(st, p) {
   const pl = st.players[p];
   return (pl.souls || []).some(x => x.no === GLOW) && pl.soul !== "trash" && pl.soul !== "life" &&
