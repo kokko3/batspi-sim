@@ -11409,6 +11409,7 @@ const T2FLIPABT2 = (cnt, o, evs, leave) => () => { const abs = (leave ? [{kind: 
 // 《解封》〔条件〕：条件を満たした時、ボイドからコア1個をこのネクサスに置ける（このネクサスのコアが n 個以上で裏返せる：coreTenkaiT2）
 const T2KAIFUT2 = evs => () => ({kind: "event", trig: null, lv: null, ev: evs[0], steps: [{op: "may", what: "解封：ボイドからコア1個をこのネクサスに置く"}, {op: "addcore", from: "void", n: 1, to: "self"}], manual: undefined, noImpl: false, extra: evs.slice(1).map(ev => ({kind: "event", trig: null, lv: null, ev, steps: [{op: "may", what: "解封：ボイドからコア1個をこのネクサスに置く"}, {op: "addcore", from: "void", n: 1, to: "self"}]}))});
 const T2KSUMT2 = f => T2KAIFUT2([{ev: "summoned", subj: "mine", f: Object.assign({costMin: 3}, f)}, {ev: "tenkaied", subj: "mine", f: Object.assign({costMin: 3}, f)}]);
+const T2KSUMALL = f => T2KAIFUT2(["summoned", "placed", "tenkaied"].map(ev => ({ev, subj: "mine", f: Object.assign({costMin: 3}, f)})));  // スピリット/ネクサスの召喚/配置/転醒（BSC47-RV014。自身の配置も数える：推定）
 const T2CORET2 = (n, cnt, o = {}) => () => ({kind: "static", trig: null, steps: [{op: "flag", tgt: "self", k: "coreTenkaiT2", n, cnt, cores: o.cores || "void", brave: o.brave, dur: "static"}], manual: undefined, noImpl: false});
 // 大創界石の《神秘》より前の共通の行
 const T2SYMNXT2 = (col, mine) => [/このスピリットに[赤紫緑白黄青]シンボル1つを追加する|の創界石ネクサスすべてに[赤紫緑白黄青]シンボル1つを追加する/, ab => ({kind: "static", trig: null, steps: /創界石ネクサスすべて/.test(ab.line) ? [{op: "flag", tgt: "all", who: "me", k: "sym", v: mine, f: {fam: ["創界石"], color: mine}, dur: "static"}] : [{op: "flag", tgt: "self", k: "onPlaceSymT2", v: col, dur: "static"}], manual: undefined, noImpl: false})];
@@ -11769,6 +11770,7 @@ const FIX7C_12W3 = {
     [/相手がマジックカード\/【アクセル】を使用した時、このスピリットは回復して/, () => { const fl = [W6MAY("このスピリットを回復させて裏返す"), {op: "act", what: "untap", tgt: "self"}, {op: "tenkai", cntMax: 5}]; return {kind: "event", zone: null, trig: null, ev: {ev: "life_lost", subj: "opp"}, steps: fl, manual: undefined, noImpl: false, extra: [T3EVA({ev: "magic", subj: "opMagic"}, fl), T3EVA({ev: "accel", subj: "opp"}, fl)]}; }],
     [/相手は次のターンのメインステップを行えない/, W6S("trigger", [W6MAY("トラッシュの「時冠」の青スピリット3枚を除外して、相手の次のメインステップを行えなくする", {both: true}), {op: "exileTrashW6", n: 3, f: {fam: ["時冠"], color: "青", kindIs: "spirit"}}, {op: "ifdid"}, {op: "skipMainNext"}])]],
   "BS55-TX04": [
+    [/《解封》〔/, T2KAIFUT2([{ev: "life_lost", subj: "anyone"}])],
     [/このネクサスのコアが4個以上になった(?:時|とき)、このネクサスを裏返せる/, () => ({kind: "static", trig: null, manual: undefined, noImpl: false, steps: [{op: "flag", tgt: "self", k: "coreTenkaiT2", n: 4, cnt: 5, cores: "void1", dur: "static"}]})],
     [/6色のネクサス\/創界神ネクサスすべての効果は発揮されない/, W6ST([W6F("rule", "nxSym0W1", {who: "both", f: {costMax: 3}}), W6F("rule", "silenceF", {who: "both", nexus: true, f: {kindIs: "nexus", colorIn: ["赤", "紫", "緑", "白", "黄", "青"], notNames: ["創醒の大創界石"]}})])],
     [/転醒前ネクサスに戻す/, W6S("activated", [W6SEL("me", "spirit", 1, {fam: ["起幻"]}), W6ACT("untap"), T3BACK({cores: "reserve"})])]],
@@ -13084,7 +13086,7 @@ const W13KNTP = {anyOf: [{nameHas: "騎士", color: "紫"}, {nameHas: "キャメ
 const W13TCP = () => W6EV({ev: "life_lost", subj: "opp"}, [W6MAY("このスピリットを裏返す（転醒）"), {op: "tenkai", cntMax: 5, cores: "reserve"}], {extra: [{kind: "static", trig: null, ev: undefined, steps: [W6F("self", "stayRule", {v: {from: ["destroy", "vanish", "bounce", "deck"], via: "any", byOpW4: true, state: "same", cost: {k: "tenkaiT2", cntMax: 5, cores: "reserve"}}})]}]});
 const W13ALSO = (name, col, ult) => W6ST([W6F("self", "nameAs", {v: name, anyZone: true}), W6F("self", "symColorAs", {v: col}), W6F("self", "redAlso", {v: col})]);
 const W13SPLIT = () => W6ST([W6F("self", "stayRule", {v: {from: ["destroy", "vanish", "bounce", "deck"], via: "any", byOpW4: true, askW6: "yn", askText: "このブレイヴを分離して裏返す（このスピリットは離れる）？", cost: {k: "splitFlip13W1", cntMax: 5}}})], {fused: true});
-const W13CBRAVE = n => W6EV({ev: "cores_reach13", subj: "self", n}, [W6MAY("このネクサスを裏返す（転醒）"), {op: "tenkai", cntMax: 3, cores: "void"}, {op: "ifdid"}, {op: "choice", q: "裏返ったブレイヴはどうする？", a: "自分のスピリットに合体する", b: "スピリット状態にする", skipA: 2}, W13SEL("me", "spirit", 1, {}), {op: "fuseTo", from: "self", to: "sel"}]);
+const W13CBRAVE = n => T2CORET2(n, 3, {brave: true});  // 2026-12-31：ほかの創界石と同じ部品に（断ったあとコアが増えたら、また聞く）
 const W13SHOW = /このスピリットを手札に戻すことで▷自分の手札にある系統/;
 const W13T = n => ({kw: n});  // チーム（詩姫）
 const W13LEAVE = team => W6EV({ev: "destroyed_any", subj: "mine", byOpAny: true, f: {kw: team, notSelf: true}}, [{op: "may", what: "このスピリットにソウルコアを置いて裏返す（転醒）"}, {op: "soulHereW6"}, {op: "ifdid"}, {op: "tenkai", cntMax: 5}], {extra: [{kind: "static", trig: null, ev: undefined, steps: [W6F("self", "stayRule", {v: {from: ["destroy", "vanish", "bounce", "deck"], via: "any", byOpW4: true, state: "same", cost: {k: "tenkaiT2", cntMax: 5, soul: true}}})]}]});
@@ -13662,17 +13664,21 @@ const FIX7C_13W1 = {
     [/このネクサスを裏返せる/, W6EV({ev: "destroyed_any", subj: "mine", f: {fam: ["造兵"]}}, [W6MAY("このネクサスを裏返す（転醒）"), {op: "tenkai", cntMax: 3}, W6MAY("フィールド/リザーブのコア1個をこの転醒後スピリットに置く", {skip: 1}), {op: "oneCoreT3"}], {extra: [{kind: "static", trig: null, ev: undefined, steps: [W6F("self", "stayRule", {v: {from: ["destroy", "bounce", "deck"], via: "fx", state: "same", cost: {k: "tenkaiT2", cntMax: 3, core: true}}})]}]})],
     [/相手によってフィールドを離れるとき、同じ状態でフィールドに残ることができる/, W6ST([W6F("self", "stayRule", {v: {from: ["destroy", "vanish", "bounce", "deck"], via: "any", byOpW4: true, state: "same", once: true, askW6: "yn", askText: "同じ状態でフィールドに残す？", cost: {k: "none"}}})])]],
   "BS58-069": [
+    [/《解封》〔/, T2KSUMT2({fam: ["星竜", "剣獣"]})],
     [/このネクサスを裏返せる/, W13CBRAVE(3)],
     [/自分の赤\/緑の効果でドローした時/, W6EV({ev: "hand_added", subj: "me", srcColor: "赤"}, [W13UP("me", "spirit", 1, {anyOf: [{famAll: ["占征", "星竜"]}, {famAll: ["占征", "剣獣"]}]}), {op: "addcore", from: "void", n: 1, to: "sel"}], {noStack: true, extra: [{kind: "event", trig: null, ev: {ev: "hand_added", subj: "me", srcColor: "緑"}, steps: [W13UP("me", "spirit", 1, {anyOf: [{famAll: ["占征", "星竜"]}, {famAll: ["占征", "剣獣"]}]}), {op: "addcore", from: "void", n: 1, to: "sel"}]}]})],
     [/ブロックされていないこのスピリットは相手の効果を受けない/, W6S("trigger", [{op: "flag", tgt: "self", k: "armor", v: "赤紫緑白黄青", dur: "battle"}, ...W6IF({t: "sym_ge", c: "緑", n: 2}, {op: "turnRule", r: {k: "noCoreMoveW2", who: "op"}, text: "相手はコアを移動できない"})])]],
   "BS58-070": [
+    [/《解封》〔/, T2KSUMT2({fam: ["魔影", "武装"]})],
     [/このネクサスを裏返せる/, W13CBRAVE(3)],
     [/このスピリットは、白\/青の相手の効果を受けない/, W6ST([W6F("all", "armor", {who: "me", f: {anyOf: [{nameHas: "ザ・チャリオット"}, {fam: ["魔影"]}, {fam: ["武装"]}]}, v: "白青"})])],
     [/相手の創界神ネクサス1つのコアすべてをボイドに置く/, W6S("trigger", [{op: "addcore", from: "void", n: 1, to: "self"}, ...W6IF({t: "sym_ge", c: "紫", n: 1}, {op: "turnRule", r: {k: "noEndAttack", who: "op"}, text: "相手は効果でアタックステップを終了できない"}), ...W6IF({t: "sym_ge", c: "紫", n: 2}, W13SEL("op", "nexus", 1, {god: true}), {op: "rmcore", tgt: "sel", n: 99, to: "void", keepSoul: false})])]],
   "BS58-071": [
+    [/《解封》〔/, T2KSUMT2({fam: ["戯狩"]})],
     [/このネクサスを裏返せる/, W13CBRAVE(3)],
     [/デッキからトラッシュに置かれた黄のカード1枚を手札に加えられる/, W6EV({ev: "milled_own", subj: "mine", srcMirage13: true, f: {color: "黄"}}, [W6MAY("そのカードを手札に加える"), {op: "selEvSrc"}, {op: "act", what: "bounce", tgt: "sel", fromTrash: true}], {once: true})]],
   "BS58-072": [
+    [/《解封》〔/, T2KSUMT2({fam: ["造兵"]})],
     [/このネクサスを裏返せる/, W13CBRAVE(3)],
     [/そのスピリットが持つ最高Lvとして扱う/, W6ST([W6F("all", "lvAs", {who: "me", f: {anyOf: [{nameHas: "ザ・タワー"}, {famAll: ["来是", "造兵"]}, {famAll: ["占征", "造兵"]}]}, v: "max"})])]],
   "BS58-074": [[/「ドラグノ」を含むスピリットカード1枚をコストを支払わずに召喚できる/, T6T([W13SEL("op", "spirit", 1, {bpMax: 15000, spu: true}), W6ACT("destroy"), ...W6IF(W13MIR, {op: "hsel", f: {nameHas: "ドラグノ"}, type: "spirit", n: 1, upto: true}, {op: "summon", tgt: "sel", how: "召喚", free: true})])]],
@@ -14413,10 +14419,10 @@ W132ADD({
   "BS59-068": [[/相手のライフのコア1個をリザーブに置ける/, W132EV({ev: "milled", subj: "opp", srcF: {costMin: 5}}, [...W6IF({t: "milledF13", f: {costMax: 5}}, {op: "if", c: {t: "uses_lt", key: "13l68", n: 1}, skip: 3}, W6MAY("相手のライフのコア1個をリザーブに置く"), {op: "useMark", key: "13l68"}, {op: "life", n: 1, to: "reserve"})])]],
   "BS59-069": [[/【星界放】を発揮するとき/, W6ST([W6F("rule", "seikaiDan13", {who: "me"})])],
     [/召喚された時、自分のデッキの上から1枚を手元に置ける/, W132EV({ev: "summoned", subj: "mine", f: {anyOf: W132LIGHT}}, [{op: "if", c: {t: "uses_lt", key: "13s69", n: 1}, skip: 3}, {op: "may", what: "デッキの上から1枚を手元に置く"}, {op: "useMark", key: "13s69"}, {op: "deckTemoto13", n: 1}])]],
-  "BS59-070": [[/コアが5個以上になった時/, W132STONE(5)],
+  "BS59-070": [[/《解封》〔/, T2KSUMT2({fam: ["武装"]})], [/コアが5個以上になった時/, W132STONE(5)],
     [/このネクサスに白シンボル1つを追加する/, W6ST([W6F("self", "symSummonAddW1", {f: {anyOf: [{famAll: ["来是", "武装"], costMax: 6}, {famAll: ["占征", "武装"], costMax: 6}]}, v: ["白"]})])],
     [/スピリットカード1枚を、コストを支払わずに召喚できる/, T6T([{op: "may", what: "デッキの上から2枚をオープンする", skip: 3}, {op: "open", n: 2}, {op: "pick", f: W132ARMS, type: "spirit", n: 1, upto: true, to: "sel"}, {op: "summon", tgt: "sel", how: "召喚", free: true}, {op: "rest", to: "trash"}])]],
-  "BS59-071": [[/コアが4個以上になった時/, W132STONE(4)],
+  "BS59-071": [[/《解封》〔/, T2KSUMT2({fam: ["時冠"]})], [/コアが4個以上になった時/, W132STONE(4)],
     [/1枚ドローした後、手札1枚を破棄する/, W132EV({ev: "summoned", subj: "mine", f: W132JIKAN}, [{op: "if", c: {t: "uses_lt", key: "13n71", n: 1}, skip: 4}, {op: "useMark", key: "13n71"}, {op: "draw", n: 1}, {op: "hsel", f: {}, type: null, n: 1, upto: false}, W6ACT("discard")])],
     [/相手はコスト5以下のマジックカードを使用できない/, T6T([...W132BACK(3), {op: "turnRule", r: {k: "magicBanTurn", who: "op", f: {costMax: 5}}, text: "このターン中、相手はコスト5以下のマジックカードを使用できない"}])]],
 });
@@ -21018,7 +21024,8 @@ W2NW("BS73-TX02", /自分のカウント以下のコストのカードを使用�
 W2NW("BS73-TX03", /このスピリットは回復して裏返せる/, W2NFLIP(7, {leave: "any", evs: [{ev: "attack", subj: "self"}, {ev: "block_ev", subj: "self"}], pre: [{op: "act", what: "untap", tgt: "self"}]}));
 W2NW("BS73-TX03", /相手のトラッシュにあるカードすべてをデッキの下に戻せる/, N15T([N68UP(1, {costTopOp: true}), N68A("destroy"), {op: "n17BottomOpCostsW2"}]));
 W2NW("BS73-TX03", /相手の手元のカードすべてを手札に戻す/, N15T([...W2NMAY("「ヤマトタケル」のコア2個をこのスピリットに置く", N15SEL("me", "nexus", 1, {god: true, nameHas: "ヤマトタケル", coresMin: 2}), {op: "movecore", from: "sel", n: 2}, {op: "ifdid"}, {op: "n17YamatoW2"})], {trig: ["tenkai", "attack"]}));
-W2NW("BS73-TX04", /このネクサスのコアが4個以上になった時、このネクサスを裏返せる/, N15E({ev: "cores_added", subj: "self"}, [...N15IF(N15GE(4), ...N15IF({t: "self_cores_ge", n: 4}, ...W2NMAY("このネクサスを裏返す（転醒）", {op: "tenkai", cntMin: 4, cores: "void1"})))]));
+W2NW("BS73-TX04", /《解封》〔/, T2KAIFUT2([{ev: "flashFxDone", subj: "mine", f: {fam: ["彩羽", "ケルティカ"]}}]));
+W2NW("BS73-TX04", /このネクサスのコアが4個以上になった時、このネクサスを裏返せる/, N15ST([{op: "flag", tgt: "self", k: "coreTenkaiT2", n: 4, cntMin: 4, cores: "void1", dur: "static"}]));  // 2026-12-31：出来事 cores_added は置かれたカードを持たず、裏返す問いが出なかった
 W2NW("BS73-TX04", /軽減シンボル黄1つを満たす/, N15ST([...N15IF({t: "n17OppAtkStepW2"}, N15RULE("me", "redFillT2", {n: 3, colors: "黄", f: {fam: ["彩羽"]}}), {op: "jump", n: 1}), N15RULE("me", "redFillT2", {n: 1, colors: "黄", f: {fam: ["彩羽"]}})]));
 W2NW("BS73-TX04", /このスピリットは相手の効果を受けず/, N15T([...W2NMAY("黄の創界神ネクサスのコア1個をこのスピリットに置く", N15SEL("me", "nexus", 1, {god: true, color: "黄", coresMin: 1}), {op: "movecore", from: "sel", n: 1}, {op: "ifdid"}, {op: "flag", tgt: "self", k: "armor", v: W2NSIX, kinds: W2NKINDS, kws: [], dur: "turn"}, {op: "flag", tgt: "all", who: "me", k: "unblockable", v: true, dur: "turn", f: {}})], {trig: ["tenkai"]}));
 W2NW("BS73-TX04", /黄1色の創界神ネクサス1つにコア\+2できる/, N15T([N15SEL("me", "nexus", 1, {god: true, color: "黄"}, {upto: true}), N71CORE(2)]));
@@ -21303,7 +21310,7 @@ Y3N("BS74-X06", /^\[バースト/, T2BURST("life_lost", "anyone", "自分か相�
 Y3N("BS74-X06", /バースト1つをデッキの下に戻せる/, Y3S([{op: "choice", q: "何をデッキの下に戻す？", a: "相手のスピリット/ネクサス", b: "相手のバースト", skipA: 3}, N15UP("op", "both", 1, {}), N15ACT("deck_bottom"), {op: "jump", n: 1}, {op: "n15sdBurstBottom"}]));
 const Y3X07 = [{op: "tsel", f: {fam: ["彩羽", "ケルティカ"]}, type: null, n: 1, upto: true}, {op: "summon", tgt: "sel", fixCost: 1}, {op: "tsel", f: {fam: ["彩羽", "ケルティカ"]}, type: null, n: 1, upto: true}, N15ACT("bounce")];
 Y3N("BS74-X07", /手札に戻す。この効果発揮後/, N68AB("activated", [{op: "pay", n: 6}, {op: "ifdid"}, ...Y3X07, {op: "n17SummonSelfW3"}, {op: "magicSelfEnd"}], {zone: "hand", asMagic: true, act: ["フラッシュ"]}));
-Y3N("BS74-X07", /フラッシュ効果をコストを支払わずに発揮できる/, Y3S(Y3X07));
+Y3N("BS74-X07", /フラッシュ効果をコストを支払わずに発揮できる/, Y3S([{op: "may", what: "このスピリットに書かれたフラッシュ効果をコストを支払わずに発揮する"}, {op: "flashFxMark"}, ...Y3X07]));
 Y3N("BS74-X08", /お互いの効果を受けない/, N15ST([Y3FLAG("self", "trashImmune", {anyZone: true})]));
 Y3N("BS74-X08", /^\[バースト/, T2BURST("left_any_w6", "mine", "相手によって自分のスピリット/ネクサスがフィールドを離れた後", () => [{op: "may", what: "創界神のコア1個をリザーブに置く", skip: 2}, ...Y3GODRSV, {op: "n17X08BackW3"}, ...Y3BURSTSUM], {noSummon: true, ev2: "vanished", e: {byOpAny: true, f: {orNexus: true}}}));
 Y3N("BS74-X08", /BP1000にできる/, Object.assign(Y3S([N15SEL("op", "spirit", 1, {spu: true}), Y3FLAG("sel", "bpSet13", {v: 1000, dur: "turn"})]), {once: true}));
@@ -22117,6 +22124,8 @@ N17("BSC47-RV012", /このネクサス\/系統：「時冠」を持つ自分の�
 N17("BSC47-RV012", /相手は、相手のリザーブのコア1個をトラッシュに置かなければアタックできない/, N15T([{op: "timeBack13", n: 2, f: {fam: ["時冠"]}}, {op: "ifdid"}, {op: "turnRule", r: {k: "atkTax", tgt: "all", who: "op", v: 1}, text: "このターン中、相手はリザーブのコア1個をトラッシュに置かなければアタックできない"}], {trig: ["start_attack_op"], lv: [1]}));
 N17("BSC47-RV012", /コスト7以下の相手のスピリット3体までを/, N15T([{op: "n17GateKill"}]));
 N17("BSC47-RV012", /このスピリットを最高Lvとして扱う/, N15ST([W3GIVE({}, null, "自分のトラッシュの「時冠」2枚をデッキの下に戻すことで最高Lv", [{op: "may", what: "トラッシュの「時冠」2枚をデッキの下に戻して最高Lvとして扱う", skip: 3}, {op: "timeBack13", n: 2, f: {fam: ["時冠"]}}, {op: "ifdid"}, {op: "flag", tgt: "self", k: "lvAsAll", v: "max", dur: "turn"}])], {lv: [2, 3], period: "自分のアタックステップ"}));
+N17("BSC47-RV013", /《解封》〔/, T2KSUMT2({fam: ["氷姫"]}));
+N17("BSC47-RV014", /《解封》〔/, T2KSUMALL({fam: ["時冠"]}));
 N17("BSC47-RV013", /このネクサスのコアが4個以上になった(?:とき|時)/, W132STONE(4));
 N17("BSC47-RV014", /このネクサスのコアが6個以上になった(?:とき|時)/, W132STONE(6));
 N17("BSC47-RV013", /系統：「氷姫」を持つ自分のスピリットすべてをBP\+5000する/, N15ST([{op: "bpall", f: {fam: ["氷姫"]}, d: 5000}], {lv: [1], period: "相手のターン", extra: [{kind: "event", trig: null, lv: [1], period: "相手のターン", once: "turn", ev: {ev: "attack", subj: "op"}, steps: [N15MAY("自分のスピリット1体を回復させる"), N15SEL("me", "spirit", 1, {state: "tapped"}), N68A("untap")]}]}));

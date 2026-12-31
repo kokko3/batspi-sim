@@ -2878,6 +2878,7 @@ function nextWindow0(st) {
       if ((st.pend || []).length) { const w0 = st.windows; st.windows = []; flushPend(st); const add = st.windows; st.windows = [...add.filter(x => !x.burstLast), ...w0, ...add.filter(x => x.burstLast)]; }
       continue;
     }
+    if (st.windows[0].flashDone) { const m = st.windows.shift(); flashDoneFire(st, m); st.windows.unshift(...(st.pend || [])); st.pend = []; continue; }  // フラッシュ効果の派生効果まで終わった
     reviveGroup(st);
     if (askOrder(st)) return true;
     const w = st.windows[0];
@@ -2892,6 +2893,7 @@ function nextWindow0(st) {
     if (w.auto && w.kouTrig) fireEvent(st, "kou_trig_done", {owner: w.player, card: {uid: w.auto.src, no: w.auto.no, side: w.auto.side}, by: w.player});  // 10期 W4：相手の『煌臨時』発揮後のバースト（CB07-009）
     if (w.auto && w.tdW) fireEvent(st, w.tdW, {owner: w.player, card: {uid: w.auto.src, no: w.auto.no, side: w.auto.side}, by: w.player});  // 『転醒時』『配置時』の発揮後（バースト条件「召喚/転醒時」「召喚/配置時」）
     const P = st.pend || [], last = P.filter(x => x.burstLast);
+    if (w.auto && w.auto.flashFx) st.windows.unshift(...flashDoneMark(st, w.player, {uid: w.auto.src, no: w.auto.bno || w.auto.no, side: w.auto.bno ? "A" : w.auto.side || "A"}));
     st.windows.unshift(...P.filter(x => !x.burstLast)); st.windows.push(...last); st.pend = [];
     ruleProcess(st);
     if ((st.pend || []).length && (st.windows.length || st.pend.some(x => x.lvUp))) {  // 解決のあとのルール処理（消滅など）で誘発した効果も、この効果からの派生として前から待っている効果より先に。9期：常時効果の Lv コストで消滅した誘発は、そのまま続けて解決する
@@ -2901,6 +2903,17 @@ function nextWindow0(st) {
     if (st.winner) return true;
   }
   return false;
+}
+// 出来事 flashFxDone（BS73-TX04《解封》「自分のフラッシュ効果発揮後」。2026-12-31）：フラッシュ効果の窓に印 auto.flashFx を付け、終わったら派生効果の後ろに印の窓 flashDone を置き、そこまで来たら出来事を起こす
+// （「この効果発揮後」やバトル終了などの派生効果を解決し終えた後：公式Q&A Q30144）。待つカードがフィールドに無ければ何も置かない（発揮の途中で配置されたものは数える：Q31164）
+const isFlashAb = ab => !!ab && (ab.kind === "magic" && (ab.timing || []).includes("flash") || ab.kind === "activated" && (ab.act || []).includes("フラッシュ"));
+function flashDoneMark(st, p, card) {
+  if (!st.players[p].field.some(c => (face(c.no, c.side || "A").abilities || []).some(a => (a.ev || {}).ev === "flashFxDone"))) return [];
+  st.grpSeq = (st.grpSeq || 0) + 1; return [{player: p, ordered: true, flashDone: card, grp: "f" + st.grpSeq, reason: "フラッシュ効果の発揮後"}];
+}
+function flashDoneFire(st, m) {
+  const c = m.flashDone, live = st.players[m.player].field.find(x => x.uid === c.uid && x.no === c.no && (x.side || "A") === c.side);
+  fireEvent(st, "flashFxDone", {owner: m.player, by: m.player, card: live || c});
 }
 function windowsDone(st) {
   if ((st.waits || []).length && !(st.windows || []).length && !(st.pend || []).length && !st.winner) { for (const e of st.waits.slice()) waitEnd(st, e.uid); if ((st.pend || []).length) { flushPend(st); if (nextWindow(st)) return; } }
@@ -2992,9 +3005,10 @@ function stoneCheckT2(st) {
     if ((fc.side || "A") !== "A" || face(fc.no, "A").kind !== "nexus") continue;
     const t = staticActive(st, p, fc).map(([x]) => x).find(x => x.op === "flag" && x.k === "coreTenkaiT2"); if (!t) continue;
     if (fc.cores < t.n) { delete fc.askedT2; continue; }
-    if ((pl.count || 0) > t.cnt || fc.askedT2) continue;
-    fc.askedT2 = true;
-    (st.pend = st.pend || []).push({player: p, reason: `${cnameFc(fc)}：転醒`, auto: {src: fc.uid, no: fc.no, side: "A", inline: {steps: [{op: "may", what: `${cnameFc(fc)} を裏返す（転醒）`}, {op: "tenkai", cntMax: t.cnt, cores: t.cores}].concat(t.brave ? [{op: "ifdid"}, {op: "choice", q: "裏返ったブレイヴはどうする？", a: "自分のスピリットに合体する", b: "スピリット状態にする", skipA: 2}, {op: "sel", who: "me", type: "spirit", n: 1, upto: false, chooser: "me", f: {}}, {op: "fuseTo", from: "self", to: "sel"}] : []), text: "裏返す"}, pc: 0, ctx: {sel: [], did: true, open: []}}});
+    if ((pl.count || 0) > t.cnt || fc.askedT2 >= fc.cores) continue;
+    fc.askedT2 = fc.cores;  // 裏返さなかったときは、コアがさらに増えたらもう一度聞く
+    if ((pl.count || 0) < (t.cntMin || 0)) continue;  // 《転醒：自分のカウントN以上》（BS73-TX04）：コアがそろった時に足りなければ裏返せない
+    (st.pend = st.pend || []).push({player: p, reason: `${cnameFc(fc)}：転醒`, auto: {src: fc.uid, no: fc.no, side: "A", inline: {steps: [{op: "may", what: `${cnameFc(fc)} を裏返す（転醒）`}, {op: "tenkai", cntMax: t.cnt, cntMin: t.cntMin, cores: t.cores}].concat(t.brave ? [{op: "ifdid"}, {op: "choice", q: "裏返ったブレイヴはどうする？", a: "自分のスピリットに合体する", b: "スピリット状態にする", skipA: 2}, {op: "sel", who: "me", type: "spirit", n: 1, upto: false, chooser: "me", f: {}}, {op: "fuseTo", from: "self", to: "sel"}] : []), text: "裏返す"}, pc: 0, ctx: {sel: [], did: true, open: []}}});
   }
 }
 function coreOneT4(st) {  // 12期 W4 決まり coreOneT4（CB15-024）：相手のメインステップは、そのスピリットすべてのコアは1個より多くならない
@@ -4144,6 +4158,7 @@ function actKengen(st, p, a) {
   fire(st, o.ab.placeNxPrW4 ? "place" : "summon", p, fc); fire(st, "kengen", p, fc);
   if (!o.ab.placeNxPrW4) fireEvent(st, "summoned", {owner: p, card: fc, by: p});
   flushPend(st);
+  if (/^\[フラッシュ\]/.test(o.ab.line || "")) st.windows.push(...flashDoneMark(st, p, {uid: fc.uid, no: fc.no, side: fc.side || "A"}));  // [フラッシュ]《顕現》もフラッシュ効果（推定）
   openWindow(st, p, `${f.name} の顕現に対する効果`, {keys: ["召喚した", "召喚された"]});
   openWindow(st, other(p), "相手の召喚に対する効果", {keys: ["相手のスピリットが召喚され", "相手が召喚した"], burst: true});
   setAfter(st, kind0 === "flash" ? {then: "flash_used", player: p} : {then: "prompt", kind: kind0, player: p});
@@ -6192,7 +6207,7 @@ function queueAbility(st, p, src, ab, why, evUid = null) {
   st.pend = st.pend || [];
   if (ab.steps && ab.tenshou) { st.pend.unshift({player: p, ordered: true, reason: `${nm}【転召】：${ab.text}`, auto: {src: src.uid, no: src.no, side: src.side || "A", ab: ab.id, pc: 0, ctx: {sel: [], did: true, open: [], ev: evUid}}}); return st.pend[0]; }  // 積んだものを返す（fireEvent が ctx.evN を付ける）
   else if (ab.steps) st.pend.push({player: p, sumTrig: trigNow(why, ab) === "summon", kouTrig: trigNow(why, ab) === "kourin", tdW: {tenkai: "tenkai_trig_done", place: "place_trig_done"}[trigNow(why, ab)], reason: `${nm}${why ? "『" + why + "』" : ""}：${cutOf(ab)}`,
-    auto: Object.assign({src: src.uid, no: src.no, side: src.side || "A", ab: ab.id, pc: 0, ctx: {sel: [], did: true, open: [], ev: evUid}}, ab.granted || ab.id === undefined ? {inline: Object.assign({steps: ab.steps, text: ab.text}, ab.cut ? {cut: ab.cut} : {})} : {}, ab.fromBrave ? {bno: ab.fromBrave} : {})});
+    auto: Object.assign({src: src.uid, no: src.no, side: src.side || "A", ab: ab.id, pc: 0, ctx: {sel: [], did: true, open: [], ev: evUid}}, isFlashAb(ab) ? {flashFx: true} : {}, ab.granted || ab.id === undefined ? {inline: Object.assign({steps: ab.steps, text: ab.text}, ab.cut ? {cut: ab.cut} : {})} : {}, ab.fromBrave ? {bno: ab.fromBrave} : {})});
   else st.pend.push({player: p, reason: `${nm}：${ab.line}（自動にできない効果。手動で処理して完了）`});
   const w0 = st.pend[st.pend.length - 1];
   if (w0 && w0.auto && trigNow(why, ab)) w0.auto.trg = trigNow(why, ab);
@@ -11206,7 +11221,7 @@ const funsai = k === "lv";      if (k === "lv") { const me = st.players[p].field
         if (!isMagic && !steps.some(t => t.op === "temotoAnyW2" || t.op === "accelEvW2")) steps.push(...tail);
         log(st, p, `（自動）${fa.name} の${isMagic ? "効果" : "【アクセル】"}をコストを支払わずに発揮する`);
         const w = queueAbility(st, p, {uid: c.uid, no: c.no, side: c.side || "A"}, {steps, text: ab.text || ab.line || "", granted: true}, isMagic ? "マジックの効果" : "【アクセル】");
-        if (w && w.auto) w.auto.ctx.srcKind = fa.kind;
+        if (w && w.auto) { w.auto.ctx.srcKind = fa.kind; if (isFlashAb(ab)) w.auto.flashFx = true; }
         k++;
       }
       const mine = st.pend.splice(pend0); if (mine.length) { st.windows.unshift(...mine); ctx.uYield = true; }  // 発揮した効果を先に処理して、この効果の続きはそのあと（yield）
@@ -13355,7 +13370,7 @@ Object.assign(OPSW1, {
     for (const u of ctx.sel || []) { const z = pl.deck.some(x => x.uid === u) ? "deck" : pl.hand.some(x => x.uid === u) ? "hand" : null; if (!z) continue; const c = pl[z].find(x => x.uid === u), fa = face(c.no, c.side || "A"), flash = st.step === "attack" || !(st.active === p);
       const ab = fa.abilities.find(a => a.kind === "magic" && a.steps && (a.timing || []).includes(flash ? "flash" : "main")) || fa.abilities.find(a => a.kind === "magic" && a.steps); if (!ab) continue;
       pl[z] = pl[z].filter(x => x !== c); pl.trash.push({uid: c.uid, no: c.no, side: c.side || "A"}); ctx.open = (ctx.open || []).filter(x => x !== u); log(st, p, `${fa.name} の効果をコストを支払わずに使用した`); ctx.did = true;
-      add.push({player: p, reason: `${fa.name}：${ab.text || ""}`, auto: {src: c.uid, no: c.no, side: c.side || "A", inline: {steps: ab.steps.flatMap(t => t.op === "magicField" ? [{op: "selSrc"}, {op: "stayFromSelN15B65"}] : [t]), text: ab.text || ""}, pc: 0, ctx: {sel: [], did: true, open: []}}});
+      add.push({player: p, reason: `${fa.name}：${ab.text || ""}`, auto: {src: c.uid, no: c.no, side: c.side || "A", inline: {steps: ab.steps.flatMap(t => t.op === "magicField" ? [{op: "selSrc"}, {op: "stayFromSelN15B65"}] : [t]), text: ab.text || ""}, flashFx: isFlashAb(ab), pc: 0, ctx: {sel: [], did: true, open: []}}});
     }
     (st.pend = st.pend || []).push(...add);
   },
@@ -16595,6 +16610,7 @@ Object.assign(OPSW1, {
     }
     delete ctx.afN17; ctx.did = true;
   },
+  flashFxMark(st, p, s, A) { A.flashFx = true; },  // この効果はフラッシュ効果の発揮として数える（flashFxDone）。発揮しないと答えたときは、ここまで来ない
   n17w4UseFamFlash(st, p, s, A, ctx) {  // トラッシュの系統 fam のマジックのフラッシュ効果1つを、コストを支払わずに使う
     const pl = st.players[p], abOf = c => (face(c.no, c.side || "A").abilities || []).find(a => a.kind === "magic" && (a.timing || []).includes("flash") && a.steps && a.steps.length);
     const L = TR(st, pl).filter(c => (face(c.no, c.side || "A").families || []).includes(s.fam) && abOf(c)); ctx.did = false; if (!L.length) return;
@@ -17387,7 +17403,7 @@ function mirCostF17(st, p, A, c, noMinus) {
 function backUseF17(st, p, c) {
   if (st.effBy !== p || !st.effSrc || !st.effSrc.no || (face(st.effSrc.no, st.effSrc.side || "A").attributes || "") !== "黄") return;
   const f = faF17(c); if (!(f.abilities || []).some(a => (a.steps || []).some(t => t.k === "backUseF17"))) return; const ab = f.abilities.find(a => a.asMagic && a.kind === "activated"); if (!ab) return;
-  pushF17(st, p, c, `${f.name}：フラッシュ効果をコストを支払わずに使用できる`, [N17MAYF("このカードのフラッシュ効果をコストを支払わずに使用する"), ...ab.steps.filter((t, i) => t.op !== "pay" && !(i === 1 && t.op === "ifdid"))]);
+  pushF17(st, p, c, `${f.name}：フラッシュ効果をコストを支払わずに使用できる`, [N17MAYF("このカードのフラッシュ効果をコストを支払わずに使用する"), {op: "flashFxMark"}, ...ab.steps.filter((t, i) => t.op !== "pay" && !(i === 1 && t.op === "ifdid"))]);
 }
 const N17MAYF = what => ({op: "may", what});
 // BS74-063：時冠がアタックしている間、相手のカウントは5として扱い、増減できない（終わったら元の数に戻す）
@@ -18245,7 +18261,7 @@ Object.assign(OPSW1, {
   // PX25-04：系統「締皇」のカードを戻したら、そのコスト4につき自分の創界神ネクサスにコア+1
   teikouGodPrW4(st, p, s, A, ctx) { const c = (st.players[p].hand || []).find(x => x.uid === (ctx.sel || [])[0]); ctx.did = false; if (!c) return; const f = face(c.no, c.side || "A"), n = Math.floor((f.cost || 0) / 4); if (!n || !(f.families || []).includes("締皇")) return; const L = st.players[p].field.filter(x => isGod(face(x.no, x.side || "A"))); if (!L.length) return; let a = [L[0].uid]; if (L.length > 1) { a = choiceW1(st, p, A, {reason: `コア${n}個を置く創界神ネクサス`, cands: L.map(x => x.uid), cards: handCardsW1(L), n: 1, upto: false}); if (a === "wait") return a; } ctx.sel = a; execStep(st, p, {op: "addcore", from: "void", n, to: "sel"}, A); },
   // PX23-05：自分のフィールドのマジックカード1枚のフラッシュ効果1つを発揮する
-  fieldMagicPrW4(st, p, s, A, ctx) { const pl = st.players[p]; ctx.did = false; const L = (pl.stay || []).filter(c => (face(c.no, c.side || "A").abilities || []).some(a => a.kind === "magic" && (a.timing || []).includes("flash") && a.steps)); if (!L.length) return; const a = choiceW1(st, p, A, {reason: "フラッシュ効果を発揮するフィールドのマジックカード", cands: L.map(c => c.uid), cards: handCardsW1(L), n: 1, upto: true}); if (a === "wait") return a; if (!a.length) return; const c = L.find(x => x.uid === a[0]), ab = face(c.no, c.side || "A").abilities.find(x => x.kind === "magic" && (x.timing || []).includes("flash") && x.steps); (st.pend = st.pend || []).push({player: p, reason: `${face(c.no, c.side || "A").name} のフラッシュ効果`, auto: {src: c.uid, no: c.no, side: c.side || "A", pc: 0, ctx: {sel: [], did: true, open: []}, inline: {steps: JSON.parse(JSON.stringify(ab.steps.filter(t => t.op !== "pay"))), text: ab.text || "フラッシュ効果"}}}); ctx.did = true; },
+  fieldMagicPrW4(st, p, s, A, ctx) { const pl = st.players[p]; ctx.did = false; const L = (pl.stay || []).filter(c => (face(c.no, c.side || "A").abilities || []).some(a => a.kind === "magic" && (a.timing || []).includes("flash") && a.steps)); if (!L.length) return; const a = choiceW1(st, p, A, {reason: "フラッシュ効果を発揮するフィールドのマジックカード", cands: L.map(c => c.uid), cards: handCardsW1(L), n: 1, upto: true}); if (a === "wait") return a; if (!a.length) return; const c = L.find(x => x.uid === a[0]), ab = face(c.no, c.side || "A").abilities.find(x => x.kind === "magic" && (x.timing || []).includes("flash") && x.steps); (st.pend = st.pend || []).push({player: p, reason: `${face(c.no, c.side || "A").name} のフラッシュ効果`, auto: {src: c.uid, no: c.no, side: c.side || "A", flashFx: true, pc: 0, ctx: {sel: [], did: true, open: []}, inline: {steps: JSON.parse(JSON.stringify(ab.steps.filter(t => t.op !== "pay"))), text: ab.text || "フラッシュ効果"}}}); ctx.did = true; },
 });
 // PX23-01：「ソウルコアをトラッシュに置いたものとして《契約煌臨》できる。そうしたとき、〜」の後ろの手順
 // PX25-04【セット中】：同じ色を含む自分の契約スピリット/契約創界神ネクサス（魂状態・煌臨元を含む）があれば、セットしているバーストは相手の効果を受けない
