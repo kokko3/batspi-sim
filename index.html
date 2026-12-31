@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.178</title>
+<title>バトスピシミュ v5.179</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -4540,7 +4540,7 @@ function decorate() {
     for (const el of document.querySelectorAll("[data-hand]")) {
       const c = pl.hand.find(x => x.uid === el.dataset.hand); if (!c) continue;
       let ok = false;
-      try { const f = Engine.face(c.no); if (pr.kind === "flash" && f.kind !== "magic" && Engine.kourinOpts(st, ME, c) && !Engine.kourinOpts(st, ME, c).why) ok = true;  // 煌臨できる手札も光らせる（7期〜）
+      try { const f = Engine.face(c.no); if (f.kind !== "magic" && Engine.kourinOpts(st, ME, c) && !Engine.kourinOpts(st, ME, c).why) ok = true;  // 煌臨できる手札も光らせる（7期〜）
         else if (pr.kind === "main" || (f.kind === "magic" && f.flash) || ((f.kind === "spirit" || f.kind === "ultimate") && Engine.flashSummonAb(st, ME, c))) { const [cost] = Engine.payCost(st, ME, c.no); ok = cost + (f.kind === "spirit" || f.kind === "ultimate" ? Engine.lv1Cost({no: c.no, side: "A"}) : 0) <= have;
         // ソウルマジック：指定の色のシンボルがあり、ソウルコアがリザーブか場にあれば、コストに足りなくても使える（2026-12-07）
         if (!ok && pr.kind === "flash" && pl.soul === "reserve" && (Engine.flashSummonAb(st, ME, c) || {}).soulFull && pl.cores.reserve >= Engine.lv1Cost({no: c.no, side: "A"})) ok = true;  // 【ソウル神速】
@@ -5172,6 +5172,8 @@ async function showDetail(uid, box) {
   h += `<div class="acts">${cardActions(p, z, c, fa)}</div>`;
   box.innerHTML = h;
 }
+// 自分のメインステップで手札の《煌臨》《顕現》ができるか（［メイン］や『自分のターン』のもの）。ブラウザ版はエンジンに聞く
+function mainUsable(fn, uid) { try { const c = G.st.players[ME].hand.find(x => x.uid === uid), o = c && Engine[fn](G.st, ME, c); return !!o && !o.why; } catch (e) { return false; } }
 function cardActions(p, z, c, fa) {
   const pr = V.prompt; if (!pr || pr.player !== ME) return "";
   const k = pr.kind, mine = p === ME, u = c.uid;
@@ -5185,8 +5187,8 @@ function cardActions(p, z, c, fa) {
   }
   if (mine && z === "hand" && isBraveFace(fa) && (k === "main" || (k === "flash" && flashSummonable(u, fa)))) b += `<button onclick="fuseHostDialog('${u}','summon')">直接合体して召喚</button>`;  // 【神速】などのフラッシュ召喚でも直接合体できる
   if (k === "flash" && mine && z === "hand" && fa.kind === "magic") b += `<button class="main" onclick="playDialog('${u}','magic')">使用</button>`;
-  if (mine && z === "hand" && /《顕現[:：]/.test(fa.effect || "") && (k === "flash" || k === "main" && /[\[［]メイン[\]］]《顕現/.test(fa.effect || ""))) b += `<button class="main" onclick="kengenGo('${u}')">顕現</button>`;  // 顕現（7期〜）
-  if (k === "flash" && mine && z === "hand" && /《(?:[FＦ]?契約|裏契約|最終契約|神|超|超雷|檀黎斗神)?煌臨[:：][^》]/.test(fa.effect || "")) b += `<button class="main" onclick="kourinDialog('${u}')">煌臨</button>`;  // 煌臨（7期〜）：手札から自分のスピリットに重ねる
+  if (mine && z === "hand" && /《顕現[:：]/.test(fa.effect || "") && (k === "flash" || k === "main" && (/[\[［]メイン[\]］]《顕現/.test(fa.effect || "") || mainUsable("kengenOpts", u)))) b += `<button class="main" onclick="kengenGo('${u}')">顕現</button>`;  // 顕現（7期〜）
+  if ((k === "flash" || k === "main" && mainUsable("kourinOpts", u)) && mine && z === "hand" && /《(?:[FＦ]?契約|裏契約|最終契約|神|超|超雷|檀黎斗神)?煌臨[:：][^》]/.test(fa.effect || "")) b += `<button class="main" onclick="kourinDialog('${u}')">煌臨</button>`;  // 煌臨（7期〜）：手札から自分のスピリットに重ねる
   if (k === "main" && mine && z === "field") b += `<button onclick="coreMoveDialog('${u}')">コア移動</button>`;
   if (k === "main" && mine && z === "field" && isBraveFace(fa)) b += `<button onclick="fuseHostDialog('${u}','fuse')">合体</button>`;
   if (k === "main" && mine && z === "field" && c.brv) {  // 分離：ブレイヴを Lv1 にするコアはリザーブから（足りなければトラッシュへ）。交換：ブレイヴをほかのスピリットへ

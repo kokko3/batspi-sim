@@ -2594,6 +2594,12 @@ function view(st, viewer) {
 function prompt(st, p, kind, kw = {}) {
   if (kind === "attack" && st.attackNowW4 && st.attackNowW4.p === p && st.attackNowW4.turn === st.turn && st.step === "attack" && !st.battle) { const u = st.attackNowW4.uid; delete st.attackNowW4; st.prompt = {player: p, kind}; try { actAttack(st, p, {card: u}, true); const fc = st.players[p].field.find(x => x.uid === u); if (fc) (fc.fx = fc.fx || []).push({k: "unblockable", v: true, dur: "battle", by: p}); return; } catch (e) { log(st, p, "ただちにアタックできなかった：" + e.message); } }  // 11期 W4 attackNowW4（BSC35-A018）
   if (kind === "attack" && st.charmR11 && st.charmR11.turn === st.turn && st.charmR11.p === p && st.step === "attack" && !st.battle) { st.prompt = {player: p, kind}; if (charmAttackR11(st, p)) return; }
+  if (kind === "attack" && st.step === "attack" && !st.battle && (st.turnRules || []).some(r => r.turn === st.turn && r.k === "attackEnd" && r.p !== p)) {  // 相手の効果でアタックステップが実際に終わるとき（公式Q&A Q17596）
+    if (endOffer(st, p)) { setAfter(st, {then: "prompt", kind: "attack", player: p}); if (nextWindow(st)) return; return windowsDone(st); }
+    delete st.endOffered;
+    const n0 = st.turnRules.length; st.turnRules = st.turnRules.filter(r => !(r.turn === st.turn && r.k === "attackEnd" && attackEndStopped(st, r)));
+    if (st.turnRules.length < n0) log(st, p, "相手は効果でアタックステップを終了できない：アタックステップを続ける");
+  }
   if (kind === "attack" && attackEnded(st) && st.step === "attack" && !st.battle) { log(st, p, "効果でアタックステップを終了"); return runSteps(st, "main2"); }  // 1期 サイレントウォール・妖機妃ソール
   st.prompt = Object.assign({player: p, kind}, kw);
 }
@@ -2602,7 +2608,7 @@ function legal(st, p) {
   if (st.winner || !pr) return st.step === "lobby" && !st.players[p].deck_ready ? ["deck"] : [];
   if (pr.player !== p) return ["resign"];
   const base = {order: ["order"], mulligan: ["mulligan"],
-    main: ["summon", "place", "magic", "core", "fuse", "summon_early", "revive", "brave_lr", "split", "burst_set", "mirage_set", "kengen", "effect", "end_step"],
+    main: ["summon", "place", "magic", "core", "fuse", "summon_early", "revive", "brave_lr", "split", "burst_set", "mirage_set", "kourin", "kengen", "effect", "end_step"],
     attack: ["attack", "effect", "end_step"], flash: ["magic", "summon", "kourin", "kengen", "effect", "pass"],
     block: ["block", "no_block"], window: ["op", "done"], choose: ["choose"]}[pr.kind];
   if (pr.kind === "main" || pr.kind === "flash" || pr.kind === "attack") base.push("activate");  // attack：【起動：アタック】（6期【オンステージ】「アタックするかわりに」）
@@ -2924,8 +2930,22 @@ function flashDoneFire(st, m) {
   const c = m.flashDone, live = st.players[m.player].field.find(x => x.uid === c.uid && x.no === c.no && (x.side || "A") === c.side);
   fireEvent(st, "flashFxDone", {owner: m.player, by: m.player, card: live || c});
 }
+// 出来事 op_ends：相手の効果で自分（p）のターン/アタックステップが実際に終了するとき（PC01-X01）。手札にその能力があるときだけ起こす。1回の終了につき1回
+function endOffer(st, p) {
+  if (st.endOffered) return false;
+  if (!st.players[p].hand.some(c => (face(c.no, c.side || "A").abilities || []).some(a => a.ev && a.ev.ev === "op_ends"))) return false;
+  st.endOffered = true; fireEvent(st, "op_ends", {owner: other(p), by: other(p)}); flushPend(st); return true;
+}
 function windowsDone(st) {
   if ((st.waits || []).length && !(st.windows || []).length && !(st.pend || []).length && !st.winner) { for (const e of st.waits.slice()) waitEnd(st, e.uid); if ((st.pend || []).length) { flushPend(st); if (nextWindow(st)) return; } }
+  if ((st.endTurnNow === st.turn || st.endTurnW2 === st.turn) && !st.winner && !(st.windows || []).length && !(st.pend || []).length) {  // 相手の効果でターンが実際に終わるとき（公式Q&A Q17595）
+    const p = st.active, by = st.endTurnNow === st.turn ? other(p) : st.endTurnBy || p;
+    if (by !== p) {
+      if (endOffer(st, p) && nextWindow(st)) return;
+      delete st.endOffered;
+      if (ruleFlags(st, by, "noEndTurn").length) { delete st.endTurnNow; delete st.endTurnW2; log(st, p, "相手は効果でターンを終了できない：ターンを続ける"); }
+    }
+  }
   if (st.endTurnNow === st.turn && !st.winner) { delete st.endTurnNow; delete st.after_windows; st.battle = null; st.flash = null; st.windows = []; st.pend = []; return endTurn(st); }  // W6(8期) endTurnSoon
   if (st.endTurnW2 === st.turn && !st.winner && !(st.windows || []).length && !(st.pend || []).length) { delete st.endTurnW2; delete st.after_windows; return endTurnNowW2(st); }  // 部品 endTurnW2：解決待ちの効果を解決し終えてからターンを終える
   const cont = st.after_windows; delete st.after_windows;
@@ -4114,10 +4134,12 @@ function oracleOnPlace(st, p, nx) {
 // ［フラッシュ］《顕現：「創界神ネクサス名」＆C数》：手札のこのカードを、ソウルコア（ライフ/フィールド/リザーブ）をトラッシュに置き、対象の創界神ネクサスのコア1個をトラッシュに置いて、召喚コストを1コスト支払ったことにして召喚する。
 // 召喚に置くコアは通常の召喚と同じく好きな数（a.cores）。召喚時と顕現時の効果が両方発揮（顕現ではない召喚では顕現時は出ない）。「召喚できない」効果で顕現もできない
 const kengenFreeN17W4 = (st, p, c) => (st.used || {})[`${p}:${face(c.no, c.side || "A").name}#ksub`] !== st.turn && kouCardFlags(c).some(t => t.k === "kengenFreeN17W4" && (!t.c || condOk(st, p, t.c, null)));
+// ［フラッシュ］の《煌臨》《顕現》で期間が『自分のターン』のものは、フラッシュ効果なので自分のメインステップでも使える
+const mainTurnFlash = (st, p, ab) => !!st.prompt && st.prompt.kind === "main" && st.prompt.player === p && st.active === p && ab.timing !== "main" && !ab.main && ab.period === "自分のターン";
 function kengenOpts(st, p, c) {
   const f = face(c.no, c.side || "A"), ab = (f.abilities || []).find(a => a.kind === "kengen"); if (!ab) return null;
   const pl = st.players[p], why = m => ({ab, targets: [], why: m});
-  if (st.prompt.kind !== (ab.main ? "main" : "flash") || st.prompt.player !== p) return why(ab.main ? "この顕現は自分のメインステップだけ" : "顕現はフラッシュタイミングだけ");
+  if (!mainTurnFlash(st, p, ab) && (st.prompt.kind !== (ab.main ? "main" : "flash") || st.prompt.player !== p)) return why(ab.main ? "この顕現は自分のメインステップだけ" : "顕現はフラッシュタイミングだけ");
   if (flashBanned(st, p, "hand")) return why("このバトル中は、相手の効果でフラッシュタイミングに手札のカードを使えない");
   if (!periodOk(st, p, c, ab.period)) return why(`顕現できるのは『${ab.period}』だけ`);
   if (ab.superN17W4) {  // 17期 W4《超顕現》（BS75-CP01〜06）：〔ターンに1回：同名〕ライフ/フィールド/リザーブ/トラッシュのソウルコアをこのスピリットに置き、創界神ネクサスにコア+1して、召喚コストすべてを支払ったものとして召喚する
@@ -4343,9 +4365,10 @@ function kourinOpts(st, p, c, zone = "hand") {
   const pl = st.players[p], why = m => ({ab, targets: [], why: m}), cfl = kouCardFlags(c);
   if (st.step === "main" && ruleFlags(st, p, "kouStrictW1").some(r => r.noMain)) return why("効果で、メインステップでは《煌臨》できない");  // 10期 W1
   if (ab.timing === "atkStartK2") return why("この煌臨は『アタックステップ開始時』だけ（手札の効果で行う）");  // 9期 K2：《煌臨》『お互いのアタックステップ開始時』（BS43-010。フラッシュタイミングではできない：公式Q&A BS43-010。手札の出来事 step_start の KOUFX で行う）
-  const mhW4 = kouMainSelfPrW4(st, p, c) ? st.players[p].field.slice() : st.step === "main" && st.prompt.kind === "main" && st.prompt.player === p ? st.players[p].field.filter(h => staticActive(st, p, h).some(([t]) => t.op === "flag" && t.k === "kouMainHostW4" && cardOk(st, p, null, face(c.no, c.side || "A"), t.f || {}, true))) : [];  // 11期 W4：「このスピリットには X を《煌臨》できる」（自分のメインステップ）
+  const mainOwn = mainTurnFlash(st, p, ab);  // ［フラッシュ］《煌臨》『自分のターン』は自分のメインステップでもできる（公式Q&A Q7265・Q7270・Q13243）
+  const mhW4 = mainOwn ? [] : kouMainSelfPrW4(st, p, c) ? st.players[p].field.slice() : st.step === "main" && st.prompt.kind === "main" && st.prompt.player === p ? st.players[p].field.filter(h => staticActive(st, p, h).some(([t]) => t.op === "flag" && t.k === "kouMainHostW4" && cardOk(st, p, null, face(c.no, c.side || "A"), t.f || {}, true))) : [];  // 11期 W4：「このスピリットには X を《煌臨》できる」（自分のメインステップ）
   const main = ab.timing === "main";  // ［メイン］《煌臨》（P17-06）：メインステップのメインタイミング
-  if (!mhW4.length && (main ? !(st.prompt.kind === "main" && st.prompt.player === p) : !(st.prompt.kind === "flash" && st.prompt.player === p))) return why(main ? "この煌臨はメインステップだけ" : "煌臨はフラッシュタイミングだけ");
+  if (!mainOwn && !mhW4.length && (main ? !(st.prompt.kind === "main" && st.prompt.player === p) : !(st.prompt.kind === "flash" && st.prompt.player === p))) return why(main ? "この煌臨はメインステップだけ" : st.prompt.kind === "main" && st.prompt.player === p ? `この煌臨は『${ab.period}』だけ（メインステップではできない）` : "煌臨はフラッシュタイミングだけ");
   if (ruleFlags(st, p, "handColorOnlyN14W1").some(r => !(face(c.no, c.side || "A").attributes || "").includes(r.color))) return why("相手の効果で、その色を含まないカードは使用できない");  // 14期 W1
   if (!main && flashBanned(st, p, "hand") && !handBanImmuneW1(c)) return why("このバトル中は、相手の効果でフラッシュタイミングに手札のカードを使えない");
   if (!mhW4.length && !periodOk(st, p, c, ab.period) && !(st.step === "attack" && cfl.some(s => s.k === "n18KouAtk" && (!s.c || condOk(st, p, s.c, null)))) && !(c.no === "CB29-029" && st.step === "attack" && kouSoulOk(st, p, "lifeB66"))) return why(`煌臨できるのは『${ab.period}』だけ`);
@@ -6289,7 +6312,7 @@ function uTrigName(s) { if (s.xu) return "XUトリガー"; return ({2: "WUトリ
 function uResultName(k, s) { if (!k) return "ガード"; if (s && s.xu) return "クロスヒット"; return ({1: "ヒット", 2: "ダブルヒット", 3: "トリプルヒット", 4: "クァドラプルヒット"})[k] || `${k}回ヒット`; }
 const condHasT = (c, t) => !!c && typeof c === "object" && (c.t === t || Object.values(c).some(v => v && typeof v === "object" && condHasT(v, t)));
 const EV_JA = {tenshinW3: "【転神】を発揮した時", god_used: "【神技】を発揮した時", god_core_void: "創界神のコアがボイドに置かれた時", milledAnyW1: "デッキから破棄された時", battle_resolve: "バトル解決時", mill_none: "相手の効果で1枚も破棄できなかった時", brave_destroyed: "ブレイヴだけが破壊された時", core_placed: "コアが置かれた時", bunshin: "分身スピリットが出た時", chain: "【連鎖】が発揮した時", utrig: "Uトリガーの時", funsai_done: "【粉砕】で破棄した時", brave_summoned: "ブレイヴが召喚された時", bounced: "手札に戻った時", friend_summon: "【フレンド】で召喚した時", step_start: "ステップの開始時", drew: "ドローした時", placed: "配置された時", battle_end: "バトル終了時", bp_win: "BP比べで破壊した時", bp_lose: "BP比べで破壊された時", life_hit: "ライフを減らした時", magic: "マジックを使用した時",
-  assault_tap: "【強襲】でネクサスが疲労した時", atkend_fx: "「アタックステップを終了する」効果を発揮した時", burst_trashed: "セットしているバーストが破棄された時", blocked: "ブロックされた時", attack: "アタックした時", life_lost: "ライフが減った時", destroyed_any: "破壊された時", summoned: "召喚された時",
+  assault_tap: "【強襲】でネクサスが疲労した時", atkend_fx: "「アタックステップを終了する」効果を発揮した時", op_ends: "相手の効果でターン/アタックステップが終了する時", burst_trashed: "セットしているバーストが破棄された時", blocked: "ブロックされた時", attack: "アタックした時", life_lost: "ライフが減った時", destroyed_any: "破壊された時", summoned: "召喚された時",
   burst_declare: "相手のバーストの発動宣言時", bp_zero: "BP0になった時", tapped: "疲労した時", vanished: "消滅した時", jinari: "【地鳴】で破棄した時", bp_up: "BPが増加した時", heavied: "重疲労した時", zoufuku: "【増幅】を発揮した時", life_up: "ライフが増えた時", block_ev: "ブロックした時", untapped: "回復した時", burst_done: "バースト発動後", burst_set: "バーストをセットした時", hand_up: "手札が増えた時", hand_down: "手札が減った時"};
 // 部品 turnTrig：「このターン中、〜した時、…」。マジックなどが st.turnRules に {k:"trig", ev, steps} を積み、出来事が合えば手順を積む
 function fireTurnTrigs(st, ev, info) {
@@ -9677,7 +9700,9 @@ function attackEndBlocked(st, p, A) {
   }
   return false;
 }
-const attackEnded = st => (st.turnRules || []).some(r => r.turn === st.turn && r.k === "attackEnd") || ruleFlags(st, st.active, "noAttackStep").length > 0;  // noAttackStep：longRule（3期 ルナティックシール）  // 部品 turnRule attackEnd：このターンのアタックステップを（今のバトルの後で）終える
+// 「アタックステップを終了する」効果が発揮された後からでも、「相手は効果でアタックステップを終了できない」が発揮されていれば終了しない（公式Q&A Q12675・Q17597）
+const attackEndStopped = (st, r) => !!r.p && ruleFlags(st, r.p, "noEndAttack").length > 0;
+const attackEnded = st => (st.turnRules || []).some(r => r.turn === st.turn && r.k === "attackEnd" && !attackEndStopped(st, r)) || ruleFlags(st, st.active, "noAttackStep").length > 0;  // noAttackStep：longRule（3期 ルナティックシール）  // 部品 turnRule attackEnd：このターンのアタックステップを（今のバトルの後で）終える
 // W6(8期)：【アクセル】の実行中か・コストを変える決まり
 function isAccelRun(A) { return !!(A.inline ? A.inline.accel : (abilityOf(A.no, A.side, A.ab) || {}).accel); }
 function accelFreeNow(st, p) { return st.step === "attack" && ruleFlags(st, p, "accelFree").length > 0; }
@@ -11283,7 +11308,7 @@ const funsai = k === "lv";      if (k === "lv") { const me = st.players[p].field
       tw.player = p; tw.sumTrig = false; tw.reason = `${cnameFc(me)}：${tab.text || ""}`; T.inline = {steps: JSON.parse(JSON.stringify(tab.steps || [])), text: tab.text || ""}; delete T.ab; T.src = me.uid; T.no = me.no; T.side = me.side || "A"; T.ctx = {sel: [], did: true, open: []}; T.pc = 0; delete T.logged;
       ctx.did = true; break;
     }
-    case "endTurnW2": { if (ruleFlags(st, p, "noEndTurn").length) { log(st, p, "相手の効果で、ターンを終了できない"); ctx.did = false; break; }  /* 14期 W2 */ st.endTurnW2 = st.turn; log(st, p, "このターンを終了させる（解決待ちの効果を解決したあと。エンドステップは行わない）"); ctx.did = true; break; }  // 部品 endTurnW2（9期 W2 P17-EXG06）
+    case "endTurnW2": { if (ruleFlags(st, p, "noEndTurn").length) { log(st, p, "相手の効果で、ターンを終了できない"); ctx.did = false; break; }  /* 14期 W2 */ st.endTurnW2 = st.turn; st.endTurnBy = p; log(st, p, "このターンを終了させる（解決待ちの効果を解決したあと。エンドステップは行わない）"); ctx.did = true; break; }  // 部品 endTurnW2（9期 W2 P17-EXG06）
     case "selMergeW2": { ctx.sel = [...new Set((ctx.sel0 || []).concat(ctx.sel || []))]; ctx.did = ctx.sel.length > 0; break; }  // 部品 selMergeW2：控えた対象（selSave）といまの対象を合わせる（BS42-054「これらの効果で」）
     case "unTemoto13": { const pl = st.players[p]; let k = 0; for (const u of ctx.sel || []) { const h = pl.hand.find(c => c.uid === u); if (h && h.temoto) { delete h.temoto; st.temoto && (st.temoto[p] = (st.temoto[p] || []).filter(x => x !== u)); pl.revealed = (pl.revealed || []).filter(x => x !== u); k++; log(st, p, `手元の ${face(h.no, h.side || "A").name} を手札に戻した`); } } ctx.did = k > 0; break; }
     case "temotoMagicBan13": {  // BS59-055：手元の1色のカードと同じ色のマジックを、このバトル中、相手は使えない

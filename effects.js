@@ -16777,8 +16777,8 @@ const FIX7C_14W6 = {
   "PC01-RV002": [[/相手は、スピリットカードのバースト効果を発揮できない/, N14W6EV({ev: "attack", subj: "mine", f: {fam: ["新生"]}, first: true}, [{op: "turnRule", r: {k: "noBurst", who: "op", f: {kindIs: "spirit"}}}])]],
   "PC01-RV003": [[/相手の手札すべてを見て、その中のマジックカード1枚を破棄する/, N14W6EV({ev: "attack", subj: "mine", f: {fam: ["新生"]}, first: true}, [{op: "hand", who: "op", n: 1, to: "trash", type: "magic", chooser: "me"}])]],
   "PC01-X01": [
-    [/自分のターン\/アタックステップが終了する(?:とき|時)、「イアン」に《契約煌臨》できる/, N14W6EV({ev: "atkend_fx", subj: "opp"}, KOUFX({from: ["hand"], f: {names: ["ドライアン・ザ・シューティングスター"]}, ontoF: {nameHas: "イアン"}, onto: "any"}), {zone: "hand"})],
-    [/相手は効果でターン\/アタックステップを終了できない/, W6ST([W6F("rule", "noEndAttack", {who: "op"})])]],
+    [/自分のターン\/アタックステップが終了する(?:とき|時)、「イアン」に《契約煌臨》できる/, N14W6EV({ev: "op_ends", subj: "opp"}, KOUFX({from: ["hand"], f: {names: ["ドライアン・ザ・シューティングスター"]}, ontoF: {nameHas: "イアン"}, onto: "any"}), {zone: "hand"})],
+    [/相手は効果でターン\/アタックステップを終了できない/, W6ST([W6F("rule", "noEndAttack", {who: "op"}), W6F("rule", "noEndTurn", {who: "op"})])]],
   "PC02-001": [[/相手のスピリット\/アルティメットすべてをBP-5000でき/, N14W6ATKDEF([W6MAY("相手のスピリット/アルティメットすべてをBP-5000する"), W6SEL("op", "spirit", 99, {spu: true}, {all: true}), {op: "bp", tgt: "sel", d: -5000, dur: "turn"}, {op: "selBp0"}, W6ACT("destroy")])]],
   "PC02-002": [[/相手のネクサス\/創界神ネクサスすべての効果を発揮させない/, N14W6ATKDEF([{op: "turnRule", r: {k: "silence", who: "op", type: "nexus"}}])]],
   "PC02-CP01": [
