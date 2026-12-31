@@ -5655,6 +5655,7 @@ function actOp(st, p, a) {
   } else if (o === "burst_open") {
     const pl = st.players[p];
     if (!pl.burst) err("バーストがセットされていない");
+    if (!pl.burst.open) fx(st, "burst", p, [pl.burst], {from: "burst"});
     pl.burst.open = true;
     log(st, p, `バースト発動：${face(pl.burst.no).name}（効果を処理し、終わったらトラッシュへ）`);
   } else if (o === "note") log(st, p, `（効果）${a.text || ""}`);
@@ -7697,6 +7698,8 @@ function effFx(st, A, ab, p, at = null) {
 // 最後に出した fx を、番号 at より後の動きの先頭へ移す（番号も振り直す）
 function fxFront(st, at) {
   const e = st.fx.pop(), k0 = st.fx.findIndex(x => x.i > at); if (k0 < 0) { st.fx.push(e); return; }
+  const kb = st.fx.findIndex(x => x.i > at && x.k === "burst" && x.cards[0].uid === (e.cards[0] || {}).uid);  // バースト発動（めくれる演出）は、その効果のカットインより前（2026-12-31）
+  if (kb >= 0) { const i0 = st.fx[kb].i + 1; st.fx.splice(kb + 1, 0, e); for (let k = kb + 1; k < st.fx.length; k++) st.fx[k].i = i0 + (k - kb - 1); return; }
   st.fx.splice(k0, 0, e); for (let k = k0; k < st.fx.length; k++) st.fx[k].i = at + 1 + (k - k0);
 }
 // 「BPがN以上になった時」：BP が変わったあとに、N 未満 → N 以上になったものを探す
@@ -10072,6 +10075,7 @@ function execStepF17(st, p, s, A) {
         const cands = rs.length ? st.players[X].field.filter(x => isSpK(face(x.no, x.side).kind) && rs.some(r => cardOk(st, X, x, face(x.no, x.side), r.f || {}, true))).map(x => x.uid) : [];
         if (cands.length) { ctx.bnAsked = true; prompt(st, X, "choose", {reason: `相手のバースト：自分のスピリット1体を破壊して、バーストの発動を無効にする？（選ばなければ無効にしない）`, cands, n: 1, upto: true, goal: "help", what: "pick1", burstNegQ: X}); return "wait"; } }
       pl.burst.open = true; (st.burstOpened = st.burstOpened || {})[p] = A.src; log(st, p, `バースト発動：${face(pl.burst.no).name}`);
+      fx(st, "burst", p, [pl.burst], {from: A.handBurst ? "hand" : A.trashBurstW5 ? "trash" : "burst"});  // 画面の演出（伏せたカードが跳ねてめくれる。2026-12-31）
       if (st.step === "main") for (const r of ruleFlags(st, other(p), "burstCoreVoidW4")) { let n = r.n || 4; const t = Math.min(n, pl.cores.trash); pl.cores.trash -= t; n -= t; for (const x of pl.field) { if (n <= 0 || !isSpK(face(x.no, x.side).kind)) continue; const k = Math.min(n, x.cores || 0); x.cores -= k; n -= k; } log(st, p, `相手の効果で、スピリット/トラッシュのコア${(r.n || 4) - n}個をボイドに置いた`); }  // 11期 W4 BSC35-X03（推定：トラッシュから先に取る）
       if (!A.logged) { A.logged = true; log(st, p, `（自動）${face(A.no, A.side).name}：${cutOf(A.inline || abilityOf(A.no, A.side, A.ab)).replace(/\n/g, " ")}`); A.fxPending = true; }
       { const tax = ruleFlags(st, p, "burstTax").reduce((x, r) => x + (r.v || 0) + (r.cardCost && pl.burst ? payCost(st, p, pl.burst.no)[0] : 0), 0); if (tax) { if (pl.cores.reserve < tax) { log(st, p, `相手の効果で、リザーブのコア${tax}個をトラッシュに置けないので、バーストの効果を発揮できない`); ctx.did = false; A.pc = 1e9; break; } moveCores(st, p, "reserve", "trash", tax); log(st, p, `リザーブのコア${tax}個をトラッシュに置いて、バーストの効果を発揮する（推定：置けるなら置く）`); } }  // 決まり burstTax（4期 BS17-068）

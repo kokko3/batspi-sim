@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.156</title>
+<title>バトスピシミュ v5.157</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -620,6 +620,20 @@ body.paying .prompt, body.paying #prompt { visibility:hidden; }
   #side:has(.chhead) { max-height:60dvh; }
   #prompt:has(.chhead) { max-height:none; overflow:visible; }
 }
+/* ---- バースト発動（anim.js の fxBurst。2026-12-31） */
+.bstFly { position:fixed; will-change:transform; }
+.bstFlip { position:absolute; inset:0; transform-style:preserve-3d; }
+.bstFlip .bk, .bstFlip .ft { position:absolute; inset:0; width:100%; height:100%; box-sizing:border-box; border-radius:6px; backface-visibility:hidden; -webkit-backface-visibility:hidden; box-shadow:0 0 18px var(--c1), 0 6px 18px #000a; }
+.bstFlip .ft { transform:rotateX(180deg); object-fit:cover; background:#333; }
+.bstFlip .bk { background:radial-gradient(circle at 50% 50%, var(--c2) 0 7%, var(--c1) 8% 11%, #0000 12% 24%, #c9a24a 25% 27%, #0000 28%), repeating-linear-gradient(45deg,#3a2230 0 6px,#2a1822 6px 12px); border:2px solid #c9a24a; }
+.bstGlow { position:fixed; border-radius:50%; background:radial-gradient(circle, #fff 0, var(--c2) 18%, var(--c1) 38%, transparent 70%); mix-blend-mode:screen; }
+.bstRing { position:fixed; border-radius:50%; border:5px solid var(--c2); box-shadow:0 0 22px var(--c1), inset 0 0 22px var(--c1); box-sizing:border-box; }
+.bstRays { position:fixed; border-radius:50%; background:radial-gradient(circle, var(--c2) 0, var(--c1) 22%, transparent 62%), repeating-conic-gradient(var(--c1) 0 5deg, transparent 5deg 18deg); -webkit-mask:radial-gradient(circle, #000 20%, transparent 68%); mask:radial-gradient(circle, #000 20%, transparent 68%); mix-blend-mode:screen; }
+.bstText { position:fixed; text-align:center; white-space:nowrap; font-family:system-ui, sans-serif; }
+.bstText b { display:block; font-size:38px; font-weight:900; line-height:1.15; letter-spacing:.06em; color:#fff; -webkit-text-stroke:6px #14090a; paint-order:stroke fill; text-shadow:0 0 16px var(--c1), 0 0 30px var(--c1); }
+.bstText b small { font-size:.5em; margin-right:.3em; }
+.bstText span { display:inline-block; margin-top:4px; padding:2px 14px; font-size:14px; font-weight:700; color:#fff; background:linear-gradient(90deg, transparent, #000c 15% 85%, transparent); max-width:92vw; overflow:hidden; text-overflow:ellipsis; }
+@media (max-width:600px) { .bstText b { font-size:30px; } }
 /* 【強化】の光（build/charge.js。2026-12-31） */
 .fxCharge { position:absolute; inset:0; width:100%; height:100%; }
 #netBadge{position:fixed;right:8px;bottom:8px;z-index:50;font-size:12px;padding:3px 8px;border-radius:10px;background:#244;color:#cfe;pointer-events:none}
@@ -728,7 +742,7 @@ function animPre() {
   if (ANIM.prev) for (const k of Object.keys(ANIM.prev.m)) { const b = locBox(k); if (b) locs[k] = b; }
   for (const p of ["p1", "p2"]) for (const loc of ["reserve", "life", "trash"]) { const k = p + "|" + loc, b = locBox(k); if (b) locs[k] = b; }
   const anc = {};
-  for (const p of ["p1", "p2"]) for (const a of ["deck", "hand", "trash"]) { const b = ancBox(p + "|" + a) || (a === "trash" && locs[p + "|trash"]); if (b) anc[p + "|" + a] = b; }
+  for (const p of ["p1", "p2"]) for (const a of ["deck", "hand", "trash", "burst"]) { const b = ancBox(p + "|" + a) || (a === "trash" && locs[p + "|trash"]); if (b) anc[p + "|" + a] = b; }
   ANIM.snap = {cards, locs, anc, prev: ANIM.prev};
 }
 
@@ -745,6 +759,7 @@ function animPost() {
   animCores(s, now, layer);   // 行き先の位置は、カードを動かし始める前に取る
   const base = Math.max(0, (ANIM.busyUntil || 0) - 250 - performance.now());  // 前の描き直しの演出がまだ続いていれば、その後ろに並べる
   const wait = fxWait(fxNew, base);  // 効果の発動（光ってカットイン）を見せてから、その効果で消えるカードを動かす
+  s.burst = new Set(fxNew.filter(e => e.k === "burst").flatMap(e => e.cards.map(c => c.uid)));  // バースト発動の演出（fxBurst）が動かすカード
   animCards(s, layer, wait);
   let busy = animFx(s, layer, fxNew, base) || 0;
   if (ANIM.cutBusy) { busy = Math.max(busy, ANIM.cutBusy); ANIM.cutBusy = 0; }  // 召喚カットインが終わるまで CPU を待たせる
@@ -832,7 +847,7 @@ function animCards(s, layer, wait = {}) {
       {duration: AD, easing: "cubic-bezier(.2,.8,.3,1)"});
   }
   for (const [u, o] of Object.entries(s.cards)) {
-    if (seen.has(u) || o.back) continue;
+    if (seen.has(u) || o.back || (s.burst && s.burst.has(u))) continue;
     const f = findCard(u), p = f ? f.p : o.owner;
     let to = null, kill = false;
     if (f && f.z === "trash") { to = s.anc[p + "|trash"]; kill = true; }
@@ -1013,6 +1028,8 @@ function animFx(s, layer, evs, base = 0) {
       t += 1000 + n * 60;
     } else if (e.k === "utrig") {  // Uトリガー：めくる→ヒットは撃ち抜いて砕く・ガードは灰色→結果の文字（2026-12-21 ユーザー指示）
       t += fxUtrig(layer, e, t, cw);
+    } else if (e.k === "burst") {  // バースト発動：伏せたカードが跳ねて表になる（2026-12-31 ユーザー指示）
+      t += fxBurst(layer, s, e, t);
     } else if (e.k === "ucrit") {
       t += fxUcrit(layer, e, t, cw);
     } else if (e.k === "uguard") {
@@ -1029,7 +1046,7 @@ function animFx(s, layer, evs, base = 0) {
       t += 200 + Math.min(n, 8) * 110;
     } else if (e.k === "move") {
       const z = {trash: "trash", hand: "hand", deck_bottom: "deck", deck_top: "deck"};
-      const from = z[e.from] && anc(e.p, z[e.from]), to = z[e.to] && anc(e.p, z[e.to]);
+      const bu = (e.cards[0] || {}).uid, from = e.from === "burst" && (s.burst.has(bu) || !(s.cards[bu] || {}).src) ? anc(e.p, "burst") : z[e.from] && anc(e.p, z[e.from]), to = z[e.to] && anc(e.p, z[e.to]);
       if (from || to) e.cards.forEach((c, j) => flyThing(layer, c, from || to, to, cw, t + j * 110, 480));
       if (to) fxText(layer, to, {hand: "手札へ", trash: "トラッシュへ", deck_bottom: "デッキの下へ", deck_top: "デッキの上へ", removed: "除外"}[e.to] || "", "draw", t + 300);
       t += 150;
@@ -1082,6 +1099,54 @@ function fxDiscard(layer, e, delay) {
   box.innerHTML = `<div class="ttl">${e.p === ME ? "あなた" : "相手"}の手札を ${n}枚 破棄</div><div class="fxRow">` + e.cards.map(c => `<figure style="width:${w}px"><img src="${imgSrc(c.no)}" style="width:${w}px;height:${Math.round(w * 1.4)}px"><figcaption>${esc(cardName(c))}</figcaption></figure>`).join("") + "</div>";
   layer.appendChild(box);
   box.animate([{opacity: 0}, {opacity: 1, offset: .08}, {opacity: 1, offset: .9}, {opacity: 0}], {duration: discd(e), delay, fill: "both"}).onfinish = () => box.remove();
+}
+// ---- バースト発動の演出（2026-12-31 ユーザー「アニメでは伏せてたカードが跳ねてひっくり返る形だった」「一例程度に捉えて」）
+//   伏せた枠でカードが沈んで震える → 跳ね上がりながら縦に1回転半して表になる → 真ん中に叩きつけられ、カードの色の光と「バースト発動」
+//   手札・トラッシュからのバーストは、その置き場から跳ねる。見本は ?burst=demo（&uslow=4 でゆっくり）
+const burstd = () => 1900 * uSp();
+const BST_COL = {赤: ["#ff5a2a", "#ffd08a"], 紫: ["#b45aff", "#ecc8ff"], 緑: ["#35c85a", "#ccffb0"], 白: ["#8fc8ff", "#ffffff"], 黄: ["#ffc820", "#fff3b0"], 青: ["#3a8cff", "#bfe4ff"]};
+function burstCol(c) { let a = ""; try { a = Engine.face(c.no, c.side || "A").attributes || ""; } catch (e) {} return BST_COL[[...a].find(x => BST_COL[x])] || ["#ffb020", "#fff0c0"]; }
+function fxBurst(layer, s, e, delay) {
+  const c = e.cards[0]; if (!c) return 0;
+  const D = burstd(), mine = e.p === ME, key = e.p + "|" + (e.from || "burst"), set = (e.from || "burst") === "burst", [c1, c2] = burstCol(c);
+  const w = Math.round(uCardW(1) * 1.1), h = Math.round(w * 1.4), X = innerWidth / 2, Y = innerHeight * .42;
+  const b = s.anc[key] || ancBox(key) || {x: X, y: mine ? innerHeight * .8 : innerHeight * .1, w: w * .4};
+  const sc = Math.max(.12, Math.min(1, (set ? b.w : w * .4) / w)), dx = b.x - X, dy = b.y - Y, LAND = .46;
+  const mk = cls => { const el = document.createElement("div"); el.className = cls; el.style.setProperty("--c1", c1); el.style.setProperty("--c2", c2); layer.appendChild(el); return el; };
+  const run = (el, k, o = {}) => { const a = el.animate(k, {duration: D, delay, fill: "both", ...o}); a.onfinish = () => el.remove(); return a; };
+  // 盤面の枠はもう表になっているので、演出が終わるまで隠す（先に中身が見えないように）
+  const slot = visEl(`#board .burst [data-uid="${c.uid}"]`);
+  if (slot) slot.animate([{opacity: 0}, {opacity: 0}], {duration: delay + D * .94});
+  run(mk("uDim"), [{opacity: 0}, {opacity: 0, offset: .1}, {opacity: 1, offset: .3}, {opacity: 1, offset: .88}, {opacity: 0}]);
+  // 枠の光：沈んだ所から、跳ねる瞬間に広がる
+  const gl = mk("bstGlow"), gw = Math.max(40, w * sc * 1.9); Object.assign(gl.style, {left: b.x + "px", top: b.y + "px", width: gw + "px", height: gw + "px"});
+  run(gl, [{transform: "translate(-50%,-50%) scale(.4)", opacity: 0}, {transform: "translate(-50%,-50%) scale(.9)", opacity: 1, offset: .5}, {transform: "translate(-50%,-50%) scale(2)", opacity: 0}], {duration: D * .3, easing: "ease-out"});
+  // 着地の光と衝撃の輪（カードの後ろ）
+  const ray = mk("bstRays"); Object.assign(ray.style, {left: X + "px", top: Y + "px", width: w * 3.6 + "px", height: w * 3.6 + "px"});
+  run(ray, [{transform: "translate(-50%,-50%) scale(.2) rotate(0)", opacity: 0}, {transform: "translate(-50%,-50%) scale(1) rotate(10deg)", opacity: 1, offset: .2}, {transform: "translate(-50%,-50%) scale(1.05) rotate(26deg)", opacity: .7, offset: .75}, {transform: "translate(-50%,-50%) scale(1.15) rotate(34deg)", opacity: 0}], {duration: D * (1 - LAND), delay: delay + D * LAND, easing: "ease-out"});
+  const ring = mk("bstRing"); Object.assign(ring.style, {left: X + "px", top: Y + "px", width: w * 2 + "px", height: w * 2 + "px"});
+  run(ring, [{transform: "translate(-50%,-50%) scale(.4)", opacity: 0}, {transform: "translate(-50%,-50%) scale(.6)", opacity: 1, offset: .1}, {transform: "translate(-50%,-50%) scale(1.9)", opacity: 0}], {duration: D * .3, delay: delay + D * LAND, easing: "cubic-bezier(.1,.7,.3,1)"});
+  // カード：位置と大きさ（外）と、めくれる回転（内）を分ける
+  const fly = mk("bstFly"); Object.assign(fly.style, {left: X - w / 2 + "px", top: Y - h / 2 + "px", width: w + "px", height: h + "px"});
+  fly.innerHTML = `<div class="bstFlip"><div class="bk"></div><img class="ft" src="${imgSrc(c.no)}" alt=""></div>`;
+  const im = fly.querySelector(".ft"), end = performance.now() + delay + D;  // 初めて見るカードは絵がまだ読めていないことがある：文字の札を出しておき、読めたら替える
+  if (im.getAttribute("src") === BLANK) { im.src = textCard(c.no); const iv = setInterval(() => { const u = imgSrc(c.no); if (u !== BLANK) { im.src = u; clearInterval(iv); } else if (performance.now() > end) clearInterval(iv); }, 60); }
+  const at = (x, y, z, r = 0) => `translate(${x}px,${y}px) scale(${z}) rotate(${r}deg)`, tilt = dx < 0 ? -10 : 10, o0 = set ? 1 : 0;
+  run(fly, [
+    {transform: at(dx, dy, sc), opacity: o0},
+    {transform: at(dx, dy + 5, sc * .93, -4), opacity: 1, offset: .05}, {transform: at(dx, dy + 6, sc * .92, 4), offset: .08}, {transform: at(dx, dy + 7, sc * .9, -3), offset: .11},
+    {transform: at(dx, dy + 7, sc * .9), offset: .13, easing: "cubic-bezier(.15,.7,.4,1)"},
+    {transform: at(dx * .25, Math.min(dy * .25, 0) - h * .45, 1.3, tilt), offset: .36, easing: "cubic-bezier(.7,0,.9,.5)"},
+    {transform: at(0, 0, 1), offset: LAND, easing: "ease-out"}, {transform: at(0, 0, 1.08), offset: LAND + .04, easing: "ease-in-out"}, {transform: at(0, 0, 1), offset: LAND + .09},
+    {transform: at(0, 0, 1.03), opacity: 1, offset: .9}, {transform: at(0, -10, 1.12), opacity: 0}]);
+  fly.firstChild.animate([{transform: "perspective(900px) rotateX(0)"}, {transform: "perspective(900px) rotateX(0)", offset: .13, easing: "cubic-bezier(.3,.3,.5,1)"}, {transform: "perspective(900px) rotateX(540deg)", offset: LAND - .02}, {transform: "perspective(900px) rotateX(540deg)"}], {duration: D, delay, fill: "both"});
+  // 文字
+  const tx = mk("bstText"); Object.assign(tx.style, {left: X + "px", top: Y + h / 2 + 12 + "px"});
+  tx.innerHTML = `<b>${mine ? "" : "<small>相手の</small>"}バースト発動</b><span>${esc(cardName(c))}</span>`;
+  run(tx, [{transform: "translateX(-50%) skewX(-8deg) scale(2.2)", opacity: 0, easing: "cubic-bezier(.2,.8,.2,1)"}, {transform: "translateX(-50%) skewX(-8deg) scale(1)", opacity: 1, offset: .2}, {transform: "translateX(-50%) skewX(-8deg) scale(1)", opacity: 1, offset: .82}, {transform: "translateX(-50%) skewX(-8deg) scale(1.04)", opacity: 0}], {duration: D * (1 - LAND), delay: delay + D * LAND});
+  setTimeout(() => sparks({x: X, y: Y}, c1, hype() ? 40 : 18, 0, w * (hype() ? 1.7 : 1.2)), delay + D * LAND);  // 着地まで火花の要素を置かない
+  if (hype()) { shake(8, delay + D * LAND); flashScreen(c2, delay + D * LAND, .4); }
+  return D;
 }
 // ---- Uトリガーの演出（2026-12-21 ユーザー「オープンみたいにめくる演出を出して、ヒットなら撃ち抜くみたいな演出でカードを砕けさせて欲しい。
 //      ガードならグレーアウトかな。ヒット、ダブルヒット、クロスヒット、等も各個文字を変えた演出が欲しい」「クリティカルヒットも出して」）
@@ -1240,6 +1305,7 @@ function fxWait(evs, base = 0) {  // カードの uid → 動かし始めを遅�
     if (e.k === "effect" || e.k === "magic") { t += efd(); continue; }
     if (e.k === "charge") { t += chgd() * .72; continue; }
     if (e.k === "step") { if (!window.skipStages && stepBand(e)) t += stepd(e); continue; }
+    if (e.k === "burst") { t += burstd(); continue; }
     if (t) for (const c of e.cards || []) if (w[c.uid] == null) w[c.uid] = t;
     if (handDisc(e)) t += discd(e); else if (e.k === "open") t += 1000 + e.cards.length * 60; else if (e.k === "draw") t += 120; else if (e.k === "move") t += 150; else if (e.k === "destroy" || e.k === "vanish") t += 80;
     else if (e.k === "mill" || e.k === "discard" || e.k === "add") t += 200 + Math.min(e.cards.length, 8) * 110;
@@ -1446,6 +1512,23 @@ async function utrigDemo() {
   cap.innerHTML = `Uトリガー演出の見本：おわり <button onclick="utrigDemo()">もう一度</button>`;
 }
 setTimeout(() => { try { if (new URLSearchParams(location.search).get("utrig")) utrigDemo().catch(e => console.warn("utrig", e)); } catch (e) {} }, 1800);
+// 見本：?burst=demo で、バースト発動の演出を順に流す（6色・相手・手札から。2026-12-31）
+async function burstDemo() {
+  const me = typeof ME !== "undefined" && ME ? ME : "p1", op = me === "p1" ? "p2" : "p1", L = flyLayer();
+  try { if (typeof loadFormat === "function") await loadFormat(FORMAT); } catch (e) {}
+  const all = Object.keys(Engine.cards()), pick = col => all.find(no => { try { const f = Engine.face(no); return f.attributes === col && (f.abilities || []).some(a => a.burst); } catch (e) { return false; } }) || all.find(no => { try { return Engine.face(no).attributes === col; } catch (e) { return false; } });
+  const seq = [..."赤紫緑白黄青"].map(x => [x, me, "burst"]).concat([["赤", op, "burst"], ["青", me, "hand"]]);
+  let cap = document.getElementById("uDemoCap"); if (!cap) { cap = document.createElement("div"); cap.id = "uDemoCap"; document.body.appendChild(cap); }
+  for (const [i, [col, p, from]] of seq.entries()) {
+    const no = pick(col); if (!no) continue;
+    cap.textContent = `バースト発動の見本 ${i + 1}/${seq.length}：${col}${p === op ? "・相手" : ""}${from === "hand" ? "・手札から" : ""}`;
+    const y = p === op ? innerHeight * .15 : from === "hand" ? innerHeight * .92 : innerHeight * .62, a = {x: from === "hand" ? innerWidth / 2 : 40, y, w: 44, h: 62};
+    fxBurst(L, {anc: {[p + "|" + from]: a}, cards: {}}, {k: "burst", p, from, cards: [{uid: "", no, side: "A"}]}, 0);
+    await new Promise(r => setTimeout(r, burstd() + 500));
+  }
+  cap.innerHTML = `バースト発動の見本：おわり <button onclick="burstDemo()">もう一度</button>`;
+}
+setTimeout(() => { try { if (new URLSearchParams(location.search).get("burst")) burstDemo().catch(e => console.warn("burst", e)); } catch (e) {} }, 1800);
 
 // ---- 【強化（チャージ）】の光（2026-12-31 ユーザー「チャージを持ってるやつから効果を発揮したやつに向けて線を伸ばして」「白だけじゃなく各カードの色の輪郭線を入れて」）
 // エンジンの fx『charge』：cards＝数字を増やした【強化】持ち、cols＝それぞれの色（赤・赤青 など）、to＝その効果を発揮したカード
@@ -1917,7 +2000,7 @@ setTimeout(() => { try { const no = new URLSearchParams(location.search).get("zo
 //   card：カード番号（前方一致）。name：カード名の一部。どちらも無ければどのカードでも。who：me / op / any（既定 any）
 //   until：leave（そのカードが場を離れるまで・既定）／ turn（そのターンの終わりまで）／ battle（そのバトルの終わりまで）／ game（決着まで）
 //   loop：false なら1回だけ流して元の BGM に戻る（既定 true）
-// 出来事（効果音の名前）：levelup leveldown summon attack block destroy life effect magic turn step draw win lose brave charge
+// 出来事（効果音の名前）：levelup leveldown summon attack block destroy life effect magic turn step draw win lose brave charge burst
 // ブレイヴはエンジンにまだ無い。入ったら fx の k:"brave"（cards[0] がスピリット・cards[1] がブレイヴ）で鳴る。
 const SOUND_DEFAULT = {se: {}, bgm: {}, themes: [], volume: {se: 0.8, bgm: 0.5}};
 const SND = {cfg: SOUND_DEFAULT, url: {}, buf: {}, ctx: null, bgmEl: null, bgmKey: null, theme: null, ready: false, unlocked: false};
@@ -2040,6 +2123,7 @@ function soundPost(prev, now, fxNew) {
     if (e.k === "destroy" || e.k === "vanish") sfx("destroy");
     else if (e.k === "effect") { sfx("effect"); if (c) themeHit("effect", c, e.p); }
     else if (e.k === "magic") sfx("magic");
+    else if (e.k === "burst") sfx("burst");  // バースト発動（2026-12-31）
     else if (e.k === "draw") sfx("draw");
     else if (e.k === "utrig") sfx((e.hit || []).some(x => x) ? "destroy" : "step");  // Uトリガー：ヒットは砕ける音（2026-12-21）
     else if (e.k === "step") sfx(e.step === "start" ? "turn" : "step");
@@ -4301,8 +4385,8 @@ function area(p, mine) {
       <div class="box click" onclick="pile('${p}','removed')"><div class="in" style="min-height:0;text-align:center;color:#ddd;font-size:12px">除外 ${pl.removed.length}枚</div></div>
     </div>`;
   const slot = (kind, c, label) => c
-      ? `<div class="b${kind === "mirage" ? " mir" : ""}" data-uid="${c.uid}" ${mine ? `data-play="${kind}"` : ""} onclick="pick('${c.uid}')">${c.hidden ? label + "<br>（伏せ）" : `<img draggable="false" src="${imgSrc(c.no)}" alt=""><span>${label}</span>`}</div>`
-      : (mine ? `<div class="b empty" data-play="${kind}">${label}<br><small>ここへ</small></div>` : "");
+      ? `<div class="b${kind === "mirage" ? " mir" : ""}" data-uid="${c.uid}" data-anc="${p}|${kind}" ${mine ? `data-play="${kind}"` : ""} onclick="pick('${c.uid}')">${c.hidden ? label + "<br>（伏せ）" : `<img draggable="false" src="${imgSrc(c.no)}" alt=""><span>${label}</span>`}</div>`
+      : (mine ? `<div class="b empty" data-anc="${p}|${kind}" data-play="${kind}">${label}<br><small>ここへ</small></div>` : "");
   const field = `<div class="cf" ${mine ? 'data-play="field"' : 'data-atk="1"'}><div class="field${mine || pl.burst || pl.mirage ? " hasset" : ""}"><div class="flbl">Field</div>
       <div class="burst">${slot("burst", pl.burst, "バースト")}${slot("mirage", pl.mirage, "ミラージュ")}</div>
       ${pl.field.map(fc => cardHtml(fc, pl)).join("") || ((pl.stay || []).length ? "" : '<span class="empty">フィールドにカードなし</span>')}${(pl.stay || []).map(c => cardHtml(c)).join("")}
