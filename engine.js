@@ -262,7 +262,7 @@ function fieldAbs0(c, st, p) {
     let L = face(k.no, k.side || "A").abilities.filter(x => !x.kmoto && !x.soulSt && x.kind !== "kourin" && x.kind !== "keyword" && x.zone == null && x.steps && !(x.steps || []).some(s => s.k === "n14w3Inherit"));
     if (t.v.attack) L = L.filter(x => (x.trig || []).includes("attack")); if (t.v.oc) L = L.filter(x => x.ocOn).slice(0, 1);
     a = a.concat(L.map(x => Object.assign({}, x, {lv: null, ocOn: false, kou: false, granted: true, fromBrave: k.no, id: "i" + k.uid + "#" + x.id}))); }
-  if (c.kkind && (c.kou || []).length) for (const k of c.kou) for (const x of face(k.no, k.side || "A").abilities) if (x.kmoto && (!x.soulSt || x.kmotoSelf)) a = a.concat(Object.assign({}, x, {granted: true, fromBrave: k.no, id: "k" + k.uid + "#" + x.id}));  // 【契約煌臨元】：《契約煌臨》の煌臨元カードの効果は、煌臨したカードが発揮する
+  if (c.kkind && (c.kou || []).length) for (const k of c.kou) for (const x of face(k.no, k.side || "A").abilities) if (x.kmoto && (!x.soulSt || x.kmotoSelf)) a = a.concat(Object.assign({}, x, {lv: null, granted: true, fromBrave: k.no, id: "k" + k.uid + "#" + x.id}));  // 【契約煌臨元】：《契約煌臨》の煌臨元カードの効果は、煌臨したカードが発揮する（煌臨したカードの Lv は見ない。manual-eternal）
   if (st && p && st.players && (c.kou || []).length) { const m = buddyMate(st, p, c); if (m) { const mlv = levelsOf(m).reduce((v, [L, n]) => n <= (m.cores || 0) ? Math.max(v, L) : v, 0); for (const x of face(m.no, m.side || "A").abilities) if (x.pairShare && (!x.lv || x.lv.includes(mlv))) a = a.concat(Object.assign({}, x, {lv: null, granted: true, fromBrave: m.no, id: "b" + m.uid + "#" + x.id})); } }  // 14期【バディ】：「このスピリットの煌臨元に【煌臨中】のスピリットすべて」＝自分と隣
   if (st && p && ocActive(st, p, c) && (c.kou || []).length && a.some(x => (x.steps || []).some(t => t.k === "kouOcN14W2") && periodOk(st, p, c, x.period))) for (const k of c.kou) { const kf = face(k.no, k.side || "A"); if ((kf.families || []).includes("新生")) for (const x of kf.abilities) if (x.ocOn && !(x.steps || []).some(t => t.k === "kouOcN14W2")) a = a.concat(Object.assign({}, x, {granted: true, fromBrave: k.no, id: "k" + k.uid + "#" + x.id})); }  // 14期 W2 kouOcN14W2：系統「新生」の煌臨元の【OC中】効果を、このスピリットの効果として発揮する
   if (c.copyPrW8 && st && c.copyPrW8.turn === st.turn) for (const k of c.copyPrW8.list) for (const x of face(k.no, k.side || "A").abilities) if (x.steps && !x.zone && x.kind !== "kourin" && x.kind !== "keyword" && x.kind !== "summonCond" && !x.kmoto && !x.soulSt && !x.fused) a = a.concat(Object.assign({}, x, {granted: true, lv: null, id: "c" + k.uid + "#" + x.id}));  // プロモ W8 SJ19-02：指定したカードの効果すべてを得る（推定：Lv は見ない）
@@ -452,7 +452,7 @@ function braveGone(st, W) {
   const pl = st.players[W.p]; if (st.braveWait) delete st.braveWait[W.b.uid];
   pl.cores.reserve += W.cores; if (W.soul) pl.soul = "reserve";
   if (braveTemotoW8(st, W.b.owner || W.p, W.b, W.byW8)) return null;  // 9期 W8 CB04-070：合体先が相手によって離れたブレイヴ（Q&A CB04-070）
-  const card = {uid: W.b.uid, no: W.b.no, side: W.b.side || "A"}, dest = st.players[W.toPlayer || W.b.owner || W.p], zone = W.zone;
+  const card = {uid: W.b.uid, no: W.b.no, side: "A"}, dest = st.players[W.toPlayer || W.b.owner || W.p], zone = W.zone;
   if (zone === "deck_top") dest.deck.unshift(card); else if (zone === "deck_bottom") dest.deck.push(card); else dest[zone].push(card);
   log(st, W.p, `${braveFace(W.b).name} も合体先と同じ場所（${ZONE_JA[zone] || zone}）へ`);
   return null;
@@ -524,7 +524,7 @@ function autoSplit(st) {
     for (const b of bravesOf(fc).reverse()) {
       const why = fuseBlock(st, p, Object.assign({}, fc, {brv: b === fc.brv2 ? fc.brv : null, brv2: null}), braveFace(b), b.lr || null);
       if (why && !/効果で合体できない/.test(why)) { log(st, p, `${cnameFc(fc)}：${why} を満たさなくなり分離`); splitBrave(st, p, fc, null, false, b.uid); }
-      else if (why && noFuseSplitW5(st, p, fc)) { if (ruleFlags(st, p, "noBraveSpirit").length) { if (b === fc.brv2) { delete fc.brv2; braveRefill(fc); } else if ((fc.brvMore || []).includes(b)) fc.brvMore.splice(fc.brvMore.indexOf(b), 1); else { delete fc.brv; bravePromote(fc); } st.players[b.owner || p].trash.push({uid: b.uid, no: b.no, side: b.side || "A"}); log(st, p, `${cnameFc(fc)}：効果で合体できず分離。ブレイヴをスピリット状態にできないので ${braveFace(b).name} はトラッシュへ（推定）`); } else { log(st, p, `${cnameFc(fc)}：効果で合体できないので分離`); splitBrave(st, p, fc, null, false, b.uid); } }  // 部品 noFuse の split（9期 W5 SD41-RV X01「合体していたら分離する」）
+      else if (why && noFuseSplitW5(st, p, fc)) { if (ruleFlags(st, p, "noBraveSpirit").length) { if (b === fc.brv2) { delete fc.brv2; braveRefill(fc); } else if ((fc.brvMore || []).includes(b)) fc.brvMore.splice(fc.brvMore.indexOf(b), 1); else { delete fc.brv; bravePromote(fc); } st.players[b.owner || p].trash.push({uid: b.uid, no: b.no, side: "A"}); log(st, p, `${cnameFc(fc)}：効果で合体できず分離。ブレイヴをスピリット状態にできないので ${braveFace(b).name} はトラッシュへ（推定）`); } else { log(st, p, `${cnameFc(fc)}：効果で合体できないので分離`); splitBrave(st, p, fc, null, false, b.uid); } }  // 部品 noFuse の split（9期 W5 SD41-RV X01「合体していたら分離する」）
     }
   }
 }
@@ -735,6 +735,7 @@ function rmFloorW1(st, q, fc, byP) {
   if (isSpK(k) && fc.state !== "up" && ruleFlags(st, q, "tapFloorW1").length) out.tot = Math.max(out.tot, 1);
   if (byP !== q && k === "nexus" && fc.brv && braveFace(fc.brv).name === "エイジスの盾" && (fc.cores || 0) <= 3) out.tot = Math.max(out.tot, fc.cores || 0);  // BS51-083【神域】（コア3個以下の間、相手の効果で3個より少なくならない＝今の数を保つ）
   if (isSpK(k) && fc.state !== "up" && ruleFlags(st, q, "tapNsLockW6").length) out.ns = Math.max(out.ns, fc.cores || 0);  // 11期 W6 決まり tapNsLockW6：疲労状態の相手のスピリットのソウルコア以外のコアは取り除けない（CB12-CP03【神域】）
+  if (byP !== q) for (const [t] of staticActive(st, q, fc)) if (t.op === "flag" && t.k === "coreFloorN" && t.tgt === "self") out.tot = Math.max(out.tot, Math.min(t.v || 1, (fc.cores || 0) + (st.players[q].soul === fc.uid ? 1 : 0)));  // 「このスピリット/ネクサスのコアは相手の効果で v 個より少なくならない」（BS77-CP04〜CP06 ほか）
   if (byP === q && isSpK(k) && ruleFlags(st, q, "coreFloorOpN16").length) out.tot = Math.max(out.tot, 1);  // 16期 BS69-035
   if (byP === q && isSpK(k) && ruleFlags(st, q, "coreLockOwnW4").length) out.tot = Math.max(out.tot, totalCores(st, q, fc));  // 10期 W4 決まり coreLockOwnW4：相手は自分のスピリットのコアを取り除けない（移動・支払い。CB07-020）
   if (byP === q && battling(st, fc) && isSpK(k)) { const foeU = st.battle.attacker === fc.uid ? st.battle.blocker : st.battle.attacker, h = foeU && st.players[other(q)].field.find(x => x.uid === foeU); if (h && hasState(st, other(q), h, "foeNoOwnRmW1")) out.tot = Math.max(out.tot, totalCores(st, q, fc)); }
@@ -2183,6 +2184,16 @@ const OPSW1 = {
   burstSelfTrash(st, p, s, A, ctx) {  // 発動中のこのバーストを破棄する（召喚するかわりに。BS56-X09。「バーストは破棄されない」はセット中だけなので止めない：Q8905）
     const pl = st.players[p], c = pl.burst; if (c && c.uid === A.src) { delete c.queued; delete c.open; moveCard(st, c.uid, "trash"); log(st, p, `${face(c.no).name}：召喚するかわりに破棄`); fx(st, "move", p, [c], {from: "burst", to: "trash"}); } ctx.did = true;
   },
+  // 部品 soulAsk（エンジンが積む：soulAskPush）：相手によって離れた契約カードを魂状態にするか、離れたカードと同じ場所（zone）に置くか
+  soulAsk(st, p, s, A, ctx) {
+    const pl = st.players[p], c = (pl.souls || []).find(x => x.uid === s.uid); ctx.did = false; if (!c) return;  // もう別の場所に移った
+    const to = ["trash", "hand", "deck_bottom", "deck_top", "removed"].includes(s.zone) ? s.zone : "trash", nm = face(c.no, "A").name, no = `魂状態にしない（${{trash: "トラッシュ", hand: "手札", deck_bottom: "デッキの下", deck_top: "デッキの上", removed: "除外"}[to]}へ）`;
+    const a = choiceW1(st, p, A, {reason: "フィールドを離れた。魂状態にする？", cands: ["魂状態にする", no], n: 1, upto: false, what: "pick1"}); if (a === "wait") return a;
+    if (a[0] !== no) { log(st, p, `${nm} は魂状態になった`); const b0 = st.effBy, s0 = st.effSrc; st.effBy = s.effBy; st.effSrc = s.effSrc; try { fireEvent(st, "souledN14W1", {owner: p, card: c, by: s.by}); } finally { st.effBy = b0; st.effSrc = s0; } ctx.did = true; return; }
+    pl.souls = pl.souls.filter(x => x !== c); const dest = st.players[s.to] || pl, card = {uid: c.uid, no: c.no, side: "A"}; if (s.cores) pl.cores.reserve += s.cores;
+    if (to === "deck_top") dest.deck.unshift(card); else if (to === "deck_bottom") dest.deck.push(card); else (dest[to] = dest[to] || []).push(card);
+    log(st, p, `${nm} は魂状態にせず、${{trash: "トラッシュに置いた", hand: "手札に戻した", deck_bottom: "デッキの下に戻した", deck_top: "デッキの上に戻した", removed: "除外した"}[to]}`);
+  },
   setCard13W1(st, p, s, A, ctx) {  // 13期 W1：選んだ手札/トラッシュのカード（from "self"：このカード）を、コストを支払わずにセットする。kind：burst／mirage／auto（両方持つカードは持ち主が選ぶ）。orHand：手札に戻すかセットするかを選ぶ
     const pl = st.players[p]; ctx.did = false;
     const u = s.from === "self" ? A.src : s.fromPicked ? (ctx.lastPicked || [])[0] : (ctx.sel || [])[0]; if (!u) return;
@@ -3190,6 +3201,12 @@ function costBanNexus(st, p, cost, kind) {
 }
 function bounceBottom(st, p, fc, zone) { return zone === "hand" && isUnitK(face(fc.no, fc.side || "A").kind) && (ruleFlags(st, other(p), "bounceBottomOp").length || ruleFlags(st, other(p), "n15cbBounceBottom").length) ? "deck_bottom" : zone; }  // 部品 bounceBottomOp（7期 W4 BS31-X04）：手札に戻る相手のスピリット/アルティメットはデッキの下に戻る
 const MARK_W1 = ["markW1", "shinikiTwoW1"];  // 10期 W1：印だけの flag（中身は effects.js の定義が見る。markW1 は読める形にするためだけ）
+// 魂状態にするかは持ち主が選ぶ（しないなら、離れたカードと同じ場所へ）。聞くのは、合体していたブレイヴを残すかと同じタイミング（manual-eternal「魂状態について」）。答えるまでは魂状態の置き場に置いておく
+function soulAskPush(st, p, L, o) {
+  const e = st.effSrc ? {uid: st.effSrc.uid, no: st.effSrc.no, side: st.effSrc.side || "A", burst: st.effSrc.burst} : null;
+  for (const c of L.slice().reverse()) (st.pend = st.pend || []).unshift({player: p, ordered: true, reason: `${face(c.no, "A").name}：フィールドを離れた。魂状態にする？`,
+    auto: {src: c.uid, no: c.no, side: "A", inline: {steps: [{op: "soulAsk", uid: c.uid, zone: o.zone, to: o.to, by: o.by, cores: c.uid === o.host ? o.cores : 0, effBy: st.effBy != null ? st.effBy : null, effSrc: e}], text: "相手によってフィールドを離れるとき、魂状態にできる"}, pc: 0, ctx: {sel: [], did: true, open: []}}});
+}
 function leaveField(st, p, uid, zone, toPlayer = null) {
   if (st.effBy != null && ["trash", "hand"].includes(zone) && (st.players[p].field.find(x => x.uid === uid) || {}).no === "CB29-053") zone = "deck_bottom";  // 15期 CB29-053
   if (st.effBy != null && st.effBy !== p && ["trash", "deck_bottom", "deck_top"].includes(zone) && (st.players[p].field.find(x => x.uid === uid) || {}).no && face(st.players[p].field.find(x => x.uid === uid).no).name.includes("アスラン・ザラ") && ruleFlags(st, p, "n15c29AsranHand").length) zone = "hand";  // 15期 CB29-065  // 4-5-4 置かれていたコアは持ち主のリザーブへ
@@ -3252,8 +3269,7 @@ function leaveField(st, p, uid, zone, toPlayer = null) {
   if (!souled.length && face(fc.no, fc.side).brave && braveTemotoW8(st, fc.owner || p, card, lby)) { for (const k of kou) pl.trash.push(k); return; }  // 9期 W8 CB04-070：スピリット状態のブレイヴ
   if (byOp && isContract(face(fc.no, fc.side))) { souled.push(card); if (face(fc.no).kind === "nexus" && fc.cores) pl.cores.reserve -= fc.cores; }
   if (!byOp && st.vanishN15B66 === uid) { const fl = ruleFlags(st, p, "soulSelfVanishN15B66"); if (fl.length) { const L = [card, ...kou].filter(c => fl.some(r => face(c.no, "A").name === r.v)); if (L.length) { const x = L[0]; souled.push(x); kou = kou.filter(k => k !== x); } } }  // 15期 BS66-001
-  if (souled.length) for (const c of souled) { const inf = {owner: p, card: c, by: lby}; if (st.waitEv) st.waitEv.push(["souledN14W1", inf]); else fireEvent(st, "souledN14W1", inf); }  // 14期 W1：相手の効果で魂状態になった
-  if (souled.length) { (pl.souls = pl.souls || []).push(...souled); log(st, p, `${souled.map(c => face(c.no, c.side || "A").name).join("・")} は魂状態になった`); if (souled.includes(card)) { for (const k of kou) pl.trash.push(k); return; } }
+  if (souled.length) { (pl.souls = pl.souls || []).push(...souled); soulAskPush(st, p, souled, {zone, to: toPlayer || fc.owner || p, by: lby, cores: souled.includes(card) && face(fc.no).kind === "nexus" ? fc.cores || 0 : 0, host: card.uid}); if (souled.includes(card)) { for (const k of kou) pl.trash.push(k); return; } }
   const dest = st.players[toPlayer || fc.owner || p];
   if (tmW1 && byOp && ["trash", "hand", "deck_bottom", "deck_top", "removed"].includes(zone)) { dest.hand.push(card); card.temoto = true; (dest.revealed = dest.revealed || []).push(card.uid); for (const k of kou) dest.trash.push(k); log(st, p, `${face(card.no).name} はフィールドを離れるかわりに手元に置いた`); return; }
   if (zone === "deck_top") dest.deck.unshift(card);
@@ -3313,7 +3329,7 @@ function apply(st, p, a) {
   const q = st.prompt;
   if (!st.winner && st.windows.length && (st.pend || []).some(w => w.soulEv)) { const sv = st.pend.filter(w => w.soulEv), h = st.windows[0]; st.pend = st.pend.filter(w => !w.soulEv);  // W5
     if (h.begun) st.windows.splice(1, 0, ...sv); else { let k = 1; while (k < st.windows.length && st.windows[k].grp === h.grp) k++; for (const w of sv) w.grp = h.grp; st.windows.splice(k, 0, ...sv); } }  // 解決中の効果からの派生として、前から待っている効果より先に
-  if (!st.winner && q && ["main", "attack"].includes(q.kind) && !st.windows.length && !st.after_windows && (st.pend || []).some(w => w.soulEv || w.lvUp || w.dw || w.auto && w.auto.inline && (w.auto.inline.steps || [])[0] && (["braveStay", "braveSide"].includes(w.auto.inline.steps[0].op) || w.auto.handCap))) {
+  if (!st.winner && q && ["main", "attack"].includes(q.kind) && !st.windows.length && !st.after_windows && (st.pend || []).some(w => w.soulEv || w.lvUp || w.dw || w.auto && w.auto.inline && (w.auto.inline.steps || [])[0] && (["braveStay", "braveSide", "soulAsk"].includes(w.auto.inline.steps[0].op) || w.auto.handCap))) {
     st.windows.push(...st.pend); st.pend = []; setAfter(st, {then: "prompt", kind: q.kind, player: q.player});
     if (!nextWindow(st)) windowsDone(st);
   }
@@ -4034,7 +4050,7 @@ function actPlay(st, p, a) {
         if (h.how === "tapRedAllW6") { hc.state = "tapped"; log(st, p, `${cnameFc(hc)} を疲労させて、軽減すべてを満たしたものとした`); fireEvent(st, "tapped", {owner: p, card: hc, by: p, effect: true}); continue; }  // 9期 W6
         if (h.how === "killUnfusedW6") { (st.used = st.used || {})[h.okey] = st.turn; log(st, p, `${cnameFc(hc)} を破壊して、召喚するスピリットカードのコストを-${h.v}した`); destroyCard(st, p, hc.uid); continue; }  // 9期 W6
         if (h.how === "destroy") { log(st, p, `${cnameFc(hc)} を破壊して、コストを-${h.v}した`); destroyCard(st, p, hc.uid); continue; }
-        if (h.how === "braveDestroy") { const b = hc.brv; delete hc.brv; bravePromote(hc); stripTwin(st, b.uid); pl.trash.push({uid: b.uid, no: b.no, side: b.side || "A"}); log(st, p, `${cnameFc(hc)} のブレイヴ ${braveFace(b).name} を破壊して、${h.v}コストを支払ったものとした`); fx(st, "destroy", p, [{uid: b.uid, no: b.no, side: b.side || "A"}], {zone: "trash"}); continue; }
+        if (h.how === "braveDestroy") { const b = hc.brv; delete hc.brv; bravePromote(hc); stripTwin(st, b.uid); pl.trash.push({uid: b.uid, no: b.no, side: "A"}); log(st, p, `${cnameFc(hc)} のブレイヴ ${braveFace(b).name} を破壊して、${h.v}コストを支払ったものとした`); fx(st, "destroy", p, [{uid: b.uid, no: b.no, side: b.side || "A"}], {zone: "trash"}); continue; }
         hc.state = "tapped"; if (h.once) (st.used = st.used || {})[h.okey] = st.turn; log(st, p, `${cnameFc(hc)} を疲労させて、${h.v}コストまでを支払ったものとした`); fireEvent(st, "tapped", {owner: p, card: hc, by: p, effect: true}); }
       if (want === "spirit" && !a.fuse) for (const own of [p, other(p)]) for (const r of ruleFlags(st, own, "summonVoid")) {  // 決まり summonVoid（5期）：f のスピリットを召喚するとき、持ち主のリザーブのコア v 個をボイドに置かなければ召喚できない
         if (!cardOk(st, p, null, f, r.f || {})) continue;
@@ -4702,7 +4718,7 @@ function kouExecK2(st, p, A, s) {
       const c = pl.trash.find(x => x.uid === u); if (!c) continue;
       if (trashLocked(st, p, c, A.src)) { log(st, p, `${face(c.no, c.side || "A").name}：トラッシュのカードの効果は使えない`); continue; }
       const fa = face(c.no, c.side || "A"), ab = flashMagicAbK2(fa); if (!ab) continue;
-      const steps = ab.steps.filter(t => t.op !== "pay" && t.op !== "temotoSelf");
+      const steps = ab.accel ? accelSplit(ab).body : ab.steps.filter(t => t.op !== "pay" && t.op !== "temotoSelf");
       log(st, p, `（自動）${fa.name} のフラッシュ効果をコストを支払わずに発揮する`);
       const w = queueAbility(st, p, {uid: c.uid, no: c.no, side: c.side || "A"}, {steps, text: ab.text || ab.line || "", granted: true}, "マジックの効果");
       if (w && w.auto) w.auto.ctx.srcKind = "magic"; k++;
@@ -7031,8 +7047,8 @@ function staySave0(st, q, fc, how, via) {
       case "millOp": { const op = st.players[other(q)], k = co.n || 1; if (op.deck.length >= k) { const top = op.deck.splice(0, k); op.trash.push(...top); paid = true; log(st, other(q), `デッキの上から${k}枚を破棄`); fx(st, "mill", other(q), top); millFireW1(st, other(q), top, q); } break; }
       case "toHandW3": { leaveField(st, q, fc.uid, "hand"); log(st, q, `${face(fc.no, fc.side).name} は手札に戻った`); paid = true; break; }  // 13期 W3（CB22-043）
       case "removeDeckW3": { const k = co.n || 3; if (pl.deck.length >= k) { removeDeckW3(st, q, k); paid = true; } break; }  // 13期 W3（CB22-020）
-      case "braveKillSelfW3": { if (!c || !fc.brv) break; const b = [fc.brv, fc.brv2].filter(Boolean).find(x => face(x.no, x.side || "A").name === face(c.no, c.side || "A").name) || fc.brv; const key = fc.brv === b ? "brv" : "brv2"; pl.trash.push({uid: b.uid, no: b.no, side: b.side || "A"}); delete fc[key]; bravePromote(fc); stripTwin(st, b.uid); paid = true; log(st, q, `ブレイヴ ${face(b.no, "A").name} を破壊した`); break; }  // 13期 W3（SD62-013）
-      case "braveToHand": { const b = fc.brv; if (b) { pl.hand.push({uid: b.uid, no: b.no, side: b.side || "A"}); delete fc.brv; bravePromote(fc); stripTwin(st, b.uid); paid = true; log(st, q, `${cnameFc(fc)} のブレイヴ ${face(b.no, b.side || "A").name} を手札に戻した`); } break; }
+      case "braveKillSelfW3": { if (!c || !fc.brv) break; const b = [fc.brv, fc.brv2].filter(Boolean).find(x => face(x.no, x.side || "A").name === face(c.no, c.side || "A").name) || fc.brv; const key = fc.brv === b ? "brv" : "brv2"; pl.trash.push({uid: b.uid, no: b.no, side: "A"}); delete fc[key]; bravePromote(fc); stripTwin(st, b.uid); paid = true; log(st, q, `ブレイヴ ${face(b.no, "A").name} を破壊した`); break; }  // 13期 W3（SD62-013）
+      case "braveToHand": { const b = fc.brv; if (b) { pl.hand.push({uid: b.uid, no: b.no, side: "A"}); delete fc.brv; bravePromote(fc); stripTwin(st, b.uid); paid = true; log(st, q, `${cnameFc(fc)} のブレイヴ ${face(b.no, b.side || "A").name} を手札に戻した`); } break; }
       case "trashToHand": { const g = TR(st, pl).filter(x => cardOk(st, q, null, face(x.no, x.side || "A"), co.f || {}, true)); if (g.length) { pl.trash = pl.trash.filter(x => !g.includes(x)); pl.hand.push(...g); paid = true; log(st, q, `トラッシュのカード${g.length}枚を手札に戻した`); } break; }
       case "opCoreToTrash": { const oq = other(q), op = st.players[oq]; if (op.cores.reserve > 0) { op.cores.reserve--; op.cores.trash++; paid = true; log(st, oq, "リザーブのコア1個をトラッシュに置いた"); } else { const h = op.field.filter(x => isSpK(face(x.no, x.side).kind) && x.cores > 0).sort((a, b) => b.cores - a.cores)[0]; if (h) { h.cores--; op.cores.trash++; paid = true; log(st, oq, `${cnameFc(h)} のコア1個をトラッシュに置いた`); } } break; }  // W6(8期)（BS37-016）。リザーブ優先・無ければコアの多いスピリットから（推定）
       case "millOpSpirit": { const op = st.players[other(q)]; if (op.deck.length) { const top = op.deck.splice(0, 1); op.trash.push(...top); log(st, other(q), `デッキの上から1枚（${face(top[0].no).name}）を破棄`); fx(st, "mill", other(q), top); paid = isSpK(face(top[0].no).kind); } break; }  // W6(8期)（P16-06）：破棄したのがスピリットカードのときだけ残る
@@ -8740,9 +8756,9 @@ function runAuto0(st, w) {
         if (s.op === "braveKill" && hasState(st, at[0], fc, "braveNoDestroy")) { log(st, at[0], `${cnameFc(fc)} のブレイヴは破壊されない`); continue; }  // 部品 braveNoDestroy（5期 BS19-040）
         if (braveProtected(st, at[0], fc, p)) { log(st, at[0], `${cnameFc(fc)} のブレイヴは相手によって破壊されない`); continue; }  // 部品 braveNoKill
         const take = () => { let b = fc.brv; if (fc.brv2 && (ctx.bkPick || {})[fc.uid] === 2) { b = fc.brv2; delete fc.brv2; } else { delete fc.brv; bravePromote(fc); } stripTwin(st, b.uid); return b; };  // 選んだほう（選ばなければ1つ目）
-        if (s.to === "hand") { const b = take(); if (braveTemotoW8(st, b.owner || at[0], b, p)) { autoSplit(st); n++; continue; } st.players[b.owner || at[0]].hand.push({uid: b.uid, no: b.no, side: b.side || "A"}); log(st, at[0], `${braveFace(b).name} を手札に戻した`); autoSplit(st); n++; continue; }  // braveKill to hand：合体スピリットのブレイヴを手札に戻す（3期 マウンテン・セイカイ）
+        if (s.to === "hand") { const b = take(); if (braveTemotoW8(st, b.owner || at[0], b, p)) { autoSplit(st); n++; continue; } st.players[b.owner || at[0]].hand.push({uid: b.uid, no: b.no, side: "A"}); log(st, at[0], `${braveFace(b).name} を手札に戻した`); autoSplit(st); n++; continue; }  // braveKill to hand：合体スピリットのブレイヴを手札に戻す（3期 マウンテン・セイカイ）
         if (s.to === "deck_top" || s.to === "deck_bottom") { const b = take(); if (braveTemotoW8(st, b.owner || at[0], b, p)) { autoSplit(st); n++; continue; } const o = st.players[b.owner || at[0]], c = {uid: b.uid, no: b.no, side: b.side || "A"}; if (s.to === "deck_top") o.deck.unshift(c); else o.deck.push(c); log(st, at[0], `${braveFace(b).name} を${s.to === "deck_top" ? "デッキの上" : "デッキの下"}に戻した`); autoSplit(st); n++; continue; }  // braveKill to deck_top/deck_bottom：合体スピリットのブレイヴをデッキへ（6期 BS24-039）
-        const b = take(); ctx.bkCost = braveCost(b); if (braveTemotoW8(st, b.owner || at[0], b, p)) { n++; continue; } st.players[b.owner || at[0]].trash.push({uid: b.uid, no: b.no, side: b.side || "A"}); n++;
+        const b = take(); ctx.bkCost = braveCost(b); if (braveTemotoW8(st, b.owner || at[0], b, p)) { n++; continue; } st.players[b.owner || at[0]].trash.push({uid: b.uid, no: b.no, side: "A"}); n++;
         log(st, at[0], `${cnameFc(fc)} のブレイヴ ${braveFace(b).name} は破壊された`); fx(st, "destroy", at[0], [{uid: b.uid, no: b.no, side: b.side || "A"}], {zone: "trash"});
         fireEvent(st, "brave_destroyed", {owner: at[0], card: {uid: b.uid, no: b.no, side: b.side || "A"}, host: fc, by: p}); } while (++rep < nB && fc.brv); }  // 出来事 brave_destroyed：合体スピリットのブレイヴだけが破壊された（5期 BS19-093）
       delete ctx.bkPick; delete ctx.bkAsked; ctx.did = n > 0; if (s.op === "braveSplit") ctx.splitW1 = n; A.pc++; ruleProcess(st); if (st.winner) return "done"; continue;  // ctx.splitW1：この効果で分離したブレイヴの数（9期 W1 count splitW1。SD39-014）
@@ -9527,7 +9543,7 @@ Object.assign(OPSW1, {  // W2 の手順（聞くときは W1 の choiceW1）
   distinctNamesW2(st, p, s, A, ctx) { ctx.mult = new Set(st.players[p].field.map(x => face(x.no, x.side || "A").name).filter(n => n.includes(s.name))).size; ctx.did = ctx.mult > 0; },
   peekBurstKindW2(st, p, s, A, ctx) { const q = other(p), pl = st.players[q], b = pl.burst; ctx.did = false; if (!b || b.open || b.queued) return; const fa = face(b.no, b.side || "A"); log(st, p, `相手のバーストを見た：${fa.name}`); if ((isSpK(fa.kind) || fa.kind === "ultimate") && !burstSafe(st, q)) { pl.burst = null; pl.trash.push(b); log(st, q, `${fa.name} を破棄した`); ctx.did = true; } },
   negWhiteAllW2(st, p, s, A, ctx) { let k = 0; for (const u of Object.keys(st.whiteW10 || {})) { const w = st.whiteW10[u]; if (w.p === p || !whiteLiveW10(st, u)) continue; ctx.sel = [u]; execStep(st, p, {op: "negWhiteW10", any: s.any}, A); k++; } ctx.did = k > 0; },
-  opGodsCoreW2(st, p, s, A, ctx) { const pl = st.players[other(p)]; let k = 0; for (const c of pl.field) if (isGod(face(c.no, c.side || "A"))) { const m = Math.min(s.n, c.cores || 0); c.cores -= m; k += m; } if (k) log(st, other(p), `創界神ネクサスのコア${k}個をボイドに置いた`); ctx.did = k > 0; },
+  opGodsCoreW2(st, p, s, A, ctx) { const pl = st.players[other(p)]; let k = 0; for (const c of pl.field) if (isGod(face(c.no, c.side || "A"))) { const m = Math.min(s.n, c.cores || 0, rmMaxW1(st, other(p), c, p, true)); c.cores -= m; k += m; } if (k) log(st, other(p), `創界神ネクサスのコア${k}個をボイドに置いた`); ctx.did = k > 0; },
   stayDiscardOpW2(st, p, s, A, ctx) { const q = other(p), pl = st.players[q], L = pl.stay || [], n = s.n; if (L.length < 1) { ctx.did = false; return; } const a = choiceW1(st, p, A, {reason: `相手のフィールドのマジックカード${Math.min(n, L.length)}枚を破棄する`, cands: L.map(c => c.uid), cards: handCardsW1(L), n: Math.min(n, L.length), upto: !!s.may, goal: "harm"}); if (a === "wait") return a; const got = L.filter(c => a.includes(c.uid)); pl.stay = L.filter(c => !got.includes(c)); pl.trash.push(...got); if (got.length) log(st, q, `フィールドの ${got.map(c => face(c.no).name).join("・")} を破棄した`); ctx.did = got.length > 0; },
   stayToHandW2(st, p, s, A, ctx) { const pl = st.players[p], L = pl.stay || []; ctx.did = false; if (!L.length) return; const a = choiceW1(st, p, A, {reason: "自分のフィールドのマジックカード1枚を手札に戻せる", cands: L.map(c => c.uid), cards: handCardsW1(L), n: 1}); if (a === "wait") return a; const c = L.find(x => a.includes(x.uid)); if (c) { pl.stay = L.filter(x => x !== c); pl.hand.push(c); pl.revealed.push(c.uid); log(st, p, `${face(c.no).name} を手札に戻した`); ctx.did = true; } },
   trashCoreUpW2(st, p, s, A, ctx) { const pl = st.players[p], k = Math.min(s.max, pl.cores.trash), me = pl.field.find(x => x.uid === A.src); ctx.did = false; if (!k || !me) return; const names = []; for (let i = k; i >= 1; i--) names.push(`コア${i}個`); const a = choiceW1(st, p, A, {reason: "トラッシュのコアをこのスピリットに置く数を選ぶ（置かないなら何も選ばない）", cands: names, n: 1, what: "num"}); if (a === "wait") return a; if (!a.length) return; const m = parseInt(a[0].replace(/\D/g, "")); pl.cores.trash -= m; me.cores += m; log(st, p, `トラッシュのコア${m}個を ${cnameFc(me)} に置いた`); ctx.did = true; },
@@ -9585,12 +9601,18 @@ function magicAccelOnce9W3(st, p) {
   return mc + ac >= 1;
 }
 // fx accelTwice9W3（BS43-056）：このスピリットのアタック中、自分の【アクセル】の効果発揮後、同じ効果をもう1度、コストを支払わずに発揮できる（もう1度の分は繰り返さない）
+// 【アクセル】の手順を、効果の本体（body）と「この効果発揮後、このカードは手元に置く（か、召喚・セットする）」（tail）に分ける。支払い（pay）は除く。本体だけ使う・別の始末に差し替えるときはこれを使う（temotoSelf だけを抜くと、choice・jump の飛び先がずれる）
+function accelSplit(ab) {
+  const S = (ab.steps || []).filter((t, i) => !(i === 0 && t.op === "pay")); let i = S.findIndex(t => t.op === "temotoSelf" || t.afterAccel); if (i < 0) return {body: S.filter(t => t.op !== "pay"), tail: null};
+  while (i > 0 && ["choice", "may", "if", "ifelse"].includes(S[i - 1].op) && (S[i - 1].skipA != null || S[i - 1].skip != null)) i--;
+  return {body: S.slice(0, i), tail: S.slice(i)};
+}
 function accelAgain9W3(st, p, A) {
   if (A.inline || A.accelRepeat9W3) return;
   const b = st.battle; if (!b || b.player !== p || b.ended) return;
   const at = st.players[p].field.find(x => x.uid === b.attacker); if (!at || !hasFx(at, "accelTwice9W3")) return;
   const ab = abilityOf(A.no, A.side, A.ab); if (!ab || !ab.accel || !ab.steps) return;
-  const body = []; for (let i = 0; i < ab.steps.length; i++) { const t = ab.steps[i]; if (i === 0 && t.op === "pay") continue; if (t.op === "temotoSelf" || t.op === "accelDone9W3" || t.afterAccel) break; body.push(t); }
+  const {body: body0} = accelSplit(ab), dn = body0.findIndex(t => t.op === "accelDone9W3"), body = dn < 0 ? body0 : body0.slice(0, dn);
   if (!body.length) return;
   const name = face(A.no, A.side).name;
   st.windows.splice(1, 0, {player: p, reason: `${name}：【アクセル】の効果をもう1度`, auto: {src: A.src, no: A.no, side: A.side, inline: {steps: [{op: "may", what: `${name} の【アクセル】の効果をもう1度、コストを支払わずに発揮する`}].concat(body), text: `${name} の【アクセル】の効果をもう1度`}, pc: 0, ctx: {sel: [], did: true, open: []}, accelRepeat9W3: true}});
@@ -9991,7 +10013,7 @@ function execStepF17(st, p, s, A) {
           if (who !== p && underSaveUse(st, who, fc)) continue;
           if (who !== p && staySave(st, who, fc, s.what === "bounce" ? "bounce" : "deck", "fx")) continue;  // 9期 W1：stayRule の from bounce／deck（「相手の効果でフィールドを離れるとき」に手札・デッキに戻るときも。BS41-030）
           const zone = bounceBottom(st, who, fc, s.what === "bounce" && (st.turnRules || []).some(r => r.turn === st.turn && r.k === "bounceTop" && r.p === p) ? "deck_top" : {bounce: "hand", deck_bottom: "deck_bottom", deck_top: "deck_top", remove: "removed"}[s.what]);  // 部品 turnRule bounceTop：自分の効果で手札に戻るスピリットはデッキの上へ（3期 ヴァニシングデイ）
-          leaveField(st, who, fc.uid, zone); log(st, who, `${nm} を${{hand: "手札に戻した", deck_bottom: "デッキの下に戻した", deck_top: "デッキの上に戻した", removed: "除外した"}[zone]}`); n++;
+          leaveField(st, who, fc.uid, zone); if (!(st.players[who].souls || []).some(x => x.uid === fc.uid)) log(st, who, `${nm} を${{hand: "手札に戻した", deck_bottom: "デッキの下に戻した", deck_top: "デッキの上に戻した", removed: "除外した"}[zone]}`); n++;
           if (zone === "deck_bottom" && who === p && !A.inline && (face(fc.no, fc.side).abilities || []).some(a => (a.steps || []).some(t => t.k === "bottomTemotoW1" && (face(A.no, A.side).attributes || "").includes(t.v)))) { const d = st.players[who].deck, i = d.findIndex(x => x.uid === fc.uid); if (i >= 0) { const c = d.splice(i, 1)[0]; c.temoto = true; st.players[who].hand.push(c); log(st, who, `${nm} はデッキの下のかわりに手元に置いた`); } }  // 10期 W1 bottomTemotoW1（BS45-062）
           fireEvent(st, "bounced", {owner: who, card: fc, by: p, effect: true, zone, src: st.effSrc ? Object.assign({}, st.effSrc) : null, srcKind: A.inline ? "spirit" : face(A.no, A.side).kind});  // 出来事 bounced：手札に戻った（2期 紅玉の火山弾）
         } else if (s.what === "discard") { /* 場のカードには無い */ } else {
@@ -10389,7 +10411,7 @@ function execStepF17(st, p, s, A) {
       if (s.accelW1) {  // 9期 W1 部品 usemagic の accelW1：選んだ手札の【アクセル】を、コストを支払わずに使用する（フラッシュの【アクセル】）。twice：効果発揮後、同じ効果をもう1度だけ発揮できる（聞く）。使ったカードはふつうどおりオープンして手元に置く（BS40-RV010）
         if (ruleFlags(st, p, "accelBan").length || (ruleFlags(st, p, "accelOnce").length && (st.accelUsed || {})[p] === st.turn)) { log(st, p, "効果で、手札の【アクセル】は使用できない"); ctx.did = false; break; }
         for (const u of ctx.sel || []) { const c = pl.hand.find(x => x.uid === u); if (!c) continue; const fa = face(c.no, c.side || "A"), ab = (fa.abilities || []).find(a => a.accel && a.kind === "activated" && (a.act || []).includes(s.timing === "main" ? "メイン" : "フラッシュ")); if (!ab) continue;
-          const body = (ab.steps || []).filter(t => t.op !== "pay" && t.op !== "temotoSelf"), steps = body.concat(s.twice ? [{op: "may", what: "【アクセル】の同じ効果をもう1度発揮する", skip: body.length}].concat(JSON.parse(JSON.stringify(body))) : [], [{op: "temotoSelf"}]);
+          const {body, tail} = accelSplit(ab), steps = body.concat(s.twice ? [{op: "may", what: "【アクセル】の同じ効果をもう1度発揮する", skip: body.length}].concat(JSON.parse(JSON.stringify(body))) : [], tail ? JSON.parse(JSON.stringify(tail)) : [{op: "temotoSelf"}]);
           st.windows.splice(1, 0, {player: p, reason: `${fa.name}：【アクセル】をコストを支払わずに使用`, auto: {src: c.uid, no: c.no, side: c.side || "A", inline: {steps, text: `【アクセル】${ab.text || ""}`}, pc: 0, ctx: {sel: [], did: true, open: []}}});
           log(st, p, `${fa.name} の【アクセル】をコストを支払わずに使用`); n++; }
         ctx.did = n > 0; break;
@@ -10487,6 +10509,10 @@ function execStepF17(st, p, s, A) {
       } else
       if (s.from === "sr" && (s.to === "trash" || s.to === "reserve")) {  // 7期：自分のスピリット/リザーブのソウルコアを（コストとして）置く
         if (pl.soul !== s.to && (pl.soul === "reserve" || pl.field.some(x => x.uid === pl.soul && isSpK(face(x.no, x.side).kind)))) { pl.soul = s.to; log(st, p, `ソウルコアを${s.to === "trash" ? "トラッシュ" : "リザーブ"}へ`); n++; ruleProcess(st); }
+      } else
+      if (s.from === "sr" && s.to === "life") {  // 自分のフィールド/リザーブのソウルコアをライフに置く（封印。BS76-X10）
+        const on = pl.soul === "reserve" ? null : pl.field.find(x => x.uid === pl.soul);
+        if (pl.soul !== "reserve" && !on) log(st, p, "フィールド/リザーブにソウルコアがない"); else if ((st.noSealK || {})[p]) log(st, p, "相手の効果で、《封印》できない"); else { pl.soul = "life"; log(st, p, `${on ? cnameFc(on) : "リザーブ"} のソウルコアをライフへ`); n++; ruleProcess(st); fireEvent(st, "sealed", {owner: p, by: p}); }
       } else
       if ((s.from === "reserve" || s.from === "sr") && s.to === "sel") {  // 7期：リザーブ（sr なら自分の場も）のソウルコアを、選んだ自分のカードに置く
         const fc = pl.field.find(x => x.uid === (ctx.sel || [])[0]); if (fc && fc.uid !== pl.soul && (pl.soul === "reserve" || (s.from === "sr" && pl.field.some(x => x.uid === pl.soul)))) { pl.soul = fc.uid; log(st, p, `ソウルコアを ${cnameFc(fc)} へ`); n++; ruleProcess(st); }
@@ -11477,7 +11503,7 @@ const funsai = k === "lv";      if (k === "lv") { const me = st.players[p].field
       const need = Math.max(1, lv1Cost({no: m.no, side: "B"})); if (pl.cores.reserve < need) { log(st, p, "置くコアが足りない"); break; }
       const nc = {uid: m.uid, no: m.no, side: "B", state: "up", cores: pl.cores.reserve, bp_mod: 0, owner: p}; pl.cores.reserve = 0; pl.mirage = null; pl.field.push(nc); ctx.did = true; tenkaiFx(st, p, nc, "mirage");
       log(st, p, `幻転醒：${face(m.no, "A").name} は ${face(m.no, "B").name} に裏返った`);
-      const tc = (face(m.no, "B").abilities || []).flatMap(a => a.steps || []).find(t => t.k === "tenkaiCount"); if (tc && !noVoidCore(st, p)) { pl.count = (pl.count || 0) + tc.v; fireEvent(st, "count_up", {owner: p, by: p}); }
+      const tc = (face(m.no, "B").abilities || []).flatMap(a => a.steps || []).find(t => t.k === "tenkaiCount"); if (tc && !noVoidCore(st, p)) { pl.count = (pl.count || 0) + tc.v; log(st, p, `カウント+${tc.v}`); fireEvent(st, "count_up", {owner: p, by: p}); }
       fireEvent(st, "tenkaied", {owner: p, by: p, card: {uid: nc.uid, no: nc.no, side: "A"}}); fire(st, "tenkai", p, nc); break; }
     case "mirageSummon13": {  // BS59-X06：セット中の自分のスピリットカードのミラージュを召喚する（コストを支払わずに：推定）
       const pl = st.players[p], m = pl.mirage; ctx.did = false; if (!m || !isSpK(face(m.no, "A").kind) || !cardOk(st, p, null, face(m.no, "A"), s.f || {}, true)) break;
@@ -11515,7 +11541,11 @@ const funsai = k === "lv";      if (k === "lv") { const me = st.players[p].field
     case "openTake13": {  // 13期 W2：オープンされたこのカード（デッキかトラッシュに残っている）を、セットする／配置する
       const pl = st.players[p]; ctx.did = false; const from = [pl.deck, pl.trash, pl.hand].find(z => z.some(x => x.uid === A.src)); if (!from) break;
       const c = from.find(x => x.uid === A.src), f = face(c.no, c.side || "A");
-      if (s.act === "set13") { from.splice(from.indexOf(c), 1); if (pl.mirage) pl.hand.push(pl.mirage); pl.mirage = {uid: c.uid, no: c.no, side: c.side || "A"}; ctx.did = true; log(st, p, `ミラージュ ${f.name} をセット`); for (const ab of f.abilities) if (ab.kind === "trigger" && (ab.trig || []).includes("mirage_set")) queueAbility(st, p, pl.mirage, ab, "ミラージュのセット時"); }
+      if (s.act === "set13" && hasBurst(f) && !/［ミラージュ[:：]/.test(f.effect || "")) {  // バーストだけを持つカードは、バーストとしてセットする（PX26-02・PX26-21・CB34-045）
+        if (ruleFlags(st, p, "noBurstSetW1").length) { log(st, p, "相手の効果で、バーストをセットできない"); break; }
+        if (pl.burst) { const old = pl.burst; moveCard(st, old.uid, "trash"); log(st, p, `前のバースト ${face(old.no).name} をトラッシュへ`); }
+        moveCard(st, c.uid, "burst", p); ctx.did = true; log(st, p, `オープンされた ${f.name} をバーストとしてセット`); fireEvent(st, "burst_set", {owner: p, by: p}); }
+      else if (s.act === "set13") { from.splice(from.indexOf(c), 1); if (pl.mirage) pl.hand.push(pl.mirage); pl.mirage = {uid: c.uid, no: c.no, side: c.side || "A"}; ctx.did = true; log(st, p, `ミラージュ ${f.name} をセット`); for (const ab of f.abilities) if (ab.kind === "trigger" && (ab.trig || []).includes("mirage_set")) queueAbility(st, p, pl.mirage, ab, "ミラージュのセット時"); }
       else { const n = payCost(st, p, c.no)[0]; if (pl.cores.reserve < n) { log(st, p, "配置のコストが足りない"); break; } pl.cores.reserve -= n; pl.cores.trash += n; from.splice(from.indexOf(c), 1); const nc = {uid: c.uid, no: c.no, side: c.side || "A", state: "up", cores: 0, bp_mod: 0, owner: p}; pl.field.push(nc); ctx.did = true; log(st, p, `${f.name} を${n}コストで配置した`); fire(st, "place", p, nc); fireEvent(st, "placed", {owner: p, card: nc, by: p}); }
       break;
     }
@@ -12006,7 +12036,7 @@ const funsai = k === "lv";      if (k === "lv") { const me = st.players[p].field
     case "useAccelW3": {  // 13期 W3：選んだカードの【アクセル】をコストを支払わずに使う。summon：手元に置かずに召喚する
       const pl = st.players[p], c = pl.hand.find(x => x.uid === (ctx.sel || [])[0]); ctx.did = false; if (!c) break;
       const ab = face(c.no, c.side || "A").abilities.find(a => a.accel && a.steps); if (!ab) break;
-      const steps = ab.steps.filter(t => t.op !== "pay" && !(s.summon && t.op === "temotoSelf")).concat(s.summon ? [{op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚", free: true}] : []);
+      const steps = (s.summon ? accelSplit(ab).body : ab.steps.filter(t => t.op !== "pay")).concat(s.summon ? [{op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚", free: true}] : []);
       (st.pend = st.pend || []).push({player: p, reason: `${face(c.no, c.side || "A").name} の【アクセル】`, auto: {src: c.uid, no: c.no, side: c.side || "A", pc: 0, ctx: {sel: [], did: true, open: []}, inline: {steps, text: "【アクセル】", accel: true}}}); ctx.did = true; break;
     }
     case "forceAtkDesW3": {  // 13期 W3：このスピリットは次のアタックで、選んだスピリットに可能ならアタックする（指定アタック）
@@ -12059,7 +12089,7 @@ const funsai = k === "lv";      if (k === "lv") { const me = st.players[p].field
       let n = 0;
       for (const u of ctx.sel || []) for (const q of [p, other(p)]) { const pq = st.players[q];
         const hc = pq.field.find(x => (x.brv && x.brv.uid === u) || (x.brv2 && x.brv2.uid === u));
-        if (hc) { let b; if (hc.brv2 && hc.brv2.uid === u) { b = hc.brv2; delete hc.brv2; } else { b = hc.brv; delete hc.brv; bravePromote(hc); } stripTwin(st, u); st.players[b.owner || q].trash.push({uid: b.uid, no: b.no, side: b.side || "A"}); log(st, q, `${braveFace(b).name}：フィールドに残せず、バトル終了時に破壊`); n++; break; }
+        if (hc) { let b; if (hc.brv2 && hc.brv2.uid === u) { b = hc.brv2; delete hc.brv2; } else { b = hc.brv; delete hc.brv; bravePromote(hc); } stripTwin(st, u); st.players[b.owner || q].trash.push({uid: b.uid, no: b.no, side: "A"}); log(st, q, `${braveFace(b).name}：フィールドに残せず、バトル終了時に破壊`); n++; break; }
         if (pq.field.some(x => x.uid === u)) { destroyCard(st, q, u); log(st, q, `${face(cardAt(st, u)[2].no).name}：バトル終了時に破壊`); n++; break; } }
       ctx.did = n > 0; break;
     }
@@ -12986,7 +13016,7 @@ Object.assign(OPSW1, {
 const uidsN15B64 = ctx => (ctx.sel || []).slice();
 Object.assign(OPSW1, {
   n15b64SymAdd(st, p, s, A, ctx) { const me = st.players[p].field.find(x => x.uid === (ctx.sel || [])[0]) || (st.battle && st.players[p].field.find(x => x.uid === st.battle.attacker)), k = ctx.mult || 0; ctx.did = false; if (!me || k <= 0) return; (me.fx = me.fx || []).push({k: "sym", v: "黄".repeat(k).split(""), dur: "battle", by: p}); ctx.did = true; log(st, p, `${cnameFc(me)}：黄シンボル${k}つ追加`); },
-  n15b64GodVoid(st, p, s, A, ctx) { const q = other(p), L = st.players[q].field.filter(x => isGod(face(x.no, x.side || "A")) && x.cores > 0).map(x => x.uid); ctx.did = false; if (!L.length) return; let u = L[0]; if (L.length > 1) { const a = choiceW1(st, p, A, {reason: `コア${s.n}個をボイドに置く相手の創界神ネクサスを選ぶ`, cands: L, n: 1, upto: false, what: "field", goal: "harm"}); if (a === "wait") return a; u = a[0] || L[0]; } const x = st.players[q].field.find(y => y.uid === u), k = Math.min(x.cores, s.n); x.cores -= k; ctx.did = true; log(st, q, `${cnameFc(x)} のコア${k}個をボイドに置いた`); },
+  n15b64GodVoid(st, p, s, A, ctx) { const q = other(p), L = st.players[q].field.filter(x => isGod(face(x.no, x.side || "A")) && x.cores > 0).map(x => x.uid); ctx.did = false; if (!L.length) return; let u = L[0]; if (L.length > 1) { const a = choiceW1(st, p, A, {reason: `コア${s.n}個をボイドに置く相手の創界神ネクサスを選ぶ`, cands: L, n: 1, upto: false, what: "field", goal: "harm"}); if (a === "wait") return a; u = a[0] || L[0]; } const x = st.players[q].field.find(y => y.uid === u), k = Math.min(x.cores, s.n, rmMaxW1(st, q, x, p, true)); x.cores -= k; ctx.did = k > 0; log(st, q, k ? `${cnameFc(x)} のコア${k}個をボイドに置いた` : `${cnameFc(x)} のコアは取り除けない`); },
   n15b64Kakusei(st, p, s, A, ctx) { const L = st.players[p].field.filter(x => (face(x.no, x.side || "A").abilities || []).some(a => a.kw === "龍皇覚醒" || /【龍皇覚醒】/.test(a.line || ""))); ctx.did = false; if (!L.length) return; const x = L[0], ab = face(x.no, x.side || "A").abilities.find(a => a.kind === "activated" && /【龍皇覚醒】|カウントエリア/.test((a.line || a.text) || "")); if (!ab) return; queueAbility(st, p, x, Object.assign({}, ab, {steps: ab.steps.filter(t => !(t.op === "if" && t.c && t.c.t === "uses_lt"))}), "【龍皇覚醒】"); ctx.did = true; },
   n15b64Kill3Life(st, p, s, A, ctx) { if (ctx.did && (ctx.sel || []).length >= 3 && st.step === "attack") { const o = st.players[other(p)], k = Math.min(2, o.cores.life); o.cores.life -= k; o.cores.trash += k; log(st, p, `相手のライフのコア${k}個をトラッシュに置いた`); } },
   n15b64GameOnce(st, p, s, A, ctx) { const k = `${p}:${face(A.no, A.side || "A").name}#game${s.key}`; if ((st.used || {})[k] != null) { ctx.did = false; ctx.n15Stop = true; return; } (st.used = st.used || {})[k] = st.turn; ctx.did = true; },
@@ -15167,7 +15197,7 @@ Object.assign(OPSW1, {
     const a = choiceW1(st, p, A, {reason: "破壊する相手のブレイヴを選ぶ", cands: L.map(x => x.uid), cards: L.map(x => ({uid: x.uid, no: x.no})), n: 1, upto: false, goal: "harm"}); if (a === "wait") return a;
     const hit = L.find(x => x.uid === a[0]); if (hit) execStep(st, p, {op: "n16KillBrave", uid: hit.uid}, A);
   },
-  n16KillBrave(st, p, s, A, ctx) { const q = other(p); for (const h of st.players[q].field) { const b = bravesOf(h).find(x => x.uid === s.uid); if (!b) continue; if (h.brv && h.brv.uid === b.uid) h.brv = null; else if (h.brvs) h.brvs = h.brvs.filter(x => x.uid !== b.uid); st.players[q].trash.push({uid: b.uid, no: b.no, side: b.side || "A"}); log(st, q, `ブレイヴの ${face(b.no, b.side || "A").name} が破壊された`); ctx.did = true; return; } },
+  n16KillBrave(st, p, s, A, ctx) { const q = other(p); for (const h of st.players[q].field) { const b = bravesOf(h).find(x => x.uid === s.uid); if (!b) continue; if (h.brv && h.brv.uid === b.uid) h.brv = null; else if (h.brvs) h.brvs = h.brvs.filter(x => x.uid !== b.uid); st.players[q].trash.push({uid: b.uid, no: b.no, side: "A"}); log(st, q, `ブレイヴの ${face(b.no, b.side || "A").name} が破壊された`); ctx.did = true; return; } },
   n16CostAsLife(st, p, s, A, ctx) { (st.turnRules = (st.turnRules || []).filter(x => x.turn === st.turn)).push({k: "n16CostAsLife", p, turn: st.turn, fam: s.fam}); log(st, p, `このターン、系統：「${s.fam}」のスピリットカードのコストは自分のライフと同じ`); },
   n16DiscardOrTemoto(st, p, s, A, ctx) {  // 手札 n 枚を破棄（fam は手元に置ける。手元に置けるのは〔ターンに1回：同名〕）
     const tmKey = `${p}:${face(A.no, A.side || "A").name}#temotoT1`, tmOk = (st.used || {})[tmKey] !== st.turn;
@@ -17224,7 +17254,7 @@ Object.assign(OPSW1, {
     pl.cores.reserve -= s.cost + k; pl.cores.trash += s.cost; pl.hand = pl.hand.filter(x => x !== c);
     const fc = {uid: c.uid, no: c.no, side: "B", state: "up", cores: k, owner: p, bp_mod: 0}; pl.field.push(fc); ctx.did = true; tenkaiFx(st, p, fc, "hand");
     log(st, p, `転醒：${face(c.no, "A").name} は ${face(c.no, "B").name} に裏返った`);
-    const tc = (face(c.no, "B").abilities || []).flatMap(a2 => a2.steps || []).find(t => t.k === "tenkaiCount"); if (tc && !noVoidCore(st, p)) { pl.count = (pl.count || 0) + tc.v; fireEvent(st, "count_up", {owner: p, by: p}); burstOnCount(st, p); }
+    const tc = (face(c.no, "B").abilities || []).flatMap(a2 => a2.steps || []).find(t => t.k === "tenkaiCount"); if (tc && !noVoidCore(st, p)) { pl.count = (pl.count || 0) + tc.v; log(st, p, `カウント+${tc.v}`); fireEvent(st, "count_up", {owner: p, by: p}); burstOnCount(st, p); }
     fireEvent(st, "tenkaied", {owner: p, by: p, card: {uid: fc.uid, no: fc.no, side: "A"}}); fire(st, "tenkai", p, fc); ruleProcess(st);
   },
   n17BraveTenkai(st, p, s, A, ctx) {  // BSC47-RVTX05：使ったこのマジックを裏返して、自分のスピリットに合体させるか、コア1個でスピリット状態にする
@@ -17234,8 +17264,9 @@ Object.assign(OPSW1, {
     const h = A.n17Host; delete A.n17Host; if (!h) return;
     const fc = {uid: c.uid, no: c.no, side: "B", state: "up", cores: h === "spirit" ? 1 : 0, owner: p, bp_mod: 0}; if (h === "spirit") pl.cores.reserve--;
     st.resolving = null; pl.field.push(fc); ctx.did = true; tenkaiFx(st, p, fc, "magic"); log(st, p, `転醒：${face(c.no, "A").name} は ${bf.name} に裏返った`);
-    const tc = (bf.abilities || []).flatMap(a2 => a2.steps || []).find(t => t.k === "tenkaiCount"); if (tc && !noVoidCore(st, p)) { pl.count = (pl.count || 0) + tc.v; fireEvent(st, "count_up", {owner: p, by: p}); burstOnCount(st, p); }
-    fire(st, "tenkai", p, fc); const host = pl.field.find(x => x.uid === h); if (host) fuseMove(st, p, fc, h); ruleProcess(st);
+    const tc = (bf.abilities || []).flatMap(a2 => a2.steps || []).find(t => t.k === "tenkaiCount"); if (tc && !noVoidCore(st, p)) { pl.count = (pl.count || 0) + tc.v; log(st, p, `カウント+${tc.v}`); fireEvent(st, "count_up", {owner: p, by: p}); burstOnCount(st, p); }
+    fireEvent(st, "tenkaied", {owner: p, by: p, card: {uid: fc.uid, no: fc.no, side: "A"}}); fire(st, "tenkai", p, fc, h === "spirit" ? undefined : 1);  // 合体させるときはコアを置かないので、Lv1 として『転醒時』を発揮する（コア0個の Lv0 で見ない）
+    const host = pl.field.find(x => x.uid === h); if (host) fuseMove(st, p, fc, h); ruleProcess(st);
   },
   n17OrBigAttacker(st, p, s, A, ctx) { const b = st.battle, q = other(p), at = b && st.players[q].field.find(x => x.uid === b.attacker); ctx.did = !!ctx.did || (!!at && bp(st, q, at) >= s.bp); },
   n17IfGone(st, p, s, A, ctx) { const q = other(p), u = (ctx.sel || [])[0]; ctx.did = !!u && !st.players[q].field.some(x => x.uid === u); },
@@ -18026,8 +18057,8 @@ Object.assign(OPSW1, {
     const tail = s.tail === "stay" ? [{op: "accelEvW2"}]
       : s.tail === "discardOrSummon" ? [{op: "choice", q: `${fa.name} をどうする？`, a: "コストを支払わずに召喚する", b: "破棄する", skipA: 3}, ...sum, {op: "jump", n: 2}, {op: "selSrc"}, {op: "act", what: "discard", tgt: "sel"}, {op: "accelEvW2"}]
       : s.tail === "summonOpt" ? [{op: "choice", q: `${fa.name} をどうする？`, a: "手元に置かずに召喚する", b: "手元に置く", skipA: 4}, ...sum, {op: "accelEvW2"}, {op: "jump", n: 1}, {op: "temotoSelf"}]
-      : [{op: "temotoSelf"}];
-    const steps = ab.steps.filter(t => t.op !== "pay" && t.op !== "temotoSelf").concat(tail);
+      : accelSplit(ab).tail || [{op: "temotoSelf"}];
+    const steps = accelSplit(ab).body.concat(tail);
     log(st, p, `（自動）${fa.name} の【アクセル】をコストを支払わずに発揮する`);
     queueAbility(st, p, {uid: c.uid, no: c.no, side: c.side || "A"}, {steps: JSON.parse(JSON.stringify(steps)), text: ab.text || ab.line || "", granted: true}, "【アクセル】");  // この効果の残りのあとに解決する
     ctx.did = true;
@@ -18124,7 +18155,7 @@ Object.assign(OPSW1, {
     const a = choiceW1(st, p, A, {reason: `相手の手札を見て、破棄するカードを選ぶ（コスト${s.max}以下。しないなら選ばない）`, cands: L.map(c => c.uid), cards: handCardsW1(H), n: 1, upto: true}); if (a === "wait") return a;
     if (!a.length) { discNoneN18W3(st, p, A); return; } handMove(st, q, a, "trash", "chosen"); ctx.did = true;
   },
-  n18GodVoidPerW3(st, p, s, A, ctx) { const k = (ctx.sel || []).filter(u => !st.players[other(p)].field.some(x => x.uid === u)).length; const q = other(p); for (let i = 0; i < k; i++) { const g = st.players[q].field.filter(x => isGod(face(x.no, x.side || "A")) && x.cores > 0).sort((a, b) => b.cores - a.cores)[0]; if (!g) break; const n = Math.min(s.n, g.cores); g.cores -= n; log(st, q, `${cnameFc(g)} のコア${n}個がボイドに置かれた`); fireEvent(st, "god_core_void", {owner: q, by: p, card: g, n}); ctx.did = true; } },
+  n18GodVoidPerW3(st, p, s, A, ctx) { const k = (ctx.sel || []).filter(u => !st.players[other(p)].field.some(x => x.uid === u)).length; const q = other(p); for (let i = 0; i < k; i++) { const g = st.players[q].field.filter(x => isGod(face(x.no, x.side || "A")) && x.cores > 0).sort((a, b) => b.cores - a.cores)[0]; if (!g) break; const n = Math.min(s.n, g.cores, rmMaxW1(st, q, g, p, true)); if (n <= 0) { log(st, q, `${cnameFc(g)} のコアは取り除けない`); break; } g.cores -= n; log(st, q, `${cnameFc(g)} のコア${n}個がボイドに置かれた`); fireEvent(st, "god_core_void", {owner: q, by: p, card: g, n}); ctx.did = true; } },
   n18UnstopIfFlagW3(st, p, s, A, ctx) { if (inclN14W1(st, p, {fam: ["フラッグ"]}, ["field", "kou"]).length) execStep(st, p, {op: "unstoppable"}, A); ctx.did = true; },
   n18NoBurstW3(st, p, s, A, ctx) { const flag = inclN14W1(st, p, {fam: ["フラッグ"]}, ["field", "kou"]).length; if (!flag && st.battle) st.battle.noBurst = other(p); else (st.turnRules = st.turnRules || []).push({k: "noBurst", p, who: "op", turn: st.turn}); log(st, p, `この${flag ? "ターン" : "バトル"}中、相手はバーストを発動できない`); ctx.did = true; },
   n18SwapW3(st, p, s, A, ctx) {  // オープンしたカードと自分の手札を好きなだけ入れ替える（同じ枚数。出したカードはオープンに加わり、デッキの下へ）
@@ -18204,7 +18235,7 @@ Object.assign(OPSW1, {
     const L = pl.hand.filter(c => c.temoto && !c.down && (face(c.no, c.side || "A").families || []).includes("旗種") && (face(c.no, c.side || "A").abilities || []).some(a => a.accel && a.kind === "activated" && (a.act || []).includes("フラッシュ") && a.steps));
     if (!L.length) return;
     const a = choiceW1(st, p, A, {reason: "【アクセル】のフラッシュ効果を発揮する手元のカード", cands: L.map(c => c.uid), cards: handCardsW1(L), n: 1, upto: true}); if (a === "wait") return a; if (!a.length) return;
-    const c = L.find(x => x.uid === a[0]), ab = face(c.no, c.side || "A").abilities.find(x => x.accel && x.kind === "activated" && x.steps), body = ab.steps.filter(t => t.op !== "pay" && t.op !== "temotoSelf" && !t.afterAccel);
+    const c = L.find(x => x.uid === a[0]), ab = face(c.no, c.side || "A").abilities.find(x => x.accel && x.kind === "activated" && x.steps), body = ab.accel ? accelSplit(ab).body : ab.steps.filter(t => t.op !== "pay");
     const after = [{op: "may", what: "このカードをコストを支払わずに召喚する（しないなら破棄）", skip: 2}, {op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚", free: true}, {op: "n18w4DiscardSrcTemoto"}];
     (st.pend = st.pend || []).push({player: p, reason: `${face(c.no, c.side || "A").name}：【アクセル】を発揮`, auto: {src: c.uid, no: c.no, side: c.side || "A", inline: {steps: body.concat(after), text: "【アクセル】"}, pc: 0, ctx: {sel: [], did: true, open: []}}});
     ctx.did = true;
@@ -18254,7 +18285,7 @@ Object.assign(OPSW1, {
     const f = face(c.no, c.side || "A"), abs = (f.abilities || []).filter(a => (a.kind === "magic" || (a.accel && a.kind === "activated")) && a.steps);
     if (!abs.length) return void delete ctx.pdN18;
     const a = yesW1(st, p, A, `${f.name} の効果を自分の効果として発揮する？`); if (a === "wait") return a; delete ctx.pdN18; if (!a.length) return;
-    const ab = abs[0], body = ab.steps.filter(t => t.op !== "pay" && t.op !== "temotoSelf" && !t.afterAccel);
+    const ab = abs[0], body = ab.accel ? accelSplit(ab).body : ab.steps.filter(t => t.op !== "pay");
     (st.pend = st.pend || []).push({player: p, reason: `${f.name}：相手のカードの効果を発揮`, auto: {src: A.src, no: c.no, side: c.side || "A", inline: {steps: JSON.parse(JSON.stringify(body)), text: "相手のカードの効果"}, pc: 0, ctx: {sel: [], did: true, open: []}}});
   },
   // BS77-X13：コスト合計 max まで、手札/トラッシュの青のネクサスを n 枚まで配置し、置いた数だけ相手のスピリットを破壊
@@ -18278,7 +18309,7 @@ Object.assign(OPSW1, {
     const L = pl.hand.filter(c => !c.temoto && (face(c.no, c.side || "A").families || []).includes("旗種") && (face(c.no, c.side || "A").abilities || []).some(a => a.accel && a.kind === "activated" && a.steps && (a.act || []).includes("フラッシュ")));
     if (!L.length) return;
     const a = choiceW1(st, p, A, {reason: "コストを支払わずに使う【アクセル】（使ったら、手元に置かず召喚できる）", cands: L.map(c => c.uid), cards: handCardsW1(L), n: 1, upto: true}); if (a === "wait") return a; if (!a.length) return;
-    const c = L.find(x => x.uid === a[0]), ab = face(c.no, c.side || "A").abilities.find(x => x.accel && x.kind === "activated" && x.steps), body = ab.steps.filter(t => t.op !== "pay" && t.op !== "temotoSelf" && !t.afterAccel);
+    const c = L.find(x => x.uid === a[0]), ab = face(c.no, c.side || "A").abilities.find(x => x.accel && x.kind === "activated" && x.steps), body = ab.accel ? accelSplit(ab).body : ab.steps.filter(t => t.op !== "pay");
     const after = [{op: "may", what: "このカードを手元に置かず、コストを支払わずに召喚する（しないなら手元に置く）", skip: 3}, {op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚", free: true}, {op: "jump", n: 1}, {op: "temotoSelf"}];
     (st.pend = st.pend || []).push({player: p, reason: `${face(c.no, c.side || "A").name}：【アクセル】`, auto: {src: c.uid, no: c.no, side: c.side || "A", inline: {steps: JSON.parse(JSON.stringify(body)).concat(after), text: "【アクセル】"}, pc: 0, ctx: {sel: [], did: true, open: []}}});
     fireEvent(st, "accel", {owner: p, card: c, by: p, face: face(c.no, c.side || "A")}); ctx.did = true;
@@ -18493,7 +18524,7 @@ Object.assign(OPSW1, {
   // PX26-03：《神託》でトラッシュに置かれたこのカードの【アクセル】を、1コスト支払って発揮する
   accelFromTrashPrW4(st, p, s, A, ctx) { const pl = st.players[p], c = pl.trash.find(x => x.uid === A.src); ctx.did = false; if (!c || pl.cores.reserve < 1) return; const ab = face(c.no, c.side || "A").abilities.find(a => a.accel && a.steps); if (!ab) return; pl.cores.reserve--; pl.cores.trash++; queueInlinePrW4(st, p, c, ab.steps.filter(t => t.op !== "pay"), "【アクセル】", {accel: true}); ctx.did = true; },
   // PX26-05：自分のフィールドの name を含むカード1つの【アクセル】を発揮する（対象はフィールドから移動しない）
-  fieldAccelPrW4(st, p, s, A, ctx) { const pl = st.players[p]; ctx.did = false; const L = pl.field.filter(x => face(x.no, x.side || "A").name.includes(s.name) && face(x.no, x.side || "A").abilities.some(a => a.accel && a.steps)); if (!L.length) return; const a = choiceW1(st, p, A, {reason: `【アクセル】を発揮する「${s.name}」（しないなら選ばない）`, cands: L.map(x => x.uid), cards: handCardsW1(L), n: 1, upto: true}); if (a === "wait") return a; if (!a.length) return; const x = L.find(y => y.uid === a[0]), ab = face(x.no, x.side || "A").abilities.find(y => y.accel && y.steps); queueInlinePrW4(st, p, x, ab.steps.filter(t => t.op !== "pay" && t.op !== "temotoSelf"), "【アクセル】", {accel: true}); ctx.did = true; },
+  fieldAccelPrW4(st, p, s, A, ctx) { const pl = st.players[p]; ctx.did = false; const L = pl.field.filter(x => face(x.no, x.side || "A").name.includes(s.name) && face(x.no, x.side || "A").abilities.some(a => a.accel && a.steps)); if (!L.length) return; const a = choiceW1(st, p, A, {reason: `【アクセル】を発揮する「${s.name}」（しないなら選ばない）`, cands: L.map(x => x.uid), cards: handCardsW1(L), n: 1, upto: true}); if (a === "wait") return a; if (!a.length) return; const x = L.find(y => y.uid === a[0]), ab = face(x.no, x.side || "A").abilities.find(y => y.accel && y.steps); queueInlinePrW4(st, p, x, accelSplit(ab).body, "【アクセル】", {accel: true}); ctx.did = true; },
   // PX26-10 セイフ・キャット：誠巫の契約スピリットを見せる/いるなら、デッキを3枚オープンし、同じ系統のカード1枚を手札か手元に。増えたらカウント+2
   seifuPrW4(st, p, s, A, ctx) { const pl = st.players[p]; ctx.did = false; const isBuddy = x => { const f = face(x.no, x.side || "A"); return (f.families || []).includes("誠巫") && (f.families || []).some(y => /契約/.test(y)); }; if (![...pl.hand, ...pl.field, ...(pl.souls || []), ...pl.field.flatMap(x => x.kou || [])].some(isBuddy) || !pl.deck.length) return; const y = askPrW4(st, p, A, ctx, "sfY", {reason: "デッキの上から3枚をオープンする？", cands: ["yes"], what: "yesno"}); if (y === "wait") return y; if (!y.length) return void delete ctx.sfY; const fams = ["緋炎", "血晶", "碧雷", "銀零", "金雲", "蒼波", "誠巫"], top = pl.deck.slice(0, 3), L = top.filter(c => (face(c.no, c.side || "A").families || []).some(f => fams.includes(f))); let a = [], t = []; if (L.length) { a = askPrW4(st, p, A, ctx, "sfA", {reason: `オープン：${top.map(c => face(c.no, c.side || "A").name).join("・")}。加えるカード`, cands: L.map(c => c.uid), cards: handCardsW1(L), n: 1, upto: true}); if (a === "wait") return a; if (a.length) { t = askPrW4(st, p, A, ctx, "sfT", {reason: "手元に置く？（はい＝手元・いいえ＝手札）", cands: ["yes"], n: 1, upto: true, what: "yesno"}); if (t === "wait") return t; } } delete ctx.sfY; delete ctx.sfA; delete ctx.sfT; pl.deck.splice(0, top.length); for (const c of top) if (a.includes(c.uid)) { if (t.length) toTemotoPrW4(st, p, c); else pl.hand.push({uid: c.uid, no: c.no, side: c.side || "A"}); } else pl.trash.push(c); log(st, p, "残りは破棄した"); if (a.length) execStep(st, p, {op: "cnt", d: 2, who: "me"}, A); ctx.did = true; },
   // PX26-11：手札2枚か、手札の系統「造契約」のスピリット1枚を破棄する
