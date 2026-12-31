@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.182</title>
+<title>バトスピシミュ v5.183</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -4884,7 +4884,7 @@ let dragSrc = null, dragHand = null, dragPeek = null, dragBrv = false, dragBrvUi
 // ・スピリット状態のブレイヴを自分のスピリットへ落とす：合体。合体できないときは理由を出して、いつものコア移動へ
 // ・合体スピリットのブレイヴ（左上の小さい絵）をほかの自分のスピリットへ落とす：交換（付け替え）。リザーブへ落とす：分離
 async function faceOfField(uid) { const fc = V.players[ME].field.find(x => x.uid === uid); if (!fc) return null; try { return (await card(fc.no)).faces[fc.side || "A"] || (await card(fc.no)).faces.A; } catch (e) { return null; } }
-const isHostFace = fa => fa && !isBraveFace(fa) && (fa.kind === "spirit" || /スピリット|アルティメット/.test(fa.category || "") || /創界神/.test(JSON.stringify(fa.families || "")));
+const isHostFace = fa => fa && !isBraveFace(fa) && (/スピリット|アルティメット/.test(fa.category || "") || /ネクサス/.test(fa.category || "") && (fa.families || []).includes("創界神"));  // 合体先になれるもの：スピリット・アルティメット・創界神ネクサス（契約神も）
 // スピリット状態のブレイヴを、ブレイヴの付いた合体スピリットに落とす：ブレイヴの交換になる（合体中のブレイヴはスピリット状態になり、コアを引き継ぐ）
 function fuseWhyX(host, bf, fieldBrave) {
   let w = Engine.fuseBlock(G.st, ME, host, bf) || "";
@@ -4910,7 +4910,7 @@ async function braveHandDrop(uid, hostUid) {
 async function braveFieldChoice(uid) {
   const c = V.players[ME].hand.find(x => x.uid === uid); if (!c) return;
   const name = esc(cardCache[c.no]?.name || "ブレイヴ");
-  dlg(`<h3>${name} を召喚</h3><p class="mini">合体先のスピリットへ直接落としても、直接合体して召喚できる</p><p>` +
+  dlg(`<h3>${name} を召喚</h3><p class="mini">合体先のカードへ直接落としても、直接合体して召喚できる</p><p>` +
     `<button class="main" onclick="closeDlg();playDialog('${uid}','summon')">スピリット状態で召喚</button> ` +
     `<button onclick="closeDlg();fuseHostDialog('${uid}','summon')">直接合体して召喚</button> <button onclick="closeDlg()">やめる</button></p>`);
 }
@@ -4943,7 +4943,7 @@ async function braveImgDrop(hostUid, el, x, y, bu) {
   if (dl === "reserve") return splitDialog(hostUid, bu);
   const h2 = V.players[ME].field.find(c => c.uid === dl);  // もう片方の合体先に落とす（左右合体）＝左右の入れ替え
   if (h2 && [h2.brv, h2.brv2].some(x => x && x.uid === bu && x.lr)) return act({type: "brave_lr", card: dl, brave: bu});
-  const df = await faceOfField(dl); if (!isHostFace(df)) return say("ブレイヴを付け替えられるのは自分のスピリットか創界神ネクサスだけ");
+  const df = await faceOfField(dl); if (!isHostFace(df)) return say("ブレイヴを付け替えられるのは自分のスピリット・アルティメット・創界神ネクサスだけ");
   const why = fuseWhy(hostUid, dl); if (why) return say("合体できない：\n" + why);
   act({type: "fuse", brave: hostUid, target: dl});
 }
@@ -5249,14 +5249,14 @@ async function kourinDialog(uid) {
 }
 async function fuseHostDialog(uid, mode) {
   const me = V.players[ME], f = findCard(uid), bno = f.c.brv ? f.c.brv.no : f.c.no;
-  const bf = (await card(bno)).faces.A, cond = ((bf.effect || "").match(/《合体条件[：:]([^》]+)》/) || [])[1] || "";
+  const bf = (await card(bno)).faces.A, cond = ((bf.effect || "").match(/《合体条件[：:]([^》]+)》/) || [])[1] || ((bf.effect || "").match(/(?:^|\n)(?:[左右]*合体条件[：:][^\n]*(?:\n[\/／][^\n]*)?\n?)+/) || [""])[0].replace(/\s*\n\s*/g, " ").replace(/^\s*合体条件[：:]/, "").trim();
   const hosts = []; for (const fc of me.field) { if (fc.uid === uid) continue; const fa = (await card(fc.no)).faces[fc.side || "A"];
-    if (!isHostFace(fa)) continue;  // スピリット・アルティメット・創界神ネクサス（契約創界神も）。ドラッグで合体できる相手と同じ
+    if (!isHostFace(fa)) continue;
     let why = ""; try { if (typeof Engine !== "undefined" && Engine.fuseBlock && typeof G !== "undefined" && G.st) { const real = G.st.players[ME].field.find(x => x.uid === fc.uid); why = real ? fuseWhyX(real, Engine.face(bno, "A"), mode === "fuse" && !f.c.brv) : ""; } } catch (e) {}  // 合体先がいっぱいなら、合体中のブレイヴと交換（Lv1 のコアが無ければ外したブレイヴはトラッシュへ）
     hosts.push({fc, fa, why}); }
   const go = h => mode === "summon" ? `closeDlg();playDialog('${uid}','summon','${h.fc.uid}')` : `act({type:'fuse',brave:'${uid}',target:'${h.fc.uid}'}).then(ok=>{if(ok)closeDlg()})`;
-  dlg(`<h3>${esc(bf.name)} の合体先${cond ? `（合体条件：${esc(cond)}）` : ""}</h3>` +
-    (hosts.length ? hosts.map(h => `<button ${h.why ? "disabled" : ""} onclick="${go(h)}">${esc(h.fa.name)}（コスト${h.fa.cost}${h.fc.brv ? "・合体中" : ""}）${h.why ? "：" + esc(h.why) : ""}</button>`).join(" ") : `<p class="mini">合体できる自分のカードがない</p>`) +
+  dlg(`<h3>${esc(bf.name)} の合体先${cond ? `（${/^[左右]/.test(cond) ? "" : "合体条件："}${esc(cond)}）` : ""}</h3>` +
+    (hosts.length ? hosts.map(h => `<button ${h.why ? "disabled" : ""} onclick="${go(h)}">${esc(h.fa.name)}（コスト${h.fa.cost}${h.fc.brv ? "・合体中" : ""}）${h.why ? "：" + esc(h.why) : ""}</button>`).join(" ") : `<p class="mini">合体先になれる自分のカードが無い</p>`) +
     `<p><button onclick="closeDlg()">やめる</button></p>`);
 }
 
