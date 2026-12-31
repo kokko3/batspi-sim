@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.160</title>
+<title>バトスピシミュ v5.162</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -632,14 +632,21 @@ body.paying .prompt, body.paying #prompt { visibility:hidden; }
 @keyframes renBreath { to { opacity:.85; transform:scale(-1.03,1.06); } }
 @media (prefers-reduced-motion: reduce) { .ren i + i { animation:none; opacity:.4; } }
 /* ---- バースト発動（anim.js の fxBurst。2026-12-31） */
-.bstFly { position:fixed; will-change:transform; }
-.bstFlip { position:absolute; inset:0; transform-style:preserve-3d; }
-.bstFlip .bk, .bstFlip .ft { position:absolute; inset:0; width:100%; height:100%; box-sizing:border-box; border-radius:6px; backface-visibility:hidden; -webkit-backface-visibility:hidden; box-shadow:0 0 18px var(--c1), 0 6px 18px #000a; }
-.bstFlip .ft { transform:rotateX(180deg); object-fit:cover; background:#333; }
-.bstFlip .bk { background:radial-gradient(circle at 50% 50%, var(--c2) 0 7%, var(--c1) 8% 11%, #0000 12% 24%, #c9a24a 25% 27%, #0000 28%), repeating-linear-gradient(45deg,#3a2230 0 6px,#2a1822 6px 12px); border:2px solid #c9a24a; }
-.bstGlow { position:fixed; border-radius:50%; background:radial-gradient(circle, #fff 0, var(--c2) 18%, var(--c1) 38%, transparent 70%); mix-blend-mode:screen; }
-.bstRing { position:fixed; border-radius:50%; border:5px solid var(--c2); box-shadow:0 0 22px var(--c1), inset 0 0 22px var(--c1); box-sizing:border-box; }
-.bstRays { position:fixed; border-radius:50%; background:radial-gradient(circle, var(--c2) 0, var(--c1) 22%, transparent 62%), repeating-conic-gradient(var(--c1) 0 5deg, transparent 5deg 18deg); -webkit-mask:radial-gradient(circle, #000 20%, transparent 68%); mask:radial-gradient(circle, #000 20%, transparent 68%); mix-blend-mode:screen; }
+.bstWrap { position:fixed; inset:0; }
+.bstStage { position:absolute; width:0; height:0; transform-style:preserve-3d; }
+.bstStage > div { position:absolute; }
+.bstGlow { border-radius:50%; background:radial-gradient(circle, var(--c1) 0, color-mix(in srgb, var(--c1) 45%, transparent) 35%, transparent 68%); }
+.bstGrid { background-size:100% 100%; }
+.bstRing { border-radius:50%; box-sizing:border-box; border:calc(6px + .5vmin) solid var(--c2); box-shadow:0 0 26px var(--c1), inset 0 0 26px var(--c1); }
+.bstImpact { border-radius:50%; background:radial-gradient(circle, #fff 0, #fff 22%, var(--c2) 34%, transparent 66%); }
+.bstShadow { background:#000; border-radius:8px; filter:blur(12px); }
+.bstCard { transform-style:preserve-3d; }
+.bstCard > * { position:absolute; inset:0; width:100%; height:100%; border-radius:6px; overflow:hidden; backface-visibility:hidden; -webkit-backface-visibility:hidden; }
+.bstCard .bk { background:#060607 center/100% 100%; }
+.bstCard .bk i { position:absolute; inset:0; background:var(--c1); opacity:0; mix-blend-mode:screen; filter:brightness(.6); }
+.bstCard .ft { transform:rotateY(180deg); object-fit:cover; background:#333; }
+.bstCard .shine { transform:rotateY(180deg) translateZ(1px); opacity:0; background:linear-gradient(105deg, transparent 40%, #fffc 50%, transparent 60%) 160% 0/250% 100% no-repeat; }
+.bstSpikes svg { display:block; width:100%; height:100%; overflow:visible; filter:drop-shadow(0 0 8px var(--c1)); }
 .bstText { position:fixed; text-align:center; white-space:nowrap; font-family:system-ui, sans-serif; }
 .bstText b { display:block; font-size:38px; font-weight:900; line-height:1.15; letter-spacing:.06em; color:#fff; -webkit-text-stroke:6px #14090a; paint-order:stroke fill; text-shadow:0 0 16px var(--c1), 0 0 30px var(--c1); }
 .bstText b small { font-size:.5em; margin-right:.3em; }
@@ -1113,52 +1120,91 @@ function fxDiscard(layer, e, delay) {
   layer.appendChild(box);
   box.animate([{opacity: 0}, {opacity: 1, offset: .08}, {opacity: 1, offset: .9}, {opacity: 0}], {duration: discd(e), delay, fill: "both"}).onfinish = () => box.remove();
 }
-// ---- バースト発動の演出（2026-12-31 ユーザー「アニメでは伏せてたカードが跳ねてひっくり返る形だった」「一例程度に捉えて」）
-//   伏せた枠でカードが沈んで震える → 跳ね上がりながら縦に1回転半して表になる → 真ん中に叩きつけられ、カードの色の光と「バースト発動」
-//   手札・トラッシュからのバーストは、その置き場から跳ねる。見本は ?burst=demo（&uslow=4 でゆっくり）
-const burstd = () => 1900 * uSp();
-const BST_COL = {赤: ["#ff5a2a", "#ffd08a"], 紫: ["#b45aff", "#ecc8ff"], 緑: ["#35c85a", "#ccffb0"], 白: ["#8fc8ff", "#ffffff"], 黄: ["#ffc820", "#fff3b0"], 青: ["#3a8cff", "#bfe4ff"]};
+// ---- バースト発動の演出（2026-12-31 ユーザー「アニメでは伏せてたカードが跳ねてひっくり返る形だった」「一例程度に捉えて」。同日、アニメの場面の画像3枚と「格子は回りながら出るよ」で作り直し）
+//   伏せた枠のカードが震えて真ん中へ寄る（台に寝かせて斜めから見た形）→ 裏面の中心から白い光が弾け、光の輪が広がる
+//   → カードの色の光の格子が回りながら広がる → カードが跳ねてひっくり返り、格子の上に表で着地 →「バースト発動」
+//   手札・トラッシュからのバーストは、その置き場から出る。見本は ?burst=demo（&uslow=4 でゆっくり）
+const burstd = () => 2900 * uSp();
+const BST_COL = {赤: ["#ff3b3b", "#ffc4b8"], 紫: ["#a84dff", "#e6c8ff"], 緑: ["#2fce5a", "#c8ffcf"], 白: ["#8fc4ff", "#f2f9ff"], 黄: ["#ffc31f", "#fff2b8"], 青: ["#2f86ff", "#bfe0ff"]};
 function burstCol(c) { let a = ""; try { a = Engine.face(c.no, c.side || "A").attributes || ""; } catch (e) {} return BST_COL[[...a].find(x => BST_COL[x])] || ["#ffb020", "#fff0c0"]; }
+// カードの裏：黒地に白い編みひもの枠と、放射の紋（この道具のための図柄。公式の裏面の写しではない）
+const BST_BACK = (() => {
+  const rope = (x0, y0, x1, y1, n) => [0, 1, 2].map(k => { const L = Math.hypot(x1 - x0, y1 - y0), ux = (x1 - x0) / L, uy = (y1 - y0) / L; let d = "";
+    for (let i = 0; i <= n * 12; i++) { const t = i / (n * 12), a = Math.sin(t * n * Math.PI + k * Math.PI * 2 / 3) * 5; d += `${i ? "L" : "M"}${(x0 + ux * L * t - uy * a).toFixed(1)},${(y0 + uy * L * t + ux * a).toFixed(1)}`; } return `<path d="${d}"/>`; }).join("");
+  const curl = (x, y, r) => `<g transform="translate(${x},${y}) rotate(${r})"><path d="M0,34C-10,18 -6,-4 10,-6C22,-7 24,9 13,10C6,10 6,2 11,2M34,0C18,-10 -4,-6 -6,10C-7,22 9,24 10,13"/></g>`;
+  let rays = ""; for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2, r = i % 2 ? 92 : 124, w = .035, p = (q, b) => `${(150 + Math.cos(b) * q).toFixed(1)},${(200 + Math.sin(b) * q).toFixed(1)}`; rays += `<path d="M${p(52, a - w)}L${p(r, a)}L${p(52, a + w)}Z"/>`; }
+  let loops = ""; for (let i = 0; i < 12; i++) loops += `<path transform="translate(150,200) rotate(${i * 30})" d="M44,-9C62,-18 74,-6 64,2C58,6 54,-1 59,-3"/>`;
+  return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 420"><rect width="300" height="420" rx="16" fill="#060607"/><g fill="none" stroke="#f4f4f6" stroke-width="2.6" stroke-linecap="round">${rope(48, 20, 252, 20, 8)}${rope(48, 400, 252, 400, 8)}${rope(20, 48, 20, 372, 12)}${rope(280, 48, 280, 372, 12)}${curl(20, 20, 0)}${curl(280, 20, 90)}${curl(280, 400, 180)}${curl(20, 400, 270)}${loops}<circle cx="150" cy="200" r="40" stroke-width="4"/></g><g fill="#f4f4f6">${rays}<path d="M150,168L159,191L182,200L159,209L150,232L141,209L118,200L141,191Z"/><text x="150" y="350" font-family="Georgia,serif" font-style="italic" font-weight="700" font-size="34" text-anchor="middle">Burst</text></g></svg>`);
+})();
+// 光の格子：大小の四角の線を重ねた、縁がぎざぎざの円盤（色ごとに1回だけ描く）
+const bstGridCache = {};
+function bstGrid(c1, c2) {
+  const key = c1 + c2; if (bstGridCache[key]) return bstGridCache[key];
+  const S = 1000, u = 10, cv = document.createElement("canvas"); cv.width = cv.height = S; const x = cv.getContext("2d");
+  const lim = []; for (let i = 0; i < 44; i++) lim.push(S * (.4 + Math.random() * .08));
+  const inside = (cx, cy) => { const d = Math.hypot(cx - S / 2, cy - S / 2), a = Math.atan2(cy - S / 2, cx - S / 2); return d < lim[Math.floor((a / Math.PI / 2 + .5) * 43.99)]; };
+  const snap = () => Math.floor(Math.random() * S / u) * u + .5, R = (a, b) => u * (a + Math.floor(Math.random() * (b - a + 1)));
+  const box = (w, h, al, col, lw, fill) => { const gx = snap(), gy = snap(); if (![[0, 0], [w, 0], [0, h], [w, h]].every(([a, b]) => inside(gx + a, gy + b))) return; if (fill) { x.globalAlpha = fill; x.fillStyle = c1; x.fillRect(gx, gy, w, h); } x.globalAlpha = al; x.strokeStyle = col; x.lineWidth = lw; x.strokeRect(gx, gy, w, h); };
+  x.shadowColor = c1; x.shadowBlur = 9;
+  for (let i = 0; i < 260; i++) { box(R(10, 34), R(1, 4), .3 + Math.random() * .45, c1, 1.4, .035); box(R(1, 4), R(10, 34), .3 + Math.random() * .45, c1, 1.4, .035); }  // 長い線を縦横に
+  for (let i = 0; i < 700; i++) box(R(2, 9), R(2, 9), .3 + Math.random() * .5, Math.random() < .5 ? c2 : c1, 1.2);
+  for (let i = 0; i < 120; i++) box(R(2, 14), R(1, 3), .85, "#fff", 1.1);
+  return bstGridCache[key] = cv.toDataURL();
+}
+function bstSpikes(c2) {  // 弾ける光：長さのそろわない白いとげ
+  let d = ""; const n = 46; for (let i = 0; i < n * 2; i++) { const a = i / (n * 2) * Math.PI * 2, r = i % 2 ? 50 + Math.random() * 16 : 78 + Math.random() * Math.random() * 122; d += `${i ? "L" : "M"}${(200 + Math.cos(a) * r).toFixed(1)},${(200 + Math.sin(a) * r).toFixed(1)}`; }
+  return `<svg viewBox="0 0 400 400"><path d="${d}Z" fill="#fff" stroke="${c2}" stroke-width="3" stroke-linejoin="round"/></svg>`;
+}
 function fxBurst(layer, s, e, delay) {
   const c = e.cards[0]; if (!c) return 0;
   const D = burstd(), mine = e.p === ME, key = e.p + "|" + (e.from || "burst"), set = (e.from || "burst") === "burst", [c1, c2] = burstCol(c);
-  const w = Math.round(uCardW(1) * 1.1), h = Math.round(w * 1.4), X = innerWidth / 2, Y = innerHeight * .42;
+  const w = Math.round(uCardW(1) * 1.15), h = Math.round(w * 1.4), X = innerWidth / 2, Y = innerHeight * .42, G = Math.round(w * 3.3);
   const b = s.anc[key] || ancBox(key) || {x: X, y: mine ? innerHeight * .8 : innerHeight * .1, w: w * .4};
-  const sc = Math.max(.12, Math.min(1, (set ? b.w : w * .4) / w)), dx = b.x - X, dy = b.y - Y, LAND = .46;
-  const mk = cls => { const el = document.createElement("div"); el.className = cls; el.style.setProperty("--c1", c1); el.style.setProperty("--c2", c2); layer.appendChild(el); return el; };
-  const run = (el, k, o = {}) => { const a = el.animate(k, {duration: D, delay, fill: "both", ...o}); a.onfinish = () => el.remove(); return a; };
+  const sc = Math.max(.12, Math.min(1, (set ? b.w : w * .4) / w)), dx = b.x - X, dy = b.y - Y;
+  const T = {in: .13, pop: .15, grid: .24, full: .47, hop: .53, land: .69, out: .93};  // 寄り終わり・弾ける・格子の出始め・格子が出終わる・跳ねる・着地・消え始め（全体に対する割合）
+  const mk = (cls, par = layer) => { const el = document.createElement("div"); el.className = cls; par.appendChild(el); return el; };
+  const an = (el, from, to, k, easing = "linear") => el.animate(k, {duration: D * (to - from), delay: delay + D * from, easing, fill: "both"});
   // 盤面の枠はもう表になっているので、演出が終わるまで隠す（先に中身が見えないように）
   const slot = visEl(`#board .burst [data-uid="${c.uid}"]`);
   if (slot) slot.animate([{opacity: 0}, {opacity: 0}], {duration: delay + D * .94});
-  run(mk("uDim"), [{opacity: 0}, {opacity: 0, offset: .1}, {opacity: 1, offset: .3}, {opacity: 1, offset: .88}, {opacity: 0}]);
-  // 枠の光：沈んだ所から、跳ねる瞬間に広がる
-  const gl = mk("bstGlow"), gw = Math.max(40, w * sc * 1.9); Object.assign(gl.style, {left: b.x + "px", top: b.y + "px", width: gw + "px", height: gw + "px"});
-  run(gl, [{transform: "translate(-50%,-50%) scale(.4)", opacity: 0}, {transform: "translate(-50%,-50%) scale(.9)", opacity: 1, offset: .5}, {transform: "translate(-50%,-50%) scale(2)", opacity: 0}], {duration: D * .3, easing: "ease-out"});
-  // 着地の光と衝撃の輪（カードの後ろ）
-  const ray = mk("bstRays"); Object.assign(ray.style, {left: X + "px", top: Y + "px", width: w * 3.6 + "px", height: w * 3.6 + "px"});
-  run(ray, [{transform: "translate(-50%,-50%) scale(.2) rotate(0)", opacity: 0}, {transform: "translate(-50%,-50%) scale(1) rotate(10deg)", opacity: 1, offset: .2}, {transform: "translate(-50%,-50%) scale(1.05) rotate(26deg)", opacity: .7, offset: .75}, {transform: "translate(-50%,-50%) scale(1.15) rotate(34deg)", opacity: 0}], {duration: D * (1 - LAND), delay: delay + D * LAND, easing: "ease-out"});
-  const ring = mk("bstRing"); Object.assign(ring.style, {left: X + "px", top: Y + "px", width: w * 2 + "px", height: w * 2 + "px"});
-  run(ring, [{transform: "translate(-50%,-50%) scale(.4)", opacity: 0}, {transform: "translate(-50%,-50%) scale(.6)", opacity: 1, offset: .1}, {transform: "translate(-50%,-50%) scale(1.9)", opacity: 0}], {duration: D * .3, delay: delay + D * LAND, easing: "cubic-bezier(.1,.7,.3,1)"});
-  // カード：位置と大きさ（外）と、めくれる回転（内）を分ける
-  const fly = mk("bstFly"); Object.assign(fly.style, {left: X - w / 2 + "px", top: Y - h / 2 + "px", width: w + "px", height: h + "px"});
-  fly.innerHTML = `<div class="bstFlip"><div class="bk"></div><img class="ft" src="${imgSrc(c.no)}" alt=""></div>`;
-  const im = fly.querySelector(".ft"), end = performance.now() + delay + D;  // 初めて見るカードは絵がまだ読めていないことがある：文字の札を出しておき、読めたら替える
+  const dim = mk("uDim"); an(dim, 0, 1, [{opacity: 0}, {opacity: 0, offset: .06}, {opacity: 1, offset: .2}, {opacity: 1, offset: T.out}, {opacity: 0}]).onfinish = () => dim.remove();
+  // 台（斜めから見た面）。この上に、格子・輪・カードを重ねる
+  const wr = mk("bstWrap"), st = mk("bstStage", wr);  // 透明度は外の箱に付ける（台に付けると奥行きがつぶれて、跳ねても浮いて見えない）
+  st.style.setProperty("--c1", c1); st.style.setProperty("--c2", c2); Object.assign(st.style, {left: X + "px", top: Y + "px"});
+  const at = (x, y, z, rx, rz) => `perspective(1100px) translate(${x}px,${y}px) scale(${z}) rotateX(${rx}deg) rotateZ(${rz}deg)`;
+  an(st, 0, 1, [{transform: at(dx, dy, sc, 0, 0)}, {transform: at(dx, dy, sc * .95, 0, -5), offset: .02}, {transform: at(dx, dy, sc * .95, 0, 5), offset: .04}, {transform: at(dx, dy, sc, 0, 0), offset: .06, easing: "cubic-bezier(.2,.8,.3,1)"},
+    {transform: at(0, 0, 1, 38, -16), offset: T.in}, {transform: at(0, 0, 1.05, 38, -14), offset: T.land}, {transform: at(0, 16, 1.02, 38, -14), offset: T.land + .012}, {transform: at(0, -9, 1.06, 36, -13.5), offset: T.land + .028}, {transform: at(0, 5, 1.05, 34, -13), offset: T.land + .044, easing: "ease-out"}, {transform: at(0, 0, 1.08, 20, -7), offset: T.land + .1}, {transform: at(0, 0, 1.1, 18, -6)}]);
+  an(wr, 0, 1, [{opacity: set ? 1 : 0}, {opacity: 1, offset: .06}, {opacity: 1, offset: T.out}, {opacity: 0}]).onfinish = () => wr.remove();
+  const add = (cls, W, H = W) => { const el = mk(cls, st); Object.assign(el.style, {width: W + "px", height: H + "px", left: -W / 2 + "px", top: -H / 2 + "px"}); return el; };
+  const glow = add("bstGlow", G); an(glow, T.pop, 1, [{opacity: 0, transform: "scale(.2)"}, {opacity: .9, transform: "scale(1)", offset: .12}, {opacity: .45, transform: "scale(1)", offset: .3}, {opacity: .4, transform: "scale(1)", offset: (T.land - T.pop) / (1 - T.pop)}, {opacity: .85, transform: "scale(1.1)", offset: (T.land - T.pop) / (1 - T.pop) + .03}, {opacity: .4, transform: "scale(1.05)"}]);
+  // 格子：回りながら広がり（full で出終わる。跳ねるのはそのあと。2026-12-31 ユーザー「格子が出終わったあとに跳ねる」）、広がったあともゆっくり回る。着地で一度明るくなる
+  const grid = add("bstGrid", G); grid.style.backgroundImage = `url(${bstGrid(c1, c2)})`;
+  an(grid, T.grid, 1, [{transform: "rotate(-150deg) scale(.12)", opacity: 0, easing: "cubic-bezier(.15,.7,.25,1)"}, {transform: "rotate(-60deg) scale(.7)", opacity: 1, offset: (T.full - T.grid) / (1 - T.grid) * .4, easing: "cubic-bezier(.2,.6,.4,1)"}, {transform: "rotate(0) scale(1)", opacity: 1, offset: (T.full - T.grid) / (1 - T.grid)}, {transform: "rotate(14deg) scale(1.03)", opacity: 1}]);
+  an(grid, T.land - .01, T.land + .12, [{filter: "brightness(1)"}, {filter: "brightness(2.4)", offset: .12}, {filter: "brightness(1)"}]);
+  for (let i = 0; i < 3; i++) { const r = add("bstRing", G * .8); an(r, T.pop + i * .035, T.pop + i * .035 + .2, [{transform: "scale(.15)", opacity: 0}, {transform: "scale(.4)", opacity: .95, offset: .2}, {transform: "scale(1.25)", opacity: 0}], "ease-out"); }
+  const lr = add("bstRing", G * .8); an(lr, T.land, T.land + .2, [{transform: "scale(.3)", opacity: 0}, {transform: "scale(.4)", opacity: 1, offset: .08}, {transform: "scale(1.4)", opacity: 0}], "ease-out");
+  const im1 = add("bstImpact", G); an(im1, T.land, T.land + .13, [{transform: "scale(.25)", opacity: 0}, {transform: "scale(.3)", opacity: 1, offset: .02}, {transform: "scale(.75)", opacity: 1, offset: .25}, {transform: "scale(1.1)", opacity: 0}], "ease-out");
+  const lr2 = add("bstRing", G * .8); an(lr2, T.land + .025, T.land + .24, [{transform: "scale(.3)", opacity: 0}, {transform: "scale(.4)", opacity: .8, offset: .08}, {transform: "scale(1.15)", opacity: 0}], "ease-out");
+  const sh = add("bstShadow", w, h); an(sh, 0, 1, [{opacity: 0, transform: "scale(1)"}, {opacity: .8, transform: "scale(1.04)", offset: T.in}, {opacity: .8, transform: "scale(1.04)", offset: T.hop}, {opacity: .35, transform: "scale(.7)", offset: (T.hop + T.land) / 2}, {opacity: .85, transform: "scale(1.05)", offset: T.land}, {opacity: .85, transform: "scale(1.05)"}]);
+  // カード：沈んでから高く跳ね、上で裏返って一瞬溜め、一気に叩き付けられる（2026-12-31 ユーザー「跳ねて裏返って叩き付けられる感じ」）
+  const cd = add("bstCard", w, h);
+  cd.innerHTML = `<div class="bk" style="background-image:url(&quot;${BST_BACK}&quot;)"><i></i></div><img class="ft" src="${imgSrc(c.no)}" alt=""><div class="shine"></div>`;
+  const im = cd.querySelector(".ft"), end = performance.now() + delay + D;  // 初めて見るカードは絵がまだ読めていないことがある：文字の札を出しておき、読めたら替える
   if (im.getAttribute("src") === BLANK) { im.src = textCard(c.no); const iv = setInterval(() => { const u = imgSrc(c.no); if (u !== BLANK) { im.src = u; clearInterval(iv); } else if (performance.now() > end) clearInterval(iv); }, 60); }
-  const at = (x, y, z, r = 0) => `translate(${x}px,${y}px) scale(${z}) rotate(${r}deg)`, tilt = dx < 0 ? -10 : 10, o0 = set ? 1 : 0;
-  run(fly, [
-    {transform: at(dx, dy, sc), opacity: o0},
-    {transform: at(dx, dy + 5, sc * .93, -4), opacity: 1, offset: .05}, {transform: at(dx, dy + 6, sc * .92, 4), offset: .08}, {transform: at(dx, dy + 7, sc * .9, -3), offset: .11},
-    {transform: at(dx, dy + 7, sc * .9), offset: .13, easing: "cubic-bezier(.15,.7,.4,1)"},
-    {transform: at(dx * .25, Math.min(dy * .25, 0) - h * .45, 1.3, tilt), offset: .36, easing: "cubic-bezier(.7,0,.9,.5)"},
-    {transform: at(0, 0, 1), offset: LAND, easing: "ease-out"}, {transform: at(0, 0, 1.08), offset: LAND + .04, easing: "ease-in-out"}, {transform: at(0, 0, 1), offset: LAND + .09},
-    {transform: at(0, 0, 1.03), opacity: 1, offset: .9}, {transform: at(0, -10, 1.12), opacity: 0}]);
-  fly.firstChild.animate([{transform: "perspective(900px) rotateX(0)"}, {transform: "perspective(900px) rotateX(0)", offset: .13, easing: "cubic-bezier(.3,.3,.5,1)"}, {transform: "perspective(900px) rotateX(540deg)", offset: LAND - .02}, {transform: "perspective(900px) rotateX(540deg)"}], {duration: D, delay, fill: "both"});
+  const cp = (z, r, k = 1, t = 0) => `translateZ(${z}px) rotateX(${t}deg) rotateY(${r}deg) scale(${k})`;
+  const L = (T.land - T.hop + .04) / (T.land - T.hop + .14);  // 着地の時点
+  an(cd, T.hop - .04, T.land + .1, [{transform: cp(2, 0)}, {transform: cp(2, 0, .9), offset: L * .18, easing: "cubic-bezier(.2,.6,.5,1)"}, {transform: cp(w * .95, 60, 1, 10), offset: L * .42}, {transform: cp(w * 1.2, 130, 1, 10), offset: L * .62, easing: "ease-out"}, {transform: cp(w * 1.25, 180, 1.03, 5), offset: L * .84, easing: "cubic-bezier(.8,0,1,.7)"},
+    {transform: cp(2, 180, 1.07), offset: L}, {transform: cp(2, 180, .97), offset: L + .06}, {transform: cp(2, 180), offset: L + .14}, {transform: cp(2, 180)}]);
+  an(cd.querySelector(".bk i"), T.pop, T.hop, [{opacity: 0}, {opacity: 1, offset: .1}, {opacity: .85, offset: .4}, {opacity: 0, offset: .75}, {opacity: 0}]);  // 弾けた瞬間、裏面がカードの色に染まる
+  const shine = cd.querySelector(".shine"); an(shine, T.land + .04, T.land + .2, [{backgroundPosition: "160% 0", opacity: 1}, {backgroundPosition: "-60% 0", opacity: 1, offset: .95}, {backgroundPosition: "-60% 0", opacity: 0}]);
+  const sp = add("bstSpikes", w * 2.1); sp.innerHTML = bstSpikes(c2);
+  an(sp, T.pop, T.grid + .1, [{transform: "translateZ(4px) scale(.05)", opacity: 0}, {transform: "translateZ(4px) scale(1)", opacity: 1, offset: .1, easing: "ease-out"}, {transform: "translateZ(4px) scale(1.25) rotate(5deg)", opacity: 1, offset: .6}, {transform: "translateZ(4px) scale(.7) rotate(8deg)", opacity: 0}]);
   // 文字
-  const tx = mk("bstText"); Object.assign(tx.style, {left: X + "px", top: Y + h / 2 + 12 + "px"});
+  const tx = mk("bstText"); tx.style.setProperty("--c1", c1); Object.assign(tx.style, {left: X + "px", top: Y + h / 2 + 22 + "px"});
   tx.innerHTML = `<b>${mine ? "" : "<small>相手の</small>"}バースト発動</b><span>${esc(cardName(c))}</span>`;
-  run(tx, [{transform: "translateX(-50%) skewX(-8deg) scale(2.2)", opacity: 0, easing: "cubic-bezier(.2,.8,.2,1)"}, {transform: "translateX(-50%) skewX(-8deg) scale(1)", opacity: 1, offset: .2}, {transform: "translateX(-50%) skewX(-8deg) scale(1)", opacity: 1, offset: .82}, {transform: "translateX(-50%) skewX(-8deg) scale(1.04)", opacity: 0}], {duration: D * (1 - LAND), delay: delay + D * LAND});
-  setTimeout(() => sparks({x: X, y: Y}, c1, hype() ? 40 : 18, 0, w * (hype() ? 1.7 : 1.2)), delay + D * LAND);  // 着地まで火花の要素を置かない
-  if (hype()) { shake(8, delay + D * LAND); flashScreen(c2, delay + D * LAND, .4); }
+  an(tx, T.land, 1, [{transform: "translateX(-50%) skewX(-8deg) scale(2.2)", opacity: 0, easing: "cubic-bezier(.2,.8,.2,1)"}, {transform: "translateX(-50%) skewX(-8deg) scale(1)", opacity: 1, offset: .2}, {transform: "translateX(-50%) skewX(-8deg) scale(1)", opacity: 1, offset: .82}, {transform: "translateX(-50%) skewX(-8deg) scale(1.04)", opacity: 0}]).onfinish = () => tx.remove();
+  setTimeout(() => sparks({x: X, y: Y}, c1, hype() ? 44 : 28, 0, w * (hype() ? 1.9 : 1.6)), delay + D * T.land);  // 着地まで火花の要素を置かない
+  if (hype()) { flashScreen(c2, delay + D * T.pop, .35); shake(8, delay + D * T.land); }
   return D;
 }
 // ---- Uトリガーの演出（2026-12-21 ユーザー「オープンみたいにめくる演出を出して、ヒットなら撃ち抜くみたいな演出でカードを砕けさせて欲しい。
