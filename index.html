@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.173</title>
+<title>バトスピシミュ v5.174</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -677,7 +677,7 @@ html.tenOn { overflow:hidden; } html.tenOn body { overflow:clip; }
 .tenCover { position:absolute !important; inset:0; width:100%; height:100%; object-fit:cover; border-radius:inherit; }
 .tenCard { transform-style:preserve-3d; will-change:transform; }
 .tenCard > div { position:absolute; inset:0; border-radius:6px; backface-visibility:hidden; -webkit-backface-visibility:hidden; }
-.tenCard .bk { transform:rotateY(180deg); }
+.tenCard .bk { transform:rotateX(180deg); }
 .tenCard img, .tenCard b { position:absolute; inset:0; width:100%; height:100%; border-radius:6px; }
 .tenCard img { object-fit:cover; background:#222; }
 .tenCard b { opacity:0; }
@@ -1834,7 +1834,7 @@ function fxCharge(layer, s, e, delay) {
 
 // ---- 転醒の演出（2026-12-31 ユーザーが貼ったアニメの場面の画像5枚に合わせて作り直し。「炎は別に良いや」「軽くしてね」）
 //   場のカードが転醒前の色に光る → カードから光の柱が立ち、きらめきが舞う → 柱を抜けて真上へ跳ぶ
-//   → カメラはカードを追い、灰色の雲が流れる空を、カードが燃えるように光りながら斜めの軸1本で翻る（光の色は途中で転醒後の色へ）
+//   → カメラはカードを追い、灰色の雲が流れる空を、カードが燃えるように光りながら縦に宙返りする（光の色は途中で転醒後の色へ）
 //   → 止まらずに落ち、フィールドの元の位置に叩き付けられて白く弾け、転醒後の面が見えてくる →「転醒」の文字
 //   軽さの決まり：絵（雲・柱）は小さな canvas に1回だけ焼いて引き伸ばす。動かすのは transform と opacity だけ（毎コマの描き直し・filter・blur・mix-blend-mode は使わない）
 //   経緯：3軸の乱回転は「乱回転過ぎてダサい」、頂点で止めるのは「叩きつけてからで良い」で変えた。見本は ?tenkai=demo（&uslow=4 でゆっくり）、試験は test_tenkaifx.js
@@ -1858,9 +1858,10 @@ function tenBeam(c1, c2) {
   return tenBaked[key] = cv;
 }
 const tenCopy = src => { const n = document.createElement("canvas"); n.width = src.width; n.height = src.height; n.getContext("2d").drawImage(src, 0, 0); return n; };
-// 回り方：斜めの軸1本で2回転半。軸は起き上がりながら、着地で転醒後の面がまっすぐになる。軸の傾きと向きは毎回変える
+// 回り方：縦回転（上下の宙返り）で2回転半。軸は少しだけ傾き、着地で転醒後の面がまっすぐになる。傾きは毎回変える
+//   （2026-12-31 ユーザー「横回転が多いのがダサい原因かも。縦回転メインにして」）
 function tenSpin() {
-  const sg = () => Math.random() < .5 ? -1 : 1, tilt = sg() * (28 + Math.random() * 20), turn = sg() * 900, lean = sg() * (10 + Math.random() * 8), out = [], n = 40;
+  const sg = () => Math.random() < .5 ? -1 : 1, tilt = sg() * (8 + Math.random() * 8), turn = 900, lean = sg() * (8 + Math.random() * 6), out = [], n = 40;
   for (let i = 0; i <= n; i++) {
     const q = i / n, th = tilt * Math.sin(Math.PI * Math.pow(q, .6));  // 0 → 傾く → 0
     out.push([lean * Math.sin(q * Math.PI), th, turn * (q + .4 * Math.sin(q * 2 * Math.PI) / (2 * Math.PI))]);
@@ -1939,7 +1940,7 @@ function tenPlay(layer, s, e) {
   for (const n of cd.querySelectorAll(".a")) an(n, beam, T + .06, [{opacity: 0}, {opacity: .8, offset: .35}, {opacity: .9, offset: (T - .04 - beam) / (T + .06 - beam)}, {opacity: 0}]);
   for (const n of cd.querySelectorAll(".b")) an(n, T - .04, land + .14, [{opacity: 0}, {opacity: .92, offset: .1 / (land + .18 - T)}, {opacity: .92, offset: (land - T + .04) / (land + .18 - T)}, {opacity: 0}]);
   an(cd.querySelector(".w"), land - .01, land + .13, [{opacity: 0}, {opacity: 1, offset: .08}, {opacity: .95, offset: .3}, {opacity: 0}], "ease-out");  // 着地で白く飛び、だんだん見えてくる
-  const rot = ([x, th, a]) => `perspective(900px) rotateX(${x.toFixed(1)}deg) rotateZ(${th.toFixed(1)}deg) rotateY(${a.toFixed(1)}deg) rotateZ(${(-th).toFixed(1)}deg)`;
+  const rot = ([x, th, a]) => `perspective(900px) rotateY(${x.toFixed(1)}deg) rotateZ(${th.toFixed(1)}deg) rotateX(${a.toFixed(1)}deg) rotateZ(${(-th).toFixed(1)}deg)`;
   an(cd, hop, land, tenSpin().map(a => ({transform: rot(a)})));
 
   // 光の柱（カードの手前）
