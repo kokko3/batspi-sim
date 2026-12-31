@@ -2824,6 +2824,21 @@ function actOrderPick(st, p, a) {
   log(st, p, `先に処理：${face(w.auto.no, w.auto.side).name}`);
   if (!nextWindow(st)) windowsDone(st);
 }
+// オート神託モード（2026-12-31 ユーザー指示）：自分のターンに自分の《神託》《真・神託》《解封》が発生していたら、画面が代わりに打つ手を返す（無ければ null）。
+// 盤面は変えない。打つのは普通の choose なので、2人対戦でもそのまま相手に送れる。相手のターンでは何も返さない
+const abOfWin = w => w.auto.inline || abilityOf(w.auto.no, w.auto.side, w.auto.ab) || {};
+const isOracleWin = w => !!(w && w.auto) && (w.auto.inline ? /^《神託》/.test(w.auto.inline.text || "") && (w.auto.inline.steps || []).some(t => ["godCore", "oracleMill", "n16OracleCX03"].includes(t.op)) : /《解封》〔/.test(abOfWin(w).line || ""));
+function autoOracle(st, p) {
+  const pr = st.prompt; if (!pr || st.winner || pr.player !== p || st.active !== p || pr.kind !== "choose") return null;
+  if (pr.what === "order") {  // 同時に発揮する効果の順番：神託・解封を先に
+    const L = []; for (let j = 0; sameGrp(st, j); j++) if (st.windows[j].player === p) L.push(st.windows[j]);
+    const i = L.findIndex(isOracleWin); return i < 0 || !pr.cands[i] ? null : {type: "choose", cards: [pr.cands[i]]};
+  }
+  const w = (st.windows || [])[0]; if (pr.what !== "yesno" || !isOracleWin(w) || w.player !== p) return null;
+  const steps = abOfWin(w).steps || []; if ((steps[w.auto.pc] || {}).op !== "may") return null;
+  if (steps.some(t => t.op === "oracleMill") && st.players[p].deck.length <= 3) return null;  // デッキが無くなって負けにつながるときは、自動にせず聞く
+  return {type: "choose", cards: ["yes"]};
+}
 // 【転召】の消滅待機を外す（『召喚時』の処理がすべて終わったとき）。コアが足りないままなら、ここで消滅する
 function releaseVanishWait(st) {
   let any = false;
@@ -13966,7 +13981,7 @@ Object.assign(OPSW1, {
 });
 
 root.Engine = {keiSymsW9, flagKeysOf, setFlagGate, __ruleFlags: ruleFlags, __battleNext: battleNext, RuleError, isEternal, FORMAT_NAME, hasKeishou, STEPS, STEP_JA, ZONE_JA, other, loadCards, getCard, face, lookup, parseDeck, checkDeck, limitOf, hasEraLimits, ERA_LIMITS,
-  newGame, apply, view, legal, runInline, condOk, countPayMaxN15B65, payCost, braveCoreFrom, mirageCost, soulMagicOk, lv1Cost, level, bp, totalCores, fieldSymbols, symsOf,
+  newGame, apply, autoOracle, view, legal, runInline, condOk, countPayMaxN15B65, payCost, braveCoreFrom, mirageCost, soulMagicOk, lv1Cost, level, bp, totalCores, fieldSymbols, symsOf,
   fieldAbilities: (st, uid) => { const [q, z, fc] = cardAt(st, uid); return z === "field" ? abilitiesOf(fc, st, q) : face(fc.no, fc.side || "A").abilities.concat(z === "hand" ? handMagicAbs(st, q, fc).concat(accelGrantsW2(st, q, fc)) : []); },
   fuseBlock, fieldAbs, abilitiesOf, leaveField, kourinOpts, kengenOpts, hasBurst, cardAt, tapHelpers, maxMatch, handPayOk, cards: () => CARDS, cardOk, selCands, blockers, mustBlock, forcedBlockers, abKw, canAttack, flashSummonAb, mustAttackers, magicOk, summonCapped, famsOf, ruleFlags, trashNameOf, curCost};
 // ===== 15期 担当 SDPC の部品（effects.js FIX7C_15SD・test_era15_SDPC.js）=====

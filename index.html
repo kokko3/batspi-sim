@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.166</title>
+<title>バトスピシミュ v5.168</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -411,6 +411,12 @@ body.paying .prompt, body.paying #prompt { visibility:hidden; }
 /* 高演出モード（2026-12-07） */
 #hypeLbl { font-size:12px; color:#ffe680; background:#2a2f3acc; border:1px solid #8a6a12; border-radius:6px; padding:4px 8px; display:flex; gap:4px; align-items:center; cursor:pointer; }
 #hypeLbl input { margin:0; }
+#oraLbl { font-size:12px; color:#a8ecff; background:#2a2f3acc; border:1px solid #2f7f9a; border-radius:6px; padding:4px 8px; display:flex; gap:4px; align-items:center; cursor:pointer; }
+#oraLbl input { margin:0; }
+#oraLbl.off { color:#7d828c; border-color:#454a55; opacity:.6; cursor:not-allowed; }   /* 相手のターンは無効 */
+#topLeft { flex-wrap:wrap; max-width:320px; row-gap:4px; }   /* PC：オート神託は2段目（相手の手札にかぶらないように） */
+#topLeft > * { white-space:nowrap; }
+@media (max-width: 600px) { #topLeft { flex-wrap:nowrap; max-width:none; gap:4px; } #topLeft .md { display:none; } #fastLbl, #hypeLbl, #oraLbl { padding:4px 6px; } #resignBtn, #sndBtn, #logBtn { padding:4px 8px; } }   /* スマホは「モード」を省いて1段に */
 .hyFlash { position:fixed; inset:0; z-index:59; pointer-events:none; mix-blend-mode:screen; }
 .hySpark { position:fixed; border-radius:50%; z-index:62; pointer-events:none; }
 .hyPillar { position:fixed; z-index:56; pointer-events:none; transform-origin:center bottom; --c:#bfe8ff;
@@ -1464,17 +1470,39 @@ function resignBtn() {
   if (!b) {
     if (!on) return;
     b = document.createElement("div"); b.id = "topLeft";
-    b.innerHTML = `<button id="resignBtn">投了</button><button id="sndBtn" title="効果音・BGM">音</button><button id="logBtn" title="ログ（直近60行）">ログ</button><label id="fastLbl"><input type="checkbox" id="fastChk"> 高速モード</label><label id="hypeLbl" class="fastLbl"><input type="checkbox" id="hypeChk"> 高演出モード</label>`;
+    b.innerHTML = `<button id="resignBtn">投了</button><button id="sndBtn" title="効果音・BGM">音</button><button id="logBtn" title="ログ（直近60行）">ログ</button><label id="fastLbl"><input type="checkbox" id="fastChk"> <span>高速<span class="md">モード</span></span></label><label id="hypeLbl" class="fastLbl"><input type="checkbox" id="hypeChk"> <span>高演出<span class="md">モード</span></span></label><label id="oraLbl" class="fastLbl" title="自分のターンに、自分の《神託》《真・神託》《解封》をいちばん先に自動で処理する（相手のターンは無効）"><input type="checkbox" id="oraChk"> <span>オート神託<span class="md">モード</span></span></label>`;
     document.body.appendChild(b);
     $("#resignBtn").onclick = () => resignAsk();
     $("#sndBtn").onclick = () => soundDialog();
     $("#logBtn").onclick = () => openLogSheet();
     $("#fastChk").checked = fastMode();
     $("#fastChk").onchange = e => { try { localStorage.setItem("bsFast", e.target.checked ? "1" : "0"); } catch (x) {} };
+    $("#oraChk").onchange = e => { ORA.mem = e.target.checked; try { localStorage.setItem("bsAutoOra", e.target.checked ? "1" : "0"); } catch (x) {} autoOraTick(); };
     $("#hypeChk").checked = hype();
     $("#hypeChk").onchange = e => { try { localStorage.setItem("bsHype", e.target.checked ? "1" : "0"); } catch (x) {} if (e.target.checked) { const r = e.target.getBoundingClientRect(); sparks({x: r.x + r.width / 2, y: r.y + r.height / 2}, "#ffd84a", 18, 0, 70); } };
   }
   b.hidden = !on; $("#resignBtn").hidden = !!(V && V.winner);
+  autoOraSync();
+}
+// ---- オート神託モード（2026-12-31 ユーザー指示）：自分のターンに自分の《神託》《真・神託》《解封》が発生したら、順番の問いも「使う？」も自動で答えて最優先で処理する。
+// 判定は engine.js の autoOracle。相手のターンはチェックを灰色にして効かなくする（チェックの状態は残る）
+const autoOra = () => { try { return localStorage.getItem("bsAutoOra") === "1"; } catch (e) { return ORA.mem; } };
+const ORA = {mem: false, timer: null, link: null, linkAt: 0};
+const oraMine = () => !!V && V.active === ME && !V.winner;
+function autoOraSync() {
+  const c = $("#oraChk"), l = $("#oraLbl"); if (!c) return;
+  c.checked = autoOra(); c.disabled = !oraMine(); l.classList.toggle("off", c.disabled);
+  if (typeof NET !== "undefined") { const k = NET.conn || NET.room || null; if (k !== ORA.link) { ORA.link = k; ORA.linkAt = performance.now(); } }
+  autoOraTick();
+}
+function autoOraTick(wait = 0) {
+  if (ORA.timer || STAGING || !autoOra() || !oraMine() || !G.st || !Engine.autoOracle(G.st, ME)) return;
+  ORA.timer = setTimeout(() => {
+    ORA.timer = null; if (STAGING || !autoOra() || !oraMine()) return;
+    // 2人対戦：つなぎ直した直後や、届いた手を当てている途中は待つ（自分の手が重なって盤面がずれないように）
+    if (netOn() && (netBusy || performance.now() - ORA.linkAt < 1500)) return autoOraTick(200);
+    const a = Engine.autoOracle(G.st, ME); if (a) act(a);
+  }, wait);
 }
 
 // ---- ステップの帯（2026-12-07 ユーザー指示「各ステップごとにカットイン。フラッシュタイミングの水色版」）
