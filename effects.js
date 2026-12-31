@@ -2133,9 +2133,9 @@ function genkonN15B65(lines) {
   return [out, rest];
 }
 function parseMagic(effect) {
-  const out = [];
+  const out = []; MHEAD = [];
   // 6期【トリガーカウンター】のマジック（2026-12-22）：「手札にあるこのマジックカードは、相手のUトリガーがヒットした時、…使用できる。■本文」は、手札で誘発する効果にする（engine.js utrig・tcPay）
-  let lines = effect.split("\n");
+  let lines = effect.split("\n").flatMap(l => /^(?:自分の)?トラッシュにある/.test(l.trim()) ? l.split(/(?<=。)(?=\[(?:メイン|フラッシュ|バースト))/) : [l]);  // 古いカードは「トラッシュにあるこの〜。[メイン]〜」が1行
   const tc0 = lines.findIndex(l => /手札にあるこのマジックカードは、相手の.*?Uトリガーがヒットした/.test(l));
   if (tc0 >= 0) {
     let j = tc0 + 1; while (j < lines.length && !/^\s*[\[【]/.test(lines[j])) j++;
@@ -2151,7 +2151,7 @@ function parseMagic(effect) {
     if (m && cur && !cur.lines.length && !m[3].trim() && out[out.length - 1] === cur) { for (const x of [m[1], m[2]].filter(Boolean)) { const tm = x === "メイン" ? "main" : "flash"; if (!cur.timing.includes(tm)) cur.timing.push(tm); } return; }  // 7期 BS43-093：「［メイン］」「［フラッシュ］」が別の行で続く（本文は共通）
     if (m) { cur = {id: i, kind: "magic", timing: [m[1], m[2]].filter(Boolean).map(x => x === "メイン" ? "main" : "flash"), lines: m[3].trim() ? [m[3].trim()] : []}; out.push(cur); return; }
     if (cur) cur.lines.push(t);
-    else if (t) { const ab = parseLine(t, i); if (ab.kind === "event" && ab.zone === "trash") out.push(ab); }  // ［メイン］より前の「トラッシュのこのカードは、〜時」（リバースサンダー）
+    else if (t) { const ab = parseLine(t, i); if (ab.kind === "event" && ab.zone === "trash") out.push(ab); else MHEAD.push(t); }  // ［メイン］より前の「トラッシュのこのカードは、〜時」（リバースサンダー）
   });
   for (const ab of out) { if (ab.kind !== "magic") continue; ab.line = ab.lines.join("\n"); ab.text = ab.line;
     let src = ab.lines.join(""); if (/この効果はターンに1回しか使えない。?/.test(src)) { ab.once = true; src = src.replace(/。?この効果はターンに1回しか使えない。?/, "。"); }  // 部品 once（5期）：この効果はターンに1回しか使えない（engine.js magicRules）
@@ -5170,7 +5170,7 @@ function parseFace(f) {
   SPLIT_ON = !!f.no && (isEra7(f.no) || isEra6(f.no) || isEra5(f.no) || /カウント|煌臨|魂状態|顕現|ミラージュ/.test(f.effect || ""));  // 連用形で分ける読み方は5期・6期だけ
   W1ON17 = !!f.no && /^(?:BS72|PB4[12])-/.test(f.no);  // 17期 W1
   W2ON18 = !!f.no && /^(?:BS7[67]|26R)/.test(f.no);  // 18期 W2
-  try { return turnOnceT1(f, renMark(f, firstAtk(godProp(effBan(banBattle(cutTexts(f, unstopF17(headDown17(fusedMarkF17(compose18(f, accelTemoto16(f, noDup16(f, lifeFreeMagic(f, compose17(f, altBurstW5(rokutenW5(f, qidouW3(openHandSrc(f, openMayX(braveSides(f, wuTrig(fusedLv(f, markBoth(parseFace0(f))))))))))))))))), f)))))))); } finally { SPLIT_ON = false; W1ON17 = false; W2ON18 = false; }
+  try { return turnOnceT1(f, renMark(f, firstAtk(godProp(effBan(banBattle(cutTexts(f, unstopF17(headDown17(fusedMarkF17(compose18(f, accelTemoto16(f, noDup16(f, lifeFreeMagic(f, compose17(f, altBurstW5(rokutenW5(f, qidouW3(openHandSrc(f, openMayX(braveSides(f, wuTrig(fusedLv(f, markBoth(magicHead(f, parseFace0(f)))))))))))))))))), f)))))))); } finally { SPLIT_ON = false; W1ON17 = false; W2ON18 = false; }
 }
 // 「ターンに1回」の付け忘れを、最後にまとめて補う（2026-12-31 ユーザー報告「BS74-X08 にターン1が付いていない。これ系多い」）。
 // カードごとの定義で手順を書き直すと、文頭の「ターンに1回、」「〔ターンに1回：同名〕」が落ちやすい。文にあって once も回数の制御も無いものに付ける
@@ -5178,7 +5178,7 @@ function parseFace(f) {
 //  2. 文の途中の一部だけのもの：T1PART に、カードごとにその部分だけを囲む
 //  3. stayRule（フィールドに残す）：once は「残る側のスピリットごと」なので、効果を持つカードごと（onceSrcN16）か、同時に離れた分をまとめて1回（onceBatchPrW6）に直す
 //  4. onOpened（デッキからオープンされたこのカードは）：onceOpenT1（engine.js が同名で数える）
-const T1_CTRL = /uses_lt|once_turn|OnceName|turnKey|onceNm|n16NameUnused|keyFreeNm|earlyOnce|"once/;
+const T1_CTRL = /uses_lt|nmFreeN19|once_turn|OnceName|turnKey|onceNm|n16NameUnused|keyFreeNm|earlyOnce|"once/;
 const T1_HEAD = /^(?:\[[^\]]*\]|【[^】]*】|《[^》]*》|『[^』]*』|〔(?!ターンに1回)[^〕]*〕|コスト\d+[赤紫緑白黄青◇]*|\/|■)*(〔ターンに1回：同名〕|ターンに1回、)/;
 // 同じ文から作った別の効果で、ターン1の外にあるもの（「さらに／このスピリットが相手のライフを減らした時」など）
 const T1_SKIP = new Set(["BS64-065", "BS68-080", "BSC50-036", "CB13-068", "CB23-061", "BS70-X01"]);
@@ -5286,6 +5286,486 @@ function lifeFreeMagic(f, abs) {
   abs.push(Object.assign({id: "lf", kind: "event", ev: {ev: "life_lost", subj: "me", byOp: true},
     steps: (c ? [{op: "if", c, skip: 3}] : []).concat({op: "may", what: "手札のこのマジックを、コストを支払わずに使用する"}, {op: "selSrc"}, {op: "usemagic", timing: "flash"})}, base));
   if (m[1]) abs.push(Object.assign({id: "lfi", kind: "static", steps: [{op: "flag", tgt: "self", k: "handImmune", dur: "static"}]}, base));
+  return abs;
+}
+// ===== マジックの［メイン］／［フラッシュ］より前の行（2026-12-31 ユーザー「進めて、96枚の方から直して」） =====
+// 「トラッシュにあるこのカードは、〜時、手札に戻せる」「手札にあるこのカードは、〜時、使用できる」「〜の効果でトラッシュに置かれたこのカードは手札に加えられる」など。
+// parseMagic は本文より前の行をほとんど捨てていたので、捨てた行を MHEAD に取っておき、magicHead が文ごとに読む。
+// 読み方：1文を「時期・出来事・条件・支払い・結果」に分け、出来事の効果（zone hand/trash）・起動（zone trash）・常時（耐性・コスト）にする。すでに同じ種類の効果があるカードには足さない（カードごとの定義が勝つ）。
+// 読めなかった文は MH_LOST に残す（test_maghead.js が数える）。
+let MHEAD = [];
+const MH_LOST = [];
+const MH_EV = {スタートステップ: "start", メインステップ開始時: "main", アタックステップ開始時: "attack"}, MH_WHO = {自分: "me", 相手: "op", お互い: "both"};
+const mhNames = s => [...s.matchAll(/「([^」]+)」/g)].map(x => x[1]);
+const mhAnyName = s => { const n = mhNames(s); return n.length === 1 ? {nameHas: n[0]} : {anyOf: n.map(x => ({nameHas: x}))}; };
+// 名詞句（「自分の」を抜いたもの）→ カードの絞り
+function mhDesc(s) {
+  let m, x = s.replace(/自分の|相手の/g, ""); const f = {};
+  if ((m = x.match(/^『召喚時』効果を持つ/))) { f.hasTrig = "summon"; x = x.slice(m[0].length); }
+  if ((m = x.match(/^軽減シンボルを2色以上持つ/))) { f.redColorsN19 = 2; x = x.slice(m[0].length); }
+  if ((m = x.match(/^転醒前/))) x = x.slice(m[0].length); else if ((m = x.match(/^([赤紫緑白黄青])の転醒前/))) x = m[1] + "の" + x.slice(m[0].length);
+  if ((m = x.match(/カード名：((?:「[^」]+」\/?)+)$/))) { f.names = mhNames(m[1]); x = x.slice(0, m.index); }
+  else if ((m = x.match(/((?:「[^」]+」\/?)+)$/)) && !/系統：$|名に$/.test(x.slice(0, m.index))) { Object.assign(f, mhAnyName(m[1])); x = x.slice(0, m.index).replace(/(?:スピリット|の)$/, ""); }
+  x = x.replace(/スピリット$/, "").replace(/自分の?$/, "").replace(/(を持つ)の$/, "$1"); if (x) { const g = parseDesc(x); if (!g) return null; return Object.assign(g, f); }
+  return f;
+}
+// 効果の出どころ（「〜の効果で」の〜）→ srcSpec。incl は魂状態/煌臨元を含む
+function mhSrc(d) {
+  let m, incl = null; d = d.replace(/^〔[^〕]*〕/, ""); if ((m = d.match(/^(魂状態\/煌臨元|魂状態|煌臨元)を含む/))) { incl = m[1]; d = d.slice(m[0].length); }
+  if ((m = d.match(/^(系統：「[^」]+」と「[^」]+」)か、(系統：「[^」]+」と「[^」]+」)を持つ自分$/))) return {anyN19: [mhSrc(m[1] + "を持つ自分"), mhSrc(m[2] + "を持つ自分")]};
+  if ((m = d.match(/^(.+)か、(.+)$/)) && !/「[^」]*か、/.test(d)) { const a = mhSrc(m[1]), b = mhSrc(m[2]); return a && b ? {anyN19: [a, b]} : null; }
+  const o0 = srcSpecOf(d); const w = o => o && (incl ? Object.assign(o, {kouN19: true}) : o); if (o0) return w(o0);
+  const K = {スピリット: ["spirit"], ネクサス: ["nexus"], 創界神ネクサス: ["god"], ブレイヴ: ["brave"], マジック: ["magic"]}, kinds = s => s.split("/").flatMap(x => K[x] || ["?"]);
+  const NM = "((?:「[^」]+」/?)+)", KD = "((?:創界神ネクサス|スピリット|ネクサス|ブレイヴ|マジック)(?:/(?:創界神ネクサス|創界神|スピリット|ネクサス|ブレイヴ|マジック))*)";
+  let o = {}, x = d;
+  if ((m = x.match(new RegExp(`^(?:自分の)?カード名：${NM}$`)))) return w({names: mhNames(m[1])});
+  if ((m = x.match(new RegExp(`^(?:自分の)?カード名に${NM}を含む(?:自分の?)?${KD}?$`)))) { o = {nameHas: mhNames(m[1])}; if (m[2]) o.kinds = kinds(m[2]); return w(o); }
+  if ((m = x.match(new RegExp(`^自分のカード名に${NM}を含む${KD}$`)))) return w({nameHas: mhNames(m[1]), kinds: kinds(m[2])});
+  if ((m = x.match(new RegExp(`^自分の(?:${KD}|契約スピリット)の${NM}$`)))) { o = {nameHas: mhNames(m[2])}; if (m[1]) o.kinds = kinds(m[1].replace("創界神/", "創界神ネクサス/")); return w(o); }
+  if ((m = x.match(new RegExp(`^自分の${NM}$`)))) return w({nameHas: mhNames(m[1])});
+  if ((m = x.match(new RegExp(`^自分のカード名：${NM}$`)))) return w({names: mhNames(m[1])});
+  if ((m = x.match(/^自分の([赤紫緑白黄青])(1色)?の(創界神ネクサス|スピリット|ネクサス)$/))) return w({colors: [[m[1], !!m[2]]], kinds: kinds(m[3])});
+  if ((m = x.match(new RegExp(`^系統：${NM}を持つ自分(?:の(?:([赤紫緑白黄青])の)?${KD}?)?$`)))) { o = {fams: mhNames(m[1])}; if (m[2]) o.colors = [[m[2], false]]; if (m[3]) o.kinds = kinds(m[3]); return w(o); }
+  if ((m = x.match(new RegExp(`^系統：${NM}を持つ自分の${NM}$`)))) return w({fams: mhNames(m[1]), nameHas: mhNames(m[2])});
+  if ((m = x.match(/^系統：「([^」]+)」と「([^」]+)」を持つ自分(?:の(スピリット|ネクサス))?$/))) { o = {famAllT5: [m[1], m[2]]}; if (m[3]) o.kinds = kinds(m[3]); return w(o); }
+  if ((m = x.match(/^系統：「([^」]+)」\/「([^」]+)」と「([^」]+)」を持つ自分の(スピリット)$/))) return {anyN19: [{famAllT5: [m[1], m[3]], kinds: ["spirit"]}, {famAllT5: [m[2], m[3]], kinds: ["spirit"]}]};
+  if ((m = x.match(new RegExp(`^自分の([赤紫緑白黄青])の${NM}$`)))) return w({colors: [[m[1], false]], nameHas: mhNames(m[2])});
+  if ((m = x.match(new RegExp(`^カード名に${NM}を含む自分の([赤紫緑白黄青])の${KD}$`)))) return w({nameHas: mhNames(m[1]), colors: [[m[2], false]], kinds: kinds(m[3])});
+  if (/^自分の創界神ネクサス$/.test(x)) return w({kinds: ["god"]});
+  if (/^自分$/.test(x)) return w({});
+  if ((m = x.match(/^系統：「([^」]+)」を持つ自分のスピリット\/自分の([赤紫緑白黄青])のネクサス$/))) return {anyN19: [{fams: [m[1]], kinds: ["spirit"]}, {colors: [[m[2], false]], kinds: ["nexus"]}]};
+  return null;
+}
+function mhCond(c) {
+  let m; c = c.replace(/^、|、$/g, ""); if (!c) return null;
+  if ((m = c.match(/^煌臨元を含む自分の([赤紫緑白黄青])の契約スピリットがいる$/))) return {t: "inclN14W1", f: {contract: true, kindIs: "spirit", color: m[1]}, zones: ["field", "kou"]};
+  if ((m = c.match(/^(.+?)で、(.+)$/)) || (m = c.match(/^(.+?がある)[、で](.+)$/))) { const a = mhCond(/(?:以上|以下)$/.test(m[1]) ? m[1] : m[1]), b = mhCond(m[2]); return a && b ? {t: "and", a, b} : null; }
+  if ((m = c.match(/^(自分|相手|お互い)のアタックステップ$/))) return {t: "step_attack", who: MH_WHO[m[1]]};
+  if (/^アタックステップ$/.test(c)) return {t: "step_attack", who: "both"};
+  if ((m = c.match(/^(魂状態\/煌臨元|魂状態|煌臨元)を含む自分の(.+?)が(?:ある|いる)$/))) {
+    const zones = m[1] === "魂状態" ? ["field", "soul"] : m[1] === "煌臨元" ? ["field", "kou"] : ["field", "kou", "soul"], d = m[2]; let k;
+    if (/^フラッグネクサス$/.test(d)) return {t: "inclN14W1", f: {flagN19: true}, zones};
+    if (/^契約スピリット$/.test(d)) return {t: "inclN14W1", f: {contract: true, kindIs: "spirit"}, zones};
+    if ((k = d.match(/^(?:契約スピリットの|スピリットの|創界神ネクサスの)?((?:「[^」]+」\/?)+)$/))) return {t: "inclN14W1", f: Object.assign(mhAnyName(k[1]), /^契約スピリット/.test(d) ? {contract: true} : {}), zones};
+    return null; }
+  if ((m = c.match(/^魂状態を含む系統：((?:「[^」]+」\/?)+)を持つ自分の創界神ネクサスがある$/))) return {t: "inclN14W1", f: {fam: mhNames(m[1]), god: true}, zones: ["field", "soul"]};
+  if ((m = c.match(/^魂状態を含む効果名に「([^」]+)」を含む効果を持つ自分のスピリットがいる$/))) return {t: "inclN14W1", f: {textRe: `【[^】]*${m[1]}`, kindIs: "spirit"}, zones: ["field", "soul"]};
+  if ((m = c.match(/^自分の(?:創界神ネクサスの|契約創界神ネクサスの)?((?:「[^」]+」\/?)+)が(?:ある|いる)$/))) return {t: "inclN14W1", f: mhAnyName(m[1]), zones: ["field"]};
+  if ((m = c.match(/^自分の([赤紫緑白黄青](?:\/[赤紫緑白黄青])*)の「([^」]+)」がある$/))) return {t: "inclN14W1", f: {nameHas: m[2], anyOf: m[1].split("/").map(x => ({color: x}))}, zones: ["field"]};
+  if ((m = c.match(/^自分の\[([^\]]+)\]と\[([^\]]+)\]がいる$/))) return {t: "and", a: {t: "inclN14W1", f: {names: [m[1]]}, zones: ["field"]}, b: {t: "inclN14W1", f: {names: [m[2]]}, zones: ["field"]}};
+  if ((m = c.match(/^自分の\[([^\]]+)\]がいる$/))) return {t: "inclN14W1", f: {names: [m[1]]}, zones: ["field"]};
+  if ((m = c.match(/^カード名に「([^」]+)」を含む自分のスピリットがバトルしている$/))) return {t: "or", a: {t: "count", type: "spirit", f: {nameHas: m[1], battle: "アタック"}, min: 1}, b: {t: "count", type: "spirit", f: {nameHas: m[1], battle: "ブロック"}, min: 1}};
+  if ((m = c.match(/^自分のトラッシュに(?:バースト|バースト効果を持つ)カードがある$/))) return {t: "count", who: "me", zone: "trash", type: null, f: {hasBurst: true}, min: 1};
+  if ((m = c.match(/^自分のトラッシュに系統：「([^」]+)」を持つカードが(\d+)枚以上ある$/))) return {t: "trashFam13", fam: m[1], min: +m[2]};
+  if (/^自分のスピリットが0体で自分のトラッシュにスピリットカードが0枚の?$/.test(c)) return {t: "and", a: {t: "not", c: {t: "count", who: "me", type: "spirit", f: {}, min: 1}}, b: {t: "not", c: {t: "count", who: "me", zone: "trash", type: "spirit", f: {}, min: 1}}};
+  if ((m = c.match(/^自分の((?:「[^」]+」\/?)+)がアタックしている$/))) return {t: "count", type: "spirit", f: Object.assign(mhAnyName(m[1]), {battle: "アタック"}), min: 1};
+  if ((m = c.match(/^カード名に((?:「[^」]+」\/?)+)を含む自分のスピリットがいる$/))) return {t: "count", type: "spirit", f: mhAnyName(m[1]), min: 1};
+  if (/^重疲労状態の自分か相手の⟦両⟧スピリットがいる$/.test(c)) return {t: "or", a: {t: "count", who: "me", type: "spirit", f: {spu: true, state: "heavy"}, min: 1}, b: {t: "count", who: "op", type: "spirit", f: {spu: true, state: "heavy"}, min: 1}};
+  if ((m = c.match(/^自分のネクサスが「([^」]+)」だけの$/))) return {t: "onlyNexusN19", name: m[1]};
+  if ((m = c.match(/^トラッシュ\/煌臨元を含む自分の「([^」]+)」が(\d+)つ以上ある$/))) return {t: "inclN14W1", f: {nameHas: m[1]}, zones: ["field", "kou", "trash"], min: +m[2]};
+  if (/^自分のシンボルが6色ある$/.test(c)) return {t: "sixSymN19"};
+  if (/^自分のミラージュをセットしていない$/.test(c)) return {t: "noMirageN19"};
+  if ((m = c.match(/^このターン、自分の「([^」]+)」が《契約煌臨》している$/))) return {t: "ckDoneN19", name: m[1]};
+  if ((m = c.match(/^ブレイヴ2つ以上と合体している自分の「([^」]+)」がいる$/))) return {t: "brave2N19", name: m[1]};
+  return parseCond(c);
+}
+// 出来事。返り値は {ev, pre?}
+function mhEvent(c) {
+  let m; const pre = [];
+  for (;;) { if ((m = c.match(/^(自分|相手|お互い)のアタックステップに、?/))) { pre.push({t: "step_attack", who: MH_WHO[m[1]]}); c = c.slice(m[0].length); } else if ((m = c.match(/^(自分|相手)のターンに、?/))) { pre.push({t: "turn_of", who: MH_WHO[m[1]]}); c = c.slice(m[0].length); } else break; }
+  const W = ev => ev && {ev, pre};
+  const F = (s, o) => { const f = mhDesc(s); return f && W(Object.assign({f}, o)); };
+  if (/^相手がマジックカードを使用した$/.test(c)) return W({ev: "magic", subj: "opp"});
+  if (/^相手の効果でスピリットが召喚された$/.test(c)) return W({ev: "summoned", subj: "anyF", f: {spu: false}, fxByN19: "op"});
+  if (/^相手がバースト効果以外で(?:コスト|1コスト)(?:を支払わずに|も支払わずに)(⟦両⟧)?スピリット(\/ブレイヴ)?を召喚した$/.test(c)) return W({ev: "summoned", ev2: "brave_summoned", subj: "opp", f: Object.assign({freeNoBurstW5: true}, /⟦両⟧/.test(c) ? {spu: true} : {}, /ブレイヴ/.test(c) ? {} : {noBraveN19: true})});
+  if ((m = c.match(/^(.*?)相手の(⟦両⟧)?スピリットが召喚された$/))) { const f = mhDesc(m[1]); return f && W({ev: "summoned", subj: "op", f: Object.assign(m[2] ? {spu: true} : {}, f)}); }
+  if (/^相手がトラッシュからスピリットを召喚した$/.test(c)) return W({ev: "summoned", subj: "opp", fromTrash13: true});
+  if ((m = c.match(/^相手が効果名に「([^」]+)」を含む効果を発揮した$/))) return null;
+  if ((m = c.match(/^(.+?)(スピリット)?(?:を|が)召喚(?:された)?\/《煌臨》した$/))) return F(m[1], {ev: "summoned", ev2: "kourin", subj: "mine"});
+  if ((m = c.match(/^(.+?)(?:スピリット)?が《(F?契約煌臨)》した$/))) return F(m[1], {ev: m[2] === "契約煌臨" ? "contractKourinN14W1" : "fKourinN18W1", subj: "mine"});
+  if ((m = c.match(/^(.+?)が《顕現》した$/))) return F(m[1], {ev: "summoned", subj: "mine", kengenN19: true});
+  if ((m = c.match(/^自分の(.*?)転醒前スピリットが転醒した$/))) return F(m[1] || "", {ev: "tenkaied", subj: "mine"});
+  if (/^自分か相手の⟦両⟧スピリットが重疲労した$/.test(c)) return W({ev: "heavied", subj: "anyF", f: {spu: true}});
+  if (/^自分のミラージュをセットした$/.test(c)) return W({ev: "mirage_set13", subj: "me"});
+  if (/^相手の創界神ネクサスのコアがボイドに置かれた$/.test(c)) return W({ev: "god_core_void", subj: "opp"});
+  if ((m = c.match(/^自分の手札にある(.+)カードが破棄された$/))) return F(m[1], {ev: "hand_discarded", subj: "mine"});
+  if (/^相手のネクサスが配置された$/.test(c)) return W({ev: "placed", subj: "opp"});
+  if ((m = c.match(/^(.*?)自分の(.*?)ネクサスが配置された$/))) return F(m[1] + m[2], {ev: "placed", subj: "mine"});
+  if ((m = c.match(/^自分のトラッシュから([赤紫緑白黄青])1色のスピリットが召喚された$/))) return W({ev: "summoned", subj: "mine", f: {color: m[1], nColors: 1}, fromTrash13: true});
+  if (/^自分のUトリガーがヒットした$/.test(c)) return W({ev: "utrig", subj: "uHitN19"});
+  if (/^相手の⟦両⟧スピリットが効果で疲労した$/.test(c)) return W({ev: "tapped", subj: "opp", f: {spu: true}, effect13: true});
+  if ((m = c.match(/^自分の(.*?)ネクサスが疲労した$/))) return F(m[1], {ev: "tapped", subj: "mine", f0: 1}) && W({ev: "tapped", subj: "mine", f: Object.assign(mhDesc(m[1]), {orNexus: true, kindIs: "nexus"})});
+  if ((m = c.match(/^(.+)の効果で相手の⟦両⟧スピリットが消滅した$/)) || (m = c.match(/^(自分)の効果で相手の⟦両⟧スピリットが消滅した$/))) { const s = mhSrc(m[1]); return s && W({ev: "vanished", subj: "opp", fxByN19: "me", srcFxN19: s, f: {spu: true}}); }
+  if ((m = c.match(/^(.+)の効果で相手の⟦両⟧スピリットを破壊した$/))) { const s = mhSrc(m[1]); return s && W({ev: "destroyed_any", subj: "opp", fxByN19: "me", srcFxN19: s, f: {spu: true}}); }
+  if ((m = c.match(/^(.+)の効果で相手のデッキ(?:を破棄した|から(?:コスト(\d+)以下の)?カードが(?:トラッシュに置かれた|破棄された))$/))) { const s = mhSrc(m[1]); return s && W(Object.assign({ev: "milled", subj: "opp", fxByN19: "me", srcFxN19: s}, m[2] ? {cardsFN19: {costMax: +m[2]}} : {})); }
+  if ((m = c.match(/^(.*?)自分の(.*?)(スピリット|ブレイヴ\/ネクサス)が相手(によって|の効果で)フィールドを離れた$/))) return F(m[1] + m[2], {ev: "left_any_w6", subj: "mine", [m[4] === "によって" ? "byOpAny" : "byOp"]: true});
+  if (/^相手の『召喚時』効果が発揮した$/.test(c)) return W({ev: "summon_trig_done", subj: "opp"});
+  if ((m = c.match(/^(.*?)自分のスピリットが自分か相手の効果で破壊された$/))) return F(m[1], {ev: "destroyed_any", subj: "mine", how: "効果で"});
+  if (/^相手によって自分のスピリットが消滅\/破壊された$/.test(c)) return W({ev: "destroyed_any", ev2: "vanished", subj: "mine", f: {}, byOpAny: true});
+  if ((m = c.match(/^自分の((?:「[^」]+」\/?)+)がアタック\/ブロックした$/))) return F(m[1], {ev: "attack", ev2: "block_ev", subj: "mine"});
+  const e = parseEvent(c); if (e) return W(e);
+  if ((m = c.match(/^(.*?)自分の(.+?)が召喚された$/))) return F(m[1] + m[2], {ev: "summoned", subj: "mine"});
+  return null;
+}
+const MH_GOD = (col, may) => (may ? [{op: "may", what: "自分の創界神ネクサス1つにコア+1する", skip: 2}] : []).concat({op: "sel", who: "me", type: "nexus", n: 1, upto: false, chooser: "me", f: Object.assign({god: true}, col ? {color: col[0]} : {}, col && col[1] ? {nColors: 1} : {})}, {op: "addcore", from: "void", n: 1, to: "sel"});
+// 加えた／置かれたあとの文
+function mhTail(t) {
+  let m; t = t.replace(/^(?:そうした(?:時|とき)|この効果でトラッシュから手札に加えた(?:時|とき))、/, "").replace(/。$/, ""); if (!t) return [];
+  if ((m = t.match(/^自分の(?:([赤紫緑白黄青])(1色)?の)?創界神ネクサス(?:1つ)?にコア\+1(する|できる)$/))) return MH_GOD(m[1] && [m[1], m[2]], m[3] === "できる");
+  if ((m = t.match(/^ボイドからコア1個を自分の(?:([赤紫緑白黄青])(1色)?の)?創界神ネクサスに置く$/))) return MH_GOD(m[1] && [m[1], m[2]]);
+  if ((m = t.match(/^自分の創界神ネクサスの「([^」]+)」1つにコア\+1する$/)) || (m = t.match(/^ボイドからコア1個を自分のカード名：「([^」]+)」に置く$/))) { const s = MH_GOD(); s[0].f.nameHas = m[1]; return s; }
+  if ((m = t.match(/^(〔ターンに1回：同名〕)?自分のトークンの「([^」]+)」1(?:つ|体)を出せる$/))) { const s = [{op: "may", what: `「${m[2]}」1つを出す`}, {op: "token", name: m[2], n: 1}]; return m[1] ? [{op: "if", c: {t: "nmFreeN19", key: "tk"}, skip: 3}, s[0], {op: "nmUseN19", key: "tk"}, s[1]] : s; }
+  if (/^このとき、すでにセットされていた自分のミラージュは手札に戻す$/.test(t)) return [];
+  return body(t + "。");
+}
+// 支払いの文（「〜ことで▷」の前）→ 手順（may から ifdid まで）
+function mhPay(t) {
+  let m;
+  if ((m = t.match(/^自分の「([^」]+)」(\d+)つを破壊する$/))) return [{op: "if", c: {t: "inclN14W1", f: {nameHas: m[1]}, zones: ["field"], min: +m[2]}, end: true}, {op: "may", what: t}, {op: "sel", who: "me", type: "any", n: +m[2], upto: false, chooser: "me", f: {nameHas: m[1]}}, {op: "act", what: "destroy", tgt: "sel"}, {op: "ifdid"}];
+  if ((m = t.match(/^自分の創界神ネクサスの「([^」]+)」のコア(\d+)個をボイドに置く$/))) return [{op: "sel", who: "me", type: "nexus", n: 1, upto: false, chooser: "me", f: {god: true, nameHas: m[1], coresMin: +m[2]}}, {op: "ifdid"}, {op: "may", what: t}, {op: "rmcore", tgt: "sel", n: +m[2], to: "void", keepSoul: false}, {op: "ifdid"}];
+  if (/^自分のトラッシュのコアすべて（最低1個以上）をリザーブに置く$/.test(t)) t = t.replace("）を", "）を自分の");
+  if (/^自分のトラッシュのソウルコア以外のコア1個をボイドに置く$/.test(t)) return [{op: "may", what: t}, {op: "addcore", from: "trash", n: 1, to: "reserve", keepSoul: true}, {op: "ifdid"}, {op: "reserveVoidN19", n: 1}];
+  const b = body(t + "ことで▷1枚ドローする。"); if (!b || b[b.length - 1].op !== "draw") return null; return b.slice(0, -1);
+}
+// 型に入らない言い回し（1枚〜数枚ずつ）
+const MH_SELF = {end: [{op: "selSrc"}, {op: "act", what: "bounce", tgt: "sel"}], noMill: {op: "turnRule", r: {k: "noMill", who: "me"}, text: "このターン中、自分のデッキは破棄されない"}};
+const MH_NEG = (u, f) => {  // 相手がマジックを使用した時、このカードのコストを支払って破棄して無効にする
+  const m = u.match(/^手札にあるこのカードは、(.+?)相手が(?:マジックカード|手札のカードのフラッシュ効果)を使用した時、(?:(.+?)があれば、)?その効果発揮前に、このカードのコストを支払って破棄することで▷ただちにその効果を無効に(?:する|し、そのカードを相手の手元に置く)$/); if (!m) return null;
+  let c = null; const a = m[1];
+  if (/^自分のアタックステップに$/.test(a)) c = {t: "step_attack", who: "me"};
+  else if (/【装弾】\/【早撃】を持つ自分のスピリットがアタックしている/.test(a)) c = {t: "count", type: "spirit", f: {textRe: "【[^】]*(?:装弾|早撃)", battle: "アタック"}, min: 1};
+  else if (/系統：「閃光」を持つ自分のスピリットがアタックしている/.test(a)) c = {t: "count", type: "spirit", f: {fam: ["閃光"], battle: "アタック"}, min: 1};
+  if (!c) return null;
+  if (m[2]) c = {t: "and", a: c, b: {t: "and", a: {t: "inclN14W1", f: {anyOf: [{nameHas: "ハサウェイ"}, {nameHas: "ケネス"}]}, zones: ["field"]}, b: {t: "nxMirNameN19", name: "ギギ"}}};
+  return {c, temoto: /手元に置く$/.test(u)};
+};
+const MH_HADOU = {  // 【覇導】の■（転醒までの手順。BSC47-RVTX の同名カードと同じ形）
+  "相手のネクサス1つを破壊し": () => [{op: "sel", who: "op", type: "nexus", n: 1, upto: true, chooser: "me", f: {godOk: true}}, {op: "act", what: "destroy", tgt: "sel", noTrigCostMaxN19: 3}],
+  "相手の⟦両⟧スピリット1体のコア3個をリザーブ": () => [N17OP(1), {op: "rmcore", tgt: "sel", n: 3, to: "reserve", keepSoul: false}, {op: "n17IfGone"}],
+  "相手の⟦両⟧スピリット2体を重疲労させ": () => [N17OP(2), N68A("heavy")],
+  "相手の⟦両⟧スピリット1体を手札に戻し": () => [N17OP(1), N68A("bounce")],
+  "自分のライフが7以下なら": () => [{op: "n17LifeUp", max: 7}],
+  "相手のデッキを上から5枚破棄し": () => [{op: "n17MillGod", n: 5, any: true}],
+};
+function mhSpecial(u, f, {ST, FL, EV}) {
+  let m; const back = MH_SELF.end, W = (ev, steps, zone = "トラッシュ") => EV(zone, {ev}, steps);
+  if (/^〔重複不可〕|^〔ターンに1回：同名〕/.test(u)) u = u.replace(/^〔[^〕]*〕/, "");
+  { const g = MH_NEG(u, f); if (g) return [ST("hand", [FL("handNegN19", g)])]; }
+  if ((m = u.match(/^手札にあるこのカードは、(.+?)時、コストを支払わずに次の効果を使用できる。【覇導】はターンに1回しか使えない。■(.+)$/))) {
+    const k = Object.keys(MH_HADOU).find(x => m[2].startsWith(x)), e = mhEvent(m[1]) || (/^相手の⟦両⟧スピリットがアタックした$/.test(m[1]) ? {ev: {ev: "attack", subj: "op", f: {spu: true}}} : null); if (!k || !e) return null;
+    return [N17HADOU(e.ev, MH_HADOU[k](), {cntMax: 5, cost: 2})]; }
+  // デッキから破棄されたこのカード
+  if (/^このマジックカードは、相手のUトリガー\/「デッキ破棄効果」によって自分のデッキからトラッシュに置かれた時、手札に戻る。さらに、このターン中、自分のデッキは破棄されない$/.test(u)) return [W({ev: "milled_self", subj: "self", byOp: true}, back.concat(MH_SELF.noMill)), W({ev: "utrig", subj: "selfMilled"}, back.concat(MH_SELF.noMill))];
+  if (/^このマジックカードが相手の「デッキ破棄効果」で破棄されるとき、このターン中、自分のデッキは破棄されない。このマジックカードは、トラッシュに置くかわりに、手札に加える$/.test(u)) return [W({ev: "milled_self", subj: "self", byOp: true}, back.concat(MH_SELF.noMill))];
+  if (/^相手の「デッキ破棄効果」で破棄されるこのマジックカードは、トラッシュに置かれる前に、コストを支払わずにフラッシュ効果を発揮できる$/.test(u)) return [W({ev: "milled_self", subj: "self", byOp: true}, [{op: "may", what: "このマジックのフラッシュ効果を発揮する"}, {op: "selSrc"}, {op: "usemagic", timing: "flash", pay: false}])];
+  if (/^このマジックカードは、デッキから破棄された時、相手のスピリット1体を手札に戻し、このマジックカードを手札に加えることができる$/.test(u)) return [W({ev: "milled_self", subj: "self"}, [{op: "may", what: "相手のスピリット1体を手札に戻し、このカードを手札に加える"}, {op: "sel", who: "op", type: "spirit", n: 1, upto: false, chooser: "me", f: {}}, {op: "act", what: "bounce", tgt: "sel"}, ...back])];
+  if (/^相手の効果でデッキから破棄\/除外されるこのカードは、.*自分のフィールドに置く$/.test(u)) return [W({ev: "milled_self", subj: "self", byOp: true}, [{op: "selSrc"}, {op: "stayFromSelN15B65"}])];
+  // 創界神ネクサス1つを指定して、そのコアを払って手札へ
+  if ((m = u.match(/^(.+?)(?:([赤紫緑白黄青])の)?(?:系統：「([^」]+)」を持つ)?創界神自分のネクサス1つを指定する。それのコア(\d)個をボイドに置くことで▷手札に(?:戻る|加える)$/))) {
+    const n = +m[4], g = Object.assign({god: true, coresMin: n}, m[2] ? {color: m[2]} : {}, m[3] ? {fam: [m[3]]} : {}), st = [{op: "sel", who: "me", type: "nexus", n: 1, upto: false, chooser: "me", f: g}, {op: "ifdid"}, {op: "may", what: `コア${n}個をボイドに置いて、このカードを手札に戻す`}, {op: "rmcore", tgt: "sel", n, to: "void", keepSoul: false}, {op: "ifdid"}, ...back];
+    if (/エンドステップ/.test(m[1])) return [W({ev: "end_step", subj: "me"}, st)]; if (/自分の創界神ネクサスの《神託》でトラッシュに置かれた/.test(m[1])) return [W({ev: "milled_own", subj: "self", oracleOnly: true, srcSpec: {kinds: ["god"]}}, st)]; return null; }
+  if (/^自分のトラッシュにあるこのマジックカードを『自分のエンドステップ』に手札に戻すことで▷自分の手札にあるブレイヴカード1枚をオープンして手元に置く$/.test(u)) { const b = [{op: "hsel", f: {notTemoto: true}, type: "brave", n: 1, upto: false}, {op: "handSelTemotoN19"}]; return [W({ev: "end_step", subj: "me"}, [{op: "may", what: "このカードを手札に戻して、手札のブレイヴカード1枚を手元に置く"}, ...back, {op: "ifdid"}, ...b])]; }
+  // 自分のライフが減るとき（手札から）
+  if (/^相手の効果で自分のライフが減るとき、手札にあるこのマジックカードを破棄することで▷自分のライフは1しか減らない。その後、コストを支払うことで▷このカードのフラッシュ効果を発揮する$/.test(u)) return [ST("hand", [FL("lifeSaveHandW1", {fxOnly: true, toN19: 1, whatN19: "ライフを1しか減らなくする", thenN19: [{op: "may", what: "コストを支払って、このカードのフラッシュ効果を発揮する"}, {op: "selSrc"}, {op: "usemagic", timing: "flash", pay: true}]})])];
+  if (/^手札にあるこのマジックカードは、自分のライフが1度に3以上減るとき、コストを支払わずに使用できる$/.test(u)) return [ST("hand", [FL("lifeSaveHandW1", {min: 3, toN19: 1, whatN19: "使用して、ライフを1しか減らなくする", thenN19: [{op: "selSrc"}, {op: "usemagic", timing: "flash", pay: false}]})])];
+  if (/^手札\/手元にあるこのカードは、相手の効果で自分のライフが減るとき、コストを支払わずにただちに使用できる$/.test(u)) return [ST("hand", [FL("lifeSaveHandW1", {fxOnly: true, notZeroN19: true, whatN19: "使用して、ライフが0にならないようにする", thenN19: [{op: "selSrc"}, {op: "usemagic", timing: "flash", pay: false}]})])];
+  if (/^手札にあるこのカードは、相手の効果で自分のライフが減るとき、破棄することで▷減るコアの数を-1個する$/.test(u)) return [ST("hand", [FL("lifeSaveHandW1", {fxOnly: true, minusN19: 1, whatN19: "減るコアを-1個する"})])];
+  if (/^手札にあるこのカードは、相手の効果で自分のライフが減るとき、破棄することで▷自分のライフは減らない/.test(u)) return [ST("hand", [FL("lifeSaveHandW1", Object.assign({fxOnly: true}, /綾波レイ/.test(u) ? {thenN19: [{op: "if", c: {t: "ayanamiN19", name: "綾波レイ"}, skip: 1}, {op: "addcore", from: "void", n: 1, to: "life"}]} : {}))])];
+  // 使用条件
+  if ((m = u.match(/^このカードは、(.+?)のときしか使えない$/))) { const c = mhCond(m[1]); return c && [ST("hand", [FL("useCondN14W4", {c})])]; }
+  if (/^このカードは、本来のコストを支払わなければ使えず、『自分のアタックステップ』でしか使えない$/.test(u)) return [ST("hand", [FL("noRedSelf13"), FL("useCondN14W4", {c: {t: "step_attack", who: "me"}})])];
+  if (/^このカードは、本来のコストを支払わなければ使えず、トラッシュにあるなら、このカード以外の効果を受けない$/.test(u)) return [ST("hand", [FL("noRedSelf13")]), ST("trash", [FL("trashImmune")])];
+  if (/^このカードは、自分のトラッシュに系統：「仮面」を持つカードが2枚以上あるか、自分の手札の系統：「仮面」を持つカード1枚を破棄しなければ、使用できない$/.test(u)) return [ST("hand", [FL("useCondN14W4", {c: {t: "or", a: {t: "trashFam13", fam: "仮面", min: 2}, b: {t: "handFamN19", fam: "仮面", min: 2}}}), FL("useHandPayN19", {c: {t: "not", c: {t: "trashFam13", fam: "仮面", min: 2}}, fam: "仮面"})])];
+  // 手札からの使用コストを、別の支払いで下げる
+  if ((m = u.match(/^手札にあるこのカードを使用するとき、(.+)ことで▷このカードをコスト(\d+)にする$/)) || (m = u.match(/^このカードのコストを支払うとき、自分のシンボルが6色あれば、(.+)ことで▷このカードをコスト(\d+)にする$/))) {
+    const t = m[1], n = +m[2], P = /「菌床」1つを破壊する/.test(t) ? {c: {t: "inclN14W1", f: {nameHas: "菌床"}, zones: ["field"]}, st: [{op: "sel", who: "me", type: "any", n: 1, upto: false, chooser: "me", f: {nameHas: "菌床"}}, {op: "act", what: "destroy", tgt: "sel"}]}
+      : /「CB」\/「連邦」を持つコスト5以上のカード3枚をデッキの下に戻す/.test(t) ? {c: {t: "count", who: "me", zone: "trash", type: null, f: {fam: ["CB", "連邦"], costMin: 5}, min: 3}, st: [{op: "tsel", f: {fam: ["CB", "連邦"], costMin: 5}, type: null, n: 3, upto: false}, {op: "act", what: "deck_bottom", tgt: "sel"}]}
+      : /「天魔王」を持つ自分の創界神ネクサス1つを疲労させる/.test(t) ? {c: {t: "and", a: {t: "sixSymN19"}, b: {t: "count", who: "me", type: "nexus", f: {god: true, fam: ["天魔王"], state: "up"}, min: 1}}, st: [{op: "sel", who: "me", type: "nexus", n: 1, upto: false, chooser: "me", f: {god: true, fam: ["天魔王"], state: "up"}}, {op: "act", what: "tap", tgt: "sel"}]} : null;
+    if (!P) return null; const c = {t: "and", a: P.c, b: {t: "canPayN19", n}};
+    return [{kind: "activated", zone: "hand", act: ["フラッシュ"], line: `${t}ことで、このカードをコスト${n}で使用する`, text: `${t}ことで、このカードをコスト${n}で使用する`, steps: [{op: "if", c, skip: P.st.length + 3}, ...P.st, {op: "ifdid"}, {op: "selSrc"}, {op: "usemagic", timing: "flash", pay: true, setN19: n}]}]; }
+  // 手札から破棄された時
+  if (/^手札にあるこのカードは、自分の青の効果で破棄された時、メイン\/フラッシュ効果を発揮できる$/.test(u)) return [W({ev: "hand_discarded", subj: "self", fxByN19: "me", srcFxN19: {colors: [["青", false]]}}, [{op: "may", what: "このカードの効果を発揮する"}, {op: "selSrc"}, {op: "choice", q: "どちらの効果を発揮する？", a: "メイン", b: "フラッシュ", skipA: 2}, {op: "usemagic", timing: "main", pay: false}, {op: "jump", n: 1}, {op: "usemagic", timing: "flash", pay: false}], "手札")];
+  if ((m = u.match(/^手札にあるこのカードは、(.+)の効果で破棄されるとき、トラッシュに置くかわりに、手元に置ける$/))) { const a = /WBS/.test(m[1]) ? {anyN19: [{nameHas: ["WBS"], kinds: ["spirit"]}, {names: ["創界神ラクシュミー"]}]} : /^自分の緑1色$/.test(m[1]) ? {colors: [["緑", true]]} : null; return a && [W({ev: "hand_discarded", subj: "self", fxByN19: "me", srcFxN19: a}, [{op: "may", what: "このカードを手元に置く"}, {op: "selfToTemotoW1"}], "手札")]; }
+  if ((m = u.match(/^手札にあるこのカードが、煌臨元を含む自分の「([^」]+)」の効果で手元に置かれた時、自分のカウント\+1し、1枚ドローする$/))) return [W({ev: "temotoPutN14W2", subj: "self", srcFxN19: {nameHas: [m[1]]}, fxByN19: "me"}, [{op: "cnt", d: 1, who: "me"}, {op: "draw", n: 1}], "手札")];
+  // トラッシュから
+  if (/^トラッシュにあるこのカードは、系統：「仮面」を持つ自分のスピリットがいるなら、フラッシュタイミングで使用できる。この効果発揮後、このカードをデッキの下に戻す/.test(u)) return [{kind: "activated", zone: "trash", act: ["フラッシュ"], steps: [{op: "if", c: {t: "count", who: "me", type: "spirit", f: {fam: ["仮面"]}, min: 1}, skip: 8}, {op: "selSrc"}, {op: "usemagic", timing: "flash", pay: true}, {op: "ifdid"}, {op: "if", c: {t: "count", type: "spirit", f: {nameHas: "ゴースト", battle: "アタック"}, min: 1}, skip: 3}, {op: "choice", q: "このカードをどうする？", a: "手札に戻す", b: "デッキの下に戻す", skipA: 2}, {op: "act", what: "bounce", tgt: "sel"}, {op: "jump", n: 1}, {op: "act", what: "deck_bottom", tgt: "sel"}]}];
+  if (/^トラッシュにあるこのカードは、自分のアタックステップに自分のミラージュをセットした時、自分の「契約神ケイオス」があれば、1コスト支払うことで▷このカードのメイン\/フラッシュ効果1つを発揮する。その効果発揮後、このカードをゲームから除外する$/.test(u)) return [Object.assign(EV("トラッシュ", {ev: {ev: "mirage_set13", subj: "me"}, pre: [{t: "step_attack", who: "me"}]}, [{op: "if", c: {t: "inclN14W1", f: {nameHas: "契約神ケイオス"}, zones: ["field"]}, end: true}, {op: "may", what: "1コスト支払って、このカードの効果を発揮する"}, {op: "nmUseN19", key: "chaos"}, {op: "pay", n: 1, pre: true}, {op: "ifdid"}, {op: "selSrc"}, {op: "choice", q: "どちらの効果を発揮する？", a: "メイン", b: "フラッシュ", skipA: 2}, {op: "usemagic", timing: "main", pay: false}, {op: "jump", n: 1}, {op: "usemagic", timing: "flash", pay: false}, {op: "exileSelfN19"}]))].map(a => (a.steps = [{op: "if", c: {t: "nmFreeN19", key: "chaos"}, skip: a.steps.length}].concat(a.steps), a));
+  if (/^トラッシュにあるこのカードは、お互いのアタックステップのフラッシュタイミングで、?ゲームから除外することで▷/.test(u)) { const N = /超星/.test(u)
+      ? [{op: "famWurmN19"}] : [{op: "tsel", f: {nameHas: "冥府", kindIs: "ultimate"}, type: null, n: 1, upto: false}, {op: "summon", tgt: "sel", how: "召喚"}];
+    const c0 = {t: "step_attack", who: "both"}, st = [{op: "exileSelfN19"}, {op: "ifdid"}, ...N];
+    return [{kind: "activated", zone: "trash", act: ["フラッシュ"], once: "name", steps: [{op: "if", c: /超星/.test(u) ? c0 : {t: "and", a: c0, b: {t: "count", who: "me", zone: "trash", type: null, f: {nameHas: "冥府", kindIs: "ultimate"}, min: 1}}, skip: st.length}, ...st]}]; }
+  if (/^トラッシュにあるこのカードは、系統：「閃光」を持つ自分のブレイヴ\/ネクサスが相手の効果でフィールドを離れるとき、手札に戻せる$/.test(u)) return [W({ev: "destroyed_any", ev2: "bounced", subj: "mine", fxByN19: "op", oneOfW4: true, f: {fam: ["閃光"], orNexus: true, anyOf: [{kindIs: "nexus"}, {kindIs: "brave"}]}}, [{op: "may", what: "このカードを手札に戻す"}, ...back])];  // 破壊・手札に戻ったときだけ（デッキに戻った・除外は見ていない）
+  // シンボルの色・名前
+  if ((m = u.match(/^このカードを使用するとき、(?:カード名に「([^」]+)」を含む自分のスピリット|自分のスピリットの((?:「[^」]+」\/?)+))すべてのシンボルは([赤紫緑白黄青](?:\/[赤紫緑白黄青])*)としても扱う$/))) return [ST("hand", [FL("symAsSelfSummonW3", {v: m[3].replace(/\//g, ""), f: m[1] ? {nameHas: m[1]} : mhAnyName(m[2])})])];
+  if (/^セットされていた自分のミラージュは手札に戻す$|^このカードはデッキに|^〔?このカードは「[^」]+」としても扱う$/.test(u)) return [];
+  return null;
+}
+// 1文 → 能力の並び（読めなければ null）
+function mhUnit(u0, f, abs) {
+  let u = u0.trim().replace(/。$/, ""), m, once = null, nd = false;
+  if (/この効果はターンに1回しか使えない/.test(u)) { once = "turn"; u = u.replace(/。?この効果はターンに1回しか使えない。?/, ""); }
+  if (/この効果は重複しない/.test(u)) { nd = true; u = u.replace(/。?この効果は重複しない。?/, ""); }
+  while ((m = u.match(/^(〔[^〕]*〕|【励起\d+】)/))) { if (/ターンに1回/.test(m[1])) once = "turn"; else if (/ゲームに1回/.test(m[1])) once = "game"; else if (/重複不可/.test(m[1])) nd = true; else if (/^〔/.test(m[1])) return null; u = u.slice(m[0].length); }
+  const COL = "(?:[赤紫緑白黄青]/?)+", ST = (zone, steps, o) => Object.assign({kind: "static", zone, steps}, o), FL = (k, o) => Object.assign({op: "flag", tgt: "self", k, dur: "static"}, o);
+  const flash = abs.some(a => a.kind === "magic" && (a.timing || []).includes("flash")), main = abs.some(a => a.kind === "magic" && (a.timing || []).includes("main"));
+  const lead = ({op}) => op === "sel" || op === "ifdid";
+  // 使った印は「する」と答えたところ（may の直後。無ければ先頭）に入れる
+  const fin = steps => { if (!once) return steps; const k = {key: "mh:" + u.slice(0, 40)}; if (once === "game") k.game = true; const i = steps.findIndex(t => t.op === "may" && !t.skip); let j = 0; while (steps[j] && steps[j].op === "if") j++; const st = insT1(steps, i < 0 ? j : i + 1, [Object.assign({op: "nmUseN19"}, k)]); return [{op: "if", c: Object.assign({t: "nmFreeN19"}, k), skip: st.length}].concat(st); };
+  const EV = (zone, e, steps, o) => { const st = steps.map(s => s.end ? Object.assign({}, s, {end: undefined}) : s); steps.forEach((s, i) => { if (s.end) st[i] = {op: "if", c: s.c, skip: steps.length - i - 1}; }); return Object.assign({kind: "event", zone: zone === "手札" ? "hand" : "trash", ev: Object.assign({}, e.ev, nd ? {oneOfW4: true} : {}), steps: fin(st)}, zone === "手札/トラッシュ" ? {zone: "hand", zones: ["hand", "trash"]} : {}, e.pre && e.pre.length ? {pre: e.pre.reduce((a, b) => ({t: "and", a, b}))} : {}, o); };
+  // --- 耐性 ---
+  if ((m = u.match(/^(?:フィールド\/)?トラッシュ(?:に|の)(?:ある)?この(?:マジック)?カードは、(一切の|相手の|お互いの|このカード以外の自分の)効果を受けない$/)) || (m = u.match(/^さらに、トラッシュにあるなら、(一切の)効果を受けない$/))) return m[1].startsWith("この") ? null : [ST("trash", [FL("trashImmune", m[1] === "相手の" ? {opOnly: true} : {})])];
+  if ((m = u.match(/^手札\/トラッシュにあるこのカードは、相手の効果を受けない$/))) return [ST("hand", [FL("handImmune")]), ST("trash", [FL("trashImmune", {opOnly: true})])];
+  if ((m = u.match(/^手札(?:\/手元)?にあるこのカードは、?(?:(.+?)(?:なら|の間|間)、)?相手の効果を受けない$/)) || (m = u.match(/^(.+?)(?:なら|間)、手札にあるこのカードは相手の効果を受けない$/))) { const c = m[1] ? mhCond(m[1]) : null; return m[1] && !c ? null : [ST("hand", [FL("handImmune", c ? {c} : {})])]; }
+  if ((m = u.match(/^(手札(?:\/手元)?にあるこのカードは、?)(?:(.+?)(?:なら|の間|間)、)?相手の効果を受けず、(.+)$/)) || (m = u.match(/^(.+?なら、)(手札にあるこのカードは)相手の効果を受けず、(.+)$/))) {
+    const rev = !/^手札/.test(m[1]), cs = rev ? m[1].replace(/なら、$/, "") : m[2], c = cs ? mhCond(cs) : null; const r = cs && !c ? null : mhUnit((rev ? m[2] + "、" : m[1]) + (cs ? cs + "なら、" : "") + m[3], f, abs); if (r) return [ST("hand", [FL("handImmune", c ? {c} : {})])].concat(r); }
+  // --- 使用したこのカードは、効果発揮後まで相手の効果を受けない／ほかは engine が文から見るもの ---
+  if (/^使用したこのカードは、/.test(u)) return [];
+  if (/^セットしているこの(?:カード|バースト)は/.test(u) && abs.some(a => a.zone === "burst")) return [];
+  if ((m = u.match(/^(.+?)なら、セットしているこのカードは相手の効果を受けない$/))) { const c = mhCond(m[1]); return c && [ST("burst", [FL("burstImmune", {c})])]; }
+  { const r = mhSpecial(u, f, {ST, FL, EV, fin}); if (r) return r; }
+  // --- コスト ---
+  { const CM = o => [ST("hand", [Object.assign({op: "costmod"}, once ? {once: true} : {}, o)])], H = "(?:手札(?:/手元)?(?:に|の)(?:ある)?この(?:マジック)?カード)";
+    const wr = (cs, o) => { const c = cs ? mhCond(cs.replace(/^お互いのアタックステップで(?:手札にある)?このカードを使用するとき、/, "")) : null; if (cs && !c) return null; return CM(Object.assign(c ? {c: /^お互いのアタックステップで/.test(cs) ? {t: "and", a: {t: "step_attack", who: "both"}, b: c} : c} : {}, o)); };
+    if ((m = u.match(/^(?:手札にある)?このカードを使用する(?:時|とき)、(.+?)1(?:体|つ|枚)につき、このカードのコストを-(\d+)する(?:（最大-(\d+)）)?$/))) {
+      let k, o = null; const d = +m[2], mx = m[3] ? +m[3] : null;
+      if ((k = m[1].match(/^自分の手元の(.+?)カード$/))) { const g = mhDesc(k[1]); o = g && Object.assign({perTemoto: g, d}, mx ? {maxT6: mx / d} : {}); }
+      else if ((k = m[1].match(/^自分のトラッシュにある(.+?)カード$/))) { const g = mhDesc(k[1]); o = g && Object.assign({perTrashW5: g, d}, mx ? {maxT6: mx / d} : {}); }
+      else if ((k = m[1].match(/^【([^】]+)】を持つ自分のスピリット$/))) o = Object.assign({per: {who: "me", type: "spirit", f: {textRe: `【[^】]*${k[1]}`}, per: 1}, d}, mx ? {max: mx} : {});
+      else if ((k = m[1].match(/^(.*?)自分の(ネクサス|スピリット)$/))) { const g = k[1] ? mhDesc(k[1]) : {}; o = g && Object.assign({per: {who: "me", type: k[2] === "ネクサス" ? "nexus" : "spirit", f: k[2] === "ネクサス" ? Object.assign({godOk: true}, g) : g, per: 1}, d}, mx ? {max: mx} : {}); }
+      if (o) return CM(o); }
+    if ((m = u.match(/^手札にあるこのカードは、自分のネクサスが「([^」]+)」だけの間、相手の効果を受けず、アタックステップなら、コスト(\d+)にする$/))) { const c = {t: "onlyNexusN19", name: m[1]}; return [ST("hand", [FL("handImmune", {c})])].concat(CM({c: {t: "and", a: c, b: {t: "step_attack", who: "both"}}, set: +m[2]})); }
+    if ((m = u.match(/^さらに、(.+?)なら、軽減シンボル◇を追加する$/))) { const c = mhCond(m[1]); return c && CM({c, addRedN19: ["◇"]}); }
+    if ((m = u.match(new RegExp(`^(?:《封印時》)?${H}(?:を|の)コスト(?:を)?(\\d+)(?:として扱う|にする)$`)))) return CM({set: +m[1], c: /^《封印時》/.test(u) ? {t: "sealed"} : null});
+    if ((m = u.match(new RegExp(`^相手のターンの間、このカードをコスト(\\d+)にする$`)))) return CM({set: +m[1], c: {t: "turn_of", who: "op"}});
+    if ((m = u.match(new RegExp(`^(.+?)(?:なら|間)、${H}(?:を|の)コスト(?:を)?(\\d+)(?:として扱う|にする)$`))) || (m = u.match(new RegExp(`^(.+?)(?:なら|間)、${H}は、コスト(\\d+)にする$`)))) return wr(m[1], {set: +m[2]});
+    if ((m = u.match(new RegExp(`^${H}は、(.+?)(?:なら|の間|間)、(?:(.+?)なら、)?コスト(\\d+)にする$`)))) return m[2] ? (() => { const a = mhCond(m[1]), b = mhCond(m[2]); return a && b && CM({c: {t: "and", a, b}, set: +m[3]}); })() : wr(m[1], {set: +m[3]});
+    if ((m = u.match(/^(?:手札にある)?(?:このカードを使用する(?:時|とき)|お互いのアタックステップでこのカードを使用する(?:時|とき)|このカードのコストを支払う(?:時|とき))、(.+?)(?:なら|いれば|あれば)、(?:このカードをコスト(\d+)([◇]*)に(?:する|できる)|軽減シンボルすべてを満たす)$/))) {
+      const cs = m[1] + (/いれば、[^、]*$/.test(u) ? "いる" : /あれば、[^、]*$/.test(u) ? "ある" : ""), pfx = /^お互い/.test(u) ? "お互いのアタックステップでこのカードを使用するとき、" : ""; return wr(pfx + cs, m[2] ? Object.assign({set: +m[2]}, m[3] ? {redWildN19: m[3].length} : {}) : {redAll: true}); }
+    if ((m = u.match(/^手札にあるこのカードを使用する(?:時|とき)、このターン、自分の「([^」]+)」が《契約煌臨》していれば、このカードをコスト(\d+)にする$/))) return CM({c: {t: "ckDoneN19", name: m[1]}, set: +m[2]});
+    if ((m = u.match(/^(.+?)(?:なら|間)、このマジックカードの軽減(?:シンボル)?すべてを満たしたものとして扱う$/)) || (m = u.match(/^(.+?)(?:なら|間)、このカードの軽減すべてを満たしたものとして扱う$/))) return wr(m[1], {redAll: true});
+    if ((m = u.match(/^自分の手元の【アクセル】を持つスピリットカード1枚につき、手札にあるこのマジックカードのコストを-(\d+)する$/))) return CM({perTemoto: {kindIs: "spirit", kw: "アクセル"}, d: +m[1]});
+    if ((m = u.match(/^手元にあるこのカードは、自分の手元のカード1枚につき、コストを-(\d+)する（最大-(\d+)）$/))) return CM({perTemoto: {}, d: +m[1], maxT6: +m[2] / +m[1], temotoOnlyT2: false});
+    if ((m = u.match(/^手札にあるこのカードを使用する(?:時|とき)、「アタック\/ブロックできない」効果を受けている相手の⟦両⟧スピリット1体につき、このカードのコストを-(\d+)する（最大-(\d+)）$/))) return CM({perNoAtkN19: +m[1], max: +m[2]});
+    if ((m = u.match(/^手札にあるこのカードを使用する(?:時|とき)、自分の「([^」]+)」すべてのコア1個につき、このカードのコストを-(\d+)する（最大-(\d+)）$/))) return CM({perCoreOfN19: m[1], d: +m[2], max: +m[3]});
+    if ((m = u.match(/^相手のバーストがないなら、自分の手札にあるこのマジックカードに軽減シンボル(青+)を与える$/))) return CM({c: {t: "burst_set", who: "op", none: true}, addRedN19: [...m[1]]});
+    if (/^このカードの軽減シンボルは/.test(u) || /^軽減シンボルを.+としても扱う$/.test(u)) return [];  // engine.js payCost0 が文から読む
+  }
+  u = u.replace(/^自分の((?:「[^」]+」\/?)+)の効果か、/, "自分の$1か、");
+  // --- オープンされたこのカードは、フィールドに置ける／コストで手札に加える
+  if ((m = u.match(/^(.+)の効果でデッキからオープンされたこのカードは、(自分のフィールドに置ける|手元に置ける|2コスト支払うことで▷?手札に加える)$/)) || (m = u.match(/^(デッキ)からオープンされたこのカードは、(自分の手札1枚を破棄することで▷手札に加える)$/))) {
+    const a = m[1] === "デッキ" ? {} : mhSrc(m[1]); if (!a) return null; if (/手元/.test(m[2])) return [ST("deck", [FL("onOpened", {act: "temotoW1", srcSpec: a})])];
+    const T = /フィールド/.test(m[2]) ? {what: "このカードを自分のフィールドに置く", steps: [{op: "openToHandN19"}, {op: "selSrc"}, {op: "stayFromSelN15B65"}]} : /2コスト/.test(m[2]) ? {what: "2コスト支払って手札に加える", steps: [{op: "pay", n: 2, pre: true}, {op: "ifdid"}, {op: "openToHandN19"}]} : {what: "手札1枚を破棄して手札に加える", steps: [{op: "hsel", f: {}, type: null, n: 1, upto: false}, {op: "act", what: "discard", tgt: "sel", pre: true}, {op: "ifdid"}, {op: "openToHandN19"}]};
+    return [ST("deck", [FL("onOpened", {act: "askN19", srcSpec: a, what: T.what, stepsN19: T.steps})])]; }
+  if ((m = u.match(/^自分の【共鳴】\/【共鳴砲】でオープンされたこのカードは、手札に加えられる$/))) return [ST("deck", [FL("onOpened", {act: "hand", srcSpec: {kwT3: "共鳴"}})])];
+  // --- 〜の効果でオープンされた／トラッシュに置かれたこのカードは ---
+  if ((m = u.match(/^(?:(.+)の(効果|《神託》)で、?)?(手札\/)?デッキから、?(オープンされたか、)?(?:(?:(.+)の(効果|《神託》)で)?トラッシュに置かれた|オープンされた)このカードは、?(?:(.+?)なら、)?(手札に加えられる|(?:コストを支払わずに)?セットできる)(?:。(.*))?$/))
+    || (m = u.match(/^(.+)の(効果|《神託》)で()()()()トラッシュに置かれたこのカードは、?()(手札に加えられる)(?:。(.*))?$/)) || (m = u.match(/^(.+)の(効果|《神託》)でデッキからオープンされたか、()()(.+)の(効果|《神託》)でトラッシュに置かれたこのカードは、?()(手札に加えられる|セットできる)(?:。(.*))?$/))) {
+    const tr = /トラッシュに置かれたこのカードは/.test(u), op = /オープンされた/.test(u.split("このカードは")[0]), a = m[1] ? mhSrc(m[1]) : {}, b = m[5] ? mhSrc(m[5]) : a, kb = m[5] ? m[6] : m[2]; if (!a || !b) return null;
+    const c = m[7] ? mhCond(m[7]) : null; if (m[7] && !c) return null; const tail = m[9] ? mhTail(m[9]) : []; if (!tail) return null;
+    const set = /セット/.test(m[8]), burst = set && /［バースト/.test(f.effect || ""), out = [], openOnly = /この効果でトラッシュから/.test(m[9] || "");
+    if (op) { if (set) out.push(ST("deck", [FL("onOpened", {act: "setN19", kindN19: burst ? "burst" : "mirage", srcSpec: a})])); else out.push(ST("deck", [FL("onOpened", Object.assign({act: "hand", srcSpec: a}, c ? {c} : {}, tail.length && !openOnly ? {tailN19: tail} : {}))])); }
+    if (tr) { const bare = tail.length && tail[0].op === "sel" && !tail.some(t => t.op === "may");
+      out.push(EV("トラッシュ", {ev: Object.assign({ev: "milled_own", subj: "self", srcSpec: b}, kb === "《神託》" ? {oracleOnly: true} : {})}, (c ? [{op: "if", c, end: true}] : []).concat(set ? [{op: "may", what: "このカードをセットする"}, {op: "setCard13W1", from: "self", kind: burst ? "burst" : "mirage"}] : [{op: "may", what: "このカードを手札に加える"}, {op: "selSrc"}, {op: "act", what: "bounce", tgt: "sel"}], tail.length ? [{op: "ifdid"}].concat(tail) : []))); }
+    return out; }
+  if ((m = u.match(/^このカードが(、)?(.+)の(効果|《神託》)で(?:手札\/)?(?:デッキから)?トラッシュに置かれた(?:時|とき)、(.+)$/))) { const a = mhSrc(m[2]); if (!a) return null; let t = m[4], back = false; if (/、このカードは手札に加えられる$/.test(t)) { back = true; t = t.replace(/でき、このカードは手札に加えられる$/, "できる"); }
+    t = t.replace(/創界神ネクサスにコア合計\+2できる$/, "▲2"); const s = t.endsWith("▲2") ? [...MH_GOD(null, true), ...MH_GOD(null, true)] : mhTail(t); return s && [EV("トラッシュ", {ev: Object.assign({ev: "milled_own", subj: "self", srcSpec: a}, m[3] === "《神託》" ? {oracleOnly: true} : {})}, s.concat(back ? [{op: "may", what: "このカードを手札に加える"}, {op: "selSrc"}, {op: "act", what: "bounce", tgt: "sel"}] : []))]; }
+  // --- 手札/トラッシュにあるこのカードは、（時期・出来事・条件・支払い）、（結果） ---
+  { let zone, rest;
+    const CORE = "(?:自分の)?(手札/トラッシュ|手札/手元|手札|(?:フィールド/)?トラッシュ)(?:に|の)(?:ある)?(?:この(?:マジック)?カード(?:は、?|を)|(?:\\[[^\\]]+\\]|カード名：「[^」]+」)1枚は、)";
+    if ((m = u.match(new RegExp("^" + CORE + "(.+)$")))) { zone = m[1]; rest = m[2]; } else if ((m = u.match(new RegExp("^(.+?[、▷])" + CORE + "(.+)$")))) { zone = m[2]; rest = m[1] + m[3]; } else return null;
+    zone = zone.replace("フィールド/", "").replace("手札/手元", "手札");
+    let ev = null, evs = null, act = null; const pre = [], conds = [], pay = []; let k = 0;
+    const evAt = (who, o) => (who === "お互い" ? ["me", "opp"] : [who === "自分" ? "me" : "opp"]).map(subj => ({ev: Object.assign({subj}, o), pre: []}));
+    for (; k < 12; k++) {
+      if ((m = rest.match(/^『?(自分|相手|お互い)の(スタートステップ|メインステップ開始時|アタックステップ開始時)』?に?、?/))) { evs = evAt(m[1], {ev: "step_start", step: MH_EV[m[2]]}); rest = rest.slice(m[0].length); continue; }
+      if ((m = rest.match(/^『?(自分|相手|お互い)のエンドステップ』?に?、?/))) { evs = evAt(m[1], {ev: "end_step"}); rest = rest.slice(m[0].length); continue; }
+      if ((m = rest.match(/^(自分|相手)のアタックステップ終了時、?/))) { evs = evAt(m[1], {ev: "atkStepEndN19"}); rest = rest.slice(m[0].length); continue; }
+      if ((m = rest.match(/^(自分|相手)のメインステップ終了時に、?/))) { evs = evAt(m[1], {ev: "n18w4MainEnd"}); rest = rest.slice(m[0].length); continue; }
+      if ((m = rest.match(/^(?:(自分|相手|お互い)のアタックステップの)?フラッシュタイミングで、?/))) { act = true; if (m[1]) conds.push({t: "step_attack", who: MH_WHO[m[1]]}); rest = rest.slice(m[0].length); continue; }
+      if (!evs && (m = rest.match(/^((?:「[^」]*」|『[^』]*』|[^「『。▷])+?)(?:時|とき)(?:、|(?=使用)|(\d+)以下なら、)/))) { const pz = m[1].match(/^((?:「[^」]*」|『[^』]*』|[^「『。▷])+?)なら、(.+)$/); let es = m[1]; if (pz) { const c = mhCond(pz[1]); if (c) { pre.push(c); es = pz[2]; } } const e = mhEvent(es); if (!e) return null; if (m[2]) e.pre.push({t: "life_le", n: +m[2]}); evs = [e]; rest = rest.slice(m[0].length); continue; }
+      if ((m = rest.match(/^(自分|相手|お互い)のアタックステップに、/))) { conds.push({t: "step_attack", who: MH_WHO[m[1]]}); rest = rest.slice(m[0].length); continue; }
+      if ((m = rest.match(/^((?:「[^」]*」|[^「。▷])+?)(なら|いれば|あれば|の間|していなければ)、/))) { const c = mhCond(m[1] + (m[2] === "いれば" ? "いる" : m[2] === "あれば" ? "ある" : m[2] === "していなければ" ? "していない" : "")); if (!c) return null; conds.push(c); rest = rest.slice(m[0].length); continue; }
+      if ((m = rest.match(/^((?:「[^」]*」|[^「。▷])+?)ことで▷/))) { const t = m[1]; rest = rest.slice(m[0].length); if (/^ゲームから除外する$/.test(t)) return null; const p = mhPay(t); if (!p) return null; pay.push(...p); continue; }
+      rest = rest.replace(/^(?:その効果発揮後|かわりに)、/, ""); break;
+    }
+    const evs2 = (evs || []).map(e => ({ev: e.ev, pre: e.pre.concat(pre)})), cIf = conds.length ? [{op: "if", c: conds.reduce((a, b) => ({t: "and", a, b})), end: true}] : [];
+    const out = steps => { const L = evs2.map(e => EV(zone, e, cIf.concat(steps), {})); return L; };
+    const paid = pay.length > 0, back = [{op: "selSrc"}, {op: "act", what: "bounce", tgt: "sel"}];
+    if (/^手札に(?:戻る|戻す|戻せる|戻すことができる)$/.test(rest) && evs2.length) return out(paid ? pay.concat(back) : (/戻る$/.test(rest) ? [] : [{op: "may", what: "このカードを手札に戻す"}]).concat(back));
+    if (/^手札かデッキの上に戻る$/.test(rest) && evs2.length) return out(pay.concat([{op: "selSrc"}, {op: "choice", q: "どこに戻す？", a: "手札", b: "デッキの上", skipA: 2}, {op: "act", what: "bounce", tgt: "sel"}, {op: "jump", n: 1}, {op: "act", what: "deck_top", tgt: "sel"}]));
+    if ((m = rest.match(/^(?:(コストを支払わずに)|(\d+)コスト支払って|(コストを支払って))?(?:ただちに)?使用(できる|する)$/))) {
+      const tm = main && (!flash || (evs2[0] && evs2[0].ev.step === "main")) ? "main" : "flash", free = !!m[1] || !!m[2], use = (m[2] ? [{op: "pay", n: +m[2], pre: true}, {op: "ifdid"}] : []).concat([{op: "selSrc"}, {op: "usemagic", timing: tm, pay: !free}]);
+      if (evs2.length) return out((paid ? pay : [{op: "may", what: `このマジックを${m[1] ? "コストを支払わずに" : m[2] ? m[2] + "コスト支払って" : "コストを支払って"}使用する`}]).concat(use));
+      if (zone === "トラッシュ") return [{kind: "activated", zone: "trash", act: main && !act ? (flash ? ["メイン", "フラッシュ"] : ["メイン"]) : ["フラッシュ"], steps: fin(cIf.concat(pay, m[2] ? [{op: "pay", n: +m[2], pre: true}, {op: "ifdid"}] : [], [{op: "selSrc"}, {op: "usemagic", timing: "auto", pay: !free}]).map((s, i, L) => s.end ? {op: "if", c: s.c, skip: L.length - i - 1} : s))}];
+      if (zone === "手札" && conds.length) return [{kind: "activated", zone: "hand", act: ["フラッシュ"], steps: fin(cIf.concat(pay, m[2] ? [{op: "pay", n: +m[2], pre: true}, {op: "ifdid"}] : [], [{op: "selSrc"}, {op: "usemagic", timing: tm, pay: !free}]).map((s, i, L) => s.end ? {op: "if", c: s.c, skip: L.length - i - 1} : s))}];
+    }
+    if (/^コストを支払わずにセットできる$/.test(rest) && evs2.length) return out([{op: "may", what: "このカードをコストを支払わずにセットする"}, {op: "setCard13W1", from: "self", kind: "mirage"}]);
+    // 【ゼロカウンター】ほか：次の効果を使用できる。■〜。その後、Nコスト支払うことで▷このカードは手札に戻る
+    if ((m = rest.match(/^コストを支払わずに次の効果を(?:ただちに)?使用できる。■(.+)$/)) && evs2.length) {
+      let t = m[1], end = []; const b = t.match(/。(?:この効果発揮後|その後)、(?:(.+?)なら、)?(\d+)コスト支払うことで▷このカードは手札に戻る$/);
+      if (b) { t = t.slice(0, b.index); const c = b[1] ? mhCond(b[1]) : null; if (b[1] && !c) return null; end = (c ? [{op: "if", c, skip: 5}] : []).concat([{op: "may", what: `${b[2]}コスト支払って、このカードを手札に戻す`, skip: 4}, {op: "pay", n: +b[2], pre: true}, {op: "ifdid"}, ...back]); }
+      const s = /^ただちにこのステップを終了させる$/.test(t) ? [{op: "n17EndStep"}] : body(t + "。"); if (!s) return null;
+      return out([{op: "may", what: "【ゼロカウンター】：このカードの効果を使う"}, {op: "handToTrashN19"}].concat(s, end)); }
+    return null;
+  }
+}
+// 能力の「種類」：同じ種類の効果がもうあるなら足さない
+const mhKey = a => a.kind === "static" ? (a.steps || []).map(t => t.op === "costmod" ? "cost" : t.k).join() : `${a.kind}:${a.zone}`;
+function mhHave(abs, a) {
+  if (a.kind === "static") return abs.some(b => (b.steps || []).some(t => (a.steps || []).some(s => s.op === "costmod" ? t.op === "costmod" : t.k === s.k)));
+  if (a.kind === "activated") return abs.some(b => b.kind === "activated" && b.zone === a.zone);
+  return abs.some(b => b.kind === "event" && (b.zone === a.zone || (b.zones || []).includes(a.zone)) && b.ev && a.ev && [b.ev.ev, b.ev.ev2].some(x => x && (x === a.ev.ev || x === a.ev.ev2)) && (b.ev.step || "") === (a.ev.step || "") && !!b.ev.oracleOnly === !!a.ev.oracleOnly);
+}
+function mhUnits(line) {
+  let t = line.trim().replace(/^このカードは、?系統：[^。]*?を持つ。/, "").replace(/^このカードは、系統：[^。]*?を持ち、(?=軽減)/, "");
+  if (!t || /^■|^【タイプ|^フィールドに置かれて|^このカードは系統|^\[ミラージュ|^【セット中】|^（/.test(t)) return [];
+  if (/■/.test(t)) return [t];
+  const out = [];
+  for (const s of t.split(/(?<=。)/)) { if (out.length && /^(?:そうした|この効果|その後|その効果|それの|さらに、このターン|さらに、カード名に「綾波|このとき|このマジックカードは、トラッシュに置くかわりに|カード名に「ゴースト」|】)/.test(s)) out[out.length - 1] += s; else out.push(s); }
+  return out;
+}
+// ===== マジックカードのミラージュの【セット中】（2026-12-31）。文を読めるものは parseLine、読めないものは表 MIRH（カードごと。[文の目印, 能力]） =====
+const MIRH = (() => {
+  const T = {}, D = (nos, ...L) => { for (const no of [].concat(nos)) (T[no] = T[no] || []).push(...L); };
+  const F = (k, x = {}, c) => ({kind: "static", steps: (c ? [{op: "if", c, skip: 1}] : []).concat({op: "flag", tgt: "rule", who: "me", k, dur: "static", ...x})}), A = (k, f, x = {}, c) => F(k, {tgt: "all", f, ...x}, c);  // 決まり／〜すべて
+  const EV = (ev, steps, x = {}) => ({kind: "event", ev, steps, ...x}), T1 = {once: true}, TN = {once: "name"}, N = (...n) => n.length > 1 ? {anyOf: n.map(nameHas => ({nameHas}))} : {nameHas: n[0]};
+  const HAS = f => ({t: "count", who: "me", type: "spirit", f, min: 1}), CNT = n => ({t: "cnt", who: "me", n, cmp: "ge"}), IF = (c, ...S) => [{op: "if", c, skip: S.length}, ...S], ATK = f => ({t: "attacker_f", f}), INC = (n, zones = ["field", "kou", "soul"]) => ({t: "inclN14W1", f: {nameHas: n}, zones});
+  const OP = (f = {}, n = 1, upto = false, type = "spirit") => ({op: "sel", who: "op", type, n, upto, chooser: "me", f}), ME = (f = {}, upto = false, type = "spirit") => ({op: "sel", who: "me", type, n: 1, upto, chooser: "me", f}), ACT = what => ({op: "act", what, tgt: "sel"}), MAY = what => ({op: "may", what}), DRAW = [MAY("1枚ドローする"), {op: "draw", n: 1}];
+  const CORE = (from, n, to) => ({op: "addcore", from, n, to}), RM = (n, to) => ({op: "rmcore", tgt: "sel", n, to, keepSoul: false}), LIFE1 = {op: "life", n: 1, to: "reserve"}, OFF = {op: "mirageDiscard", colors: [..."赤紫緑白黄青"]}, DID = {op: "ifdid"}, STAY = v => ({v: {from: ["destroy", "vanish", "bounce", "deck"], via: "fx", byOpW4: true, state: "tapped", ...v}});
+  const PAYLIFE = STAY({onceSrcN16: true, cost: {k: "askPayT2", q: "ボイドからコア1個をライフに置いて、疲労状態で残す？", pay: [CORE("void", 1, "life")], can: []}});
+  const NOEND = c => F("noEndAttack", {who: "op"}, c), SUM = f => ({ev: "summoned", subj: "mine", f}), KOU = f => ({ev: "contractKourinN14W1", subj: "mine", f}), HAND = (f, n = 1, upto = true, type = null) => ({op: "hsel", f, type, n, upto});
+  const BP0 = d => [OP(), {op: "bp", tgt: "sel", d, dur: "turn"}, {op: "selBp0"}, ACT("destroy")];
+  D("BS56-074", [/ザ・デス/, EV({ev: "destroyed_any", ev2: "vanished", subj: "opsp", f: {}, srcF: {}, srcMine: true}, IF(HAS(N("ザ・デス")), LIFE1))]);
+  D("BS56-076", [/トラッシュに置く/, {steps: [CORE("void", 1, "trash"), ...IF(HAS(N("ザ・スター")), CORE("void", 1, "trash"))]}], [/お互いのライフは/, {kind: "static", steps: [...F("n15b67OneLife", {who: "both"}).steps, ...F("noLifeCore", {who: "both"}).steps]}, EV({ev: "attack", subj: "anyF", f: {spu: true, costMin: 7}}, [{op: "if", c: {t: "evOrigPaidN19"}, end: true}, OFF])]);
+  D("BS56-077", [/ジ・エンプレス/, EV(SUM({fam: ["来是"], colorIn: ["緑", "黄"]}), [MAY("1枚ドローする"), {op: "draw", n: 1}, ...IF(HAS(N("ジ・エンプレス")), {op: "draw", n: 1})], T1)], [/シンボルを0/, A("symSet", {attacking13: true, lv: 1}, {who: "both", v: []})]);
+  D("BS56-RV001", [/./, {kind: "static", steps: [{op: "count", what: "setCards13", per: 1}, {op: "flag", tgt: "rule", who: "me", k: "killBpPlus", v: 3000, mult: true, srcF: {fam: ["機竜", "神皇"]}, kindsW5: ["spirit"], dur: "static"}]}]);
+  D("BS56-RV002", [/./, F("mirLifeN19", {tgt: "self"})]);
+  D("BS56-RV003", [/./, EV(SUM({fam: ["占征", "刃虫"], costIn: [4, 6, 8], fromHand: true}), [MAY("デッキの上から2枚をオープンする"), {op: "open", n: 2}, {op: "pick", f: {fam: ["刃虫"]}, type: null, n: 1, upto: true, to: "sel"}, {op: "summon", tgt: "sel", how: "召喚", fullRed: true}, {op: "rest", to: "deck_bottom"}])]);
+  D("BS56-RV004", [/./, EV({ev: "bounced", subj: "opsp"}, [{op: "peekDiscard"}])]);
+  D("BS56-RV005", [/./, F("silenceNx", {who: "both", nxLv: 1})]);
+  D(["BS56-RV006", "BS57-083"], [/《神託》/, {kind: "static", steps: IF({t: "life_ge", n: 3}, ...F("noSummonTrig", {who: "any", f: {}}).steps, ...F("noOracle13", {who: "both", v: 3}).steps)}]);
+  D("BS57-074", [/ジ・エンペラー/, {kind: "static", steps: [...NOEND(ATK({fam: ["来是", "占征"]})).steps, ...A("lifePierceWhiteN14W1", N("ジ・エンペラー")).steps]}], [/起幻/, F("noDeckSummonN19", {who: "both", f: {fam: ["起幻"]}})]);
+  D("BS57-075", [/./, F("coreColorlessN14W2", {srcNames: ["バル・マスケ"], killN19: true})]);
+  D("BS57-076", [/./, EV({ev: "attack", subj: "mine", f: {fam: ["来是"]}}, [{op: "tsel", f: {fam: ["占征"], colorIn: ["紫", "青"]}, type: "spirit", n: 1, upto: true}, {op: "summon", tgt: "sel", how: "召喚", free: false}], T1)]);
+  D("BS57-077", [/刃虫/, F("summonTapped", {who: "both", f: {famNot: ["占征"], braveOk: true}}, HAS({fam: ["刃虫"]}))], [/増やせない/, {kind: "static", steps: [...F("noLifeCore", {who: "both"}).steps, ...A("coreFloorN", {fam: ["来是", "占征"], colorIn: ["緑", "黄"]}, {v: 4}, HAS(N("ザ・ジャスティス"))).steps]}]);
+  D("BS57-080", [/./, {steps: [{op: "open", n: 2, mayX: true, mayEndX: 5}, {op: "may", what: "このミラージュを手札に戻して、白のミラージュをセットする", skip: 4}, {op: "fieldToMirageHand13", colors: ["白"]}, {op: "pick", f: {textRe: "［ミラージュ", color: "白"}, type: null, n: 1, upto: true, to: "hand"}, {op: "setCard13W1", kind: "mirage", fromPicked: true}, {op: "rest", to: "deck_bottom"}]}]);
+  D(["BS57-081", "BS58-081"], [/天霊/, A("stayRule", {fam: ["天霊"]}, PAYLIFE)]);
+  D("BS57-084", [/来是/, {steps: [HAND({colorIn: ["紫", "青"], anyOf: [{fam: ["来是"]}, {textRe: "［ミラージュ|\\[ミラージュ"}]}, 1, true, "nexus"), {op: "summon", tgt: "sel", how: "配置", free: true}]}], [/ザ・ストレングス/, {kind: "static", steps: [{op: "flag", tgt: "self", k: "mirOffN19", dur: "static", name: "ザ・ストレングス"}]}]);
+  T["BS57-084"][0][1].steps[0].alsoTrash = true;
+  D("BS58-075", [/./, F("useRsvTaxK2", {who: "op", kinds: ["magic", "accel"], v: 1}, ATK({famAll: ["占征", "夜族"]}))]);
+  D("BS58-076", [/./, EV({ev: "attack", ev2: "block_ev", subj: "mine", f: {fam: ["来是", "占征"], colorIn: ["紫", "白"]}}, [OP({spu: true}, 1, true), RM(1, "reserve")])]);
+  D("BS58-077", [/./, EV({ev: "attack", subj: "mine", f: {fam: ["占征"], anyOf: [{fam: ["星竜"]}, {fam: ["剣獣"]}]}}, [{op: "flag", tgt: "evsel", k: "blockPair", v: 2, dur: "battle"}, {op: "flag", tgt: "evsel", k: "blockPairSame", dur: "battle"}])]);
+  D("BS58-078", [/回復できる/, {steps: [MAY("自分と相手のスピリットを1体ずつ回復させる"), ME({spu: true}), ACT("untap"), OP({spu: true}), ACT("untap")]}], [/ザ・ハイエロファント/, {steps: [{op: "choice", q: "どちらのトラッシュを除外する？", a: "相手", b: "自分", skipA: 3}, {op: "tsel", who: "op", f: {}, type: null, n: 5, upto: true}, {op: "act", what: "remove", tgt: "sel", fromTrash: true}, {op: "jump", n: 2}, {op: "tsel", f: {}, type: null, n: 5, upto: true}, {op: "act", what: "remove", tgt: "sel", fromTrash: true}, ...IF(HAS(N("ザ・ハイエロファント")), OP({spu: true}, 1, true), ACT("tap"))]}]);
+  D("BS58-080", [/ザ・チャリオット/, {steps: [{op: "if", c: HAS(N("ザ・チャリオット")), skip: 4}, {op: "choice", q: "どちらにする？", a: "相手のスピリット/ネクサス1つをデッキの下に戻す", b: "コスト4以下の相手のスピリット/ネクサス1つを手札に戻す", skipA: 3}, OP({}, 1, false, "both"), ACT("deck_bottom"), {op: "jump", n: 2}, OP({costMax: 4}, 1, false, "both"), ACT("bounce")]}], [/0にならない/, F("lifeFloorFxN19")]);
+  D("BS58-083", [/ザ・タワー/, {kind: "static", steps: [...F("millPlusW1", {v: 1}).steps, ...F("millPlusW1", {v: 1}, HAS(N("ザ・タワー"))).steps]}], [/最もコストの高い/, {steps: [{op: "may", what: "このミラージュを破棄して、最もコストの高い相手のスピリット1体を破壊する", both: true}, OFF, DID, {op: "sel", who: "op", type: "spirit", n: 1, upto: false, chooser: "me", f: {spu: true, costTopOp: true}}, ACT("destroy")]}]);
+  D("BS59-072", [/エンドステップ/, {steps: IF({t: "and", a: {t: "life_ge", who: "op", n: 2}, b: {t: "not", c: {t: "opSummonedN19"}}}, MAY("相手のライフのコア1個をリザーブに置く"), LIFE1)}]);
+  D("BS59-073", [/フィールドのコア1個/, {steps: [MAY("相手のコア1個をリザーブに置く"), OP({coresMin: 1}, 1, true, "both"), RM(1, "reserve")]}], [/ザ・ハーミット/, {steps: [{op: "sel", who: "op", type: "spirit", n: 1, upto: false, chooser: "op", f: {spu: true}}, {op: "if", c: HAS(N("ザ・ハーミット")), skip: 2}, {op: "rmcore", tgt: "sel", until: 1, to: "trash", keepSoul: false}, {op: "jump", n: 1}, {op: "rmcore", tgt: "sel", until: 1, to: "reserve", keepSoul: false}]}]);
+  D("BS60-090", [/./, F("heavyMuteN14W1", {who: "op"}, CNT(6))]);
+  D("BS60-098", [/オラクル/, {steps: [ME(N("オラクル")), {op: "flag", tgt: "sel", k: "armor", v: "赤紫緑白黄青", kinds: ["ultimate", "magic"], dur: "turn"}]}]);
+  D("BS60-CP01", [/./, {once: true, steps: [MAY("デッキの上から1枚を破棄する"), {op: "selfmill", n: 1}, ...IF({t: "milled_f", f: {color: "紫", nColors: 1, costMax: 4}}, OP(), RM(1, "reserve")), ...IF({t: "milled_f", f: {color: "紫", nColors: 1, costMin: 5}}, {op: "draw", n: 1})]}]);
+  D("BS60-CP02", [/./, EV({ev: "attack", ev2: "block_ev", subj: "op"}, [OP({costMax: 5}), ACT("tap")])]);
+  D("BS60-CP03", [/./, {steps: [{op: "mirExileN19"}, DID, ME({costMin: 7}), {op: "flag", tgt: "sel", k: "unblockable", dur: "battle"}]}]);
+  D("BS60-XX02", [/ザ・フール/, {kind: "static", steps: [...F("burstImmuneN19").steps, ...A("stayRule", N("ザ・フール"), STAY({askW6: "yn", askText: "疲労状態でフィールドに残す？", cost: {k: "none"}})).steps]}]);
+  D("BS61-067", [/ザ・マジシャン/, {steps: [...IF({t: "count", who: "me", type: "both", f: {fam: ["来是", "占征", "緋炎"], color: "赤"}, min: 1}, {op: "cnt", d: 1, who: "me"}), ME(N("ザ・マジシャン")), CORE("trash", 3, "sel")]}]);
+  D("BS61-073", [/金雲/, EV({ev: "magic", subj: "me", f: {fam: ["金雲"]}}, [{op: "may", what: "自分のカウント+1する", skip: 1}, {op: "cnt", d: 1, who: "me"}, ...IF({t: "and", a: HAS(N("ザ・ムーン")), b: {t: "uses_lt", key: "t1:moonN19", n: 1}}, {op: "afterMagicN19", steps: [HAND({}, 1, true, "magic"), DID, {op: "useMark", key: "t1:moonN19"}, {op: "usemagic", timing: "flash", pay: false}], text: "手札のマジックカード1枚のフラッシュ効果を使用できる"})])], [/BP-3000/, EV({ev: "count_up", subj: "me"}, [MAY("相手のスピリット1体をBP-3000する"), ...BP0(-3000)])]);
+  D("BS62-070", [/./, {steps: IF(INC("相棒翼竜テラード"), {op: "pay", n: 2, pre: true}, DID, OP({bpMax: 7000}), {op: "act", what: "destroy", tgt: "sel", coreTrashW10: {t: "cnt", who: "me", n: 0, cmp: "ge"}})}]);
+  D("BS62-072", [/ザ・テンパランス/, {once: "name", steps: [{op: "cnt", d: 1, who: "me"}, CORE("void", 1, "reserve"), ...IF(HAS(N("ザ・テンパランス")), CORE("void", 1, "trash"))]}]);
+  D("BS62-073", [/ザ・ハイプリエステス/, A("sym", N("ザ・ハイプリエステス"), {v: "白"})], [/手札が増えた/, EV({ev: "hand_added", subj: "oppByMeT4", srcCostMax: 99}, DRAW)]);
+  D("BS63-084", [/ザ・デビル/, {steps: [OP(), RM(1, "reserve"), ...IF(HAS(N("ザ・デビル")), RM(2, "reserve"))]}], [/血晶/, {once: true, steps: [MAY("デッキの上から1枚を破棄する"), {op: "selfmill", n: 1}, ...IF({t: "milled_f", f: {fam: ["血晶"]}}, OP({spu: true}), {op: "rmcore", tgt: "sel", until: 1, to: "reserve", keepSoul: false})]}]);
+  D("BS63-085", [/./, {once: "name", act: ["メイン"], steps: [OFF, DID, HAND({fam: ["碧雷"]}, 1, false), ACT("discard"), DID, {op: "draw", n: 1}, {op: "hand", who: "op", n: 1, to: "trash"}]}]);
+  D("BS63-088", [/バースト1つの内容/, {steps: [{op: "burstReveal", who: "op", kinds: ["magic"], hit: "trash", miss: "keep"}]}], [/縛鎖/, F("bindMineN19", {}, ATK({fam: ["蒼波"]}))]);
+  D("BS63-090", [/./, EV({ev: "battle_end", subj: "mine", f: {kouHasF: N("テラード", "オボロ", "ガタル", "ヴリック", "フェルマ", "ラオン")}}, [LIFE1])]);
+  D("BS63-CP11", [/./, EV({ev: "left_any_w6", subj: "mine", byOp: true, f: {color: "黄", nColors: 1, textRe: "(?:召喚|煌臨)[^』]*時』"}}, [{op: "goneFxN19", trigs: ["summon", "kourin"]}])]);
+  D("BS65-077", [/./, F("kourinCondAs", {f: {fam: ["空契約"], costMin: 6}, kf: {color: "赤", nColors: 1, costMin: 5}})]);
+  D("BS66-079", [/./, EV({ev: "summoned", subj: "mine", f: {viaDeckN16: true}, fxByN19: "me", srcFxN19: {fams: ["碧契約"], kinds: ["spirit"]}}, [OP({spu: true}, 1, true), ACT("heavy")])]);
+  D("BS67-079", [/./, NOEND(ATK({fam: ["審判"]}))]);
+  D("BS67-CP08", [/./, {steps: [{op: "gatherInclN14W1", f: {fam: ["誠巫"], kindIs: "spirit"}, zones: ["hand", "kou", "soul"], temotoN19: true, n: 1, to: "summon", pay: true, fixCost: 1}]}]);
+  D("BS69-085", [/./, {steps: [ME({god: true, color: "白", nColors: 1}, true, "nexus"), CORE("void", 1, "sel")]}]);
+  D("BS70-079", [/./, EV(SUM({fam: ["激覇"]}), [OP({}, 1, true, "nexus"), ACT("destroy")], T1)]);
+  D("BS71-077", [/./, {once: "name", steps: [{op: "may", what: "自分の手札すべてを破棄する", skip: 4}, {op: "discardAllN14W1", f: {fam: ["兵虫"]}}, {op: "if", c: {t: "ctxW2", k: "hitN14"}, skip: 2}, {op: "countOppN14W1", what: "handtemoto"}, {op: "draw", n: 1, mult: true}]}]);
+  D("BS71-078", [/./, {steps: [OFF, DID, OP({spu: true}), ACT("heavy")]}]);
+  D("BS72-075", [/./, {steps: [ME({god: true, ...N("契約神ルー")}, false, "nexus"), {op: "opTemotoColorsN19", per: 3}, {op: "addcore", from: "void", n: 1, to: "sel", mult: true}, ...IF({t: "selCoresGeN19", n: 3}, ...DRAW)]}]);
+  D("BS72-079", [/./, F("mirNegN19", {tgt: "self"})]);
+  D("BS75-080", [/./, EV({ev: "tapped", subj: "mine", f: N("白銀"), fxByN19: "me"}, IF({t: "and", a: CNT(5), b: {t: "soul_trash"}}, ME({fam: ["騎士契約"]}, true), DID, {op: "soulmove", to: "sel", from: "trash"}), TN)]);
+  D("BSC39-056", [/./, EV({ev: "drew", subj: "opp", byEffectN19: true}, [ME({fam: ["詩姫"]}, true, "both"), CORE("trash", 1, "sel")])]);
+  D("BSC40-059", [/./, A("n14w3Su", {}, {tgt: "self", v: {hostCostMinN19: 3, sameTeamN19: true, add: {fam: ["衣装"], nameHas: "白黒幻奏"}}})]);
+  D("BSC46-046", [/./, EV({ev: "summoned", ev2: "kourin", subj: "mine", f: N("フルール", "スピッツ・ドラコニー")}, [{op: "if", c: {t: "stepFreeN19"}, end: true}, MAY("1枚ドローする"), {op: "stepUseN19"}, {op: "draw", n: 1}])]);
+  D("BSC46-047", [/./, {steps: [{op: "gatherInclN14W1", f: {...N("フラム・サンドリア"), contract: true}, zones: ["hand", "kou", "soul"], n: 1, to: "summon", pay: false}, DID, {op: "cnt", d: 1, who: "me"}]}]);
+  D("CB20-030", [/./, F("changeColorlessN19", {f: N("キバ")})]);
+  D("CB20-031", [/./, EV({ev: "attack", subj: "mine"}, [{op: "open", n: 1, mayX: true}, DID, {op: "pick", f: N("エグゼイド", "ブレイブ", "スナイプ", "レーザー"), type: null, n: 1, upto: true, to: "sel"}, {op: "summon", tgt: "sel", how: "召喚", free: false, fixCost: 1}, {op: "rest", to: "trash"}])]);
+  D("CB25-072", [/./, A("stayRule", {...N("νガンダム"), braveNameN19: "アムロ"}, STAY({cost: {k: "askPayT2", q: "このミラージュと手札の「νガンダム」1枚を破棄して、疲労状態で残す？", pay: [HAND(N("νガンダム"), 1, false), ACT("discard"), DID, OFF], can: [{t: "handNameN19", name: "νガンダム"}]}}))]);
+  D("CB25-074", [/./, A("stayRule", {fam: ["鉄華団"], notBattleN19: true}, {v: {from: ["destroy", "vanish", "bounce", "deck"], byOpW4: true, state: "same", onceSrcN16: true, askW6: "yn", askText: "同じ状態で残す？（このターンのエンドステップに破壊し、このミラージュを破棄する）", cost: {k: "endKillN19"}}})]);
+  D("CB25-077", [/./, A("famAs", {}, {who: "op", v: "オーブ"})]);
+  D("CB25-078", [/./, EV({ev: "attack", subj: "mine", f: {fam: ["学園"]}}, [{op: "if", c: {t: "uses_lt", key: "t1:kettouN19", n: 1}, end: true}, OP({}, 1, true), DID, {op: "useMark", key: "t1:kettouN19"}, {op: "designate", atk: true}, {op: "turnTrig", ev: {ev: "destroyed_any", ev2: "vanished", subj: "opsp", f: {}, selUidN19: true}, text: "指定したスピリットを消滅/破壊した時、1枚ドローする", steps: [{op: "draw", n: 1}]}])]);
+  D("CB25-079", [/./, F("n14w5AsMagicUntap", {f: {fam: ["学園"]}, v: {cost: 3, reds: ["黄", "黄"], textN19: "このターン中、相手のスピリット1体をBP-5000でき、BP0になったとき破壊する（コスト3黄黄のマジックとして使用）", stepsN19: [MAY("相手のスピリット1体をBP-5000する"), ...BP0(-5000)]}})]);
+  D("CB27-023", [/./, {kind: "static", steps: [{op: "bpall", f: {color: "青", ...N("エクシア")}, d: 10000}]}]);
+  D("CB28-RV020", [/./, EV({ev: "hand_discarded", subj: "mine", f: {...N("ギドラ"), braveOk: true}, selfPaidN19: true}, [OP({god: true, costMax: 3}, 1, false, "nexus"), {op: "rmcore", tgt: "sel", until: 0, to: "void", keepSoul: false}])]);
+  D("CB28-RV021", [/./, EV({ev: "attack", subj: "op"}, [MAY("デッキの上から2枚をオープンする"), {op: "open", n: 2}, {op: "rest", to: "deck_bottom"}], TN)]);
+  D("CB28-RV022", [/./, EV({ev: "attack", ev2: "block_ev", subj: "mine", f: N("メカゴジラ", "3式機龍")}, [{op: "selev"}, CORE("void", 1, "sel")], T1)]);
+  D("CB29-076", [/./, F("shinikiOffR12", {who: "both", cost3N19: true})]);
+  D("CB29-077", [/./, EV({ev: "blocked", subj: "mine", f: {fam: ["学園"]}}, [{op: "selev"}, {op: "if", c: {t: "sel_f", f: {state: "tapped"}}, end: true}, MAY("そのスピリットを回復させて、バトルを終了する"), {op: "selev"}, ACT("untap"), DID, {op: "endbattle"}, {op: "fieldToMirageHand13", colors: [..."赤紫緑白黄青"]}])]);
+  D("CB29-078", [/./, {steps: [HAND({fam: ["学園"], notTemoto: true, anyOf: [{kindIs: "spirit"}, {kindIs: "magic"}]}), DID, {op: "handSelTemotoN19"}, DID, {op: "draw", n: 1, bottom: true}]}]);
+  D("CB29-080", [/./, F("redFillT2", {n: 1, colors: "赤紫緑白黄青", f: {fam: ["学園"], kindNotN19: "magic"}})]);
+  D("CB30-069", [/./, EV(KOU(N("アギト")), [{op: "if", c: CNT(6), end: true}, {op: "selev"}, {op: "if", c: {t: "sel_f", f: {unmarked: "t1:agitoN19", state: "tapped"}}, end: true}, MAY("そのスピリットを回復させる"), {op: "selev"}, {op: "mark", k: "t1:agitoN19"}, ACT("untap")])]);
+  D("CB30-072", [/./, A("unblockBy", {famAll: ["仮面", "遊精"]}, {by: {topBpN15C29: true}}, INC("DGP", ["field"]))]);
+  D("CB30-074", [/./, EV(KOU(N("ガッチャード")), [MAY("そのスピリットのブレイヴすべてを分離させる"), {op: "selev"}, {op: "selSave"}, {op: "braveSplit"}, DID, ...[0, 1, 2].flatMap(() => [HAND({...N("ケミー"), brave: true}), DID, {op: "summon", tgt: "sel", how: "召喚", fixCost: 1, free: false, fuse: "sel0"}])], TN)]);
+  D("CB31-023", [/./, NOEND(ATK({textRe: "クロックアップ"}))]);
+  D("CB31-024", [/./, EV({ev: "unblocked", subj: "op"}, [{op: "cnt", d: 1, who: "me"}, ...IF({t: "uses_lt", key: "t1:armsN19", n: 1}, {op: "handCostCountN14W1", f: N("アームズ")}, DID, {op: "useMark", key: "t1:armsN19"})])]);
+  D("CB31-025", [/./, {kind: "static", steps: [...F("redFillT2", {n: 1, colors: "黄", f: {famAll: ["仮面", "四道"], kindNotN19: "magic"}}).steps, ...F("changeRedN14W4", {f: {famAll: ["仮面", "四道"]}}).steps]}]);
+  D("CB33-073", [/./, EV({ev: "bpMinusN14W6", subj: "me", fxByN19: "me", srcFxN19: {fams: ["ペルソナ"]}}, DRAW, T1)]);
+  D("CB34-061", [/./, {steps: [ME({kourinnedN19: true, ...N("ファイズ", "オルフェノク")}), DID, HAND({}, 1, true), DID, ACT("discard"), DID, ME({kourinnedN19: true, ...N("ファイズ", "オルフェノク")}), CORE("trash", 3, "sel")]}]);
+  D("CB34-062", [/./, F("soulHenshinN19")]);
+  D("CB34-RV013", [/./, A("coreFloorNW2", {god: true, ...N("ゼロワン", "イズ", "アズ")}, {v: 3})]);
+  D("CBX01-021", [/./, A("sym", {fam: ["コンパス"], costMin: 8}, {v: "白"}, {t: "life_le", n: 1})]);
+  D("P21-06", [/./, {once: true, steps: [{op: "distinctTemotoN19", name: "ウルトラマン", n: 3}, DID, OP(), ACT("deck_bottom"), ...IF({t: "ctxW2", k: "blueN19"}, {op: "sel", who: "me", type: "spirit", all: true, chooser: "me", f: {color: "白"}}, {op: "flag", tgt: "sel", who: "me", k: "sym", dur: "turn", v: "白"})]}]);
+  D("P21-12", [/./, {kind: "static", steps: [{op: "count", what: "field", who: "me", type: "spirit", f: {}, per: 1}, {op: "bp", tgt: "all", who: "me", f: {attacking13: true, ...N("50th")}, d: 3000, mult: true, dur: "static"}, ...A("sym", {attacking13: true, bpMin: 30000, ...N("50th")}, {v: "赤"}).steps]}]);
+  D("P21-14", [/./, EV({ev: "attack", subj: "mine", f: {fam: ["来是", "占征"], symEq: 1}, firstN14W6: true}, [{op: "flag", tgt: "evsel", k: "unblockable", dur: "battle"}])]);
+  D("P23-05", [/./, {steps: IF({t: "life_le", n: 3}, MAY("ボイドからコア1個をライフに置いて、「エヴァンゲリオン」1体を回復させる"), CORE("void", 1, "life"), DID, ME({braveFam: ["パイロット"], ...N("エヴァンゲリオン")}), ACT("untap"))}]);
+  D("PB39-003", [/1枚ドロー/, EV({ev: "summoned", ev2: "kourin", subj: "mine", f: {fam: ["歌鳥"], colorIn: ["緑", "黄"]}}, DRAW, T1)], [/シンボルを0/, A("symSet", {attacking13: true, spu: true, famNot: ["歌鳥"], lvMinN19: true}, {who: "both", v: []})]);
+  D("PB42-010", [/./, EV(KOU(N("ガヴ")), [MAY("自分のカウント+1する"), {op: "cnt", d: 1, who: "me"}])]);
+  D("PC03-004", [/./, {steps: [OFF, DID, HAND({names: ["ウルトラマン"]}, 1, false, "spirit"), {op: "summon", tgt: "sel", how: "召喚", free: true}]}]);
+  D("PC08-005", [/./, F("fillRedW3", {v: 1, f: N("星宮いちご", "霧矢あおい", "紫吹 蘭")})]);
+  D("PC09-005", [/./, F("appealMirN19", {tgt: "self"})]);
+  D("SD59-006", [/./, {kind: "static", steps: IF({t: "myCoresLeN19", n: 11}, ...F("noMill", {who: "both"}).steps, ...F("lifeGuardF", {who: "both", f: {spu: true, costMin: 4}}).steps, ...F("lifeGuardFxN19", {who: "both", costMin: 4}).steps)}]);
+  D("SD59-007", [/./, EV(SUM({color: "紫", fromHand: true, ...N("騎士")}), [HAND({}, 1, true), DID, ACT("discard"), DID, {op: "draw", n: 1}])]);
+  return T;
+})();
+const MIR_LOST = [];  // 【セット中】で、読めなかった行 [no, 行]
+// 【タイプ：フィールド/華】のマジックの「■」の行（フィールドに置いてある間の効果）で、読めていなかったもの（2026-12-31）
+const STAYH = (() => {
+  const SELNX = (nm, x) => ({op: "sel", who: "me", type: "nexus", n: 1, upto: false, chooser: "me", f: Object.assign({god: true, nameHas: nm}, x)}), DID = {op: "ifdid"}, BRK = {op: "stayBreakN15B65"}, A = (steps, x) => Object.assign({kind: "activated", act: ["メイン", "フラッシュ"], steps}, x);
+  return {
+    "BS73-080": A([BRK, DID, {op: "gatherInclN14W1", f: {nameHas: "契約神モリガン"}, zones: ["trash", "soul"], n: 1, to: "summon"}]),
+    "BS74-084": A([SELNX("契約神モリガン"), DID, BRK, DID, {op: "n17ArtW1", host: "sel", free: true, ignoreOnce: true}], {once: "name", stepN15B65: "notMain"}),
+    "BSC44-015": A([SELNX("アプロディーテ", {coresMin: 1}), DID, {op: "rmcore", tgt: "sel", n: 1, to: "void"}, DID, {op: "sel", who: "op", type: "spirit", n: 1, upto: false, chooser: "me", f: {spu: true}}, {op: "bp", tgt: "sel", d: -5000, dur: "turn"}, {op: "selBp0"}, {op: "act", what: "destroy", tgt: "sel"}], {once: true, stepN15B65: "notMain"}),
+    "BSC44-RV009": {kind: "static", steps: [{op: "flag", tgt: "self", k: "stayLifeSaveN19", dur: "static"}]},
+  };
+})();
+function stayHead(f, abs, lines) {
+  const d = STAYH[f.no]; if (!d || abs.some(a => a.zone === "stay")) return;
+  const line = lines.find(x => /^■/.test(x)) || ""; abs.push(Object.assign({trig: null, act: null, once: false, lv: null, period: null, ev: null}, JSON.parse(JSON.stringify(d)), {id: "st1", zone: "stay", line, text: line}));
+}
+function mirageHead(f, abs, lines) {
+  if (abs.some(a => a.setOn)) return abs;
+  { const old = abs.filter(a => a.zone === "mirage"); if (old.length) { for (const a of old) { a.setOn = true; a.zone = null; } return abs; } }  // 前から手で定義してあるもの（BS75-085・PB46-006）
+  let i = 0; for (const l of lines) { if (!/^【セット中】/.test(l)) continue;
+    let b = null; try { b = parseLine(l, abs.length); } catch (e) { b = null; } b = b || {}; const hit = (MIRH[f.no] || []).find(x => x[0].test(l));
+    const L = hit ? hit.slice(1) : [{}]; for (const h of L) { const per = b.period || (/『((?:自分|相手|お互い)の(?:ターン|(?:アタック|メイン)ステップ))』/.exec(l) || [])[1] || null, act = b.act || (/【起動：/.test(l) ? [/フラッシュ/.test(l) && "フラッシュ", /メイン/.test(l.slice(0, 30)) && "メイン"].filter(Boolean) : null);
+      const x = Object.assign({trig: null, act: null, once: false}, b, {id: "ms" + ++i, line: l, text: l, lv: null, zone: null, setOn: true, period: per, act}, h.kind && h.kind !== b.kind ? {trig: null, ev: null, c: null} : {}, JSON.parse(JSON.stringify(h))); if (hit && x.once == null) x.once = false;
+      if (h.steps) (x.steps || []).forEach((t, i, S) => { if (t.end || (t.op === "may" && t.skip == null)) t.skip = S.length - i - 1; delete t.end; });
+      if (!(x.steps || []).length || !["static", "event", "trigger", "activated"].includes(x.kind)) { MIR_LOST.push([f.no, l]); if (!x.kind) x.kind = "other"; x.steps = null; } abs.push(x); } }
+  return abs;
+}
+function magicHead(f, abs) {
+  const L = MHEAD; MHEAD = []; if (!abs || !(f.category || "").includes("マジック")) return abs;
+  const base = abs.slice(), lines = [];
+  for (const l of L) { if (lines.length && /^■/.test(l.trim()) && /次の効果を(?:ただちに)?使用できる。$/.test(lines[lines.length - 1])) lines[lines.length - 1] += l.trim(); else lines.push(l.trim()); }
+  mirageHead(f, abs, lines); stayHead(f, abs, lines); let i = 0;
+  for (const l of lines) for (const u of mhUnits(l)) {
+    let r = null; try { r = mhUnit(u, f, abs); } catch (e) { r = null; }
+    if (!r) { MH_LOST.push([f.no, u, base.filter(a => a.zone && a.zone !== "burst").map(a => (a.ev ? a.ev.ev : (a.steps || []).map(t => t.k || t.op).slice(0, 2).join("+")) + "@" + a.zone).join(",")]); continue; }
+    const id0 = i; for (const a of r) { i++; if (mhHave(base, a)) continue; abs.push(Object.assign({id: "mh" + i, line: u, text: u, trig: null, lv: null, period: null, act: null, once: false}, a)); }
+  }
   return abs;
 }
 function openHandSrc(f, abs) {
@@ -17839,7 +18319,7 @@ for (const [i, ev] of ["attack"].entries()) N29("065", /4枚をオープンで�
 N29("065", /相手の効果でフィールドを離れるとき、手札に戻せる/, N15ST([N15RULE("me", "n15c29AsranHand")]));
 N29("066", /「マリュー」以外の系統：「オーブ」/, C29R([{op: "tsel", f: {anyOf: [{nameHas: "アークエンジェル"}, {fam: ["オーブ"], notName: "マリュー"}]}, type: null, n: 1, upto: true}, N15ACT("bounce")]));
 N29("067", /Lv1コストを0にする/, N15ST([N15F("all", "lv1Zero", {who: "me", f: {nameHas: "ガンドノード"}})]));
-N29("067", /【合体中】として扱い/, N15ST(["エアリアル", "ルブリス", "ガンドノード"].map(n => ({op: "bp", tgt: "all", who: "me", d: 5000, f: {nameHas: n}}))));
+N29("067", /【合体中】として扱い/, N15ST(["エアリアル", "ルブリス", "ガンドノード"].map(n => ({op: "bp", tgt: "all", who: "me", d: 5000, noStack13: "cb29067" + n, f: {nameHas: n}}))));
 N29("068", /コスト3以下の相手のネクサス/, C29R([...N15IF(C29INC("ガンダム", {color: "黄"}), {op: "sel", who: "op", type: "nexus", all: true, f: {costMax: 3}}, {op: "flag", tgt: "sel", k: "silence", dur: "opturn"})]));
 N29("068", /系統：「学園」を持つカード1枚を召喚\/配置できる/, N15E({ev: "life_lost", subj: "me"}, [{op: "hsel", f: {fam: ["学園"]}, type: null, n: 1, upto: true}, {op: "summon", tgt: "sel", how: "召喚"}]));
 N29("069", /好きなだけ手札に戻す/, C29R([N15MAY("自分のデッキを上から3枚破棄する", {skip: 5}), {op: "selfmill", n: 3}, {op: "tsel", f: {anyOf: [{nameHas: "ガンダム"}, {nameHas: "エリクト"}]}, type: null, n: 1, upto: true}, N15ACT("bounce"), {op: "tsel", f: {nameHas: "ガンドノード"}, type: null, n: 99, upto: true}, N15ACT("bounce")]));
@@ -21696,7 +22176,7 @@ N75("CX03", /魂状態のこのカードは配置できる/, N68NOP);  // 【復
 N75("CX03", /軽減シンボル黄を追加する/, N15ST([N15F("rule", "addRed", {who: "me", f: {fam: ["雷武"]}, v: "黄"})], {extra: [{kind: "event", trig: null, lv: [1, 2], ev: {ev: "summoned", subj: "me", f: {fam: ["雷武"]}}, once: "turn", steps: [{op: "n17w4CntCap", d: 2, max: 10}], line: "【雷武召喚時カウント+2】"}]}));
 N75("CX03", /アタック\/ブロックできない。$/, () => ({steps: [{op: "godPay", n: 3}, N68UP(1), ...N75LOCK]}));
 N75("CX04", /魂状態のこのカードは配置できる/, N68NOP);
-N75("CX04", /そのカード1枚をコストを支払わずにセットする/, N15E({ev: "hand_discarded", subj: "me", byMe: true, f: {fam: ["原初"], textRe: "［ミラージュ"}}, [N15MAY("このネクサスのコア1個をボイドに置いて、破棄されたカードをセットする", {skip: 7}), N68SELF, {op: "rmcore", tgt: "sel", n: 1, to: "void"}, {op: "ifdid"}, {op: "selev"}, {op: "setCard13W1", kind: "mirage"}, {op: "ifdid"}, ...N15ONCE("n75-cx04", "自分のカウント+2する", [N15CNT(2)])], {lv: [1, 2]}));
+N75("CX04", /そのカード1枚をコストを支払わずにセットする/, N15E({ev: "hand_discarded", subj: "me", byMe: true, cardF: {fam: ["原初"], textRe: "［ミラージュ"}, srcFamN14W6: "原初"}, [N15MAY("このネクサスのコア1個をボイドに置いて、破棄されたカードをセットする", {skip: 7}), N68SELF, {op: "rmcore", tgt: "sel", n: 1, to: "void"}, {op: "ifdid"}, {op: "selev"}, {op: "setCard13W1", kind: "mirage"}, {op: "ifdid"}, ...N15ONCE("n75-cx04", "自分のカウント+2する", [N15CNT(2)])], {lv: [1, 2]}));
 // CP（超顕現と顕現時など）
 const N75SUPER = (no, nx, cnt, period) => { N75(no, /《超顕現：/, () => ({kind: "kengen", manual: undefined, noImpl: false, period, nx, cnt, superN17W4: true, steps: []})); N75(no, /召喚コストすべてを支払ったものとして手札から召喚する/, N69NONE); };
 N75SUPER("CP01", "契約神ルー", 8, "自分のターン"); N75SUPER("CP02", "契約神ニュクス", 10, "自分のアタックステップ"); N75SUPER("CP03", "契約神ユム・カアシュ", 7, "自分のターン");
@@ -24096,5 +24576,5 @@ DW12("RPX26-02", /自分の手札の系統：「深淵」を持つスピリッ�
 
 for (const t of [FIX7C_EARLY, FIX7C_W1, FIX7C_W2, FIX7C_W3, FIX7C_W4, FIX7C_W5, FIX7C_W6, FIX7C_8W1, FIX7C_8W2, FIX7C_8W3, FIX7C_8W4, FIX7C_8W5, FIX7C_8W6, FIX7C_8D, FIX7C_9K, FIX7C_9K2, FIX7C_9W1, FIX7C_9W2, FIX7C_9W3, FIX7C_9W4, FIX7C_9W5, FIX7C_9W6, FIX7C_9W7, FIX7C_9W8, FIX7C_10W1, FIX7C_10W2, FIX7C_10W3, FIX7C_10W4, FIX7C_10R, FIX7C_9D, FIX7C_11W1, FIX7C_11W2, FIX7C_11W3, FIX7C_11W4, FIX7C_11W5, FIX7C_11W6, FIX7C_11R, FIX7C_12W1, FIX7C_12W2, FIX7C_12W3, FIX7C_12W4, FIX7C_12W5, FIX7C_12W6, FIX7C_12R, FIX7C_13W1, FIX7C_13W2, FIX7C_13W3, FIX7C_14W1, FIX7C_14W2, FIX7C_14W3, FIX7C_14W4, FIX7C_14W5, FIX7C_14W6, FIX7C_14R, FIX7C_15B64, FIX7C_15B66, FIX7C_15B65, FIX7C_15B67, FIX7C_15CB, FIX7C_15C30, FIX7C_15SD, FIX7C_15C29, FIX7C_16B68, FIX7C_16B69, FIX7C_16B70, FIX7C_16B71, FIX7C_16C43, FIX7C_16C44, FIX7C_16C45, FIX7C_16C46, FIX7C_16B31, FIX7C_16B32, FIX7C_16B33, FIX7C_16B34, FIX7C_16B39, FIX7C_17W1, FIX7C_17W2, FIX7C_17W3, FIX7C_17W4, FIX7C_17W5, FIX7C_17W6, FIX7C_17F, FIX7C_18W1, FIX7C_18W2, FIX7C_18W3, FIX7C_18W4, FIX7C_18W5, FIX7C_18W6, FIX7C_PRW1, FIX7C_PRW2, FIX7C_PRW3, FIX7C_PRW4, FIX7C_PRW5, FIX7C_PRW6, FIX7C_PRW7, FIX7C_PRW8, FIX7C_PRW9, FIX7C_PRW10, FIX7C_PRW11, FIX7C_PRW12]) for (const [no, v] of Object.entries(t)) FIX7C[no] = (FIX7C[no] || []).concat(v);
 function fix7c(no, abs) { const save = FIX[no]; FIX[no] = FIX7C[no]; try { return fixAbs(no, abs); } finally { if (save) FIX[no] = save; else delete FIX[no]; } }
-root.EffectParser = {parseFace, cutLate, sentence, parseDesc, parseEvent: c => parseEvent(c), parseCond: c => parseCond(c), normalize, isOldCard, isEra1, isEra2, isEra3, isEra4, isEra5, isEra6, isEra7, isEra7Open, isEraArcOpen, eraOfArc, ERA7_OPEN, eternalReady, isEternalFormat, faceReady, abReady, body, with6: fn => { SPLIT_ON = true; try { return fn(); } finally { SPLIT_ON = false; } }};
+root.EffectParser = {MH_LOST, MIR_LOST, parseFace, cutLate, sentence, parseDesc, parseEvent: c => parseEvent(c), parseCond: c => parseCond(c), normalize, isOldCard, isEra1, isEra2, isEra3, isEra4, isEra5, isEra6, isEra7, isEra7Open, isEraArcOpen, eraOfArc, ERA7_OPEN, eternalReady, isEternalFormat, faceReady, abReady, body, with6: fn => { SPLIT_ON = true; try { return fn(); } finally { SPLIT_ON = false; } }};
 })(typeof window !== "undefined" ? window : globalThis);
