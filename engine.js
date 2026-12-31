@@ -8707,9 +8707,10 @@ function runAuto0(st, w) {
         let at; try { at = cardAt(st, u); } catch (e) { continue; }
         const bf = face(at[2].no, at[2].side);
         if (!["hand", "trash"].includes(at[1]) || !bf.brave || (s.free && ruleFlags(st, p, "noFreeBrave").length)) { ctx.fuseHost[u] = ""; continue; }
-        const hosts = st.players[p].field.filter(x => { const fa = face(x.no, x.side); return !fa.brave && ["spirit", "ultimate"].includes(fa.kind) && !fuseBlock(st, p, x, bf); }).map(x => x.uid);
+        const abT = String((A.inline ? A.inline.text : (abilityOf(A.no, A.side, A.ab) || {}).text) || ""), godHost = !/直接合体/.test(abT) || /創界神ネクサス[^。]*に直接合体/.test(abT);  // 神話ブレイヴは創界神ネクサス（契約創界神も）にも直接合体できる。効果文が「〜スピリットに直接合体するように」と限るときだけ外す（2026-12-31 ユーザー報告）
+        const hosts = st.players[p].field.filter(x => { const fa = face(x.no, x.side); return !fa.brave && (["spirit", "ultimate"].includes(fa.kind) || (godHost && isGod(fa))) && !fuseBlock(st, p, x, bf); }).map(x => x.uid);
         if (!hosts.length) { ctx.fuseHost[u] = ""; continue; }
-        prompt(st, p, "choose", {reason: `${bf.name}：${s.how || "召喚"}する。直接合体するスピリットを選ぶ（選ばなければ、スピリット状態で召喚する）`, cands: hosts, n: 1, upto: true, goal: "help", what: "fusehost", sumU: u});
+        prompt(st, p, "choose", {reason: `${bf.name}：${s.how || "召喚"}する。直接合体する先を選ぶ（選ばなければ、スピリット状態で召喚する）`, cands: hosts, n: 1, upto: true, goal: "help", what: "fusehost", sumU: u});
         return "wait";
       }
     }

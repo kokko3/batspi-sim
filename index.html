@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.180</title>
+<title>バトスピシミュ v5.182</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -397,7 +397,7 @@ body.paying .prompt, body.paying #prompt { visibility:hidden; }
 #topLeft[hidden] { display:none; }
 #fastLbl { font-size:12px; color:#c9ced8; background:#2a2f3acc; border:1px solid #555c6a; border-radius:6px; padding:4px 8px; display:flex; gap:4px; align-items:center; cursor:pointer; }
 #fastLbl input { margin:0; }
-#resignBtn, #sndBtn, #logBtn { padding:4px 10px; font-size:12px; min-height:0; background:#2a2f3a; color:#c9ced8; border:1px solid #555c6a; border-radius:6px; opacity:.85; }
+#resignBtn, #sndBtn, #logBtn, #bugBtn { padding:4px 10px; font-size:12px; min-height:0; background:#2a2f3a; color:#c9ced8; border:1px solid #555c6a; border-radius:6px; opacity:.85; }
 #resignBtn:hover { opacity:1; border-color:#ff5a6a; color:#ffb0b8; }
 /* ソウルコアで払う（2026-12-07） */
 #payBar .pdSoul { font-size:12px; padding:3px 10px; margin:2px 0; }
@@ -416,7 +416,7 @@ body.paying .prompt, body.paying #prompt { visibility:hidden; }
 #oraLbl.off { color:#7d828c; border-color:#454a55; opacity:.6; cursor:not-allowed; }   /* 相手のターンは無効 */
 #topLeft { flex-wrap:wrap; max-width:320px; row-gap:4px; }   /* PC：オート神託は2段目（相手の手札にかぶらないように） */
 #topLeft > * { white-space:nowrap; }
-@media (max-width: 600px) { #topLeft { flex-wrap:nowrap; max-width:none; gap:4px; } #topLeft .md { display:none; } #fastLbl, #hypeLbl, #oraLbl { padding:4px 6px; } #resignBtn, #sndBtn, #logBtn { padding:4px 8px; } }   /* スマホは「モード」を省いて1段に */
+@media (max-width: 600px) { #topLeft { flex-wrap:nowrap; max-width:none; gap:4px; } #topLeft .md { display:none; } #fastLbl, #hypeLbl, #oraLbl { padding:4px 6px; } #resignBtn, #sndBtn, #logBtn, #bugBtn { padding:4px 8px; } }   /* スマホは「モード」を省いて1段に */
 .hyFlash { position:fixed; inset:0; z-index:59; pointer-events:none; mix-blend-mode:screen; }
 .hySpark { position:fixed; border-radius:50%; z-index:62; pointer-events:none; }
 .hyPillar { position:fixed; z-index:56; pointer-events:none; transform-origin:center bottom; --c:#bfe8ff;
@@ -687,6 +687,12 @@ html.tenOn { overflow:hidden; } html.tenOn body { overflow:clip; }
 .tenStar { position:absolute; background:radial-gradient(circle, #fff 0 12%, transparent 30%), radial-gradient(ellipse 50% 5% at 50% 50%, #fff, transparent), radial-gradient(ellipse 5% 50% at 50% 50%, #fff, transparent); opacity:0; }
 /* 【強化】の光（build/charge.js。2026-12-31） */
 .fxCharge { position:absolute; inset:0; width:100%; height:100%; }
+/* バグ報告（bug.js・2026-12-31） */
+@media (max-width: 600px) { #topLeft { gap:3px; } #topLeft > button, #topLeft > label { padding:4px 5px !important; font-size:11px; } #topLeft input { margin:0; width:13px; height:13px; } }
+@media (max-width: 379px) { #topLeft { flex-wrap:wrap; } }
+#bugDlg h3 { margin:0 0 8px; } #bugDlg textarea { width:100%; box-sizing:border-box; font-size:16px; min-height:0; height:auto; }
+#bugDlg .btns { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; } #bugDlg .bugno { font-size:22px; letter-spacing:.05em; user-select:all; }
+#bugDlg .buglist { margin-top:12px; } #bugDlg .bugrow { border-top:1px solid var(--line); padding:8px 0; }
 #netBadge{position:fixed;right:8px;bottom:8px;z-index:50;font-size:12px;padding:3px 8px;border-radius:10px;background:#244;color:#cfe;pointer-events:none}
 #netBadge.ng{background:#622;color:#fdd}
 .btnlike{display:inline-block;padding:4px 10px;border:1px solid #888;border-radius:6px;cursor:pointer;background:#2a2f3a;color:#eee}
@@ -1499,11 +1505,12 @@ function resignBtn() {
   if (!b) {
     if (!on) return;
     b = document.createElement("div"); b.id = "topLeft";
-    b.innerHTML = `<button id="resignBtn">投了</button><button id="sndBtn" title="効果音・BGM">音</button><button id="logBtn" title="ログ（直近60行）">ログ</button><label id="fastLbl"><input type="checkbox" id="fastChk"> <span>高速<span class="md">モード</span></span></label><label id="hypeLbl" class="fastLbl"><input type="checkbox" id="hypeChk"> <span>高演出<span class="md">モード</span></span></label><label id="oraLbl" class="fastLbl" title="自分のターンに、自分の《神託》《真・神託》《解封》をいちばん先に自動で処理する（相手のターンは無効）"><input type="checkbox" id="oraChk"> <span>オート神託<span class="md">モード</span></span></label>`;
+    b.innerHTML = `<button id="resignBtn">投了</button><button id="sndBtn" title="効果音・BGM">音</button><button id="logBtn" title="ログ（直近60行）">ログ</button><button id="bugBtn" title="いまの盤面ごとバグを報告する"><span class="md">バグ</span>報告</button><label id="fastLbl"><input type="checkbox" id="fastChk"> <span>高速<span class="md">モード</span></span></label><label id="hypeLbl" class="fastLbl"><input type="checkbox" id="hypeChk"> <span>高演出<span class="md">モード</span></span></label><label id="oraLbl" class="fastLbl" title="自分のターンに、自分の《神託》《真・神託》《解封》をいちばん先に自動で処理する（相手のターンは無効）"><input type="checkbox" id="oraChk"> <span>オート神託<span class="md">モード</span></span></label>`;
     document.body.appendChild(b);
     $("#resignBtn").onclick = () => resignAsk();
     $("#sndBtn").onclick = () => soundDialog();
     $("#logBtn").onclick = () => openLogSheet();
+    $("#bugBtn").onclick = () => bugForm();
     $("#fastChk").checked = fastMode();
     $("#fastChk").onchange = e => { try { localStorage.setItem("bsFast", e.target.checked ? "1" : "0"); } catch (x) {} };
     $("#oraChk").onchange = e => { ORA.mem = e.target.checked; try { localStorage.setItem("bsAutoOra", e.target.checked ? "1" : "0"); } catch (x) {} autoOraTick(); };
@@ -4814,9 +4821,9 @@ function renderPrompt() {
     h = `<div class="what">あなたの番：${PROMPT_JA[pr.kind]}${pr.reason ? "<br>「" + esc(pr.reason) + "」" : ""}</div><div class="btns">`;
     if (pr.kind === "order") h += `<button class="main" onclick="act({type:'order',choice:'first'})">先攻</button><button onclick="act({type:'order',choice:'second'})">後攻</button>`;
     if (pr.kind === "mulligan") h += `<button onclick="act({type:'mulligan',redraw:true})">引き直す</button><button class="main" onclick="act({type:'mulligan',redraw:false})">このまま</button>`;
-    if (pr.kind === "main") h += `<button onclick="coreMoveDialog()">コア移動</button><button onclick="effectStart()">効果を使う</button>${(V.earlyActs || []).map(x => `<button onclick="act({type:'${x.type}',card:'${x.uid}'${x.ability != null ? `,ability:${typeof x.ability === "number" ? x.ability : "'" + x.ability + "'"}` : ""}})">${esc(x.name)}：${x.label}</button>`).join("")}<button class="main" onclick="act({type:'end_step'})">${V.step === "main2" ? "ターン終了" : "メインステップ終了"}</button>`;
-    if (pr.kind === "attack") h += `<button onclick="effectStart()">効果を使う</button><button class="main" onclick="act({type:'end_step'})">アタックステップ終了</button>`;
-    if (pr.kind === "flash") h += `<button onclick="effectStart()">効果を使う</button>${(V.earlyActs || []).map(x => `<button onclick="act({type:'${x.type}',card:'${x.uid}'${x.ability != null ? `,ability:${typeof x.ability === "number" ? x.ability : "'" + x.ability + "'"}` : ""}})">${esc(x.name)}：${x.label}</button>`).join("")}<button class="main" onclick="act({type:'pass'})">パス</button>`;
+    if (pr.kind === "main") h += `<button onclick="coreMoveDialog()">コア移動</button>${(V.earlyActs || []).map(x => `<button onclick="act({type:'${x.type}',card:'${x.uid}'${x.ability != null ? `,ability:${typeof x.ability === "number" ? x.ability : "'" + x.ability + "'"}` : ""}})">${esc(x.name)}：${x.label}</button>`).join("")}<button class="main" onclick="act({type:'end_step'})">${V.step === "main2" ? "ターン終了" : "メインステップ終了"}</button>`;
+    if (pr.kind === "attack") h += `<button class="main" onclick="act({type:'end_step'})">アタックステップ終了</button>`;
+    if (pr.kind === "flash") h += `${(V.earlyActs || []).map(x => `<button onclick="act({type:'${x.type}',card:'${x.uid}'${x.ability != null ? `,ability:${typeof x.ability === "number" ? x.ability : "'" + x.ability + "'"}` : ""}})">${esc(x.name)}：${x.label}</button>`).join("")}<button class="main" onclick="act({type:'pass'})">パス</button>`;
     if (pr.kind === "block") h += `<button class="main" onclick="act({type:'no_block'})">ブロックしない</button>`;
     if (pr.kind === "window") h += opButtons();
     if (pr.kind === "choose") h += chooseHtml(pr);
@@ -4827,7 +4834,7 @@ function renderPrompt() {
 }
 function hint(k) {
   return {main:"手札をつかんで Field に落とすと召喚・配置・使用、右上の枠に落とすとバースト／ミラージュのセット（手札を押しても同じ）。コアもつかんで行き先へ落とす",
-    attack:"アタックするスピリットを押す", flash:"[フラッシュ]のマジックは手札から。フィールドの効果は「効果を使う」",
+    attack:"アタックするスピリットを押す", flash:"[フラッシュ]のマジックは手札から。フィールドの効果はカードを押して使う",
     block:"ブロックするスピリットを押す", choose:"効果の対象を選んで決定", window:"カードを押して操作。コアはつかんで行き先（相手側・ボイドも可）へ落とす。終わったら「完了」"}[k] || "";
 }
 function opButtons() {
@@ -4877,7 +4884,7 @@ let dragSrc = null, dragHand = null, dragPeek = null, dragBrv = false, dragBrvUi
 // ・スピリット状態のブレイヴを自分のスピリットへ落とす：合体。合体できないときは理由を出して、いつものコア移動へ
 // ・合体スピリットのブレイヴ（左上の小さい絵）をほかの自分のスピリットへ落とす：交換（付け替え）。リザーブへ落とす：分離
 async function faceOfField(uid) { const fc = V.players[ME].field.find(x => x.uid === uid); if (!fc) return null; try { return (await card(fc.no)).faces[fc.side || "A"] || (await card(fc.no)).faces.A; } catch (e) { return null; } }
-const isHostFace = fa => fa && !isBraveFace(fa) && (fa.kind === "spirit" || /スピリット/.test(fa.category || "") || /創界神/.test(JSON.stringify(fa.families || "")));
+const isHostFace = fa => fa && !isBraveFace(fa) && (fa.kind === "spirit" || /スピリット|アルティメット/.test(fa.category || "") || /創界神/.test(JSON.stringify(fa.families || "")));
 // スピリット状態のブレイヴを、ブレイヴの付いた合体スピリットに落とす：ブレイヴの交換になる（合体中のブレイヴはスピリット状態になり、コアを引き継ぐ）
 function fuseWhyX(host, bf, fieldBrave) {
   let w = Engine.fuseBlock(G.st, ME, host, bf) || "";
@@ -4936,7 +4943,7 @@ async function braveImgDrop(hostUid, el, x, y, bu) {
   if (dl === "reserve") return splitDialog(hostUid, bu);
   const h2 = V.players[ME].field.find(c => c.uid === dl);  // もう片方の合体先に落とす（左右合体）＝左右の入れ替え
   if (h2 && [h2.brv, h2.brv2].some(x => x && x.uid === bu && x.lr)) return act({type: "brave_lr", card: dl, brave: bu});
-  const df = await faceOfField(dl); if (!isHostFace(df)) return say("ブレイヴを付け替えられるのは自分のスピリットだけ");
+  const df = await faceOfField(dl); if (!isHostFace(df)) return say("ブレイヴを付け替えられるのは自分のスピリットか創界神ネクサスだけ");
   const why = fuseWhy(hostUid, dl); if (why) return say("合体できない：\n" + why);
   act({type: "fuse", brave: hostUid, target: dl});
 }
@@ -5244,12 +5251,12 @@ async function fuseHostDialog(uid, mode) {
   const me = V.players[ME], f = findCard(uid), bno = f.c.brv ? f.c.brv.no : f.c.no;
   const bf = (await card(bno)).faces.A, cond = ((bf.effect || "").match(/《合体条件[：:]([^》]+)》/) || [])[1] || "";
   const hosts = []; for (const fc of me.field) { if (fc.uid === uid) continue; const fa = (await card(fc.no)).faces[fc.side || "A"];
-    if (isBraveFace(fa) || fa.kind !== "spirit" && !/スピリット/.test(fa.category || "")) continue;
+    if (!isHostFace(fa)) continue;  // スピリット・アルティメット・創界神ネクサス（契約創界神も）。ドラッグで合体できる相手と同じ
     let why = ""; try { if (typeof Engine !== "undefined" && Engine.fuseBlock && typeof G !== "undefined" && G.st) { const real = G.st.players[ME].field.find(x => x.uid === fc.uid); why = real ? fuseWhyX(real, Engine.face(bno, "A"), mode === "fuse" && !f.c.brv) : ""; } } catch (e) {}  // 合体先がいっぱいなら、合体中のブレイヴと交換（Lv1 のコアが無ければ外したブレイヴはトラッシュへ）
     hosts.push({fc, fa, why}); }
   const go = h => mode === "summon" ? `closeDlg();playDialog('${uid}','summon','${h.fc.uid}')` : `act({type:'fuse',brave:'${uid}',target:'${h.fc.uid}'}).then(ok=>{if(ok)closeDlg()})`;
   dlg(`<h3>${esc(bf.name)} の合体先${cond ? `（合体条件：${esc(cond)}）` : ""}</h3>` +
-    (hosts.length ? hosts.map(h => `<button ${h.why ? "disabled" : ""} onclick="${go(h)}">${esc(h.fa.name)}（コスト${h.fa.cost}${h.fc.brv ? "・合体中" : ""}）${h.why ? "：" + esc(h.why) : ""}</button>`).join(" ") : `<p class="mini">合体できる自分のスピリットがいない</p>`) +
+    (hosts.length ? hosts.map(h => `<button ${h.why ? "disabled" : ""} onclick="${go(h)}">${esc(h.fa.name)}（コスト${h.fa.cost}${h.fc.brv ? "・合体中" : ""}）${h.why ? "：" + esc(h.why) : ""}</button>`).join(" ") : `<p class="mini">合体できる自分のカードがない</p>`) +
     `<p><button onclick="closeDlg()">やめる</button></p>`);
 }
 
@@ -5533,7 +5540,6 @@ async function opShuffle() { const p = await who(); if (p) op({op:"shuffle", pla
 async function opNote() { const t = await askText("メモ（ログに残る）"); if (t) op({op:"note", text:t}); }
 async function opBp(u) { const d = await askText("BP をいくつ増減？（例 3000 / -2000）"); if (d) op({op:"bp", card:u, delta:+d}); }
 async function opSym(u) { const s = await choose("足すシンボル", [..."赤紫緑白黄青"].map(c => [c, c])); if (s) op({op:"symbol", card:u, sym:s}); }
-async function effectStart() { const w = await askText("使う効果（ログ用。例：〇〇の【フラッシュ】）", ""); if (w !== null) act({type:"effect", what:w || "効果"}); }
 async function resignAsk() { if (await ask("投了する？")) act({type:"resign"}); }
 async function newGame() { if (V.winner || await ask("今の対戦を捨てて新しく始める？")) { aiStop = true; V = await api("/api/new", {as: ME, format: V.format}); ver = V.ver; aiStop = false; render(); } }
 
@@ -5549,6 +5555,7 @@ function renderLobby() {
     <p class="mini">1行に「枚数 カード番号」か「枚数 カード名」。40枚以上・同名3枚まで・禁止制限はページが確かめる。入っているのはスタンダードのカードだけ。</p>
     <div id="acctBox"></div>
     <div id="resume"></div>
+    <div id="bugLobby"></div>
     <details id="onlineBox" class="online"><summary>2人で対戦する（このページを開いている人と）</summary>
       <p class="mini">片方が「部屋を作る」、もう片方がその番号で「入る」。それぞれデッキを選んで「このデッキで始める」を押すと始まる。離れた相手とも、このページの URL と部屋の番号を伝えれば遊べる（ブラウザどうしを直接つなぐ。つなぎ役に PeerJS の無料サーバーを使う）。</p>
       <div id="onlineIn"><p><button onclick="onlineCreate()">部屋を作る</button> <input id="roomCode" inputmode="numeric" placeholder="部屋の番号" style="width:7em"> <button onclick="onlineJoin()">入る</button></p></div>
@@ -5579,7 +5586,7 @@ function renderLobby() {
     </div><div id="dmToast" hidden></div>`;
   $("#deckText").addEventListener("input", countDeck); countDeck(); dmInit();
   $("#aiColor").value = store.get("batspiAiColor") ?? "赤"; $("#aiMode").value = store.get("batspiAiMode") || "easy";
-  showResume(); loadMyDecks(); onlineLobby(); roomEntry();
+  showResume(); loadMyDecks(); onlineLobby(); roomEntry(); bugLobby();
 }
 function countDeck() {
   const n = $("#deckText").value.split("\n").map(l => l.split("#")[0].trim()).filter(Boolean)
@@ -5646,6 +5653,154 @@ async function submitDeck() {
   document.addEventListener("visibilitychange", () => { if (document.hidden) saveNow(); });
 })();
 
+
+// ---- バグ報告（2026-12-31 ユーザー指示「シミュ側にバグ報告フォーム欲しい。その盤面ごと報告して保存出来るやつ」）
+// 左上の「バグ報告」→ 何がおかしいかを書いて送る。いまの盤面に加えて、このターンと前のターンの始めの盤面・そこからの手を付けるので、起きた瞬間まで手順をたどり直せる
+// 保存先：この端末（直近10件・盤面を開き直せる）＋ Pages 版は Firestore の decks/bug~<番号>（一覧は decks/bug~index）、アーティファクト版は db の bugs/<番号>
+// 受け取る側：node bug.js（使い方はファイルの先頭）。人の名前は送らない
+const BUG = {turns: [], errs: [], js: [], cap: null, FB: "battlespirits-66263"};
+const bugFb = () => /^[a-z][a-z0-9-]{3,}$/.test(BUG.FB);
+{ const ap = Engine.apply;  // 通った手を控える。先読み（盤面の写しに打つ手）は G.st ではないので入らない
+  Engine.apply = function (st, p, a) {
+    if (st !== G.st) return ap.apply(this, arguments);
+    const cur = BUG.turns[BUG.turns.length - 1];
+    if (BUG.st !== st) { BUG.st = st; BUG.turns = []; BUG.errs = []; }
+    if (!BUG.turns.length || cur.turn !== st.turn) { BUG.turns.push({turn: st.turn, st: JSON.stringify(st), acts: []}); if (BUG.turns.length > 2) BUG.turns.shift(); }
+    const act = JSON.parse(JSON.stringify(a));
+    let r; try { r = ap.apply(this, arguments); }
+    catch (e) { BUG.errs.push({turn: BUG.turns[BUG.turns.length - 1].turn, p, a: act, msg: String(e && e.message || e).slice(0, 300)}); if (BUG.errs.length > 5) BUG.errs.shift(); throw e; }
+    BUG.turns[BUG.turns.length - 1].acts.push({p, a: act}); return r;
+  };
+}
+const bugJs = m => { BUG.js.push(String(m).slice(0, 400)); if (BUG.js.length > 5) BUG.js.shift(); };
+window.addEventListener("error", e => { if (e.message) bugJs(e.message + " @" + (e.filename || "").split("/").pop() + ":" + e.lineno); });
+window.addEventListener("unhandledrejection", e => bugJs(e.reason && (e.reason.stack || e.reason.message) || e.reason));
+
+// 人の名前を p1・p2 に替える（ログの中も）。CPU の名前はデッキが分かるので残す
+function bugClean(json) {
+  const st = JSON.parse(json);
+  for (const p of ["p1", "p2"]) {
+    const n = st.players[p].name; if (!netOn() && p === AIP) continue;
+    st.players[p].name = p;
+    if (n && n !== p) for (const l of st.log || []) if (l.msg) l.msg = l.msg.split(n).join(p);
+  }
+  return st;
+}
+function bugCapture() {  // ボタンを押した瞬間の盤面を控える（書いているあいだに CPU が進んでも変わらない）
+  const f = sel && findCard(sel), c = f && !f.c.hidden ? f.c : null;
+  return {fmt: G.st.format || FORMAT, turn: G.st.turn, step: G.st.step, me: ME, ai: netOn() ? null : G.ai, online: netOn(),
+    card: c ? {uid: c.uid, no: c.no, name: Engine.face(c.no, c.side || "A").name} : null,
+    now: bugClean(JSON.stringify(G.st)), turns: BUG.st === G.st ? BUG.turns.map(t => ({turn: t.turn, st: bugClean(t.st), acts: t.acts.slice()})) : [], errs: BUG.errs.slice(), js: BUG.js.slice()};
+}
+async function bugPack(o) {  // gzip → base64（1件 1MB の上限に収める）
+  const b = new Uint8Array(await new Response(new Blob([JSON.stringify(o)]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer());
+  let s = ""; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode.apply(null, b.subarray(i, i + 8192));
+  return btoa(s);
+}
+async function bugUnpack(t) {
+  const b = Uint8Array.from(atob(t), c => c.charCodeAt(0));
+  return JSON.parse(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).text());
+}
+// ---- この端末の控え
+const bugList = () => { try { return JSON.parse(store.get("batspiBugs") || "[]") || []; } catch (e) { return []; } };
+function bugKeep(list) {  // 入りきらなければ古いものから外す。入った件数を返す
+  list = list.slice(0, 10);
+  for (; list.length; list.pop()) { try { localStorage.setItem("batspiBugs", JSON.stringify(list)); break; } catch (e) {} }
+  if (!list.length) try { localStorage.removeItem("batspiBugs"); } catch (e) {}
+  delete store.mem.batspiBugs; return list.length;
+}
+// ---- 送る
+const bugHead = r => ({id: r.id, at: r.at, ver: r.ver, fmt: r.fmt, turn: r.turn, step: r.step, card: r.card, text: r.text.slice(0, 200)});
+async function bugSend(r) {
+  if (bugFb()) {
+    const base = `projects/${BUG.FB}/databases/(default)/documents/decks/`, sv = o => ({stringValue: JSON.stringify(o)});
+    const res = await fetch(`https://firestore.googleapis.com/v1/projects/${BUG.FB}/databases/(default)/documents:commit`, {method: "POST", headers: {"Content-Type": "application/json"}, signal: AbortSignal.timeout(20000),
+      body: JSON.stringify({writes: [
+        {update: {name: base + "bug~" + r.id, fields: {json: sv(r)}}, currentDocument: {exists: false}},
+        {update: {name: base + "bug~index", fields: {}}, updateMask: {fieldPaths: []}, updateTransforms: [{fieldPath: "json", appendMissingElements: {values: [sv(bugHead(r))]}}]}]})});
+    if (!res.ok) { const j = await res.json().catch(() => ({})); throw new Error((j.error && j.error.message) || "HTTP " + res.status); }
+    return;
+  }
+  const db = await claude.use("db"); if (!db) throw new Error("claude.ai にログインしていない");
+  await db.collection("bugs").doc(r.id).set(r);
+}
+// ---- 画面
+function bugDlg(html) {
+  let d = $("#bugDlg"); if (!d) { d = document.createElement("dialog"); d.id = "bugDlg"; document.body.appendChild(d); }
+  d.innerHTML = html; if (!d.open) d.showModal(); return d;
+}
+const bugClose = () => { const d = $("#bugDlg"); if (d && d.open) d.close(); };
+const bugWhen = t => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`; };
+function bugListHtml() {
+  const l = bugList(); if (!l.length) return "";
+  return `<details class="buglist"${$("#lobby").hidden ? "" : " open"}><summary>この端末で報告した盤面（${l.length}件）</summary>` + l.map((r, i) =>
+    `<div class="bugrow"><div><b>${esc(r.id)}</b> <span class="mini">${bugWhen(r.at)}・第${+r.turn}ターン${r.sent ? "" : "・未送信"}</span><br>${esc(r.text.slice(0, 60))}</div>
+      <div class="btns"><button data-open="${i}">盤面を開く</button>${r.sent ? "" : `<button data-send="${i}">送る</button>`}<button data-del="${i}">消す</button></div></div>`).join("") + `</details>`;
+}
+function bugBind(d) {
+  d.querySelectorAll("[data-close]").forEach(b => b.onclick = bugClose);
+  d.querySelectorAll("[data-open]").forEach(b => b.onclick = () => bugOpen(bugList()[+b.dataset.open]));
+  d.querySelectorAll("[data-send]").forEach(b => b.onclick = async () => { b.disabled = true; b.textContent = "送っている…"; bugDone(await bugTry(bugList()[+b.dataset.send])); });
+  d.querySelectorAll("[data-del]").forEach(b => b.onclick = () => { const l = bugList(); l.splice(+b.dataset.del, 1); bugKeep(l); bugLobby(); $("#lobby").hidden ? bugForm(true) : l.length ? bugSaved() : bugClose(); });
+}
+function bugForm(keep) {
+  const old = keep && $("#bugText") ? $("#bugText").value : "";
+  if (!keep || !BUG.cap) BUG.cap = bugCapture();
+  const c = BUG.cap.card;
+  const d = bugDlg(`<h3>バグ報告</h3>
+    <textarea id="bugText" rows="5" maxlength="2000" placeholder="何がおかしい？（例：〇〇の召喚時が発揮しない。本当は相手のスピリットを1体破壊するはず）">${esc(old)}</textarea>
+    ${c ? `<p><label><input type="checkbox" id="bugCard" checked> 選んでいるカードも付ける：${esc(c.name)}（${esc(c.no)}）</label></p>` : `<p class="mini">おかしいカードを押して選んでから開くと、そのカードも付けられる。</p>`}
+    <p class="mini">いまの盤面（第${BUG.cap.turn}ターン・お互いの手札とデッキも）と、前のターンからの手順が付く。名前は送らない。送った内容は、このページの利用者なら見ようと思えば見られる場所に入るので、個人的なことは書かないで。</p>
+    <div class="err" id="bugErr"></div>
+    <div class="btns"><button class="main" id="bugGo">報告する</button><button data-close>やめる</button></div>${bugListHtml()}`);
+  bugBind(d); $("#bugGo").onclick = bugSubmit;
+}
+function bugSaved() { bugBind(bugDlg(`<h3>報告した盤面</h3>${bugListHtml()}<div class="btns"><button data-close>閉じる</button></div>`)); }
+async function bugSubmit() {
+  const text = $("#bugText").value.trim(); if (!text) { $("#bugErr").textContent = "何がおかしいかを書いて"; return; }
+  const b = $("#bugGo"), cap = Object.assign({}, BUG.cap); b.disabled = true; b.textContent = "送っている…";
+  if ($("#bugCard") && !$("#bugCard").checked) cap.card = null;
+  try {
+    const t = new Date(), z = n => String(n).padStart(2, "0");
+    const r = {id: `${z(t.getMonth() + 1)}${z(t.getDate())}-` + Array.from(crypto.getRandomValues(new Uint8Array(5)), x => "abcdefghjkmnpqrstuvwxyz23456789"[x % 31]).join(""), at: +t,
+      ver: document.title.replace(/^.*v/, "").slice(0, 20), fmt: cap.fmt, turn: cap.turn, step: cap.step, card: cap.card, text, ua: navigator.userAgent.slice(0, 200), data: await bugPack(cap)};
+    const kept = bugKeep([Object.assign({sent: false}, r)].concat(bugList())); BUG.cap = null;
+    bugDone(await bugTry(r), kept > 0);
+  } catch (e) { b.disabled = false; b.textContent = "報告する"; $("#bugErr").textContent = "報告を作れなかった：" + e.message; }
+}
+async function bugTry(r) {
+  let err = null; const o = Object.assign({}, r); delete o.sent;
+  try { await bugSend(o); } catch (e) { err = e.message || String(e); }
+  if (!err) bugKeep(bugList().map(x => x.id === r.id ? Object.assign(x, {sent: true}) : x));
+  return {r: o, err};
+}
+function bugDone({r, err}, kept = true) {
+  bugLobby();
+  const d = bugDlg(err
+    ? `<h3>送れなかった</h3><p>${kept ? "この端末には盤面ごと保存してある。あとで一覧の「送る」から送り直せる。" : "この端末にも保存できなかった。下のボタンで控えておいて。"}</p><p class="mini">${esc(err)}</p><div class="btns"><button id="bugFile">${bugFb() ? "ファイルに保存" : "報告をコピー"}</button><button class="main" data-close>閉じる</button></div>`
+    : `<h3>報告した</h3><p>番号 <b class="bugno">${esc(r.id)}</b></p><p class="mini">盤面ごと保存した。Claude にはこの番号を言えば通じる。</p><div class="btns"><button class="main" data-close>対戦に戻る</button></div>`);
+  bugBind(d);
+  if (err) $("#bugFile").onclick = async () => {
+    if (!bugFb()) { try { await navigator.clipboard.writeText(JSON.stringify(r)); $("#bugFile").textContent = "コピーした"; } catch (e) { $("#bugFile").textContent = "コピーできなかった"; } return; }  // アーティファクトの中ではファイルの保存が止められる
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(r)], {type: "application/json"})); a.download = `bug-${r.id}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  };
+}
+// 保存した盤面から CPU と続ける（2人対戦の報告も CPU 相手で開く）
+async function bugOpen(r) {
+  if (netOn() || NET.room || ROOM.on) return say("2人対戦・ルームの途中では開けない。部屋を出てから開いて");
+  let o; try { o = await bugUnpack(r.data); } catch (e) { return say("この盤面は読めなかった"); }
+  const t = o.turns[o.turns.length - 1];
+  const v = await choose("どこから開く？（今の対戦は閉じる）", [["now", "報告したときの盤面"]].concat(t ? [["turn", `第${t.turn}ターンの始め`]] : []));
+  if (!v) return;
+  bugClose(); aiStop = true; while (aiBusy) await sleep(50);
+  await loadFormat(o.fmt); FORMAT = o.fmt; ME = o.me; AIP = ME === "p1" ? "p2" : "p1";
+  G.st = v === "turn" ? t.st : o.now; G.stages = []; G.ai = o.ai || {mode: "easy", color: "赤"}; aiMem = {}; ANIM.prev = null; sel = null; chosen = [];
+  V = await api("/api/state?as=" + ME); ver = V.ver; await preload(); $("#lobby").innerHTML = ""; aiStop = false; render(); aiRun();
+}
+function bugLobby() {
+  const box = $("#bugLobby"); if (!box) return; const n = bugList().length;
+  box.innerHTML = n ? `<p><button onclick="bugSaved()">報告した盤面（${n}件）</button></p>` : "";
+}
 </script>
 </body>
 </html>
