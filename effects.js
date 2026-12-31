@@ -13096,7 +13096,7 @@ const FIX7C_13W1 = {
     [/「竜騎士ソーディアス・ドラグーン」すべては/, W6ST(W6IF({t: "cnt", who: "me", n: 5, cmp: "le"}, W13GIVE(13001, {names: ["竜騎士ソーディアス・ドラグーン"]}, "『アタック時』このスピリットを裏返せる", [W6MAY("このスピリットを裏返す（転醒）"), {op: "tenkai", cntMax: 5}])))],
     [/ミラージュをセットしているなら、2枚ドロー/, W6S("trigger", W6IF(W13MIR, {op: "draw", n: 2}))]],
   "SD59-002": [
-    [/トラッシュにあるバースト効果\/ミラージュ効果を持つ紫1色/, W6S("trigger", [...W6IF({t: "uses_lt", key: "sd59002", n: 1}, W6MAY("自分のデッキを上から3枚破棄する", {skip: 4}), {op: "selfmill", n: 3}, {op: "useMark", key: "sd59002"}, {op: "tsel", f: {color: "紫", nColors: 1, anyOf: [{textRe: "［バースト"}, {textRe: "［ミラージュ"}]}, type: null, n: 1, upto: true}, {op: "setCard13W1", orHand: true})])],
+    [/トラッシュにあるバースト効果\/ミラージュ効果を持つ紫1色/, W6S("trigger", [...W6IF({t: "uses_lt", key: "sd59002", n: 1}, W6MAY("自分のデッキを上から3枚破棄する", {skip: 4}), {op: "selfmill", n: 3}, {op: "useMark", key: "sd59002"}, {op: "tsel", f: {color: "紫", nColors: 1, anyOf: [{textRe: "[［\\[][ＳS]?バースト"}, {textRe: "［ミラージュ"}]}, type: null, n: 1, upto: true}, {op: "setCard13W1", orHand: true})])],
     [/このスピリットがアタックした時、自分のカードをセットしていれば/, W6S("trigger", W6IF({t: "anyCardSet13W1"}, W6MAY("このスピリットを裏返す（転醒）"), {op: "tenkai", cntMax: 3}), {trig: ["attack"], ev: null})],
     [/このスピリットは回復できる。その後、相手のスピリット1体のコアを、1個に/, W6S("trigger", [W6MAY("このスピリットを回復させる", {skip: 1}), W6ACT("untap", "self"), W13UP("op", "spirit", 1, {coresMin: 2}), {op: "rmcore", tgt: "sel", until: 1, to: "reserve", keepSoul: false}])],
     [/ターンに1回、相手のスピリット1体のコア2個をリザーブに置ける/, W6AC([W13UP("op", "spirit", 1, {}), {op: "rmcore", tgt: "sel", n: 2, to: "reserve", keepSoul: false}, ...W6IF({t: "selGoneT1"}, {op: "life", n: 1, to: "reserve"})], {act: ["フラッシュ"]})]],
@@ -13306,7 +13306,7 @@ const FIX7C_13W1 = {
   "BS56-X08": [
     [/『配置時』効果以外のネクサスのLv1\/Lv2効果も発揮する|ネクサスのLv1\/Lv2効果も発揮する/, W6ST([W6F("self", "mirageTrans13")])],
     [/スピリットのバトル終了時、自分は、相手の手札1枚/, W6EV({ev: "battle_end", subj: "mine", f: {fam: ["占征"], anyOf: [{color: "紫"}, {color: "青"}]}}, [W6MAY("相手の手札1枚を内容を見ないで破棄する"), {op: "peekDiscard"}])]],
-  "BS56-X09": [[/自分の紫\/青のミラージュをセットした時、バースト条件を無視して発動できる/, W6S("event", [W6MAY("バーストを発動する", {burst: true}), {op: "burstOpen"}, {op: "draw", n: 3}, {op: "hsel", f: {}, type: null, n: 1, upto: false}, {op: "act", what: "discard", tgt: "sel"}, {op: "hsel", f: {textRe: "［バースト"}, type: null, n: 1, upto: true}, {op: "setCard13W1", kind: "burst"}], {zone: "burst", ev: {ev: "mirage_set13", subj: "mine", f: {anyOf: [{color: "紫"}, {color: "青"}]}}, manual: undefined})]],
+  "BS56-X09": [[/自分の紫\/青のミラージュをセットした時、バースト条件を無視して発動できる/, W6S("event", [W6MAY("バーストを発動する", {burst: true}), {op: "burstOpen"}, {op: "draw", n: 3}, {op: "hsel", f: {}, type: null, n: 1, upto: false}, {op: "act", what: "discard", tgt: "sel"}, {op: "hsel", f: {textRe: "[［\\[][ＳS]?バースト"}, type: null, n: 1, upto: true}, {op: "setCard13W1", kind: "burst"}], {zone: "burst", ev: {ev: "mirage_set13", subj: "mine", f: {anyOf: [{color: "紫"}, {color: "青"}]}}, manual: undefined})]],
   "BS56-XX01": [
     [/手札にあるこのカードをコスト0にする/, W6ST([{op: "costmod", c: {t: "mirage_set", colors: ["白"]}, set: 0}], {zone: "hand"})],
     [/このスピリットは合体できない。さらに/, W6ST([W6F("self", "noFuse"), W6F("all", "noOpNexus13", {who: "me", f: {anyOf: [{fam: ["来是"], color: "白"}, {fam: ["占征"], color: "白"}, {fam: ["未来神"], color: "白"}]}})])]],
@@ -14632,7 +14632,7 @@ W132ADD({
     [/ブロックしない相手のスピリット1体を疲労させなければブロックできない/, W6ST(W6IF({t: "attacker_f", f: {fam: ["昭和"]}}, W6F("rule", "noBurst", {who: "op"}), W6F("all", "blockTapTax", {who: "me", v: 1})))]],
   "CB19-005": [[/【集結】でオープンされたこのカードは、手札に加えられる/, W6ST([W6F("self", "shuuketsuHand13")], {zone: "deck", lv: null})], W132T50],
   "CB19-006": [[/【集結】で召喚していた時、相手のスピリット3体を疲労させる/, T6T([{op: "addcore", from: "void", n: 1, to: "self"}, W6SEL("me", "spirit", 1, {fam: ["昭和"], notSelf: true}, {upto: true}), {op: "addcore", from: "void", n: 1, to: "sel"}, ...W6IF(W132SHUD, KSEL7("op", "spirit", 3, {state: "up"}, {upto: true}), W6ACT("tap"))])],
-    [/ボイドからコア1個をこのスピリットに置くことで▷疲労状態でフィールドに残る/, W6ST([W132TSTAY("ボイドからコア1個をこのスピリットに置いて疲労状態で残る？", [{op: "addcore", from: "void", n: 1, to: "self"}], {})])]],
+    [/ボイドからコア1個をこのスピリットに置くことで▷疲労状態でフィールドに残る/, W6ST([(() => { const f = W132TSTAY("ボイドからコア1個をこのスピリットに置いて疲労状態で残る？", [{op: "addcore", from: "void", n: 1, to: "self"}], {}); f.v.cost.onceNm = true; return f; })()])]],
   "CB19-008": [W132SHU(2), [/このスピリットのコアの数以下の相手のスピリットからブロックされない/, T6T([{op: "addcore", from: "void", n: 1, to: "self"}, {op: "flag", tgt: "self", k: "unblockByCoresW5", dur: "battle"}])]],
   "CB19-009": [W132SHU(1)],
   "CB19-010": [W132SHU(1)],
@@ -14874,7 +14874,7 @@ const FIX7C_14W1 = {
   "BS60-045": [[/デッキに戻す数を\+1する/, N14W1T([N14W1CNT(2), ...N14W1IF(N14W1GE(6), N14W1UP("op", "both", 2, N14W1SPU()), N14W1ACT("deck_bottom"), {op: "jump", n: 2}), N14W1UP("op", "both", 1, N14W1SPU()), N14W1ACT("deck_bottom")])]],
   "BS60-046": [
     [/相手によって破棄された時、ただちに発動できる/, () => N14W1ONBREAK()],
-    [/相手のスピリット2体をデッキの下に戻す/, N14W1BURST("summon_trig_done", "op", "相手の『召喚/煌臨時』発揮後", () => [N14W1SEL("op", "spirit", 2, {}), N14W1ACT("deck_bottom"), ...N14W1IF(N14W1INC("相棒機スターク"), N14W1CNT(3)), ...N14W1CHOICE("この効果発揮後どうする？", "このカードをコストを支払わずに召喚する", N14W1SUM, "手札のバーストカード1枚をセットする", [{op: "hsel", f: {textRe: "［バースト"}, type: null, n: 1, upto: true}, {op: "setCard13W1", kind: "burst"}])], {ev2: "kou_trig_done", noSummon: true})]],
+    [/相手のスピリット2体をデッキの下に戻す/, N14W1BURST("summon_trig_done", "op", "相手の『召喚/煌臨時』発揮後", () => [N14W1SEL("op", "spirit", 2, {}), N14W1ACT("deck_bottom"), ...N14W1IF(N14W1INC("相棒機スターク"), N14W1CNT(3)), ...N14W1CHOICE("この効果発揮後どうする？", "このカードをコストを支払わずに召喚する", N14W1SUM, "手札のバーストカード1枚をセットする", [{op: "hsel", f: {textRe: "[［\\[][ＳS]?バースト"}, type: null, n: 1, upto: true}, {op: "setCard13W1", kind: "burst"}])], {ev2: "kou_trig_done", noSummon: true})]],
   "BS60-048": [
     [/次の自分のスタートステップまで、相手のネクサスすべてのLv1効果/, N14W1E({ev: "countUpSrcN14W1", subj: "mine", f: {fam: ["金雲"], anyOf: [{fam: ["金雲"], kindIs: "spirit"}, {fam: ["金雲"], kindIs: "nexus"}]}}, [{op: "nxMuteN14W1", lv1: true}])],
     [/相手によってフィールドを離れるとき、ボイドからコア1個を自分のライフ/, N14W1ST([W6F("self", "onLeaveOpT3", {v: [{op: "addcore", from: "void", n: 1, to: "life"}]})])]],
@@ -15101,7 +15101,7 @@ const FIX7C_14W1 = {
   "BS61-039": [
     [/「相棒機スターク」がいれば、1枚ドローできる/, N14W1T([...N14W1IF({t: "hand_ge_op"}, ...N14W1IF(N14W1INC("相棒機スターク", ["field", "kou"]), W6MAY("1枚ドローする"), {op: "draw", n: 1}))])],
     [/トラッシュに置くコアすべてを自分のリザーブに置ける/, N14W1ST([N14W1RULE("starkRsvN14W1", {who: "me"})])]],
-  "BS61-040": [[/「銀零」を持つバーストカード1枚をセットできる/, N14W1T([N14W1CNT(1), W6MAY("デッキの上から3枚をオープンする"), {op: "open", n: 3}, {op: "pick", f: {fam: ["銀零"], textRe: "［バースト"}, type: null, n: 1, upto: true, to: "sel"}, {op: "setCard13W1", kind: "burst"}, {op: "rest", to: "trash"}])]],
+  "BS61-040": [[/「銀零」を持つバーストカード1枚をセットできる/, N14W1T([N14W1CNT(1), W6MAY("デッキの上から3枚をオープンする"), {op: "open", n: 3}, {op: "pick", f: {fam: ["銀零"], textRe: "[［\\[][ＳS]?バースト"}, type: null, n: 1, upto: true, to: "sel"}, {op: "setCard13W1", kind: "burst"}, {op: "rest", to: "trash"}])]],
   "BS61-041": [
     [/召喚することで▷自分のライフは減らない/, N14W1ST([W6F("self", "lifeSaveHandW1", {temoto: true, summon: true})], {zone: "hand"})],
     [/「甲獣」を持つカードすべてを手元に置く/, N14W1T([W6MAY("デッキの上から2枚をオープンする"), {op: "openTemotoN14W1", n: 2, picks: [[{fam: ["甲獣"]}, "all"]], rest: "trash"}])]],
@@ -18999,7 +18999,7 @@ N70("053", /その中のバーストカード1枚を手札に加える/, N15T([N
 N70("054", /バーストカード1枚をセットできる/, N15T([N68SEL(1), {op: "flag", tgt: "sel", k: "noAttack", dur: "turn"}, {op: "flag", tgt: "sel", k: "noBlock", dur: "turn"}, {op: "n16SetBurstFromHand"}]));
 N70("054", /コア1個をライフに置ける/, N15E({ev: "burst_done", subj: "me"}, [...N15IF({t: "not", c: {t: "life_ge", n: 4}}, N15MAY("トラッシュのコア1個をライフに置く"), {op: "addcore", from: "trash", n: 1, to: "life"})], {once: "turn", lv: [2, 3]}));
 N70("055", /^\[バースト：/, T2BURST("summon_trig_done", "op", "相手の召喚/配置時効果の発揮後", () => [{op: "tsel", f: {fam: ["原初"]}, type: null, n: 1, upto: true}, N68A("bounce")], {ev2: "place"}));
-N70("055", /バーストとしてセットできる/, N15ST([T2STAYPAY("このスピリットをバーストとしてセットする？", [{op: "n16SetAsBurst", uidFc: true}], {tgt: "all", f: {textRe: "［バースト|\\[バースト"}, state: "same", can: [{t: "n16HasBurstText"}, {t: "uses_lt", key: "n70-055b", n: 1}]})], {lv: [2, 3]}));
+N70("055", /バーストとしてセットできる/, N15ST([T2STAYPAY("このスピリットをバーストとしてセットする？", [{op: "n16SetAsBurst", uidFc: true}], {tgt: "all", f: {textRe: "[［\\[][ＳS]?バースト"}, state: "same", can: [{t: "n16HasBurstText"}, {t: "uses_lt", key: "n70-055b", n: 1}]})], {lv: [2, 3]}));
 N70("056", /相手のネクサス1つの効果を発揮させない/, N15T([{op: "draw", n: 1, bottom: true}]));  // ネクサス1つの効果を止める部分は未対応
 N70("057", /ただちに発動できる/, N15ST([N15F("self", "burstExtraT2", {ev: "burst_trashed", subj: "me"})], {zone: "burst"}));
 N70("057", /^\[バースト：/, T2BURST("destroyed_any", "mine", "相手による自分のスピリット破壊後", () => [N68GOD("契約神ウラノス"), N70CORE(1), N68SEL(1), {op: "bp", tgt: "sel", d: -12000, dur: "turn"}, {op: "selBp0"}, N68A("deck_bottom"), ...N15IF({t: "n16CountGe", n: 6}, N68SEL(1), {op: "bp", tgt: "sel", d: -12000, dur: "turn"}, {op: "selBp0"}, N68A("deck_bottom"))], {e: {byOpAny: true}}));
@@ -21286,7 +21286,7 @@ Y3N("BS74-RV002", /効果で召喚していた時/, Y3S([N15SEL("me", "spirit", 
 Y3N("BS74-RV003", /リザーブに置くことで/, Y3S([{op: "n17qPayW3", to: "reserve"}, {op: "ifdid"}, {op: "n17OpenSummonAllW3", n: 3, f: {fam: ["忍風"]}, rest: "deck_bottom"}]));
 Y3N("BS74-RV004", /重疲労させ、相手のトラッシュ/, Y3S([{op: "n17CoreAllW3", f: {fam: ["忍風", "殻人"]}}, {op: "sel", who: "op", type: "spirit", n: 1, nMult: true, upto: false, chooser: "me", f: {spu: true}}, N15ACT("heavy"), {op: "n17ExileOpTrashW3", n: "mult"}]));
 Y3N("BS74-X01", /ただちに発動できる/, N68AB("static", [Y3FLAG("self", "burstOnCount", {v: 6})], {zone: "burst"}));
-Y3N("BS74-X01", /^\[バースト/, T2BURST("life_lost", "anyone", "自分か相手のライフ減少後", () => [N15SEL("op", "spirit", 1, {spu: true}), N15ACT("destroy"), ...N15ONCE("w3-x01", "創界神のコア1個をリザーブに置いて、ネクサス2つまで破壊する", [...Y3GODRSV, {op: "ifdid"}, N15UP("op", "nexus", 2, {}), N15ACT("destroy")]), ...Y3BURSTSUM], {noSummon: true}));
+Y3N("BS74-X01", /^\[バースト/, T2BURST("life_lost", "anyone", "自分か相手のライフ減少後", () => [N15SEL("op", "spirit", 1, {spu: true}), N15ACT("destroy"), ...N15ONCE("w3-x01", "創界神のコア1個をリザーブに置いて、ネクサス2つまで破壊する", [...Y3GODRSV, {op: "if", c: {t: "did"}, skip: 2}, N15UP("op", "nexus", 2, {}), N15ACT("destroy")]), ...Y3BURSTSUM], {noSummon: true}));  // ifdid だと、創界神のコアを置けなかったとき最後の召喚まで打ち切る（2026-12-31）
 Y3N("BS74-X01", /指定した対象にブロックされた時/, Y3S([N15UP("op", "spirit", 1, {}), {op: "designate"}, {op: "delay", ev: "blocked", tgt: "self", dur: "battle", steps: [{op: "life", who: "op", n: 1, to: "reserve"}]}]));
 Y3N("BS74-X02", /^\[バースト/, T2BURST("left_any_w6", "mine", "相手によって自分のスピリット/アルティメットがフィールドを離れた後", () => [{op: "may", what: "創界神のコア1個をリザーブに置く", skip: 2}, ...Y3GODRSV, {op: "tsel", f: {color: "紫", nColors: 1}, type: null, n: 6, upto: true}, N15ACT("deck_bottom"), ...N15ONCE("w3-x02", "相手のフィールドのコア1個をトラッシュに置いて2枚ドローする", [{op: "coreTake", who: "op", from: ["fieldAll"], n: 1, to: "trash", need: true}, {op: "draw", n: 2}]), ...Y3BURSTSUM], {noSummon: true, ev2: "vanished", e: {byOpAny: true, f: {orNexus: true}}}));
 Y3N("BS74-X03", /^\[フラッシュ\]$/, N68NOP);
