@@ -4225,12 +4225,13 @@ function kengenOpts(st, p, c) {
     const t = kengenHostsN17W2(st, p, ab); return {ab, targets: t, why: t.length ? null : `コアのある「${ab.nx}」が自分のフィールドに無い`};
   }
   const freeN17 = kengenFreeN17W4(st, p, c), sub = freeN17 ? null : kengenSubN17W2(st, p, c);  // ソウルコアをトラッシュに置いたものとして《顕現》できる（17期 W4・W2）
-  if (!freeN17 && !sub && !soulHeldN17W2(st, p)) return why("ソウルコアがライフ・フィールド・リザーブに無い");
+  const held = soulHeldN17W2(st, p), subWhy = freeN17 || sub ? null : zeusSubWhy(st, p, c);  // subWhy：契約神ゼウスの【契約域】が使えない理由（画面に出す）
+  if (!freeN17 && !sub && !held) return why("ソウルコアがライフ・フィールド・リザーブに無い" + (subWhy ? `。${subWhy}` : ""));
   const cflW3 = kouCardFlags(c).find(s => s.k === "kouStackReqW4"); if (cflW3 && !kouReqPickW4(st, p, c, cflW3.v, null)) return why("下に重ねる「ゲイツ」「ウォズ」のカードがそろっていない");  // 11期 W4 CB09-030
   if (ab.cnt != null && (pl.count || 0) < ab.cnt) return why(`カウントが${ab.cnt}以上要る`);
   if (summonCapped(st, p)) return why("効果で、これ以上スピリットを召喚できない");
   const targets = kengenHostsN17W2(st, p, ab);  // nxF：名前の指定でない顕現（16期 BS69-X01・CP02）
-  return {ab, sub, targets, why: targets.length ? null : `コアが${kengenMinN17W2(st, p, ab)}個以上の「${ab.nx}」が自分のフィールドに無い`};
+  return {ab, sub, free: freeN17, held, subWhy, targets, why: targets.length ? null : `コアが${kengenMinN17W2(st, p, ab)}個以上の「${ab.nx}」が自分のフィールドに無い`};
 }
 function actKengen(st, p, a) {
   const c = fromHand(st, p, a.card), pl = st.players[p], o = kengenOpts(st, p, c);
@@ -4239,18 +4240,18 @@ function actKengen(st, p, a) {
   const fc = withRollback(st, () => {
     if (o.ab.superN17W4) { /* 《超顕現》：下でソウルコアを置く */ }
     else if (o.ab.sealN18W2) { takeCores(st, p, pl.soul, 1, true); pl.soul = "life"; log(st, p, "封印顕現：ソウルコアをライフに置いた"); }  // 18期 W2
-    else if (kengenFreeN17W4(st, p, c)) (st.used = st.used || {})[`${p}:${f.name}#ksub`] = st.turn;  // ソウルコアは動かさない（17期 W4）。〔ターンに1回：同名〕
+    else if (kengenFreeN17W4(st, p, c) && !(a.useSoul && soulHeldN17W2(st, p))) (st.used = st.used || {})[`${p}:${f.name}#ksub`] = st.turn;  // ソウルコアは動かさない（17期 W4）。〔ターンに1回：同名〕
     else if (o.sub && !(a.useSoul && soulHeldN17W2(st, p))) kengenSubPayN17W2(st, p, c, o.sub);  // 置いたものとして（ソウルコアは動かさない）
     else { const sn = pl.field.find(x => x.uid === pl.soul && isGod(faF17(x))); if (sn) (st.used = st.used || {})[`${p}:${faF17(sn).name}#kgSoul`] = st.turn; takeCores(st, p, pl.soul, 1, true); pl.soul = "trash"; }  // ソウルコアをトラッシュへ
     if (!o.ab.superN17W4) { nx.cores--; pl.cores.trash++; }  // 創界神ネクサスのコア1個をトラッシュへ＝召喚コスト1を支払う
     pl.hand = pl.hand.filter(x => x.uid !== c.uid); pl.revealed = (pl.revealed || []).filter(u => u !== c.uid);
     const nc = newFieldCard(c, p); pl.field.push(nc); summonTapCheck(st, p, nc);
-    for (const [loc, n] of Object.entries(a.cores || {})) { if (+n > 0) { takeCores(st, p, loc, +n); nc.cores += +n; } }
+    placeCores(st, p, nc, a.cores, a.soul_to);  // リザーブか場のカードから（創界神ネクサスのコアは置けない）。soul_to：ソウルコアを動かさない顕現で、残ったソウルコアを置く
     if (o.ab.superN17W4) { takeCores(st, p, pl.soul, 1, true); pl.soul = nc.uid; nx.cores++; (st.used = st.used || {})[`${p}:${f.name}#superK`] = st.turn; }
     nc.manualCore = nc.summonTurn = st.turn; nc.fromHand = st.turn; nc.via = "kengen";
     if (totalCores(st, p, nc) < lv1Cost(nc)) err(`${f.name} には Lv1 コスト（${lv1Cost(nc)}）以上のコアを置く`);
     (st.summonLog = (st.summonLog || []).filter(x => x.turn === st.turn)).push({turn: st.turn, p, no: c.no, side: nc.side});
-    log(st, p, o.ab.superN17W4 ? `超顕現：ソウルコアを置いて ${f.name} を召喚（コア${totalCores(st, p, nc)}個）。${cnameFc(nx)} にコア+1` : `顕現：${cnameFc(nx)} のコア1個で ${f.name} を召喚（コア${nc.cores}個）`);
+    log(st, p, o.ab.superN17W4 ? `超顕現：ソウルコアを置いて ${f.name} を召喚（コア${totalCores(st, p, nc)}個）。${cnameFc(nx)} にコア+1` : `顕現：${cnameFc(nx)} のコア1個で ${f.name} を召喚（コア${totalCores(st, p, nc)}個）`);
     return nc;
   });
   fire(st, o.ab.placeNxPrW4 ? "place" : "summon", p, fc); fire(st, "kengen", p, fc);
@@ -16349,18 +16350,27 @@ function kengenSubN17W2(st, p, c) {
     return v;
   }
   { const nm = f.name || "", pf = st.players[p].field, nx = pf.filter(x => face(x.no, x.side || "A").kind === "nexus");  // 16期 BS71-CX01
-    for (const x of pf) for (const [t] of staticActive(st, p, x)) if (t.op === "flag" && t.k === "n16KengenSubZ" && nm.includes(t.nameHas) && nx.every(y => face(y.no, y.side || "A").name.includes(t.only)) && (st.used || {})[`${p}:${f.name}#ksub`] !== st.turn) return {once: true}; }
+    for (const x of pf) for (const [t] of staticActive(st, p, x)) if (t.op === "flag" && t.k === "n16KengenSubZ" && nm.includes(t.nameHas) && nx.every(y => face(y.no, y.side || "A").name.includes(t.only)) && (st.used || {})[zeusSubKey(p, x)] !== st.turn) return {once: true, key: zeusSubKey(p, x), by: face(x.no, x.side || "A").name}; }  // 〔ターンに1回：同名〕はネクサスの名前で数える（顕現するカードの名前ではない）
   return null;
+}
+const zeusSubKey = (p, x) => `${p}:${face(x.no, x.side || "A").name}#ksubNx`;
+// 契約神ゼウス（BS71-CX01）の【契約域】が、この「Z」の顕現に使えない理由。ゼウスが無い・「Z」でないときは null
+function zeusSubWhy(st, p, c) {
+  const pf = st.players[p].field, flag = x => (face(x.no, x.side || "A").abilities || []).find(a => (a.steps || []).some(t => t.k === "n16KengenSubZ")), x = pf.find(flag); if (!x) return null;
+  const ab = flag(x), t = ab.steps.find(s => s.k === "n16KengenSubZ"), f = face(x.no, x.side || "A"); if (!(face(c.no, c.side || "A").name || "").includes(t.nameHas)) return null;
+  const need = (f.levels.find(l => l[0] === Math.min(...ab.lv)) || [])[1], etc = pf.find(y => face(y.no, y.side || "A").kind === "nexus" && !face(y.no, y.side || "A").name.includes(t.only));
+  const w = (st.players[p].count || 0) < need ? `カウント${need}以上（Lv${Math.min(...ab.lv)}）が要る` : etc ? `自分のネクサスが「${t.only}」だけでない（${cnameFc(etc)}がある）` : (st.used || {})[zeusSubKey(p, x)] === st.turn ? "このターンはもう使った" : !periodOk(st, p, x, ab.period) ? `『${ab.period}』だけ` : "効果が止められている";
+  return `${f.name}の【契約域】は使えない：${w}`;
 }
 function kengenSubPayN17W2(st, p, c, v) {
   const f = face(c.no, c.side || "A"), pl = st.players[p];
-  if (v.once) (st.used = st.used || {})[`${p}:${f.name}#ksub`] = st.turn;
+  if (v.once) (st.used = st.used || {})[v.key || `${p}:${f.name}#ksub`] = st.turn;
   if (v.pay && v.pay.destroyNx) { const x = pl.field.filter(y => face(y.no, y.side || "A").kind === "nexus" && !isGod(face(y.no, y.side || "A"))).sort((a, b) => (face(a.no).cost || 0) - (face(b.no).cost || 0))[0]; if (x) destroyCard(st, p, x.uid); }  // プロモ W4 PX26-12（推定：コストの低いネクサスを自動で）
   else if (v.pay) {  // 戻すカードはコストの高いものを自動で選ぶ
     const L = TR(st, pl).filter(x => (face(x.no, x.side || "A").families || []).includes(v.pay.trashBack)).sort((a, b) => (face(b.no).cost || 0) - (face(a.no).cost || 0)).slice(0, v.pay.n);
     for (const x of L) { pl.trash.splice(pl.trash.indexOf(x), 1); pl.hand.push({uid: x.uid, no: x.no, side: x.side || "A"}); (pl.revealed = pl.revealed || []).push(x.uid); log(st, p, `${face(x.no).name} を手札に戻した`); }
   }
-  log(st, p, `ソウルコアをトラッシュに置いたものとして《顕現》する（${f.name}）`);
+  log(st, p, `${v.by ? `${v.by}：` : ""}ソウルコアをトラッシュに置いたものとして《顕現》する（${f.name}）`);
 }
 
 // ===== 17期 担当 W3（BS74・PB44）の部品はこの区切りの中に足す =====

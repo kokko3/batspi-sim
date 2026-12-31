@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.190</title>
+<title>バトスピシミュ v5.191</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -288,6 +288,7 @@ button.chosen { outline:3px solid var(--acc); background:#4a3a14; }
 #payBar .pbHead { font-size:14px; }
 body.paying #board { padding-bottom:190px; }
 body.paying .prompt, body.paying #prompt { visibility:hidden; }
+body.paying #flashCue { display:none !important; }  /* コアを選ぶ帯に「フラッシュなし」が重ならないように */
 .pdMode { display:flex; gap:6px; }
 .pdMode button { flex:1; min-height:44px; opacity:.5; }
 .pdMode button.on { opacity:1; outline:2px solid #ffd76a; }
@@ -5258,15 +5259,24 @@ function isBraveFace(fa) { return !!fa && /ブレイヴ/.test(fa.category || "")
 function braveLv1(no) { const f = cardCache[no]?.faces?.A; return f && f.levels && f.levels.length ? Math.min(...f.levels.map(l => l[1])) : 1; }
 // 合体先を選ぶ：mode summon＝直接合体して召喚、fuse＝場のブレイヴ（スピリット状態）を合体／合体スピリットのブレイヴを交換
 // 煌臨（7期〜）：重ねる相手（煌臨元）を選ぶ。ブラウザ版はエンジンに聞いて、重ねられる相手だけを出す
-async function kengenGo(uid) {
-  let tg = null, dn = "2", sup = false; try { const pl = G.st.players[ME], c = pl.hand.find(x => x.uid === uid), o = Engine.kengenOpts(G.st, ME, c); if (o && o.why) return say(o.why); tg = o.targets[0].uid; sup = !!o.ab.superN17W4; dn = String(Math.min(2, pl.cores.reserve)); } catch (e) {}
-  const n = parseInt((await askText("召喚するスピリットに置く、リザーブのコアの数" + (sup ? "（ソウルコアとは別に）" : ""), dn)) || "0", 10);
-  act({type: "kengen", card: uid, target: tg, cores: n > 0 ? {reserve: n} : {}});
+function kengenGo(uid, useSoul = false) {
+  let o = null, c = null; try { c = G.st.players[ME].hand.find(x => x.uid === uid); o = Engine.kengenOpts(G.st, ME, c); } catch (e) {}
+  if (!o) return; if (o.why) return say(o.why);
+  const f = Engine.face(c.no, c.side || "A"), sup = !!o.ab.superN17W4, can = !!(o.free || o.sub), stay = can && !(useSoul && o.held);  // stay：ソウルコアを動かさない顕現。置くコアにソウルコアも使える
+  return putOpen({uid, title: `${f.name} を顕現`, lv1: Math.max(0, lv1Of(f) - (sup ? 1 : 0)), soulAt: stay ? V.players[ME].soul : null, soulGone: !stay,
+    note: sup ? "ソウルコアは別に置かれる" : "",
+    extra: can ? `<div class="mini">ソウルコア：${o.held ? `<select id="puSoul" onchange="kengenGo('${uid}', this.value === '1')"><option value="0">トラッシュに置いたものとして顕現</option><option value="1" ${stay ? "" : "selected"}>トラッシュに置いて顕現</option></select>` : "トラッシュに置いたものとして顕現"}${o.sub && o.sub.by ? `（${esc(o.sub.by)}）` : ""}</div>` : o.subWhy ? `<div class="mini">${esc(o.subWhy)}</div>` : "", hosts: o.targets, hostText: sup ? "コア+1する" : "1コストを払う",
+    go: (cores, soul, tg) => act({type: "kengen", card: uid, target: tg, cores, ...(soul ? {soul_to: soul} : {}), ...(can && !stay ? {useSoul: true} : {})})});
 }
-async function kourinGo(uid, tg, soul) {
+// Lv1 に要るコア（engine.js の lv1Cost と同じ。ネクサスは0）
+function lv1Of(f) { const L = (f.levels || []).map(x => x[1]).filter(x => x != null); return f.kind === "nexus" || !L.length ? 0 : Math.max(1, Math.min(...L)); }
+function kourinGo(uid, tg, soul) {
   const a = {type: "kourin", card: uid, target: tg};
   const pw = document.getElementById("kouPay"); if (pw && pw.value) a.pay = pw.value;  // ソウルコアのかわりの払い方（CB09-006・CB10-048）
-  if (soul) { const n = parseInt((await askText("煌臨するカードに置く、リザーブのコアの数", "2")) || "0", 10); a.cores = n > 0 ? {reserve: n} : {}; }  // 魂状態に重ねるときだけ。フィールドのコアも置けるが、画面はリザーブだけ
+  if (soul) {  // 魂状態に重ねるとき・《F契約煌臨》：置くコアをリザーブ・場から選ぶ
+    const c = G.st.players[ME].hand.find(x => x.uid === uid), f = Engine.face(c.no, c.side || "A"), on = G.st.players[ME].field.find(x => x.uid === tg);
+    return putOpen({uid, title: `${f.name} を煌臨`, lv1: Math.max(0, lv1Of(f) - (on ? on.cores : 0)), soulAt: null, soulGone: !a.pay, skip: on && tg, go: cores => act({...a, cores})});
+  }
   act(a).then(ok => { if (ok) closeDlg(); });
 }
 async function kourinDialog(uid) {
@@ -5387,6 +5397,7 @@ document.addEventListener("click", e => {
 function spSync() {
   const pr = V && V.prompt, want = !!(pr && pr.kind === "choose" && pr.what === "sumn" && pr.place && pr.player === ME && V.step !== "lobby");
   const I = window.pdInfo;
+  if (I && I.own) return;  // 顕現・煌臨の帯（putOpen）
   if (I && I.sp && (!want || I.key !== pr.sumU)) { pdClose(); }
   else if (I && I.sp) return;
   if (want && !window.pdInfo) spOpen(pr);
@@ -5408,6 +5419,32 @@ async function spOpen(pr) {
   window.pdInfo = {sp: true, key: pr.sumU, uid: pr.sumU, lv1: L, max: M, noCores: false, soulAt, mode: "put", hist: []};
   bar.querySelectorAll("input[type=checkbox]").forEach(i => i.addEventListener("change", pdCheck));
   pdAuto(); window.pdInfo.mode = "put"; pdCheck();
+}
+// 顕現・魂状態への煌臨で置くコア選び：上と同じ帯。リザーブ・場のカードをタップして選ぶ
+//   soulAt：置くのに使えるソウルコアの場所（使えないときは null）／soulGone：ソウルコアは支払いなどで離れる／hosts：コアを払う創界神ネクサスの候補／skip：コアを取らないカード
+async function putOpen(o) {
+  const pl = V.players[ME]; for (const fc of pl.field) await card(fc.no);
+  closeDlg(); if (typeof closeSheet === "function") closeSheet(); pdClose();
+  const srcs = ["reserve"].concat(pl.field.map(fc => fc.uid).filter(u => u !== o.skip)), hosts = o.hosts || [];
+  const bar = document.createElement("div"); bar.id = "payBar";
+  bar.innerHTML = `<div class="pbHead"><b>${esc(o.title)}</b><span class="mini">　置くコア ${o.lv1}個以上${o.note ? `（${esc(o.note)}）` : ""}</span><span id="pdCost" hidden>0</span><span id="pdRed" hidden>0</span></div>
+    ${hosts.length ? `<div class="mini">${o.hostText}創界神ネクサス：${hosts.length > 1 ? `<select id="puHost">${hosts.map(h => `<option value="${h.uid}">${esc(nameOf(h.uid))}（コア${h.cores}）</option>`).join("")}</select>` : esc(nameOf(hosts[0].uid))}</div>` : ""}
+    ${o.extra || ""}
+    ${o.soulAt === "reserve" || pl.field.some(fc => fc.uid === o.soulAt && !godFcUI(fc)) ? `<button id="pdSoulBtn" class="pdSoul" onclick="spSoul()">ソウルコアを置く</button>` : ""}
+    <div class="pdMode"><button id="pdMpay" hidden></button><button id="pdMput" class="on">このカードに置く</button></div>
+    <div id="pdTally" class="mini"></div>
+    <div class="pbBtns"><button onclick="pdUndo()">1つ戻す</button><button onclick="pdAuto()">おまかせ</button><button onclick="pdClear()">0から</button>
+      <button onclick="pdClose()">やめる</button><button class="main" id="pdOk" onclick="putOk()">決定</button></div>
+    <div hidden>${srcs.map(v => `<input class="pay" data-loc="${v}" value="0"><input class="put" data-loc="${v}" value="0">`).join("")}<input type="checkbox" id="pdPS"><input type="checkbox" id="pdST"></div>`;
+  document.body.appendChild(bar); document.body.classList.add("paying");
+  window.pdInfo = {sp: true, own: true, uid: o.uid, lv1: o.lv1, noCores: false, soulAt: o.soulAt, soulGone: o.soulGone, mode: "put", hist: [], go: o.go, host: hosts.length ? hosts[0].uid : null};
+  bar.querySelectorAll("input[type=checkbox]").forEach(i => i.addEventListener("change", pdCheck));
+  pdAuto(); window.pdInfo.mode = "put"; pdCheck();
+}
+async function putOk() {
+  const I = window.pdInfo, cores = {}; if (!I || !I.go) return;
+  document.querySelectorAll("#payBar .put").forEach(i => { if (+i.value) cores[i.dataset.loc] = +i.value; });
+  if (await I.go(cores, $("#pdST").checked ? I.soulAt : null, $("#puHost")?.value || I.host)) pdClose();
 }
 function spSoul() {
   const I = window.pdInfo, st = $("#pdST"); if (!I || !st) return;
@@ -5455,13 +5492,13 @@ function pdPaid() { return pdSum(".pay") + ($("#pdPS")?.checked ? 1 : 0); }
 // 場のスピリットが Lv1 を保つのに要るコア（ソウルコアが乗っていればその分を引く）
 function pdKeep(fc) {
   const lv = (cardCache[fc.no]?.faces?.[fc.side || "A"]?.levels || []).map(x => x[1]).filter(x => x != null);
-  return Math.max(0, (lv.length ? Math.min(...lv) : 0) - (V.players[ME].soul === fc.uid ? 1 : 0));
+  return Math.max(0, (lv.length ? Math.min(...lv) : 0) - (V.players[ME].soul === fc.uid && !window.pdInfo?.soulGone ? 1 : 0));
 }
 // おまかせ：リザーブから払い、残りから Lv1 分を置く。足りなければソウルコア、それでも足りなければ場のスピリットから（Lv1 を保てる分だけ）
 function pdAuto() {
   pdClear(true);
   const I = window.pdInfo, pl = V.players[ME], cost = pdNeed();
-  const avail = [["reserve", pl.cores.reserve, 0]].concat(pl.field.map(fc => [fc.uid, godFcUI(fc) ? 0 : fc.cores, pdKeep(fc)]));
+  const avail = [["reserve", pl.cores.reserve, 0]].concat(pl.field.filter(fc => pdIn(fc.uid, "put")).map(fc => [fc.uid, godFcUI(fc) ? 0 : fc.cores, pdKeep(fc)]));
   const take = (m, n) => { for (const [loc, have, keep] of avail) { if (n <= 0) break; const i = pdIn(loc, m), o = pdIn(loc, m === "pay" ? "put" : "pay");
     const used = +i.value + +o.value, k = Math.min(Math.max(0, have - used - keep), n); i.value = +i.value + k; n -= k; for (let j = 0; j < k; j++) I.hist.push([loc, m]); } return n; };
   let need = cost, put = I.lv1;
@@ -5485,13 +5522,13 @@ function pdCheck() {
   if (!sm && pay !== cost) msg.push(pay < cost ? `支払いあと ${cost - pay}` : `支払いが ${pay - cost} 多い`);
   if (lv1 && put < lv1) msg.push(`置くのあと ${lv1 - put}`);
   if (I.max && put > I.max) msg.push(`置くのが ${put - I.max} 多い`);
-  const have = pl.cores.reserve + (pl.soul === "reserve" ? 1 : 0) + pl.field.reduce((n, x) => n + x.cores + (pl.soul === x.uid ? 1 : 0), 0);
+  const soulOk = !I.own || I.soulAt, have = pl.cores.reserve + (soulOk && pl.soul === "reserve" ? 1 : 0) + pl.field.reduce((n, x) => n + (I.own && godFcUI(x) ? 0 : x.cores) + (soulOk && pl.soul === x.uid ? 1 : 0), 0);
   if (!sm && cost + lv1 > have) msg.unshift(`コアが足りない（要る ${cost + lv1}・ある ${have}）`);
   $("#pdTally").innerHTML = (msg.length ? `<span style="color:#ff8a8a">${msg.join("／")}</span>` : "OK") + `　<span class="mini">${pdIn("reserve", "pay") ? "リザーブ・スピリットをタップしてコアを取る" : ""}</span>`;
   $("#pdOk").disabled = msg.length > 0;
   $("#pdMpay").classList.toggle("on", I.mode === "pay"); $("#pdMput")?.classList.toggle("on", I.mode === "put");
   $("#pdMpay").dataset.n = `${pay}／${cost}`; if ($("#pdMput")) $("#pdMput").dataset.n = `${put}／Lv1：${lv1}`;
-  $("#pdSoulBtn")?.classList.toggle("on", $("#pdSM") ? !!sm : !!I.forceSoul || $("#pdPS").checked);
+  $("#pdSoulBtn")?.classList.toggle("on", $("#pdSM") ? !!sm : !!I.forceSoul || $("#pdPS").checked || !!I.sp && $("#pdST").checked);
   pdBadges();
 }
 function pdBadges() {
