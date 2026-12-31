@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.185</title>
+<title>バトスピシミュ v5.187</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -188,6 +188,19 @@ dialog::backdrop { background:rgba(0,0,0,.6); }
   #side { display:flex; flex-direction:column-reverse; }
   button { min-height:34px; }
 }
+/* ---- 手元（【アクセル】などで置いたカード）：手札と別の枠（2026-12-31） */
+.handwrap { display:flex; align-items:center; justify-content:center; gap:10px; min-width:0; }
+.handwrap > .handrow { min-width:0; }
+.handwrap.me.hastm > .handrow { flex:0 1 auto; }
+.temoto { flex:0 1 auto; min-width:0; max-width:45%; display:flex; align-items:center; gap:6px; padding:3px 8px; border:1px solid #c9a24a; border-radius:8px; background:#2a2412; }
+.temoto .lb { flex:0 0 auto; color:#f0cf7a; font-size:12px; font-weight:700; white-space:nowrap; }
+.temoto .tmcards { display:flex; gap:4px; min-width:0; overflow-x:auto; }
+.temoto .card { flex:0 0 auto; }
+.temoto .card, .temoto .card img { width:calc(var(--hw,80px) * .8); }
+.temoto .card img { height:calc(var(--hw,80px) * 1.12); }
+.temoto:not(.mine) .card, .temoto:not(.mine) .card img { width:44px; }
+.temoto:not(.mine) .card img { height:62px; }
+.temoto .tmdown img { filter:brightness(.5); }
 button.chosen { outline:3px solid var(--acc); background:#4a3a14; }
 .card.cand img { outline:3px dashed #7fd3ff; outline-offset:1px; }
 .card.cand.chosen img { outline:3px solid var(--acc); }
@@ -195,7 +208,15 @@ button.chosen { outline:3px solid var(--acc); background:#4a3a14; }
 @media (max-width: 600px) {
   #app { display:flex; flex-direction:column; height:100dvh; overflow:hidden; }
   #board { flex:1 1 auto; min-height:0; height:auto; display:flex; flex-direction:column; gap:3px; padding:3px; overflow:hidden; }
-  #board > .handrow:not(.hand) { display:none; }            /* 相手の手札は状態の行に枚数だけ */
+  .handwrap.op > .handrow { display:none; }                  /* 相手の手札は状態の行に枚数だけ */
+  .handwrap.op:not(.hastm) { display:none; }
+  .handwrap { flex:0 0 auto; }
+  .sheet.op { order:-2; } .handwrap.op { order:-1; }         /* 相手の手元は相手の場の下（上は左上のボタンと重なる） */
+  .handwrap.me { flex-direction:column; align-items:stretch; gap:2px; }
+  .temoto { max-width:100%; padding:2px 6px; }
+  .temoto .lb { font-size:11px; }
+  .temoto .card, .temoto .card img, .temoto:not(.mine) .card, .temoto:not(.mine) .card img { width:36px; }
+  .temoto .card img, .temoto:not(.mine) .card img { height:50px; }
   .sheet { display:flex; flex-direction:column; flex:1 1 0; min-height:0; padding:3px; gap:3px; }
   .sheet .col { display:none; }
   .strip { display:flex; flex-wrap:nowrap; align-items:center; gap:3px; font-size:11px; overflow-x:auto; scrollbar-width:none; white-space:nowrap; }
@@ -783,7 +804,7 @@ function coreCounts(v) {
 function ownerOf(el) {
   if (el.dataset.cloc) return el.dataset.cloc.split("|")[0];
   const op = ME === "p1" ? "p2" : "p1";
-  return el.closest(".handrow.hand, .sheet.me") ? ME : el.closest(".handrow, .sheet.op") ? op : ME;
+  return el.closest(".handrow.hand, .handwrap.me, .sheet.me") ? ME : el.closest(".handrow, .handwrap.op, .sheet.op") ? op : ME;
 }
 const ROT = el => el.classList.contains("heavy") ? 180 : el.classList.contains("tapped") ? 90 : 0;
 
@@ -4552,7 +4573,7 @@ function decorate() {
     for (const el of document.querySelectorAll("[data-hand]")) {
       const c = pl.hand.find(x => x.uid === el.dataset.hand); if (!c) continue;
       let ok = false;
-      try { const f = Engine.face(c.no); if (f.kind !== "magic" && Engine.kourinOpts(st, ME, c) && !Engine.kourinOpts(st, ME, c).why) ok = true;  // 煌臨できる手札も光らせる（7期〜）
+      try { const f = Engine.face(c.no); if (f.kind !== "magic" && Engine.kourinOpts(st, ME, c) && !Engine.kourinOpts(st, ME, c).why) ok = true; else if ((Engine.kengenOpts(st, ME, c) || {why: 1}).why === null) ok = true;  // 煌臨できる手札も光らせる（7期〜）
         else if (pr.kind === "main" || (f.kind === "magic" && f.flash) || ((f.kind === "spirit" || f.kind === "ultimate") && Engine.flashSummonAb(st, ME, c))) { const [cost] = Engine.payCost(st, ME, c.no); ok = cost + (f.kind === "spirit" || f.kind === "ultimate" ? Engine.lv1Cost({no: c.no, side: "A"}) : 0) <= have;
         // ソウルマジック：指定の色のシンボルがあり、ソウルコアがリザーブか場にあれば、コストに足りなくても使える（2026-12-07）
         if (!ok && pr.kind === "flash" && pl.soul === "reserve" && (Engine.flashSummonAb(st, ME, c) || {}).soulFull && pl.cores.reserve >= Engine.lv1Cost({no: c.no, side: "A"})) ok = true;  // 【ソウル神速】
@@ -4699,8 +4720,9 @@ function fitCards() {
   });
   const b = $("#board"), hr = b.querySelector(".handrow.hand");
   if (hr) {
-    const n = Math.max(1, V.players[ME].hand.length);
-    const w = Math.min(130, b.clientHeight * .15 / RATIO, (hr.clientWidth - 90 - 6 * (n - 1)) / n);
+    const n = Math.max(1, handOnly(V.players[ME]).length);
+    const tm = b.querySelector(".handwrap.me.hastm"), HW = b.clientWidth * (tm && getComputedStyle(tm).flexDirection === "row" ? .55 : 1);  // PC は手元の枠と横に並べるので、その分だけ手札を縮める
+    const w = Math.min(130, b.clientHeight * .15 / RATIO, (HW - 90 - 6 * (n - 1)) / n);
     b.style.setProperty("--hw", Math.max(MINW, Math.floor(w)) + "px");
   }
 }
@@ -4761,15 +4783,22 @@ function area(p, mine) {
       <span class="chip" ${dz(p, "reserve")} onclick="coreDialog('${p}','reserve')">リザーブ<b>${cnt("reserve")}</b>${sm("reserve")}</span>
       <span class="chip" ${dz(p, "trash")} onclick="pile('${p}','trash')">トラッシュ<b>${pl.trash.length}</b>・コア<b>${cnt("trash")}</b>${sm("trash")}</span>
       <span class="chip" data-anc="${p}|deck">デッキ<b>${pl.deck_count}</b></span>${pl.count ? `<span class="chip">カウント<b>${pl.count}</b>${pl.soul === "count" ? '（<i class="core soul" title="ソウルコア"></i>ソウルコアを含む）' : ""}</span>` : ""}${(pl.souls || []).length ? `<span class="chip">魂状態<b>${pl.souls.map(c => esc(cardCache[c.no]?.name || c.no)).join("・")}</b></span>` : ""}
-      ${mine ? "" : `<span class="chip" data-anc="${p}|hand">手札<b>${pl.hand.length}</b></span>`}
+      ${mine ? "" : `<span class="chip" data-anc="${p}|hand">手札<b>${handOnly(pl).length}</b></span>`}
       ${pl.removed.length ? `<span class="chip" onclick="pile('${p}','removed')">除外<b>${pl.removed.length}</b></span>` : ""}
     </div>`;
   return `<div class="sheet ${mine ? "me" : "op"}">${strip}${left}${field}${right}</div>`;
 }
+// 手元（【アクセル】などで置いたカード）は手札と別の置き場。データでは hand の中の temoto の印
+const handOnly = pl => pl.hand.filter(c => !c.temoto), temotoOf = pl => pl.hand.filter(c => c.temoto);
+function temotoBox(p, mine) {
+  const L = temotoOf(V.players[p]); if (!L.length) return "";
+  const card = c => c.hidden ? `<div class="back" data-uid="${c.uid}" title="裏向きの手元のカード"></div>` : mine ? cardHtml(c).replace('<div class="card', `<div data-hand="${c.uid}" draggable="true" class="card${c.down ? " tmdown" : ""}`) : cardHtml(c);
+  return `<div class="temoto${mine ? " mine" : ""}" data-anc="${p}|temoto"><span class="lb">手元 ${L.length}枚</span><div class="tmcards">${L.map(card).join("")}</div></div>`;
+}
 function handRow(p, mine) {
-  const pl = V.players[p];
-  if (!mine) return `<div class="handrow" data-anc="${p}|hand"><span class="lb">相手の手札 ${pl.hand.length}枚</span>${pl.hand.map(c => c.hidden ? `<div class="back" data-uid="${c.uid}"></div>` : cardHtml(c)).join("")}</div>`;
-  let h = `<div class="handrow hand" data-handdrop="1" data-anc="${p}|hand"><span class="lb">手札 ${pl.hand.length}枚</span>${pl.hand.map(c => cardHtml(c).replace('<div class="card', `<div data-hand="${c.uid}" draggable="true" class="card`)).join("")}</div>`;
+  const pl = V.players[p], H = handOnly(pl), tm = temotoBox(p, mine);
+  if (!mine) return `<div class="handwrap op${tm ? " hastm" : ""}"><div class="handrow" data-anc="${p}|hand"><span class="lb">相手の手札 ${H.length}枚</span>${H.map(c => c.hidden ? `<div class="back" data-uid="${c.uid}"></div>` : cardHtml(c)).join("")}</div>${tm}</div>`;
+  let h = `<div class="handwrap me${tm ? " hastm" : ""}">${tm}<div class="handrow hand" data-handdrop="1" data-anc="${p}|hand"><span class="lb">手札 ${H.length}枚</span>${H.map(c => cardHtml(c).replace('<div class="card', `<div data-hand="${c.uid}" draggable="true" class="card`)).join("")}</div></div>`;
   if (pl.peek && pl.peek.length) h += `<div class="mini" style="text-align:center">見ているデッキのカード（上から）</div><div class="handrow hand">${pl.peek.map(c => cardHtml(c).replace('<div class="card', `<div data-peek="${c.uid}" draggable="true" class="card`)).join("")}</div><div class="mini" style="text-align:center">（手札に加えるカードは、手札の列へドラッグしてもよい）</div>`;
   return h;
 }
@@ -5200,7 +5229,7 @@ function cardActions(p, z, c, fa) {
   }
   if (mine && z === "hand" && isBraveFace(fa) && (k === "main" || (k === "flash" && flashSummonable(u, fa)))) b += `<button onclick="fuseHostDialog('${u}','summon')">直接合体して召喚</button>`;  // 【神速】などのフラッシュ召喚でも直接合体できる
   if (k === "flash" && mine && z === "hand" && fa.kind === "magic") b += `<button class="main" onclick="playDialog('${u}','magic')">使用</button>`;
-  if (mine && z === "hand" && /《顕現[:：]/.test(fa.effect || "") && (k === "flash" || k === "main" && (/[\[［]メイン[\]］]《顕現/.test(fa.effect || "") || mainUsable("kengenOpts", u)))) b += `<button class="main" onclick="kengenGo('${u}')">顕現</button>`;  // 顕現（7期〜）
+  if (mine && z === "hand" && /《(?:超|封印|大地)?顕現[:：]/.test(fa.effect || "") && (k === "flash" || k === "main" && (/[\[［]メイン[\]］]《(?:超|封印|大地)?顕現/.test(fa.effect || "") || mainUsable("kengenOpts", u)))) b += `<button class="main" onclick="kengenGo('${u}')">顕現</button>`;  // 顕現（7期〜）
   if ((k === "flash" || k === "main" && mainUsable("kourinOpts", u)) && mine && z === "hand" && /《(?:[FＦ]?契約|裏契約|最終契約|神|超|超雷|檀黎斗神)?煌臨[:：][^》]/.test(fa.effect || "")) b += `<button class="main" onclick="kourinDialog('${u}')">煌臨</button>`;  // 煌臨（7期〜）：手札から自分のスピリットに重ねる
   if (k === "main" && mine && z === "field") b += `<button onclick="coreMoveDialog('${u}')">コア移動</button>`;
   if (k === "main" && mine && z === "field" && isBraveFace(fa)) b += `<button onclick="fuseHostDialog('${u}','fuse')">合体</button>`;
@@ -5230,8 +5259,8 @@ function braveLv1(no) { const f = cardCache[no]?.faces?.A; return f && f.levels 
 // 合体先を選ぶ：mode summon＝直接合体して召喚、fuse＝場のブレイヴ（スピリット状態）を合体／合体スピリットのブレイヴを交換
 // 煌臨（7期〜）：重ねる相手（煌臨元）を選ぶ。ブラウザ版はエンジンに聞いて、重ねられる相手だけを出す
 async function kengenGo(uid) {
-  let tg = null; try { const c = G.st.players[ME].hand.find(x => x.uid === uid), o = Engine.kengenOpts(G.st, ME, c); if (o && o.why) return say(o.why); tg = o.targets[0].uid; } catch (e) {}
-  const n = parseInt((await askText("召喚するスピリットに置く、リザーブのコアの数", "2")) || "0", 10);
+  let tg = null, dn = "2", sup = false; try { const pl = G.st.players[ME], c = pl.hand.find(x => x.uid === uid), o = Engine.kengenOpts(G.st, ME, c); if (o && o.why) return say(o.why); tg = o.targets[0].uid; sup = !!o.ab.superN17W4; dn = String(Math.min(2, pl.cores.reserve)); } catch (e) {}
+  const n = parseInt((await askText("召喚するスピリットに置く、リザーブのコアの数" + (sup ? "（ソウルコアとは別に）" : ""), dn)) || "0", 10);
   act({type: "kengen", card: uid, target: tg, cores: n > 0 ? {reserve: n} : {}});
 }
 async function kourinGo(uid, tg, soul) {
