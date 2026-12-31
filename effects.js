@@ -13308,7 +13308,7 @@ const FIX7C_13W1 = {
   "BS56-X08": [
     [/『配置時』効果以外のネクサスのLv1\/Lv2効果も発揮する|ネクサスのLv1\/Lv2効果も発揮する/, W6ST([W6F("self", "mirageTrans13")])],
     [/スピリットのバトル終了時、自分は、相手の手札1枚/, W6EV({ev: "battle_end", subj: "mine", f: {fam: ["占征"], anyOf: [{color: "紫"}, {color: "青"}]}}, [W6MAY("相手の手札1枚を内容を見ないで破棄する"), {op: "peekDiscard"}])]],
-  "BS56-X09": [[/自分の紫\/青のミラージュをセットした時、バースト条件を無視して発動できる/, W6S("event", [W6MAY("バーストを発動する", {burst: true}), {op: "burstOpen"}, {op: "draw", n: 3}, {op: "hsel", f: {}, type: null, n: 1, upto: false}, {op: "act", what: "discard", tgt: "sel"}, {op: "hsel", f: {textRe: "[［\\[][ＳS]?バースト"}, type: null, n: 1, upto: true}, {op: "setCard13W1", kind: "burst"}], {zone: "burst", ev: {ev: "mirage_set13", subj: "mine", f: {anyOf: [{color: "紫"}, {color: "青"}]}}, manual: undefined})]],
+  "BS56-X09": [[/自分の紫\/青のミラージュをセットした時、バースト条件を無視して発動できる/, W6S("event", [W6MAY("バーストを発動する", {burst: true}), {op: "burstOpen"}, {op: "draw", n: 3}, {op: "hsel", f: {}, type: null, n: 1, upto: false}, {op: "act", what: "discard", tgt: "sel"}, {op: "burstSelfTrash"}, {op: "hsel", f: {textRe: "[［\\[][ＳS]?バースト"}, type: null, n: 1, upto: true}, {op: "setCard13W1", kind: "burst"}], {zone: "burst", ev: {ev: "mirage_set13", subj: "mine", f: {anyOf: [{color: "紫"}, {color: "青"}]}}, manual: undefined})]],
   "BS56-XX01": [
     [/手札にあるこのカードをコスト0にする/, W6ST([{op: "costmod", c: {t: "mirage_set", colors: ["白"]}, set: 0}], {zone: "hand"})],
     [/このスピリットは合体できない。さらに/, W6ST([W6F("self", "noFuse"), W6F("all", "noOpNexus13", {who: "me", f: {anyOf: [{fam: ["来是"], color: "白"}, {fam: ["占征"], color: "白"}, {fam: ["未来神"], color: "白"}]}})])]],
