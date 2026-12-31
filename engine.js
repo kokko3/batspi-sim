@@ -952,7 +952,7 @@ function staticActive1(st, p, c) {
         if (s.op === "count" && s.what === "inclN15B65") { mult = Math.floor(inclN14W1(st, p, {nameHas: s.name}, ["kou", "soul"]).length / (s.per || 1)); continue; }  // 15期 担当 BS65
         if (s.op === "count" && s.what === "medalW4") { mult = medalW4(st, p); continue; }  // 11期 W4
         if (s.op === "count" && s.what === "godNameW4") { mult = godNameW4(st, p, s.nameHas); continue; }  // 11期 W4
-        if (s.op === "count") { mult = Math.floor((s.what === "selfcore" ? totalCores(st, p, c) : s.what === "selfsym" ? symsOf(c, st).length : s.what === "symColors" ? symColors(st, p).size : s.what === "hand" ? st.players[p].hand.length : countUids(st, p, selCands(st, p, {who: s.who, type: s.type, f: s.f}))) / s.per); continue; }
+        if (s.op === "count") { mult = Math.floor((s.what === "selfcore" ? totalCores(st, p, c) : s.what === "selfsym" ? symsOf(c, st).length : s.what === "symColors" ? symColorN(st, p) : s.what === "hand" ? st.players[p].hand.length : countUids(st, p, selCands(st, p, {who: s.who, type: s.type, f: s.f}))) / s.per); continue; }
         if (patch && patch.op === s.op) { s = Object.assign({}, s, patch); patch = null; }
         if (s.k === "armor" && s.v === "$opSymN16") s = Object.assign({}, s, {v: [...new Set(st.players[other(p)].field.flatMap(x => [x].concat(bravesOf(x)).flatMap(y => (face(y.no, y.side || "A").symbols || []).join("").split(""))))].filter(ch => COLORS.includes(ch)).join("") || "-"});  // 16期 BSC45-XV04
         if (s.f && s.f.sameTeam) s = Object.assign({}, s, {f: Object.assign({}, s.f, {sameTeam: undefined, teamIn: teamsOf(face(c.no, c.side || "A"))})});  // 絞り sameTeam：この効果のカードと同じチーム
@@ -1514,6 +1514,8 @@ function fieldSymbols(st, p) {
   return out;
 }
 function symColors(st, p) { const set = new Set(); for (const [sy] of fieldSymbols(st, p)) for (const ch of sy) if (COLORS.includes(ch)) set.add(ch); return set; }  // 部品 symColors：自分のシンボルの色の集合（7期）
+// シンボルの色の数：1つのシンボルは1色としてだけ数える（「緑としても扱う」青のシンボルは、緑か青のどちらか1色。公式Q&A Q29844・BS34-XX02・BS67-X01 ほか。2026-12-31）
+function symColorN(st, p) { return maxMatch(fieldSymbols(st, p).map(x => x[0]).filter(s => [...s].some(ch => COLORS.includes(ch))), [...COLORS]); }
 function symbolMatches(sym, red) {
   const colors = [...sym].filter(ch => COLORS.includes(ch));
   if (red === "◇") return colors.length > 0;
@@ -5768,7 +5770,7 @@ function condOk0(st, p, c, srcUid, A = null) {
   if (c.t === "selAnyKwT1") return ((A && A.ctx && A.ctx.sel) || []).some(u => { try { return cardOk(st, p, null, face(cardAt(st, u)[2].no, "A"), {kw: c.kw}, true); } catch (e) { return false; } });  // 12期 W1：選んだカードの中に kw を持つものがある
   if (c.t === "distinct_ge") return new Set(RF(st, st.players[p]).filter(x => x.under !== true && isSpK(face(x.no, x.side).kind) && cardOk(st, p, x, face(x.no, x.side), c.f || {}, true)).map(x => face(x.no, x.side).name)).size >= c.n;  // 部品 distinct_ge：カード名の異なる（f の）自分のスピリットが n 体以上（6期 BSC16）
   if (c.t === "self_gained") { const me = RF(st, st.players[p]).find(x => x.uid === srcUid); return !!me && !!A && totalCores(st, p, me) > (A.ctx.self0 || 0); }  // 部品 self_gained：markSelf のあとで、このスピリットのコアが増えた
-  if (c.t === "symcolors_ge") { if (symcDepth) return false; symcDepth++; try { return symColors(st, p).size >= c.n; } finally { symcDepth--; } }
+  if (c.t === "symcolors_ge") { if (symcDepth) return false; symcDepth++; try { return symColorN(st, p) >= c.n; } finally { symcDepth--; } }
   if (c.t === "trash_cores") return st.players[p].cores.trash > 0 || st.players[p].soul === "trash";  // 部品 trash_cores：自分のトラッシュにコアがある  // 部品 symcolors_ge：自分のシンボルの色が n 色以上
   if (c.t === "twin_both") { const m = {}; for (const h of st.players[p].field) for (const b of bravesOf(h)) (m[b.uid] = m[b.uid] || []).push(h); return Object.entries(m).some(([u, hs]) => hs.length === 2 && (!c.self || u === srcUid || hs.some(h => h.uid === srcUid)) && hs.every(h => !c.f || cardOk(st, p, h, face(h.no, h.side || "A"), c.f))); }  // 部品 twin_both（8期 W4）：左右合体ブレイヴ1つに自分のスピリット2体が合体している（self：効果を使うカードに関わるブレイヴ。f：2体ともに合う）
   if (c.t === "brave_field") return (c.who === "any" ? [p, other(p)] : [p]).some(pq => RF(st, st.players[pq]).some(x => { if (x.under === true) return false; const fa = face(x.no, x.side || "A"); if (fa.brave && cardOk(st, p, x, fa, Object.assign({brave: true}, c.f || {}))) return true; return bravesOf(x).some(b => { const bf = braveFace(b); return !(c.f || {}).fam || (bf.families || []).some(y => c.f.fam.includes(y)); }); }));  // 部品 brave_field：フィールドに（その系統の）自分のブレイヴがある。合体中も数える（6期 BS29-012）  // who any：お互いのフィールド（9期 W5 SD41-RV X01）
@@ -5885,7 +5887,7 @@ function condOk0(st, p, c, srcUid, A = null) {
   if (c.t === "first_ab") { const b = st.battle; if (!b) return false;
     if (b.attacker === srcUid) return !!(st.atk && st.atk.turn === st.turn && st.atk[p] === 1);
     if (b.blocker === srcUid) return !!(st.blk && st.blk.turn === st.turn && st.blk[p] === 1); return false; }
-  if (c.t === "sym_colors") { let k = new Set(fieldSymbols(st, c.who === "op" ? other(p) : p).flatMap(x => [...x[0]].filter(ch => COLORS.includes(ch)))).size; if (c.rokutenT6 && ruleFlags(st, p, "rokutenPlusT6").length) k = Math.min(6, k + 1); return (c.n == null || k >= c.n) && (c.max == null || k <= c.max); }  // 部品：（who の）フィールドのシンボルが N 色以上・max 色以下  // 部品：自分のフィールドのシンボルが N 色以上
+  if (c.t === "sym_colors") { let k = c.max == null ? symColorN(st, c.who === "op" ? other(p) : p) : symColors(st, c.who === "op" ? other(p) : p).size; if (c.rokutenT6 && ruleFlags(st, p, "rokutenPlusT6").length) k = Math.min(6, k + 1); return (c.n == null || k >= c.n) && (c.max == null || k <= c.max); }  // 部品：（who の）フィールドのシンボルが N 色以上・max 色以下  // 部品：自分のフィールドのシンボルが N 色以上
   if (c.t === "battle_foe_f") { const b = st.battle; if (!b || b.ended) return false; const fu = b.attacker === srcUid ? b.blocker : b.blocker === srcUid ? b.attacker : null; let at = null; try { at = fu && cardAt(st, fu); } catch (e) {} return !!at && at[1] === "field" && cardOk(st, at[0], at[2], face(at[2].no, at[2].side), c.f || {}, true); }  // 部品：このスピリットとバトルしている相手が f に合う（3期）
   if (c.t === "self_cores_ge") { const fc = RF(st, pl).find(x => x.uid === srcUid); return !!fc && Math.max(totalCores(st, p, fc), ...groupFlags(st, p, fc, "coresAtLeast").map(x => x.v || 0)) >= c.n; }  // coresAtLeast：コアが v 個置かれているものとして扱う（5期 BS23-053）  // 部品：このカードのコアが N 個以上（3期「このネクサス上のコア3個を置くことで」）
   if (c.t === "burst_card") { const be = st.burstEv && st.burstEv[p], bc = be && be.card; if (!bc || !cardOk(st, p, null, face(bc.no, bc.side || "A"), c.f || {}, true)) return false; if (c.bpMin != null) { let b = bc.bp; if (b == null) { try { const r = cardAt(st, bc.uid); b = bp(st, r[0], r[2]); } catch (e) { b = 0; } } return b >= c.bpMin; } return true; }  // bpMin：そのカードの BP（破壊されたときの BP／アタックしたスピリットの今の BP）が N 以上（4期 BS15-034・X01）  // 部品：このバースト発動時に破壊された（バーストの出来事のカードが f に合う）。4期 BS14-061
@@ -6070,7 +6072,7 @@ function condOk0(st, p, c, srcUid, A = null) {
   if (c.t === "sel_bp_le_ev") { try { const s0 = cardAt(st, (A.ctx.sel || [])[0]), e0 = cardAt(st, A.ctx.ev); return s0[1] === "field" && bp(st, s0[0], s0[2]) <= bp(st, e0[0], e0[2]); } catch (er) { return false; } }  // 条件 sel_bp_le_ev：選んだカードのBPが出来事のカードのBP以下（7期 BS33-X03）
   if (c.t === "died_soul") return !!((st.deadCores || {})[srcUid] || {}).soul;  // 破壊されたとき、ソウルコアが置かれていた（7期 W4 BS32-048）
   if (condW5[c.t]) return condW5[c.t](st, p, c, A, srcUid);  // 17期 W5
-  if (c.t === "symcol_ge") return symColors(st, p).size >= c.n;  // 部品 symcol_ge：自分のシンボルがN色以上（7期）
+  if (c.t === "symcol_ge") return symColorN(st, p) >= c.n;  // 部品 symcol_ge：自分のシンボルがN色以上（7期）
   if (c.t === "symcol_only") { const cs = symColors(st, p); return cs.size > 0 && [...cs].every(x => x === c.color); }  // 部品 symcol_only：自分のシンボルが color だけ（7期）
   if (c.t === "soul_mine") return RF(st, pl).some(x => x.uid === pl.soul && (!c.kinds || c.kinds.includes(face(x.no, x.side).kind)) && (!c.f || cardOk(st, p, x, face(x.no, x.side), c.f, true)));  // 部品 soul_mine：ソウルコアが自分のフィールドのカード（spirit/nexus…）に置かれている（7期）
   if (c.t === "from_trash") { const fc = RF(st, pl).find(x => x.uid === srcUid); return !!(fc && fc.viaTrash); }  // このスピリットがトラッシュから召喚されていた（7期 P15-03）
@@ -8061,7 +8063,7 @@ function runAuto0(st, w) {
       else if (s.what === "ophandOver") k = Math.max(0, st.players[other(p)].hand.length - (s.keep || 0));  // 相手の手札が keep 枚を超えている分（7期 BSC24-039）
       else if (s.what === "selLv") { try { const at = cardAt(st, (ctx.sel || [])[0]); k = level(st, at[0], at[2]); } catch (e) { k = 0; } }  // 選んだスピリットの Lv（7期 BSC24-X03）
       else if (s.what === "selfBraves") { const fc = st.players[p].field.find(x => x.uid === A.src); k = bravesOf(fc).length; }  // 部品 count selfBraves：このスピリットと合体しているブレイヴの数（6期 BS29-X03）  // 部品 count myhand：自分の手札の枚数（6期 BSC19-X02）
-      else if (s.what === "symColors") k = symColors(st, s.who === "op" ? other(p) : p).size;  // 部品 count symColors：シンボルの色の数（7期）
+      else if (s.what === "symColors") k = symColorN(st, s.who === "op" ? other(p) : p);  // 部品 count symColors：シンボルの色の数（7期）
       else if (s.what === "fieldColors") k = fieldColors(st, s.who === "op" ? other(p) : p, s.sp);  // 部品 count fieldColors：フィールドの色の数（4期）
       else if (s.what === "bursts") k = [p, other(p)].filter(q => { const b = st.players[q].burst; return b && !b.open && (s.who !== "op" || q !== p); }).length;  // 部品 count bursts：自分と相手のセットしているバーストの数（4期。who op は相手だけ）
       else if (s.what === "foeSym") { const b = st.battle, me = A.src; let u = b && (b.attacker === me ? b.blocker : b.attacker); if (b && b.attacker !== me && b.blocker !== me) u = null; let fc = null; try { fc = u && cardAt(st, u)[2]; } catch (e) {} k = fc && (!s.fused || fc.brv) ? symsOf(fc, st).length : 0; }  // 部品 foeSym：バトルしている相手のスピリットのシンボルの数（3期 ストライク・ジークヴルム・ノヴァ系）

@@ -4338,7 +4338,8 @@ const FIX8A = {
     [/相手へのデッキ破棄効果を発揮した(?:とき|時)、相手の効果で1枚も破棄できなければ/, EVT({ev: "mill_none", subj: "self"}, [{op: "if", c: {t: "uses_lt", key: "X06回復", n: 3}, skip: 2}, UNTAP_SELF, {op: "useMark", key: "X06回復"}], "相手へのデッキ破棄効果で、相手の効果で1枚も破棄できなければ、ターンに3回まで、このスピリットは回復できる")]],
   "BS19-094": [[/『召喚時』効果と、『召喚時』効果は発揮されない/, {kind: "static", trig: null, text: "お互い、『このスピリットの召喚時』『このブレイヴの召喚時』効果は発揮されない", steps: [{op: "flag", tgt: "rule", who: "me", k: "noSummonTrig", dur: "static"}, {op: "flag", tgt: "rule", who: "op", k: "noSummonTrig", dur: "static"}]}]],
   "BS19-104": [[/アタックするとき、相手はバーストを発動できない/, {steps: [{op: "turnRule", r: {k: "noBurstAtk", who: "me", f: {costMax: 4}}, text: "このターン中、コスト4以下の自分のスピリットがアタックするとき、相手はバーストを発動できない"}]}]],
-  "BS19-114": [[/コスト5\/8\/11のバースト効果を持つスピリットすべてを破壊する/, {steps: [{op: "sel", who: "any", type: "spirit", all: true, chooser: "me", f: {costIn: [5, 8, 11], hasBurst: true}}, DESTROY]}]],
+  "BS19-114": [[/コスト5\/8\/11のバースト効果を持つスピリットすべてを破壊する/, {steps: [{op: "sel", who: "any", type: "spirit", all: true, chooser: "me", f: {costIn: [5, 8, 11], hasBurst: true}}, DESTROY,
+    {op: "if", c: {t: "sym_ge", c: "赤", n: 1}, skip: 2}, {op: "sel", who: "any", type: "spirit", all: true, f: {bpMax: 3000}}, DESTROY]}]],  // 【連鎖：赤】（2026-12-31）
   // ===== BS20
   "BS20-007": [[/【超覚醒】自分のスピリットのコアを、好きなだけこのスピリットに置ける/, {steps: CHOKAKU}]],
   "BS20-009": [[/このスピリットをブロックしているスピリットの効果すべては発揮されない/, REP(/ブロックしているスピリットの効果すべては発揮されない/, [{op: "delay", ev: "blocked", tgt: "self", dur: "battle", byF: {}, steps: [SEL1("op", "spirit", {blockingSelf: true}), {op: "flag", tgt: "sel", k: "silence", dur: "battle"}]}])]],
@@ -5070,7 +5071,7 @@ function rokutenW5(f, abs) {
 function renMark(f, abs) {
   const hd = [...String(f.effect || "").matchAll(/【(六天)?連鎖[:：]条件《([^》]*)》】/g)]; if (!abs || !hd.length) return abs;
   const six = hd.some(m => m[1]), cols = hd.filter(m => !m[1]).map(m => m[2].replace("究極", "極").replace(/シンボル/g, "")).join("");
-  const of = c => !c ? "" : c.t === "and" ? of(c.a) || of(c.b) : six && ["sym_colors", "symcol_ge", "symcolors_ge"].includes(c.t) && c.who !== "op" ? "六"
+  const of = c => !c ? "" : c.t === "and" ? [of(c.a), of(c.b)].sort((a, b) => (b === "六") - (a === "六")).reduce((a, b) => a === "六" ? a : a + b) : six && ["sym_colors", "symcol_ge", "symcolors_ge"].includes(c.t) && c.who !== "op" ? "六"
     : c.t === "sym_ge" ? (c.anyOf || [c.c]).filter(x => cols.includes(x)).join("") : "";
   const walk = ss => { for (const t of ss || []) if (t && typeof t === "object") { if (t.op === "if") { const r = of(t.c); if (r) t.ren = r; } if (Array.isArray(t.steps)) walk(t.steps); } };
   for (const a of abs) { walk(a.steps); walk(a.statics); }
@@ -21842,7 +21843,7 @@ W5C("X06", /相手のデッキを上から7枚、可能な限り破棄する/, N
 W5C("X07", /1コスト支払って召喚できる/, N68AB("event", N15IF(W5GOD("群青 早雲"), ...W5Q("このカードを1コストで召喚する", {op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚", fixCost: 1})), {zone: "hand", ev: {ev: "battle_end", subj: "mine", f: {nameHas: "明王"}}}));
 W5C("X07", /Ｓバーストのネクサスカード3枚までを/, N15T(N15IF({t: "self_soul"}, ...W5QIDOU({op: "tsel", f: {w5SBurst: true}, type: "nexus", n: 3, upto: true}, {op: "summon", tgt: "sel", how: "配置", free: true}))));
 W5C("X07", /このスピリットに青シンボル1つを追加する/, N68AB("static", [N15F("self", "soulAsW1"), N15F("self", "w5SymPerMyo")]));
-W5C("X08", /相手のスピリット\/アルティメット\/創界神ネクサスすべては回復できない/, N68AB("static", [N15F("self", "armor", {v: "赤紫緑白黄青", kinds: ["spirit", "nexus", "magic"], kws: []}), N15RULE("op", "noFxUntap", {kinds: ["spirit", "nexus", "magic"]}), N15F("all", "noRefresh", {who: "op", f: {orGod: true}, type: "both"})]));
+W5C("X08", /相手のスピリット\/アルティメット\/創界神ネクサスすべては回復できない/, N68AB("static", [N15F("self", "armor", {v: "赤紫緑白黄青", kinds: ["spirit", "nexus", "magic"], kws: []}), ...N15IF(W5ROKU(3), N15RULE("op", "noFxUntap", {kinds: ["spirit", "nexus", "magic"]}), N15F("all", "noRefresh", {who: "op", f: {orGod: true}, type: "both"}))]));  // 【六天連鎖：3色】の条件（2026-12-31）
 W5C("X08", /相手のフィールドのコア2個をトラッシュに置ける/, N15T(W5Q("相手のフィールドのコア2個をトラッシュに置く", {op: "coreTake", who: "op", from: ["fieldAll"], n: 2, to: "trash"})));
 W5C("X09", /次の【チェンジ】を使用できる/, N68AB("event", [{op: "may", what: "1コスト支払って、このカードの【チェンジ】を使う"}, {op: "selSrc"}, {op: "useChangeW8", cost1W4: true}], {zone: "hand", once: "name", ev: {ev: "battle_end", subj: "mine", f: W5GZ}, extra: [{kind: "event", trig: null, zone: "trash", once: "name", ev: {ev: "battle_end", subj: "mine", f: W5GZ}, steps: [{op: "may", what: "1コスト支払って、このカードの【チェンジ】を使う"}, {op: "selSrc"}, {op: "useChangeW8", cost1W4: true}]}]}));
 W5C("X09", /【チェンジ】コスト6赤紫白/, C34CHANGE(6, "赤紫白", [{op: "w5ChangeTarget"}], {fam: ["天魔王"], costMax: 9}));
