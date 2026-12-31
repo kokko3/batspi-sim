@@ -42,6 +42,15 @@ const ONCE_NM = /この効果は、?ターンに1回しか(?:使えない|使用
 // 常時効果などで回数を自分で数えるときの印：旧テキストならカード名ごと、それ以外はカードごと
 const onceId = c => { const f = face(c.no, c.side || "A"); return f.onceNm ? "=" + f.name : c.uid; };
 const negKey = (st, c) => `neg:${onceId(c) === c.uid ? c.uid : (st.players.p1.field.includes(c) ? "p1" : "p2") + onceId(c)}`;
+// バーストの「A し、〜したとき、B。この効果発揮後、このカードを召喚する」：A が起きなくても飛ばすのは B だけで、召喚へ進む（強制の効果・「まで」は何も起きなくても発揮したことになる。Q29009・Q30306・Q30120）。
+// 「〜することで、」（▷）は払えなければ召喚もしない（CB06-026 Q13327）ので対象外。2026-12-31
+function burstAfterSummon(ab) {
+  const S = ab.steps, m = ab.zone === "burst" && ab.kind === "event" && S && (ab.text || "").match(/^([\s\S]*)この効果発揮後、このカードを/); if (!m || m[1].includes("▷")) return;
+  let k = S.findIndex((t, i) => t.op === "selSrc" && S[i + 1] && S[i + 1].op === "summon"); if (k < 0) return;
+  if (S[k - 1] && S[k - 1].op === "ifdid" && S[k - 1].after) k--;
+  const d = S.findIndex((t, i) => i < k && t.op === "ifdid" && !t.after); if (d < 0) return;
+  ab.steps = S.map((t, i) => i >= d && i < k && t.op === "ifdid" && !t.after ? {op: "if", c: {t: "did"}, skip: k - i - 1} : i > d && i < k && t.op === "may" && t.skip == null ? Object.assign({}, t, {skip: k - i - 1}) : t);
+}
 function face(no, side = "A") {
   const bySide = side === "A" && FACE_CACHE_A.get(no); if (bySide) return bySide;  // いちばん呼ばれるので、文字列をつなぐ前に引く
   const key = no + "|" + side;
@@ -64,6 +73,7 @@ function face(no, side = "A") {
   out.braveNoFight = out.brave && /このブレイヴは、疲労せず、スピリット状態のとき、アタックとブロックができ(?:ない|ず)/.test(eff);  // 7期 左右合体ブレイヴ（ず：PB16-DD01 光魔神）：スピリット状態ではアタックもブロックもできない
   out.abilities = root.EffectParser ? root.EffectParser.parseFace(out) : [];
   // 旧テキスト「この効果はターンに1回しか使えない（発揮しない）」：同じカード名の同じ効果で、プレイヤーごとにターンに1回（公式 Q4543・Q24283・Q14943 ほか）。カードに「ターンに1回、〜」と書かれた効果はカードごとのまま（Q5147・Q24267。読み替えで同じ文になるので、元の文で見分ける）
+  for (const ab of out.abilities) burstAfterSummon(ab);
   out.onceNm = ONCE_NM.test(eff);
   if (out.onceNm) for (const a of out.abilities) if (ONCE_NM.test(a.line || "") && (a.once === true || a.once === "name" || (!a.once && a.kind === "activated" && a.zone === "hand"))) { a.once = "nameFx"; a.onceNo = out.name; }  // 手札から使う効果（BS50-051 Q7953・CB15-011 Q14400 など）は制限が抜けていた
   if (out.brave && out.fuseNx) { let h = null; for (const a of out.abilities) { const l = a.line || a.text || ""; if (l.includes("【ネクサス合体中】") || /《合体結誓[^》]*契約神/.test(l)) h = "nexus"; else if (l.includes("合体中】")) h = "spirit"; if (h) { a.hostW3 = h; a.fused = true; } } }  // 11期 W3 部品 hostOkW3：見出しの次の行も同じ合体先の効果
