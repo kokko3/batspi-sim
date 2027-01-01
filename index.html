@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.198</title>
+<title>バトスピシミュ v5.199</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -738,6 +738,8 @@ html.tenOn { overflow:hidden; } html.tenOn body { overflow:clip; }
 .fxCount i { font-size:9em; left:0; bottom:-.178em; }
 .fxCount small { font-size:2.5em; left:2.3em; bottom:-.1em; }
 .fxCount b { font-size:6em; left:1.125em; top:-.042em; font-variant-numeric:tabular-nums; }
+.fxCount.red { color:#ff3d3d; --c0:#5c0008; --c1:#ff2a2a; }
+.cntred b, .strip .chip.cntred b { color:#ff5a5a; }
 .fxGod { position:fixed; width:0; height:0; }
 .fxGod > * { position:absolute; left:0; top:0; }
 .fxGod .eg { translate:-50% -50%; border-radius:5px; box-shadow:0 0 0 2px var(--c2), 0 0 16px 3px var(--c1); }
@@ -2178,11 +2180,15 @@ setTimeout(() => { try { if (new URLSearchParams(location.search).get("kourin"))
 
 // ---- カウントが増えた時・創界神ネクサスにコアが置かれた時の演出（2027-01-01 ユーザー「カウントが上がる時と、創界神にコアが置かれる時の演出が欲しい。派手すぎる必要はない」）
 //   どちらも盤面の前後の差（coreCounts の m・cnt）で気づく。エンジンの出来事は使わないので、どの効果で増えても出る。
-//   カウント：カウントの欄のそばに BP と同じ書体の大きな数字が出て、元の数字から上がる時に跳ねて少し揺れる（約1.6秒）。減った時は出さない
+//   カウント：カウントの欄のそばに BP と同じ書体の大きな数字が出て、上がる時に跳ねて少し揺れる（約1.2秒）。減った時は出さない
 //   創界神：カードの色の細い光が上から差し、コアが降りて着く → 六角形の波紋と縁の光（約1.1秒）。ボイド以外からのコアはいつもどおり飛んで、着いた時に波紋だけ
 //   高速モードは約半分。動かすのは transform と opacity と線だけ。見本は ?godcore=demo（&uslow=4 でゆっくり）
-const CNT_MS = 1600, GOD_MS = 1100, GOD_LAND = .34;  // GOD_LAND：コアが着く時（全体に対する割合）
+const CNT_MS = 1200, GOD_MS = 1100, GOD_LAND = .34;  // GOD_LAND：コアが着く時（全体に対する割合）
 const isGodFc = c => { try { const f = Engine.face(c.no, c.side || "A"); return f.kind === "nexus" && (f.families || []).includes("創界神"); } catch (e) { return false; } };
+// 契約神（契約創界神ネクサス）の Lv2 が使えるカウントに届いているか：場の契約神の Lv2 の必要数（＝カウント）と比べる。届いたらカウントの文字を赤くする（2027-01-01 ユーザー指示）
+function cntRed(p, n) {
+  return (V.players[p].field || []).some(c => { try { const f = Engine.face(c.no, c.side || "A"); return isGodFc(c) && /^契約/.test(f.category || "") && (f.levels || []).some(l => l[0] >= 2 && n >= l[1]); } catch (e) { return false; } });
+}
 const godOf = k => { const [p, u] = k.split("|"), pl = V.players[p]; return (pl && pl.field.find(x => x.uid === u && isGodFc(x))) || null; };
 // animPost から：s.god（animCores が控えた、創界神に増えたコア）とカウントの差を流す。t＝先に出ている演出が終わる時。after＝Lv アップを待たせる時間（uid ごと）。返り値：終わる時（ms）
 function animGodCount(s, now, layer, t, after) {
@@ -2196,28 +2202,28 @@ function animGodCount(s, now, layer, t, after) {
   }
   for (const p of ["p1", "p2"]) {
     const a = (s.prev.cnt || {})[p], b = now.cnt[p]; if (a == null || b <= a) continue;
-    setTimeout(() => { const el = visEl(`[data-cnt="${p}"]`); if (el) fxCount(layer, boxOf(el), a, b, p === ME ? 1 : -1); }, t);
+    setTimeout(() => { const el = visEl(`[data-cnt="${p}"]`); if (el) fxCount(layer, boxOf(el), a, b, p === ME ? 1 : -1, n => cntRed(p, n)); }, t);
     end = Math.max(end, t + CNT_MS * uSp() * .7);
   }
   return end;
 }
 // BP と同じ書体の大きな数字（2027-01-01 ユーザー「BPと同じような感じのフォントでデカめにして、数字が上がる時に少し揺れる」「カウントは C だけめっちゃでかくした英語で」「ount が下」＝静止画の案から決めた形）。2つ以上増えたら1つずつ数え、上がるたびに跳ねて揺れる
-function fxCount(layer, b, n0, n1, dir = 0) {  // dir：欄から上（-1）・下（1）へずらす向き。両者が同時に増えても重ならない
-  const D = CNT_MS * uSp(), w = Math.min(184, Math.max(140, innerWidth * .36)), el = document.createElement("div"); el.className = "fxCount";
+function fxCount(layer, b, n0, n1, dir = 0, red = () => false) {  // red：その数で赤くするか（契約神の Lv2）
+  // dir：欄から上（-1）・下（1）へずらす向き。両者が同時に増えても重ならない
+  const D = CNT_MS * uSp(), w = Math.min(184, Math.max(140, innerWidth * .36)), el = document.createElement("div"); el.className = "fxCount" + (red(n0) ? " red" : "");
   const x = Math.max(w / 2 + 4, Math.min(innerWidth - w / 2 - 4, b.x)), h = w * .62, y = Math.max(h / 2 + 4, Math.min(innerHeight - h / 2 - 4, b.y + dir * h * .5));  // スマホの状態の行は横に送れるので、画面の外なら端に寄せる
   Object.assign(el.style, {left: x + "px", top: y + "px", width: w + "px", fontSize: w / 13 + "px"});
   el.innerHTML = `<i>C</i><small>ount</small><b>${n0}</b>`;
   layer.appendChild(el);
-  // 元の数字をしばらく見せる → 上へ抜けるのと入れ替わりに、次の数字が下から押し上がって跳ねる（2027-01-01 ユーザー「元の数字から上がるような感じに」）
-  let num = el.querySelector("b"); const steps = Math.min(n1 - n0, 4), gap = D * .13, t0 = D * .3, tr = z => `translate(-50%,-50%) scale(${z})`, end = D + (steps - 1) * gap;
-  el.animate([{opacity: 0, transform: tr(.8)}, {opacity: 1, transform: tr(1), offset: .08}, {opacity: 1, transform: tr(1), offset: .86}, {opacity: 0, transform: tr(1.04)}], {duration: end, fill: "both"}).onfinish = () => el.remove();
+  // 数字はその場で替わって跳ね、揺れる（上へ抜けて下から押し上がる形も試したが、ユーザー「前のが良かった」で戻した。2027-01-01）
+  const num = el.querySelector("b"), steps = Math.min(n1 - n0, 4), gap = D * .1, t0 = D * .2, tr = z => `translate(-50%,-50%) scale(${z})`;
+  const end = D + (steps - 1) * gap;
+  el.animate([{opacity: 0, transform: tr(.8)}, {opacity: 1, transform: tr(1), offset: .1}, {opacity: 1, transform: tr(1), offset: .82}, {opacity: 0, transform: tr(1.04)}], {duration: end, fill: "both"}).onfinish = () => el.remove();
   for (let i = 1; i <= steps; i++) setTimeout(() => {
-    const last = i === steps, old = num, up = last ? D * .1 : gap * .7, k = (X, R, z, o) => ({transform: `translate(${X}%,${-Math.abs(X) * .4}%) rotate(${R}deg) scale(${1 + z})`, offset: o});
-    num = document.createElement("b"); num.textContent = last ? n1 : n0 + i; el.appendChild(num);
-    old.animate([{opacity: 1, transform: "none"}, {opacity: 0, transform: "translateY(-65%) scale(.85)"}], {duration: up, easing: "ease-in", fill: "both"}).onfinish = () => old.remove();
-    const inn = {opacity: 0, transform: "translateY(75%) scale(.85)"};
-    if (last) { num.animate([inn, {opacity: 1, ...k(0, 0, .3, .24)}, k(-5, -4, .22, .38), k(4.5, 3.5, .14, .52), k(-3, -2.5, .08, .66), k(2, 1.5, .03, .8), k(0, 0, 0, 1)], {duration: D * .4, easing: "ease-out"}); num.animate([{filter: "brightness(1.8)"}, {filter: "none"}], {duration: D * .35}); }
-    else num.animate([inn, {opacity: 1, transform: "none"}], {duration: up, easing: "ease-out"});
+    const last = i === steps, p = last ? 1 : .5, k = (X, R, z) => ({transform: `translate(${X * p}%,${-Math.abs(X) * p * .4}%) rotate(${R * p}deg) scale(${1 + z * p})`});
+    num.textContent = last ? n1 : n0 + i; el.classList.toggle("red", red(+num.textContent));
+    num.animate([k(0, 0, .4), k(-5, -4, .25), k(4.5, 3.5, .15), k(-3, -2.5, .08), k(2, 1.5, .03), k(-1, -.7, 0), k(0, 0, 0)], {duration: last ? D * .36 : gap, easing: "ease-out"});
+    if (last) num.animate([{filter: "brightness(1.8)"}, {filter: "none"}], {duration: D * .3});
   }, t0 + (i - 1) * gap);
   sfx("count", t0);
 }
@@ -2245,6 +2251,7 @@ async function godCoreDemo() {
   let cap = document.getElementById("uDemoCap"); if (!cap) { cap = document.createElement("div"); cap.id = "uDemoCap"; document.body.appendChild(cap); }
   for (const [i, n] of pick.entries()) { cap.textContent = `創界神にコアの見本 ${i + 1}/${pick.length}：${Engine.face(n).name}`; const b = {x: innerWidth * (.3 + .4 * (i % 2)), y: innerHeight * .6, w: 70, rot: 0}; fxGodCore(L, b, b, {no: n}, i % 2 ? 3 : 1, false, false); await new Promise(r => setTimeout(r, GOD_MS * uSp() + 300)); }
   for (const [a, b] of [[0, 1], [1, 2], [9, 12]]) { cap.textContent = `カウントの見本：${a} → ${b}`; fxCount(L, {x: innerWidth / 2, y: innerHeight / 2}, a, b); await new Promise(r => setTimeout(r, CNT_MS * uSp() + 300)); }
+  cap.textContent = "カウントの見本：契約神の Lv2 に届いた時（5 → 6）"; fxCount(L, {x: innerWidth / 2, y: innerHeight / 2}, 5, 6, 0, n => n >= 6); await new Promise(r => setTimeout(r, CNT_MS * uSp() + 300));
   cap.innerHTML = `見本：おわり <button onclick="godCoreDemo()">もう一度</button>`;
 }
 setTimeout(() => { try { if (new URLSearchParams(location.search).get("godcore")) godCoreDemo().catch(e => console.warn("godcore", e)); } catch (e) {} }, 1800);
@@ -4993,7 +5000,7 @@ function area(p, mine) {
   const top = pl.trash.length ? pl.trash[pl.trash.length - 1] : null;
   const isActive = V.active === p;
   const left = `<div class="col cl">
-      <div><span class="pname">${esc(pl.name)}</span>${isActive ? '<span class="active-mark">● 手番</span>' : ""}${pl.count ? `<div class="cntline" data-cnt="${p}">カウント<b>${pl.count}</b>${pl.soul === "count" ? '<i class="core soul" title="ソウルコアを含む"></i>' : ""}</div>` : ""}</div>
+      <div><span class="pname">${esc(pl.name)}</span>${isActive ? '<span class="active-mark">● 手番</span>' : ""}${pl.count ? `<div class="cntline${window.cntRed && cntRed(p, pl.count) ? " cntred" : ""}" data-cnt="${p}">カウント<b>${pl.count}</b>${pl.soul === "count" ? '<i class="core soul" title="ソウルコアを含む"></i>' : ""}</div>` : ""}</div>
       ${seqBox(p)}
       ${coreBox(pl, p, "life", "Life", "ライフ")}
       ${coreBox(pl, p, "reserve", "Reserve", "リザーブ")}
@@ -5023,7 +5030,7 @@ function area(p, mine) {
       <span class="chip life" ${dz(p, "life")} onclick="coreDialog('${p}','life')">ライフ<b>${cnt("life")}</b>${sm("life")}</span>
       <span class="chip" ${dz(p, "reserve")} onclick="coreDialog('${p}','reserve')">リザーブ<b>${cnt("reserve")}</b>${sm("reserve")}</span>
       <span class="chip" ${dz(p, "trash")} onclick="pile('${p}','trash')">トラッシュ<b>${pl.trash.length}</b>・コア<b>${cnt("trash")}</b>${sm("trash")}</span>
-      <span class="chip" data-anc="${p}|deck">デッキ<b>${pl.deck_count}</b></span>${pl.count ? `<span class="chip" data-cnt="${p}">カウント<b>${pl.count}</b>${pl.soul === "count" ? '（<i class="core soul" title="ソウルコア"></i>ソウルコアを含む）' : ""}</span>` : ""}${(pl.souls || []).length ? `<span class="chip">魂状態<b>${pl.souls.map(c => esc(cardCache[c.no]?.name || c.no)).join("・")}</b></span>` : ""}
+      <span class="chip" data-anc="${p}|deck">デッキ<b>${pl.deck_count}</b></span>${pl.count ? `<span class="chip${window.cntRed && cntRed(p, pl.count) ? " cntred" : ""}" data-cnt="${p}">カウント<b>${pl.count}</b>${pl.soul === "count" ? '（<i class="core soul" title="ソウルコア"></i>ソウルコアを含む）' : ""}</span>` : ""}${(pl.souls || []).length ? `<span class="chip">魂状態<b>${pl.souls.map(c => esc(cardCache[c.no]?.name || c.no)).join("・")}</b></span>` : ""}
       ${mine ? "" : `<span class="chip" data-anc="${p}|hand">手札<b>${handOnly(pl).length}</b></span>`}
       ${pl.removed.length ? `<span class="chip" onclick="pile('${p}','removed')">除外<b>${pl.removed.length}</b></span>` : ""}
     </div>`;
