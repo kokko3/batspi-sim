@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.197</title>
+<title>バトスピシミュ v5.198</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -731,12 +731,13 @@ html.tenOn { overflow:hidden; } html.tenOn body { overflow:clip; }
 /* ---- カウントが増えた時・創界神にコアが置かれた時（build/godcore.js。2027-01-01） */
 .cntline { display:flex; align-items:center; gap:5px; width:max-content; margin-top:2px; padding:0 8px; border-radius:99px; background:#262b37; color:#c9ccd3; font-size:12px; }
 .cntline b { color:#fff; font-size:15px; }
-.fxCount { position:fixed; text-align:center; z-index:3; font-family:"Times New Roman", "Noto Serif JP", serif; color:#fff; font-weight:900; font-style:italic; --c0:#0a5fa8; --c1:#3aaee6; }
-.fxCount::before { content:""; position:absolute; inset:-15% -12%; z-index:-1; background:radial-gradient(closest-side, rgba(0,0,0,.75), rgba(0,0,0,.45) 60%, transparent); }
-.fxCount { display:grid; grid-template-columns:auto auto; grid-template-rows:auto auto; justify-content:center; align-items:end; line-height:1; }
-.fxCount i { grid-row:1 / 3; font-size:5em; line-height:.8; margin-right:-.06em; -webkit-text-stroke:.012em var(--c0); text-shadow:0 0 .05em var(--c0), 0 0 .16em var(--c1), 0 .03em .05em #000; }
-.fxCount small { justify-self:start; font-size:1.25em; letter-spacing:.03em; text-shadow:0 0 .1em var(--c0), 0 0 .3em var(--c1), 0 .05em .1em #000; }
-.fxCount b { min-width:1.1em; font-size:2.9em; line-height:1; font-variant-numeric:tabular-nums; letter-spacing:.02em; -webkit-text-stroke:.02em var(--c0); text-shadow:0 0 .08em var(--c0), 0 0 .25em var(--c1), 0 .04em .08em #000; }
+/* 特大の C の足元から ount、その上に数字（C の 2/3）。2027-01-01 に静止画で決めた形（案1のA）。位置は各文字の大きさに対する割合 */
+.fxCount { position:fixed; height:7.5em; z-index:3; font:italic 900 20px/1 "Times New Roman", "Noto Serif JP", serif; color:#fff; --c0:#0a5fa8; --c1:#3aaee6; }
+.fxCount::before { content:""; position:absolute; inset:-18% -12%; z-index:-1; background:radial-gradient(closest-side, rgba(0,0,0,.8), rgba(0,0,0,.45) 60%, transparent); }
+.fxCount > * { position:absolute; line-height:1; white-space:nowrap; -webkit-text-stroke:.014em var(--c0); text-shadow:0 0 .07em var(--c0), 0 0 .2em var(--c1), 0 .03em .06em #000; }
+.fxCount i { font-size:9em; left:0; bottom:-.178em; }
+.fxCount small { font-size:2.5em; left:2.3em; bottom:-.1em; }
+.fxCount b { font-size:6em; left:1.125em; top:-.042em; font-variant-numeric:tabular-nums; }
 .fxGod { position:fixed; width:0; height:0; }
 .fxGod > * { position:absolute; left:0; top:0; }
 .fxGod .eg { translate:-50% -50%; border-radius:5px; box-shadow:0 0 0 2px var(--c2), 0 0 16px 3px var(--c1); }
@@ -2177,10 +2178,10 @@ setTimeout(() => { try { if (new URLSearchParams(location.search).get("kourin"))
 
 // ---- カウントが増えた時・創界神ネクサスにコアが置かれた時の演出（2027-01-01 ユーザー「カウントが上がる時と、創界神にコアが置かれる時の演出が欲しい。派手すぎる必要はない」）
 //   どちらも盤面の前後の差（coreCounts の m・cnt）で気づく。エンジンの出来事は使わないので、どの効果で増えても出る。
-//   カウント：カウントの欄のそばに BP と同じ書体の大きな数字が出て、上がる時に跳ねて少し揺れる（約1.2秒）。減った時は出さない
+//   カウント：カウントの欄のそばに BP と同じ書体の大きな数字が出て、元の数字から上がる時に跳ねて少し揺れる（約1.6秒）。減った時は出さない
 //   創界神：カードの色の細い光が上から差し、コアが降りて着く → 六角形の波紋と縁の光（約1.1秒）。ボイド以外からのコアはいつもどおり飛んで、着いた時に波紋だけ
 //   高速モードは約半分。動かすのは transform と opacity と線だけ。見本は ?godcore=demo（&uslow=4 でゆっくり）
-const CNT_MS = 1200, GOD_MS = 1100, GOD_LAND = .34;  // GOD_LAND：コアが着く時（全体に対する割合）
+const CNT_MS = 1600, GOD_MS = 1100, GOD_LAND = .34;  // GOD_LAND：コアが着く時（全体に対する割合）
 const isGodFc = c => { try { const f = Engine.face(c.no, c.side || "A"); return f.kind === "nexus" && (f.families || []).includes("創界神"); } catch (e) { return false; } };
 const godOf = k => { const [p, u] = k.split("|"), pl = V.players[p]; return (pl && pl.field.find(x => x.uid === u && isGodFc(x))) || null; };
 // animPost から：s.god（animCores が控えた、創界神に増えたコア）とカウントの差を流す。t＝先に出ている演出が終わる時。after＝Lv アップを待たせる時間（uid ごと）。返り値：終わる時（ms）
@@ -2200,21 +2201,23 @@ function animGodCount(s, now, layer, t, after) {
   }
   return end;
 }
-// BP と同じ書体の大きな数字（2027-01-01 ユーザー「BPと同じような感じのフォントでデカめにして、数字が上がる時に少し揺れる」「カウントは C だけめっちゃでかくした英語で」）。2つ以上増えたら1つずつ数え、上がるたびに跳ねて揺れる
+// BP と同じ書体の大きな数字（2027-01-01 ユーザー「BPと同じような感じのフォントでデカめにして、数字が上がる時に少し揺れる」「カウントは C だけめっちゃでかくした英語で」「ount が下」＝静止画の案から決めた形）。2つ以上増えたら1つずつ数え、上がるたびに跳ねて揺れる
 function fxCount(layer, b, n0, n1, dir = 0) {  // dir：欄から上（-1）・下（1）へずらす向き。両者が同時に増えても重ならない
-  const D = CNT_MS * uSp(), w = Math.min(160, Math.max(124, innerWidth * .28)), el = document.createElement("div"); el.className = "fxCount";
-  const x = Math.max(w / 2 + 4, Math.min(innerWidth - w / 2 - 4, b.x)), h = w * .72, y = Math.max(h / 2 + 4, Math.min(innerHeight - h / 2 - 4, b.y + dir * h * .5));  // スマホの状態の行は横に送れるので、画面の外なら端に寄せる
-  Object.assign(el.style, {left: x + "px", top: y + "px", width: w + "px", fontSize: w / 6 + "px"});
+  const D = CNT_MS * uSp(), w = Math.min(184, Math.max(140, innerWidth * .36)), el = document.createElement("div"); el.className = "fxCount";
+  const x = Math.max(w / 2 + 4, Math.min(innerWidth - w / 2 - 4, b.x)), h = w * .62, y = Math.max(h / 2 + 4, Math.min(innerHeight - h / 2 - 4, b.y + dir * h * .5));  // スマホの状態の行は横に送れるので、画面の外なら端に寄せる
+  Object.assign(el.style, {left: x + "px", top: y + "px", width: w + "px", fontSize: w / 13 + "px"});
   el.innerHTML = `<i>C</i><small>ount</small><b>${n0}</b>`;
   layer.appendChild(el);
-  const num = el.querySelector("b"), steps = Math.min(n1 - n0, 4), gap = D * .1, t0 = D * .2, tr = z => `translate(-50%,-50%) scale(${z})`;
-  const end = D + (steps - 1) * gap;
-  el.animate([{opacity: 0, transform: tr(.8)}, {opacity: 1, transform: tr(1), offset: .1}, {opacity: 1, transform: tr(1), offset: .82}, {opacity: 0, transform: tr(1.04)}], {duration: end, fill: "both"}).onfinish = () => el.remove();
+  // 元の数字をしばらく見せる → 上へ抜けるのと入れ替わりに、次の数字が下から押し上がって跳ねる（2027-01-01 ユーザー「元の数字から上がるような感じに」）
+  let num = el.querySelector("b"); const steps = Math.min(n1 - n0, 4), gap = D * .13, t0 = D * .3, tr = z => `translate(-50%,-50%) scale(${z})`, end = D + (steps - 1) * gap;
+  el.animate([{opacity: 0, transform: tr(.8)}, {opacity: 1, transform: tr(1), offset: .08}, {opacity: 1, transform: tr(1), offset: .86}, {opacity: 0, transform: tr(1.04)}], {duration: end, fill: "both"}).onfinish = () => el.remove();
   for (let i = 1; i <= steps; i++) setTimeout(() => {
-    const last = i === steps, p = last ? 1 : .5, k = (X, R, z) => ({transform: `translate(${X * p}%,${-Math.abs(X) * p * .4}%) rotate(${R * p}deg) scale(${1 + z * p})`});
-    num.textContent = last ? n1 : n0 + i;
-    num.animate([k(0, 0, .4), k(-5, -4, .25), k(4.5, 3.5, .15), k(-3, -2.5, .08), k(2, 1.5, .03), k(-1, -.7, 0), k(0, 0, 0)], {duration: last ? D * .36 : gap, easing: "ease-out"});
-    if (last) num.animate([{filter: "brightness(1.8)"}, {filter: "none"}], {duration: D * .3});
+    const last = i === steps, old = num, up = last ? D * .1 : gap * .7, k = (X, R, z, o) => ({transform: `translate(${X}%,${-Math.abs(X) * .4}%) rotate(${R}deg) scale(${1 + z})`, offset: o});
+    num = document.createElement("b"); num.textContent = last ? n1 : n0 + i; el.appendChild(num);
+    old.animate([{opacity: 1, transform: "none"}, {opacity: 0, transform: "translateY(-65%) scale(.85)"}], {duration: up, easing: "ease-in", fill: "both"}).onfinish = () => old.remove();
+    const inn = {opacity: 0, transform: "translateY(75%) scale(.85)"};
+    if (last) { num.animate([inn, {opacity: 1, ...k(0, 0, .3, .24)}, k(-5, -4, .22, .38), k(4.5, 3.5, .14, .52), k(-3, -2.5, .08, .66), k(2, 1.5, .03, .8), k(0, 0, 0, 1)], {duration: D * .4, easing: "ease-out"}); num.animate([{filter: "brightness(1.8)"}, {filter: "none"}], {duration: D * .35}); }
+    else num.animate([inn, {opacity: 1, transform: "none"}], {duration: up, easing: "ease-out"});
   }, t0 + (i - 1) * gap);
   sfx("count", t0);
 }
