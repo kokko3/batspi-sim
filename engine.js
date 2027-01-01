@@ -631,6 +631,9 @@ function fx(st, k, p, cards, more) {
   if (st.fx.length > 40) st.fx.splice(0, st.fx.length - 40);
 }
 
+// 部品 soulBreakFx：ソウルコアをゲームから除外した時の演出用の出来事（画面は build/soulbreak.js）。at＝除外する前にあった所（reserve・カードの uid など）。pl.soul を null にする前に呼ぶ
+function soulBreakFx(st, p, c) { fx(st, "soulbreak", p, c && c.no ? [c] : [], {at: st.players[p].soul}); }
+
 function find(st, uid) {
   for (const [p, pl] of Object.entries(st.players)) {
     for (const z of ["hand", "field", "trash", "removed", "deck"]) {
@@ -4571,9 +4574,9 @@ function kourinCore(st, p, c, fc, o = {}) {
     const soulLife = staticActive(st, p, fc).some(([s]) => s.op === "flag" && s.k === "kourinSoulLife");  // 7期 BS40-CP：ソウルコアをトラッシュに置くかわりにライフに置ける（得なので必ずそうする）
     if (pl.soul !== "life") takeCores(st, p, pl.soul, 1, true); pl.soul = soulLife ? "life" : "trash";
     if (soulLife) log(st, p, "煌臨：ソウルコアをトラッシュに置くかわりに、自分のライフに置いた");
-  } else if (pay === "remove") { const at = pl.soul; if (at === "trash" || at === "life" || at === "reserve") pl.soul = null; else takeCores(st, p, at, 1, true); log(st, p, "煌臨：ソウルコアをゲームから除外した"); }  // BS40-XX02
+  } else if (pay === "remove") { const at = pl.soul; soulBreakFx(st, p, c); if (at === "trash" || at === "life" || at === "reserve") pl.soul = null; else takeCores(st, p, at, 1, true); log(st, p, "煌臨：ソウルコアをゲームから除外した"); }  // BS40-XX02
   else if (pay === "ura") uraPayN15B64(st, p, o.uraPay);
-  else if (pay === "removeFR") { takeCores(st, p, pl.soul, 1, true); pl.soul = null; log(st, p, "煌臨：ソウルコアをゲームから除外した"); }
+  else if (pay === "removeFR") { soulBreakFx(st, p, c); takeCores(st, p, pl.soul, 1, true); pl.soul = null; log(st, p, "煌臨：ソウルコアをゲームから除外した"); }
   else if (pay === "soulTo") { const to = (cardOk(st, p, fc, face(fc.no, fc.side || "A"), ab.soulF || {}, true) ? fc : null) || pl.field.find(x => cardOk(st, p, x, face(x.no, x.side || "A"), ab.soulF || {}, true)); pl.soul = to.uid; log(st, p, `煌臨：ソウルコアを ${cnameFc(to)} に置いた`); }  // 推定：置けるなら重ねる先に置く
   else if (pay === "soulRai") { const to = cardOk(st, p, fc, face(fc.no, fc.side || "A"), {fam: ["雷武"]}, true) ? fc : pl.field.find(x => cardOk(st, p, x, face(x.no, x.side || "A"), {fam: ["雷武"]}, true)); if (!to) err("《超雷煌臨》：「雷武」のスピリットが無い"); if (pl.soul === "trash") pl.cores.trash = Math.max(0, pl.cores.trash - 1); else takeCores(st, p, pl.soul, 1, true); pl.soul = to.uid; to.cores++; log(st, p, `超雷煌臨：ソウルコアを ${cnameFc(to)} に置いた`); }  // 17期 W4
   else if (pay === "soulSuper") n14w3SuperSoul(st, p, fc, f.name);  // 超契約煌臨（14期 W3）
@@ -10568,10 +10571,13 @@ function execStepF17(st, p, s, A) {
         if (pl.soul === "reserve" && (st.noSealK || {})[p]) log(st, p, "相手の効果で、《封印》できない"); else if (pl.soul === "reserve") { pl.soul = "life"; log(st, p, "リザーブのソウルコアをライフへ"); n++; ruleProcess(st); fireEvent(st, "sealed", {owner: p, by: p}); }  // 部品 ev sealed：《封印》した（7期 BS38）
       } else
       if (s.from === "reserve" && s.to === "removed") {  // 8期 BS38-051：リザーブのソウルコアをゲームから除外する
-        if (pl.soul === "reserve") { pl.soul = null; log(st, p, "リザーブのソウルコアをゲームから除外した"); n++; }
+        if (pl.soul === "reserve") { soulBreakFx(st, p, {uid: A.src, no: A.no, side: A.side}); pl.soul = null; log(st, p, "リザーブのソウルコアをゲームから除外した"); n++; }
       } else
       if (s.from === "self" && s.to === "removed") {  // 7期 BS33【ソウルドライブ】：このアルティメットのソウルコアをゲームから除外する（ゲームから無くなる＝pl.soul を null に）
-        if (pl.soul === A.src) { pl.soul = null; log(st, p, "ソウルコアをゲームから除外した"); n++; ruleProcess(st); }
+        if (pl.soul === A.src) { soulBreakFx(st, p, {uid: A.src, no: A.no, side: A.side}); pl.soul = null; log(st, p, "ソウルコアをゲームから除外した"); n++; ruleProcess(st); }
+      } else
+      if (s.from === "sr" && s.to === "removed") {  // 17期 BS74-AX01【ソウルドライブ・光闇】：自分のフィールド/リザーブのソウルコアをゲームから除外する
+        if (pl.soul === "reserve" || pl.field.some(x => x.uid === pl.soul)) { soulBreakFx(st, p, {uid: A.src, no: A.no, side: A.side}); pl.soul = null; log(st, p, "ソウルコアをゲームから除外した"); n++; ruleProcess(st); }
       } else
       if (s.from === "sr" && (s.to === "trash" || s.to === "reserve")) {  // 7期：自分のスピリット/リザーブのソウルコアを（コストとして）置く
         if (pl.soul !== s.to && (pl.soul === "reserve" || pl.field.some(x => x.uid === pl.soul && isSpK(face(x.no, x.side).kind)))) { pl.soul = s.to; log(st, p, `ソウルコアを${s.to === "trash" ? "トラッシュ" : "リザーブ"}へ`); n++; ruleProcess(st); }

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.204</title>
+<title>バトスピシミュ v5.205</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -720,6 +720,19 @@ html.tenOn { overflow:hidden; } html.tenOn body { overflow:clip; }
 .kouText { font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif CJK JP","Noto Serif JP",serif; --c1:#ffb81c; }
 .kouText b { font-size:46px; letter-spacing:.16em; margin-right:-.16em; color:#ffe48a; -webkit-text-stroke:6px #2b1700; }
 @media (max-width:600px) { .kouText b { font-size:38px; } }
+/* ソウルコアの除外（build/soulbreak.js。2027-01-01）。filter・blur・mix-blend-mode は使わない */
+.sbkWrap { position:fixed; inset:0; width:100%; height:100%; max-width:none; max-height:none; margin:0; padding:0; border:0; background:none; overflow:hidden; pointer-events:none; }
+.sbkFull { position:absolute; inset:0; width:100%; height:100%; }
+.sbkVeil { position:absolute; inset:0; background:radial-gradient(circle at 50% 45%, #1a000466 0, #000000c8 75vmax); }
+.sbkStage { position:absolute; width:0; height:0; }
+.sbkStage > * { position:absolute; }
+.sbkGlow { border-radius:50%; background:radial-gradient(circle, #ff5a66 0, #e0102c99 28%, #a3001844 50%, transparent 70%); }
+.sbkCore canvas { position:absolute; inset:0; width:100%; height:100%; }
+.sbkWhite { background:#fff3f0; opacity:0; }
+.sbkVoid { background:radial-gradient(circle at 50% var(--y), #ff3a4a 0, #8d0018 9vmax, #2a0008 30vmax, #050003 62vmax); }
+.sbkShards { perspective:900px; perspective-origin:50% 45%; }
+.sbkShards canvas { backface-visibility:visible; }
+.sbkDust { position:absolute; opacity:0; background:linear-gradient(135deg, #fff, #ff4a55 60%, #a30018); clip-path:polygon(50% 0, 100% 60%, 40% 100%, 0 40%); }
 /* 【強化】の光（build/charge.js。2026-12-31） */
 .fxCharge { position:absolute; inset:0; width:100%; height:100%; }
 /* バグ報告（bug.js・2026-12-31） */
@@ -879,6 +892,7 @@ function animPost() {
   if (!s || !s.prev) { ANIM.turnKey = V.turn + "|" + V.active; ANIM.resKey = resKey(); ANIM.lifeMe = now.m[ME + "|life"]; return; }
   if (!animOn()) return;
   const layer = flyLayer();
+  s.soulBrk = new Set(fxNew.filter(e => e.k === "soulbreak").map(e => e.p));  // 除外の演出（fxSoulBreak）が動かすソウルコア
   animCores(s, now, layer);   // 行き先の位置は、カードを動かし始める前に取る
   const base = Math.max(0, (ANIM.busyUntil || 0) - 250 - performance.now());  // 前の描き直しの演出がまだ続いていれば、その後ろに並べる
   const wait = fxWait(fxNew, base);  // 効果の発動（光ってカットイン）を見せてから、その効果で消えるカードを動かす
@@ -888,11 +902,11 @@ function animPost() {
   let busy = animFx(s, layer, fxNew, base) || 0;
   if (ANIM.cutBusy) { busy = Math.max(busy, ANIM.cutBusy); ANIM.cutBusy = 0; }  // 召喚カットインが終わるまで CPU を待たせる
   const lvAfter = {...wait.kouEnd}; busy = Math.max(busy, animGodCount(s, now, layer, Math.max(base, busy), lvAfter));  // カウント・創界神のコア（build/godcore.js）
-  busy = Math.max(busy, animLvUp(s.prev, now, base + 120, lvAfter));  // 演出が終わるまで CPU を待たせる（高速モード以外）
+  busy = Math.max(busy, animLvUp(s.prev, now, Math.max(base + 120, wait.soulEnd || 0), lvAfter));  // 演出が終わるまで CPU を待たせる（高速モード以外）
   if (busy) ANIM.busyUntil = Math.max(ANIM.busyUntil || 0, performance.now() + busy + 250);
   const life = now.m[ME + "|life"], OP = ME === "p1" ? "p2" : "p1", lifeOp = now.m[OP + "|life"];
-  if (ANIM.lifeMe != null && life < ANIM.lifeMe) { hurt(); if (hype()) hyLife(ME, ANIM.lifeMe - life, base); }
-  if (hype() && ANIM.lifeOp != null && lifeOp < ANIM.lifeOp) hyLife(OP, ANIM.lifeOp - lifeOp, base);
+  if (ANIM.lifeMe != null && life < ANIM.lifeMe) { wait.soulEnd ? setTimeout(hurt, wait.soulEnd) : hurt(); if (hype()) hyLife(ME, ANIM.lifeMe - life, wait.soulEnd || base); }
+  if (hype() && ANIM.lifeOp != null && lifeOp < ANIM.lifeOp) hyLife(OP, ANIM.lifeOp - lifeOp, wait.soulEnd || base);
   ANIM.lifeMe = life; ANIM.lifeOp = lifeOp;
 }
 // ---- レベルの変化（2026-12-08 ユーザー指示）：カードが光り、Lv の札がふわっと出て消え、BP が元の値から速く数えて新しい BP で止まる
@@ -1015,7 +1029,7 @@ function animCores(s, now, layer) {
   for (const b of dst) if (b.n) pairs.push([null, b.k, b.n, false]);   // ボイドから
   for (const p of ["p1", "p2"]) {
     const a = s.prev.soul[p], b = now.soul[p];
-    if (a !== b) pairs.push([a && a !== "void" ? p + "|" + a : null, b && b !== "void" ? p + "|" + b : null, 1, true]);
+    if (a !== b && !(b == null && s.soulBrk && s.soulBrk.has(p))) pairs.push([a && a !== "void" ? p + "|" + a : null, b && b !== "void" ? p + "|" + b : null, 1, true]);
   }
   const tally = {}, god = s.god = {};
   const toGod = (b, n, soul, fly) => { const g = god[b] = god[b] || {k: b, n: 0, soul: false, fly: true}; g.n += n; g.soul = g.soul || soul; g.fly = g.fly && fly; };  // 創界神に増えたコア：演出は godcore.js
@@ -1161,6 +1175,8 @@ function animFx(s, layer, evs, base = 0) {
       t += fxBurst(layer, s, e, t);
     } else if (e.k === "tenkai") {  // 転醒（build/tenkai.js）
       t += fxTenkai(layer, s, e, t);
+    } else if (e.k === "soulbreak") {  // ソウルコアの除外（build/soulbreak.js）
+      t += fxSoulBreak(layer, s, e, t);
     } else if (e.k === "kourin") {  // 煌臨（build/kourin.js）
       t += fxKourin(layer, s, e, t);
     } else if (e.k === "ucrit") {
@@ -1487,6 +1503,7 @@ function fxWait(evs, base = 0) {  // カードの uid → 動かし始めを遅�
     if (e.k === "chain") { t += chaind(); continue; }
     if (e.k === "burst") { t += burstd(); continue; }
     if (e.k === "tenkai") { t += tenkaid(); continue; }
+    if (e.k === "soulbreak") { t += soulbrkd(); w.soulEnd = t; continue; }
     if (e.k === "kourin") { t += kourind(); (w.kouEnd = w.kouEnd || {})[e.cards[0].uid] = t; continue; }
     if (t) for (const c of e.cards || []) if (w[c.uid] == null) w[c.uid] = t;
     if (handDisc(e)) t += discd(e); else if (e.k === "open") t += 1000 + e.cards.length * 60; else if (e.k === "draw") t += 120; else if (e.k === "move") t += 150; else if (e.k === "destroy" || e.k === "vanish") t += 80;
@@ -2190,6 +2207,149 @@ async function kourinDemo() {
 }
 setTimeout(() => { try { if (new URLSearchParams(location.search).get("kourin")) kourinDemo().catch(e => console.warn("kourin", e)); } catch (e) {} }, 1800);
 
+// ---- ソウルコアを除外した時の演出（2027-01-01 ユーザー「ソウルコアを砕く演出が欲しい。画面上にソウルコアを出して、ソウルコアにヒビを入れ、画面自体を砕くような演出が理想」）
+//   置かれていた所からソウルコアが真ん中へ大きく浮かぶ → 2回ヒビが入る → 3回目でヒビが画面の端まで走る → ソウルコアと一緒に、盤面そのものがガラスのように砕けて落ちる
+//   → 奥の闇に赤い光が残り、除外したあとの盤面が戻る
+//   【ソウルドライブ】・《最終契約煌臨》など、ゲームから除外する効果すべて（エンジンの fx『soulbreak』：p・cards＝使ったカード・at＝除外する前の所）。見本は ?soulbreak=demo（&uslow=4 でゆっくり）、試験は test_soulbreakfx.js
+//   砕ける盤面：いまの画面を1枚の canvas に写し（scrShot）、ヒビと同じ形に切り分けて飛ばす。動かすのは transform と opacity だけ（filter・blur・毎コマの描き直しは使わない）
+const soulbrkd = () => 2700 * uSp();
+const SBK = {up: .17, c1: .27, c2: .38, c3: .5, brk: .58, back: .8};  // 真ん中に着く・1〜3回目のヒビ・砕ける・盤面が戻り始める（全体に対する割合）
+const sbkRnd = (a, b) => a + Math.random() * (b - a);
+const sbkCv = (w, h) => { const c = document.createElement("canvas"); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return c; };
+// 大きなソウルコア：銀の五角形の枠に、赤い宝石（盤面の小さな印と同じ形）。1回だけ描く
+const SBK_PT = [[.5, .02], [.98, .385], [.8, .96], [.2, .96], [.02, .385]];
+let sbkCoreCv = null;
+function sbkCore() {
+  if (sbkCoreCv) return sbkCoreCv;
+  const S = 420, cv = sbkCv(S, S), x = cv.getContext("2d"), cx = .5, cy = .535, P = z => SBK_PT.map(([a, b]) => [(cx + (a - cx) * z) * S, (cy + (b - cy) * z) * S]);
+  const poly = (L, f) => { x.beginPath(); L.forEach(([a, b], i) => i ? x.lineTo(a, b) : x.moveTo(a, b)); x.closePath(); x.fillStyle = f; x.fill(); };
+  const A = P(.97), B = P(.8), C = P(.7), D = P(.4), m = ["#9a9da8", "#5d606b", "#34363f", "#7c7f8b", "#f4f5f8"], m2 = ["#50535d", "#8d909b", "#d9dbe2", "#eceef2", "#6a6d78"], g = ["#d3122a", "#7d0013", "#56000c", "#a30219", "#ff4a55"];
+  poly(A, "#c9ccd4");
+  for (let i = 0; i < 5; i++) { const j = (i + 1) % 5; poly([A[i], A[j], B[j], B[i]], m[i]); poly([B[i], B[j], C[j], C[i]], m2[i]); poly([C[i], C[j], D[j], D[i]], g[i]); const q = [(C[i][0] + C[j][0]) / 2, (C[i][1] + C[j][1]) / 2]; poly([q, D[j], D[i]], i % 2 ? "#ff203a55" : "#ffffff22"); }
+  const r = x.createRadialGradient(S * .44, S * .44, 0, S * .5, S * .54, S * .24); r.addColorStop(0, "#fff0ea"); r.addColorStop(.22, "#ff6a62"); r.addColorStop(.7, "#e0102c"); r.addColorStop(1, "#a30018"); poly(D, r);
+  x.lineJoin = "round"; x.strokeStyle = "#ffffffb0"; x.lineWidth = 2; for (const L of [A, D]) { x.beginPath(); L.forEach(([a, b], i) => i ? x.lineTo(a, b) : x.moveTo(a, b)); x.closePath(); x.stroke(); }
+  x.strokeStyle = "#1a0006"; x.lineWidth = 3; x.beginPath(); C.forEach(([a, b], i) => i ? x.lineTo(a, b) : x.moveTo(a, b)); x.closePath(); x.stroke();
+  return sbkCoreCv = cv;
+}
+// いまの画面を1枚の絵に写す（背景・枠・画像・文字だけの簡単な写し。砕けて飛ぶ間しか見えない）
+function scrShot(z) {
+  const VW = innerWidth, VH = innerHeight, cv = sbkCv(VW * z, VH * z), x = cv.getContext("2d"), top = []; x.scale(z, z);
+  const clear = c => !c || c === "transparent" || /,\s*0\)$/.test(c);
+  x.fillStyle = clear(getComputedStyle(document.body).backgroundColor) ? "#15171c" : getComputedStyle(document.body).backgroundColor; x.fillRect(0, 0, VW, VH);
+  const walk = (el, rot, late) => {
+    if (el.id === "flyLayer" || el.id === "uDemoCap" || /^(SCRIPT|STYLE|TEMPLATE|OPTION)$/.test(el.tagName) || (el.tagName === "DIALOG" && !el.open)) return;
+    const cs = getComputedStyle(el); if (cs.display === "none" || +cs.opacity === 0) return;
+    if (!late && cs.position === "fixed") { top.push([+cs.zIndex || 0, top.length, el, rot]); return; }
+    const r = el.getBoundingClientRect(), out = r.right < 0 || r.bottom < 0 || r.left > VW || r.top > VH, clip = cs.overflowX !== "visible" || cs.overflowY !== "visible";
+    if (out && clip) return;
+    const t = /^matrix\(([^,]+),([^,]+)/.exec(cs.transform); if (t) rot += Math.atan2(+t[2], +t[1]); if (cs.rotate && cs.rotate !== "none") rot += parseFloat(cs.rotate) * Math.PI / 180;
+    x.save(); x.globalAlpha *= +cs.opacity;
+    if (!out && r.width && r.height && cs.visibility !== "hidden") {
+      const w = el.offsetWidth || r.width, h = el.offsetHeight || r.height; x.save(); x.translate(r.left + r.width / 2, r.top + r.height / 2); if (Math.abs(rot) > .01) x.rotate(rot);
+      x.beginPath(); const cp = /^polygon\((.+)\)$/.exec(cs.clipPath);
+      if (cp) cp[1].split(",").forEach((q, i) => { const [a, b] = q.trim().split(/\s+/).map(parseFloat); x[i ? "lineTo" : "moveTo"]((a / 100 - .5) * w, (b / 100 - .5) * h); });
+      else if (x.roundRect) x.roundRect(-w / 2, -h / 2, w, h, Math.min(parseFloat(cs.borderTopLeftRadius) || 0, w / 2, h / 2)); else x.rect(-w / 2, -h / 2, w, h);
+      x.closePath(); if (!clear(cs.backgroundColor)) { x.fillStyle = cs.backgroundColor; x.fill(); }
+      const gc = /gradient/.test(cs.backgroundImage) && cs.backgroundImage.match(/rgba?\([^)]+\)/g); if (gc) { const g = x.createLinearGradient(0, -h / 2, 0, h / 2); gc.forEach((c, i) => g.addColorStop(gc.length > 1 ? i / (gc.length - 1) : 0, c)); x.fillStyle = g; x.fill(); }
+      if (el.tagName === "IMG" && el.complete && el.naturalWidth) { x.save(); x.clip(); try { x.drawImage(el, -w / 2, -h / 2, w, h); } catch (e) {} x.restore(); }
+      const bw = parseFloat(cs.borderTopWidth) || 0; if (bw && cs.borderTopStyle !== "none" && !clear(cs.borderTopColor)) { x.strokeStyle = cs.borderTopColor; x.lineWidth = bw; x.stroke(); }
+      x.restore();
+    }
+    if (clip) { x.beginPath(); x.rect(r.left, r.top, r.width, r.height); x.clip(); }
+    for (const n of el.childNodes) {
+      if (n.nodeType === 1) walk(n, rot);
+      else if (n.nodeType === 3 && !out && cs.visibility !== "hidden" && n.data.trim()) {
+        const R = document.createRange(); R.selectNodeContents(n); const L = [...R.getClientRects()].filter(q => q.width > 1), tx = n.data.trim().replace(/\s+/g, " "), W = L.reduce((a, q) => a + q.width, 0);
+        x.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; x.fillStyle = cs.color; x.textBaseline = "middle"; let i = 0;
+        for (const q of L) { const k = q === L[L.length - 1] ? tx.length : Math.round(i + tx.length * q.width / W); if (q.bottom > 0 && q.top < VH) x.fillText(tx.slice(i, k), q.left, q.top + q.height / 2, q.width + 2); i = k; }
+      }
+    }
+    x.restore();
+  };
+  for (const el of document.body.children) walk(el, 0);
+  top.sort((a, b) => a[0] - b[0] || a[1] - b[1]); for (const [, , el, rot] of top.slice()) walk(el, rot, true);
+  return cv;
+}
+// 割れ方：中心から放射と輪に割った、でこぼこの網の目。v[輪][放射]＝点。破片（pcs）とヒビの線（rays・arcs）は同じ点から作る
+function sbkWeb(cx, cy, n, rings, jit) {
+  const a0 = Math.random() * 7, ang = [...Array(n)].map((_, i) => a0 + (i + sbkRnd(-.3, .3)) / n * Math.PI * 2);
+  const v = rings.map((r, k) => ang.map((a, i) => { const q = a + sbkRnd(-jit, jit) * (k < rings.length - 1 ? 1 : 0), R = r * (k < rings.length - 1 ? sbkRnd(.78, 1.24) : 1); return [cx + Math.cos(q) * R, cy + Math.sin(q) * R]; }));
+  const pcs = []; for (let i = 0; i < n; i++) { const j = (i + 1) % n; pcs.push({k: 0, p: [[cx, cy], v[0][i], v[0][j]]});
+    for (let k = 1; k < rings.length; k++) { const a = v[k - 1][i], b = v[k][i], c = v[k][j], d = v[k - 1][j]; if (Math.random() < .55) pcs.push({k, p: [a, b, c]}, {k, p: [a, c, d]}); else pcs.push({k, p: [a, b, c, d]}); } }
+  return {c: [cx, cy], n, v, pcs};
+}
+// ヒビの線（内側から k0〜k1 番目の輪まで）を描く。光の縁 → 暗い割れ目 → 白い線
+function sbkCracks(x, W, k0, k1, lw, glow) {
+  const P = new Path2D(), thin = new Path2D();
+  const seg = (p, a, b) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), m = Math.max(1, Math.min(6, Math.round(L / (lw * 14)))); p.moveTo(...a); for (let s = 1; s <= m; s++) { const t = s / m, o = s < m ? sbkRnd(-1, 1) * Math.min(L * .03, lw * 2) : 0; p.lineTo(a[0] + (b[0] - a[0]) * t - (b[1] - a[1]) / L * o, a[1] + (b[1] - a[1]) * t + (b[0] - a[0]) / L * o); } };
+  for (let k = k0; k <= k1; k++) for (let i = 0; i < W.n; i++) { seg(P, k ? W.v[k - 1][i] : W.c, W.v[k][i]); if (k < W.v.length - 1 && (i + k) % 3) seg(thin, W.v[k][i], W.v[k][(i + 1) % W.n]); }
+  x.lineCap = x.lineJoin = "round";
+  for (const [p, z] of [[thin, .6], [P, 1]]) { x.strokeStyle = glow; x.lineWidth = lw * 4 * z; x.stroke(p); x.strokeStyle = "#08000490"; x.lineWidth = lw * 2 * z; x.stroke(p); x.strokeStyle = "#fff5f2"; x.lineWidth = lw * .8 * z; x.stroke(p); }
+}
+// 破片：絵 src（1px＝1/z）から p の形を切り出す。縁に光を入れてガラスの厚みに見せる
+function sbkPiece(src, p, z, edge) {
+  const xs = p.map(q => q[0]), ys = p.map(q => q[1]), x0 = Math.max(0, Math.min(...xs)), y0 = Math.max(0, Math.min(...ys)), x1 = Math.min(src.width / z, Math.max(...xs)), y1 = Math.min(src.height / z, Math.max(...ys)), w = x1 - x0, h = y1 - y0;
+  if (w < 2 || h < 2) return null;
+  const cv = sbkCv(w * z, h * z), x = cv.getContext("2d"); x.scale(z, z); x.translate(-x0, -y0); x.beginPath(); p.forEach(([a, b], i) => i ? x.lineTo(a, b) : x.moveTo(a, b)); x.closePath(); x.save(); x.clip(); x.drawImage(src, 0, 0, src.width / z, src.height / z);
+  if (edge) { const g = x.createLinearGradient(x0, y0, x1, y1), a = Math.random() < .35 ? "66" : "22"; g.addColorStop(0, "#ffffff" + a); g.addColorStop(.45, "#ffffff00"); g.addColorStop(1, "#ff203a22"); x.fillStyle = g; x.fillRect(x0, y0, w, h); x.strokeStyle = "#ffffffcc"; x.lineWidth = edge; x.stroke(); }
+  x.restore(); Object.assign(cv.style, {position: "absolute", left: x0 + "px", top: y0 + "px", width: w + "px", height: h + "px"});
+  return {cv, x: x0 + w / 2, y: y0 + h / 2, w, h};
+}
+function fxSoulBreak(layer, s, e, delay) {
+  setTimeout(() => { if (V && V.step === "lobby" && !e.demo) return; try { sbkPlay(layer, s, e, soulbrkd()); } catch (err) { console.warn("soulbreak", err); } }, Math.max(0, delay));
+  return soulbrkd();
+}
+function sbkPlay(layer, s, e, D) {
+  const VW = innerWidth, VH = innerHeight, CX = VW / 2, CY = VH * .45, {up, c1, c2, c3, brk, back} = SBK, t0 = performance.now();
+  const fr = e.demo || (s.cards || {})[e.at] || (s.locs || {})[e.p + "|" + e.at] || {x: CX, y: e.p === ME ? VH * .85 : VH * .1};
+  const S = Math.round(Math.min(230, VW * .46, VH * .36)), wr = document.createElement("div"); wr.className = "sbkWrap"; layer.appendChild(wr);
+  try { wr.popover = "manual"; wr.showPopover(); } catch (err) {}  // 窓（<dialog>）より上に出す
+  const mk = (cls, par = wr) => { const n = document.createElement("div"); n.className = cls; par.appendChild(n); return n; };
+  const an = (n, a, b, k, easing = "linear") => n.animate(k, {duration: D * (b - a), delay: D * a - (performance.now() - t0), easing, fill: "both"});
+  const veil = mk("sbkVeil"); an(veil, 0, brk, [{opacity: 0}, {opacity: .75, offset: .3}, {opacity: 1}]);
+
+  // ソウルコア：置かれていた所から浮かび、ヒビのたびに震える
+  const st = mk("sbkStage"); st.style.left = CX + "px"; st.style.top = CY + "px";
+  const glow = mk("sbkGlow", st); Object.assign(glow.style, {width: S * 2.6 + "px", height: S * 2.6 + "px", left: -S * 1.3 + "px", top: -S * 1.3 + "px"});
+  const gl = [[0, 0, .2], [up, .55, .8], [c1, .5, .8], [c1 + .02, 1, 1.05], [c2 - .01, .55, .85], [c2 + .02, 1, 1.2], [c3 - .01, .65, .95], [c3 + .02, 1, 1.4], [brk, 1, 1.15]];
+  an(glow, 0, brk + .1, gl.map(([t, o, z]) => ({opacity: o, transform: `scale(${z})`, offset: t / (brk + .1)})).concat([{opacity: 0, transform: "scale(2)"}]));
+  const core = mk("sbkCore", st); Object.assign(core.style, {width: S + "px", height: S + "px", left: -S / 2 + "px", top: -S / 2 + "px"}); core.appendChild(tenCopy(sbkCore()));
+  const z0 = 18 / S, T = (x, y, z, r = 0) => `translate(${x}px,${y}px) scale(${z}) rotate(${r}deg)`, K = [{transform: T(fr.x - CX, fr.y - CY, z0), offset: 0, easing: "cubic-bezier(.2,.7,.2,1)"}, {transform: T(0, 0, 1), offset: up / brk}];
+  for (const [c, a, r] of [[c1, 5, 2], [c2, 8, -3], [c3, 12, 4]]) for (const [d, x, y, z] of [[0, 0, 0, 1], [.008, a, -a * .6, .96], [.018, -a * .8, a * .5, 1.03], [.03, a * .4, a * .2, 1], [.045, 0, 0, 1]]) K.push({transform: T(x, y, z, d && d < .04 ? r : 0), offset: (c + d) / brk});
+  K.push({transform: T(0, 0, 1.08), offset: 1}); an(core, 0, brk, K); an(core, brk, 1, [{opacity: 0}, {opacity: 0}]).effect.updateTiming({fill: "forwards"});  // 砕けたら破片に任せる
+
+  // ヒビ：ソウルコアの上（2段）と、画面（2段）
+  const cw = sbkWeb(S * .5 + sbkRnd(-.08, .08) * S, S * .5 + sbkRnd(-.08, .08) * S, 9, [S * .15, S * .34, S * .8], .16), cz = 2, cc = [[0, 1], [2, 2]].map(([a, b], i) => {
+    const cv = sbkCv(S * cz, S * cz), x = cv.getContext("2d"); x.scale(cz, cz); x.beginPath(); SBK_PT.forEach(([p, q], j) => x[j ? "lineTo" : "moveTo"](p * S, q * S)); x.closePath(); x.clip(); sbkCracks(x, cw, a, b, 2, "#ff304a88"); cv.style.opacity = 0; core.appendChild(cv); an(cv, i ? c2 : c1, brk, [{opacity: 1}, {opacity: 1}]).effect.updateTiming({fill: "forwards"}); return cv; });
+  const FR = Math.max(Math.hypot(CX, CY), Math.hypot(CX, VH - CY)) * 1.35, web = sbkWeb(CX, CY, 11, [S * .62, FR * .32, FR * .6, FR], .13);
+  const lines = mk("sbkFull"); wr.insertBefore(lines, st);
+  [[0, 1, c2 + .004], [2, 3, c3]].forEach(([a, b, t]) => { const z = Math.min(2, devicePixelRatio || 1), cv = sbkCv(VW * z, VH * z), x = cv.getContext("2d"); x.scale(z, z); sbkCracks(x, web, a, b, 1.5, "#ff304a44"); cv.className = "sbkFull"; lines.appendChild(cv); cv.style.opacity = 0; an(cv, t, brk, [{opacity: 1}, {opacity: 1}]).effect.updateTiming({fill: "none"}); });
+  const app = $("#app"); for (const [c, a] of [[c1, 3], [c2, 6], [c3, 11]]) if (app) app.animate([0, a, -a * .7, a * .4, -a * .2, 0].map((d, i) => ({transform: `translate(${i % 2 ? d : -d * .6}px,${d}px)`})), {duration: D * .05, delay: D * c});
+  const fl = mk("sbkFull sbkWhite"); an(fl, 0, 1, [[0, 0], [c1, 0], [c1 + .006, .06], [c1 + .04, 0], [c2, 0], [c2 + .006, .07], [c2 + .04, 0], [c3, 0], [c3 + .006, .09], [c3 + .04, 0], [brk - .008, 0], [brk, .75], [brk + .06, 0], [1, 0]].map(([t, o]) => ({opacity: o, offset: t})));
+
+  // 砕ける：画面を写して破片を用意しておき（ヒビの合間に）、一斉に飛ばす
+  setTimeout(() => { try {
+    const z = Math.min(1.5, devicePixelRatio || 1, 1800 / Math.max(VW, VH)), shot = scrShot(z), vd = mk("sbkFull sbkVoid"), box = mk("sbkFull sbkShards"); wr.insertBefore(vd, lines); wr.insertBefore(box, fl);
+    vd.style.setProperty("--y", CY + "px"); vd.style.opacity = 0; an(vd, brk, 1, [{opacity: 1}, {opacity: 1, offset: (back - brk) / (1 - brk)}, {opacity: 0}]).effect.updateTiming({fill: "forwards"});
+    { const x = shot.getContext("2d"); x.fillStyle = "#0006"; x.fillRect(0, 0, VW, VH); }  // 砕ける直前の、少し暗くなった画面に合わせる
+    const fly = (q, c, far, a, b, fall) => { box.appendChild(q.cv); const dx = q.x - c[0], dy = q.y - c[1], L = Math.hypot(dx, dy) || 1, near = 1 - Math.min(1, L / FR), R = (far * (.35 + near * .8)) * sbkRnd(.7, 1.3), ax = `${sbkRnd(-1, 1).toFixed(2)},${sbkRnd(-1, 1).toFixed(2)},${sbkRnd(-.4, .4).toFixed(2)}`, sp = sbkRnd(120, 420) * (Math.random() < .5 ? -1 : 1), Z = sbkRnd(-260, 420) * (.4 + near), ux = dx / L, uy = dy / L;
+      const M = (t, g, r, zz) => `translate3d(${ux * R * t}px,${uy * R * t + g}px,${zz}px) rotate3d(${ax},${r}deg)`;
+      q.cv.style.opacity = 0; an(q.cv, a, b, [{transform: M(0, 0, 0, 0), opacity: 1, easing: "cubic-bezier(.05,.7,.4,1)"}, {transform: M(.34, 0, sp * .16, Z * .4), opacity: 1, offset: .3, easing: "cubic-bezier(.5,0,.9,.6)"}, {transform: M(.8, fall * .5, sp * .7, Z * .9), opacity: 1, offset: .75}, {transform: M(1, fall, sp, Z), opacity: 0}]).effect.updateTiming({fill: "forwards"}); };
+    for (const pc of web.pcs) { const q = sbkPiece(shot, pc.p, z, 1.4); if (q) fly(q, [CX, CY], FR * .5, brk, Math.min(.98, brk + .32 + Math.random() * .08), VH * sbkRnd(.5, .95)); }
+    const cs = sbkCore(), k = cs.width / S; for (const pc of cw.pcs) { const q = sbkPiece(cs, pc.p, k, 1); if (!q) continue; q.cv.style.left = CX - S / 2 + parseFloat(q.cv.style.left) + "px"; q.cv.style.top = CY - S / 2 + parseFloat(q.cv.style.top) + "px"; q.x += CX - S / 2; q.y += CY - S / 2; fly(q, [CX, CY], S * 2.2, brk, brk + .26 + Math.random() * .1, VH * sbkRnd(.15, .5)); }
+  } catch (err) { console.warn("soulbreak", err); } }, D * (c2 + .05));
+  setTimeout(() => { if (wr.isConnected) { const b = {x: CX, y: CY}; for (let i = 0; i < 26; i++) { const n = mk("sbkDust"), z = sbkRnd(3, 9), a = Math.random() * 7, r = sbkRnd(.25, .75) * Math.max(VW, VH * .7); Object.assign(n.style, {left: b.x + "px", top: b.y + "px", width: z + "px", height: z * sbkRnd(1, 2.4) + "px"}); an(n, brk, brk + sbkRnd(.2, .38), [{transform: "scale(1)", opacity: 1}, {transform: `translate(${Math.cos(a) * r * .8}px,${Math.sin(a) * r * .7}px) rotate(200deg)`, opacity: 1, offset: .6}, {transform: `translate(${Math.cos(a) * r}px,${Math.sin(a) * r + 90}px) rotate(420deg) scale(.3)`, opacity: 0}], "cubic-bezier(.1,.7,.4,1)").effect.updateTiming({fill: "forwards"}); } } }, D * (brk - .03));
+  wr.animate([{opacity: 1}, {opacity: 1}], {duration: D}).onfinish = () => wr.remove();
+}
+setTimeout(() => { window.requestIdleCallback ? requestIdleCallback(sbkCore, {timeout: 8000}) : sbkCore(); }, 5200);
+// 見本：?soulbreak=demo
+async function soulBreakDemo() {
+  const me = typeof ME !== "undefined" && ME ? ME : "p1", L = flyLayer(); let cap = document.getElementById("uDemoCap"); if (!cap) { cap = document.createElement("div"); cap.id = "uDemoCap"; document.body.appendChild(cap); }
+  for (const i of [0, 1]) { cap.textContent = `ソウルコア除外の見本 ${i + 1}/2`; fxSoulBreak(L, {}, {k: "soulbreak", p: me, cards: [], demo: {x: innerWidth * (i ? .7 : .25), y: innerHeight * (i ? .25 : .8)}}, 0); await new Promise(r => setTimeout(r, soulbrkd() + 700)); }
+  cap.innerHTML = `ソウルコア除外の見本：おわり <button onclick="soulBreakDemo()">もう一度</button>`;
+}
+setTimeout(() => { try { if (new URLSearchParams(location.search).get("soulbreak")) soulBreakDemo().catch(e => console.warn("soulbreak", e)); } catch (e) {} }, 1800);
+
 // ---- カウントが増えた時・創界神ネクサスにコアが置かれた時の演出（2027-01-01 ユーザー「カウントが上がる時と、創界神にコアが置かれる時の演出が欲しい。派手すぎる必要はない」）
 //   どちらも盤面の前後の差（coreCounts の m・cnt）で気づく。エンジンの出来事は使わないので、どの効果で増えても出る。
 //   カウント：カウントの欄のそばに BP と同じ書体の大きな数字が出て、上がる時に跳ねて少し揺れる（約1.2秒）。減った時は出さない
@@ -2788,6 +2948,7 @@ function soundPost(prev, now, fxNew) {
     else if (e.k === "magic") sfx("magic");
     else if (e.k === "burst") sfx("burst");  // バースト発動（2026-12-31）
     else if (e.k === "tenkai") sfx("tenkai");  // 転醒（2026-12-31）
+    else if (e.k === "soulbreak") sfx("soulbreak");  // ソウルコアの除外（2027-01-01）
     else if (e.k === "draw") sfx("draw");
     else if (e.k === "utrig") sfx((e.hit || []).some(x => x) ? "destroy" : "step");  // Uトリガー：ヒットは砕ける音（2026-12-21）
     else if (e.k === "step") sfx(e.step === "start" ? "turn" : "step");
