@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.201</title>
+<title>バトスピシミュ v5.202</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -2214,22 +2214,24 @@ function animGodCount(s, now, layer, t, after) {
     after[u] = Math.max(after[u] || 0, at + (g.fly ? 0 : GOD_MS * GOD_LAND * uSp()));
     end = Math.max(end, at + GOD_MS * uSp());
   }
+  let ce = 0;  // カウントの文字が消える時
   for (const p of ["p1", "p2"]) {
     const a = (s.prev.cnt || {})[p], b = now.cnt[p]; if (a == null || b <= a) continue;
     setTimeout(() => { const el = visEl(`[data-cnt="${p}"]`); if (el) fxCount(layer, boxOf(el), a, b, p === ME ? 1 : -1, n => cntRed(p, n)); }, t);
-    end = Math.max(end, t + CNT_MS * uSp() * .7);
+    ce = Math.max(ce, t + cntDur(b - a)); end = Math.max(end, t + CNT_MS * uSp() * .7);
   }
-  // オーバーカウント：OC 条件に届いたカード。カウントが増えた時は数字が上がったあと、召喚・煌臨で出た時はその演出のあと。煌臨は uid が変わらないのでカード番号も見る
-  const ocT = Math.max(t, end, AD + 20); let i = 0;
-  for (const [u, k] of Object.entries(now.oc)) {
-    if ((s.prev.oc || {})[u] === k || !visEl(`#board [data-uid="${u}"]`)) continue;
-    const at = Math.max(ocT, after[u] || 0) + i++ * OC_MS * uSp() * .45;
-    setTimeout(() => { const e = visEl(`#board [data-uid="${u}"]`); if (e) fxOverCount(layer, {...boxOf(e), rot: ROT(e)}); }, at);
-    end = Math.max(end, at + OC_MS * uSp() * .85); after[u] = at + OC_MS * uSp() * .85;
+  // オーバーカウント：新しく OC 条件に届いたカード。カウントアップで届いた時はカウントの文字が消えたあと、足りている時の召喚・煌臨はその演出のあと。何枚でも同時に出す（2027-01-01 ユーザー指示）
+  // 煌臨は uid が変わらないのでカード番号も見る。届いたままのカードでは繰り返さない
+  const L = Object.entries(now.oc).filter(([u, k]) => (s.prev.oc || {})[u] !== k && visEl(`#board [data-uid="${u}"]`)).map(x => x[0]);
+  if (L.length) {
+    const at = Math.max(t, ce && ce + 60, AD + 20, ...L.map(u => after[u] || 0)), z = at + OC_MS * uSp() * .85;
+    setTimeout(() => L.forEach((u, i) => { const e = visEl(`#board [data-uid="${u}"]`); if (e) fxOverCount(layer, {...boxOf(e), rot: ROT(e)}, L.length > 1, i > 0); }), at);
+    end = Math.max(end, z); for (const u of L) after[u] = z;
   }
   return end;
 }
 // BP と同じ書体の大きな数字（2027-01-01 ユーザー「BPと同じような感じのフォントでデカめにして、数字が上がる時に少し揺れる」「カウントは C だけめっちゃでかくした英語で」「ount が下」＝静止画の案から決めた形）。2つ以上増えたら1つずつ数え、上がるたびに跳ねて揺れる
+const cntDur = n => CNT_MS * uSp() * (1 + (Math.min(n, 4) - 1) * .1);  // カウントの演出の長さ（ms）。n＝増えた数
 function fxCount(layer, b, n0, n1, dir = 0, red = () => false) {  // red：その数で赤くするか（契約神の Lv2）
   // dir：欄から上（-1）・下（1）へずらす向き。両者が同時に増えても重ならない
   const D = CNT_MS * uSp(), w = Math.min(184, Math.max(140, innerWidth * .36)), el = document.createElement("div"); el.className = "fxCount" + (red(n0) ? " red" : "");
@@ -2239,7 +2241,7 @@ function fxCount(layer, b, n0, n1, dir = 0, red = () => false) {  // red：そ�
   layer.appendChild(el);
   // 数字はその場で替わって跳ね、揺れる（上へ抜けて下から押し上がる形も試したが、ユーザー「前のが良かった」で戻した。2027-01-01）
   const num = el.querySelector("b"), steps = Math.min(n1 - n0, 4), gap = D * .1, t0 = D * .2, tr = z => `translate(-50%,-50%) scale(${z})`;
-  const end = D + (steps - 1) * gap;
+  const end = cntDur(n1 - n0);
   el.animate([{opacity: 0, transform: tr(.8)}, {opacity: 1, transform: tr(1), offset: .1}, {opacity: 1, transform: tr(1), offset: .82}, {opacity: 0, transform: tr(1.04)}], {duration: end, fill: "both"}).onfinish = () => el.remove();
   for (let i = 1; i <= steps; i++) setTimeout(() => {
     const last = i === steps, p = last ? 1 : .5, k = (X, R, z) => ({transform: `translate(${X * p * .008}em,${-Math.abs(X) * p * .004}em) rotate(${R * p}deg) scale(${1 + z * p})`});
@@ -2249,8 +2251,8 @@ function fxCount(layer, b, n0, n1, dir = 0, red = () => false) {  // red：そ�
   sfx("count", t0);
 }
 // オーバーカウント（2027-01-01 ユーザー「オーバーカウントに達したら赤く光って over count って出る」）：カードが赤く光り、黒い帯が斜めに走って Count と同じ書体の「Over Count」が出て揺れる。形は静止画の案から決定（斜めの帯・元の書体・赤文字に黒い帯）
-function fxOverCount(layer, b) {
-  const D = OC_MS * uSp(), w = Math.min(300, Math.max(168, b.w * 1.43)), wr = document.createElement("div"); wr.className = "fxOver";
+function fxOverCount(layer, b, multi = false, mute = false) {  // multi：何枚か同時（隣の文字と重ならないよう帯を細くする）。mute：音は1枚ぶんだけ
+  const D = OC_MS * uSp(), w = multi ? Math.min(260, Math.max(84, b.w * 1.05)) : Math.min(300, Math.max(168, b.w * 1.43)), wr = document.createElement("div"); wr.className = "fxOver";
   const x = Math.max(w / 2 + 2, Math.min(innerWidth - w / 2 - 2, b.x));
   Object.assign(wr.style, {left: b.x + "px", top: b.y + "px"});
   wr.innerHTML = `<div class="eg" style="width:${b.w}px;height:${b.w * 1.4}px;rotate:${b.rot || 0}deg"></div><div class="bd" style="--u:${w / 300}px;left:${x - b.x}px"><s></s><p><i>O</i><small>ver</small><i class="c">C</i><small>ount</small></p></div>`;
@@ -2260,7 +2262,7 @@ function fxOverCount(layer, b) {
   an(wr.querySelector("s"), .1, .28, [{opacity: 0, transform: "scaleX(.05)"}, {opacity: 1, transform: "none"}], "cubic-bezier(.1,.8,.3,1)");
   const k = (X, z, o = 1) => ({opacity: o, transform: `translateX(${X * w / 300}px) scale(${z})`});
   an(wr.querySelector("p"), .2, .6, [k(0, 1.7, 0), {...k(0, .96), offset: .35}, {...k(-5, 1.05), offset: .47}, {...k(4, 1.03), offset: .6}, {...k(-2, 1.01), offset: .75}, k(0, 1)]);
-  sfx("overcount", D * .25);
+  if (!mute) sfx("overcount", D * .25);
   an(wr, .84, 1, [{opacity: 1}, {opacity: 0}]).onfinish = () => wr.remove();
 }
 // b＝カードの位置、c＝コアの数の札の位置、card＝カード（色を見る）、fly＝ほかの置き場から飛んできた（光の筋とコアは出さない）
