@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.207</title>
+<title>バトスピシミュ v5.208</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -678,7 +678,6 @@ body.paying #flashCue { display:none !important; }  /* コアを選ぶ帯に「�
 .bstSpikes svg { display:block; width:100%; height:100%; overflow:visible; filter:drop-shadow(0 0 8px var(--c1)); }
 .bstText { position:fixed; text-align:center; white-space:nowrap; font-family:system-ui, sans-serif; }
 .bstText b { display:block; font-size:38px; font-weight:900; line-height:1.15; letter-spacing:.06em; color:#fff; -webkit-text-stroke:6px #14090a; paint-order:stroke fill; text-shadow:0 0 16px var(--c1), 0 0 30px var(--c1); }
-.bstText b small { font-size:.5em; margin-right:.3em; }
 .bstText span { display:inline-block; margin-top:4px; padding:2px 14px; font-size:14px; font-weight:700; color:#fff; background:linear-gradient(90deg, transparent, #000c 15% 85%, transparent); max-width:92vw; overflow:hidden; text-overflow:ellipsis; }
 @media (max-width:600px) { .bstText b { font-size:30px; } }
 /* 転醒（build/tenkai.js。2026-12-31）。重くなるので filter・blur・mix-blend-mode は使わない */
@@ -1337,7 +1336,7 @@ function fxBurst(layer, s, e, delay) {
   an(sp, T.pop, T.grid + .1, [{transform: "translateZ(4px) scale(.05)", opacity: 0}, {transform: "translateZ(4px) scale(1)", opacity: 1, offset: .1, easing: "ease-out"}, {transform: "translateZ(4px) scale(1.25) rotate(5deg)", opacity: 1, offset: .6}, {transform: "translateZ(4px) scale(.7) rotate(8deg)", opacity: 0}]);
   // 文字
   const tx = mk("bstText"); tx.style.setProperty("--c1", c1); Object.assign(tx.style, {left: X + "px", top: Y + h / 2 + 22 + "px"});
-  tx.innerHTML = `<b>${mine ? "" : "<small>相手の</small>"}バースト発動</b><span>${esc(cardName(c))}</span>`;
+  tx.innerHTML = `<b>バースト発動</b><span>${esc(cardName(c))}</span>`;
   an(tx, T.land, 1, [{transform: "translateX(-50%) skewX(-8deg) scale(2.2)", opacity: 0, easing: "cubic-bezier(.2,.8,.2,1)"}, {transform: "translateX(-50%) skewX(-8deg) scale(1)", opacity: 1, offset: .2}, {transform: "translateX(-50%) skewX(-8deg) scale(1)", opacity: 1, offset: .82}, {transform: "translateX(-50%) skewX(-8deg) scale(1.04)", opacity: 0}]).onfinish = () => tx.remove();
   setTimeout(() => sparks({x: X, y: Y}, c1, hype() ? 44 : 28, 0, w * (hype() ? 1.9 : 1.6)), delay + D * T.land);  // 着地まで火花の要素を置かない
   if (hype()) { flashScreen(c2, delay + D * T.pop, .35); shake(8, delay + D * T.land); }
@@ -2054,7 +2053,7 @@ function tenPlay(layer, s, e) {
   const tx = mk("bstText", wr); tx.style.setProperty("--c1", cB[0]);
   const half = (rT % 180 ? to.w : to.w * 1.4) * Z / 2, dn = to.y + half + 16; tx.style.top = (dn + 84 < VH ? dn : Math.max(8, to.y - half - 96)) + "px";
   let nm = ""; try { nm = Engine.face(c.no, "B").name; } catch (err) { nm = cardName(c); }
-  tx.innerHTML = `<b>${mine ? "" : "<small>相手の</small>"}転醒</b><span>${esc(nm)}</span>`;
+  tx.innerHTML = `<b>転醒</b><span>${esc(nm)}</span>`;
   { const hw = Math.min(tx.offsetWidth / 2 + 16, VW / 2); tx.style.left = Math.max(hw, Math.min(VW - hw, to.x)) + "px"; }  // 画面の端からははみ出さない
   const tr = z => `translateX(-50%) skewX(-8deg) scale(${z})`;
   an(tx, land + .03, ret + .03, [{transform: tr(2.2), opacity: 0, easing: "cubic-bezier(.2,.8,.2,1)"}, {transform: tr(1), opacity: 1, offset: .2}, {transform: tr(1), opacity: 1, offset: .85}, {transform: tr(.8), opacity: 0}]);
@@ -2184,7 +2183,7 @@ function kouPlay(layer, s, e, D) {
   // 文字：「煌臨」と、重ねたカードの名前。カードのすぐ下（はみ出すなら上）
   const tx = mk("bstText kouText", wr), half = (rT % 180 ? to.w : to.w * 1.4) / 2, dn = to.y + half + 14;
   tx.style.top = (dn + 84 < VH ? dn : Math.max(8, to.y - half - 92)) + "px";
-  tx.innerHTML = `<b>${mine ? "" : "<small>相手の</small>"}煌臨</b><span>${esc(cardName(c))}</span>`;
+  tx.innerHTML = `<b>煌臨</b><span>${esc(cardName(c))}</span>`;
   { const hw = Math.min(tx.offsetWidth / 2 + 16, VW / 2); tx.style.left = Math.max(hw, Math.min(VW - hw, to.x)) + "px"; }
   const tr = z => `translateX(-50%) scale(${z})`;
   an(tx, land + .02, 1, [{transform: tr(2.2), opacity: 0, easing: "cubic-bezier(.2,.8,.2,1)"}, {transform: tr(1), opacity: 1, offset: .22}, {transform: tr(1), opacity: 1, offset: .8}, {transform: tr(1.05), opacity: 0}]);
