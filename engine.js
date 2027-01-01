@@ -679,6 +679,20 @@ function srcGone(st, w) {
   const at = srcOnField(st, A.src); if (!at) return true;
   return at[1] && m.own && !A.bno && (at[0].cid || 0) !== m.cid && !(m.km && at[0].kkind);  // 与えられた効果は煌臨しても引き継ぐ
 }
+// 部品 held：アタック/ブロック時効果の「バトル終了時〜」は、バトル終了時にもその効果を持っていなければ発揮しない（煌臨・【チェンジ】でカードが替わった／Lvが足りない：Q27866・Q14759・Q13287、与えられた効果を失った：Q16801・Q31955。2027-01-01）
+// 「バトル終了時、このスピリットを破壊する」だけのものは、アタックしたときに発揮し終えているので残る（Q15694・Q14979）
+function heldMark(st, p, A, steps) {
+  if (!A || A.bno || !A.onF || (steps.length && steps.every(t => t.op === "act" && t.what === "destroy"))) return null;
+  const fc = st.players[p].field.find(x => x.uid === A.src); if (!fc) return null;
+  if (A.onF.own) { const ab = abilityOf(A.no, A.side, A.ab); return {cid: A.onF.cid, km: A.onF.km, lv: ab && ab.lv && lvOk(ab, level(st, p, fc)) ? ab.lv : null}; }
+  const text = (A.inline || {}).text; return text && heldGrant(st, p, fc, text) ? {grant: text} : null;
+}
+const heldGrant = (st, p, fc, text) => abilitiesOf(fc, st, p).some(a => a.granted && !a.fromBrave && a.text === text);
+function heldGone(st, p, u, h) {
+  if (!h) return false; const fc = st.players[p].field.find(x => x.uid === u); if (!fc) return false;  // 場を離れたときの扱いは今までどおり（手順の側で見る）
+  if (h.grant) return !heldGrant(st, p, fc, h.grant);
+  return ((fc.cid || 0) !== h.cid && !(h.km && fc.kkind)) || (!!h.lv && !h.lv.includes(level(st, p, fc)));
+}
 function dropGone(st) {
   if (!st.windows.length || st.windows[0].begun) return;
   const L = st.windows.filter(w => srcGone(st, w)); if (!L.length) return;
@@ -5326,7 +5340,7 @@ function battleNext(st, stage) {
     resolveBattle(st); }  // 8-1-5
   else if (stage === "end") {  // 8-1-7
     st.flash = null;
-    if (b.blockedLife && b.blocker) { const x = b.blockedLife; delete b.blockedLife; lifeByEffect(st, p, x.n, st.players[p].field.find(c => c.uid === x.uid) || st.players[p].trash.find(c => c.uid === x.uid)); if (st.winner) return; }  // 8期W3 blockedLife
+    if (b.blockedLife && b.blocker) { const x = b.blockedLife; delete b.blockedLife; if (heldGone(st, p, x.uid, x.held)) log(st, p, "煌臨などで効果を持たなくなったので、バトル終了時の効果は発揮されない"); else lifeByEffect(st, p, x.n, st.players[p].field.find(c => c.uid === x.uid) || st.players[p].trash.find(c => c.uid === x.uid)); if (st.winner) return; }  // 8期W3 blockedLife
     if (!st.battle_end_windows) {
       st.battle_end_windows = true;
       { const at = st.players[p].field.find(x => x.uid === b.attacker);  // 部品 rentouGoneLife（7期 BS34-X01）：このバトルで消滅/破壊された、バトルした相手1体につきライフ1個
@@ -6906,6 +6920,7 @@ function fireDelayed(st, ev, uid, by) {
     if (ev === "blocked") { if (d.byF && !(by && cardOk(st, other(d.p), by, face(by.no, by.side), d.byF))) continue; st.delayed = st.delayed.filter(x => x !== d); }  // byF：ブロックしたものの条件（スピリットなら f {}・アルティメットは入らない）
     if (ev === "battle_end" || ev === "end_step") st.delayed = st.delayed.filter(x => x !== d);
     if (d.once) st.delayed = st.delayed.filter(x => x !== d);  // 部品 delay の once：一度発揮したら消える（「ターンに1回、〜したら」。BS28-X06）
+    if (ev === "battle_end" && heldGone(st, d.p, d.uid, d.held)) { log(st, d.p, `${face(d.no, d.side).name} の効果を持っていないので、バトル終了時の効果は発揮されない`); continue; }
     if (ev === "end_step" && !d.free) { try { if (cardAt(st, d.uid)[1] !== "field") continue; } catch (e) { continue; } }  // 場を離れていれば何もしない
     const nm = face(d.no, d.side).name;
     (st.pend = st.pend || []).push({player: d.p, reason: `${nm}：あとで起きる効果`,
@@ -10528,7 +10543,8 @@ function execStepF17(st, p, s, A) {
     case "delay": {
       const uids = s.tgt === "self" ? [A.src] : ctx.sel.slice();
       st.delayed = st.delayed || [];
-      for (const u of uids) st.delayed.push({ev: s.ev, p, uid: u, free: !!s.free, once: !!s.once, dur: s.dur, steps: s.steps, byF: s.byF, no: A.no, side: A.side, text: s.text || "", srcUid: A.src, srcText: (abilityOf(A.no, A.side, A.ab) || A.inline || {}).text || "", srcKw: abKw(abilityOf(A.no, A.side, A.ab)), srcCut: root.EffectParser && root.EffectParser.cutLate ? root.EffectParser.cutLate(cutOf(abilityOf(A.no, A.side, A.ab) || A.inline), s.ev) : "", srcCutKw: cutKw(abilityOf(A.no, A.side, A.ab))});
+      const held = s.ev === "battle_end" && s.tgt === "self" && !s.free ? heldMark(st, p, A, s.steps) : null;
+      for (const u of uids) st.delayed.push({held, ev: s.ev, p, uid: u, free: !!s.free, once: !!s.once, dur: s.dur, steps: s.steps, byF: s.byF, no: A.no, side: A.side, text: s.text || "", srcUid: A.src, srcText: (abilityOf(A.no, A.side, A.ab) || A.inline || {}).text || "", srcKw: abKw(abilityOf(A.no, A.side, A.ab)), srcCut: root.EffectParser && root.EffectParser.cutLate ? root.EffectParser.cutLate(cutOf(abilityOf(A.no, A.side, A.ab) || A.inline), s.ev) : "", srcCutKw: cutKw(abilityOf(A.no, A.side, A.ab))});
       ctx.did = uids.length > 0; break;
     }
     case "movecore": {
@@ -12143,7 +12159,7 @@ const funsai = k === "lv";      if (k === "lv") { const me = st.players[p].field
     case "designate": {
       const u = ctx.sel[0];
       if (st.battle && u && !st.battle.blocker && (st.battle.co || []).includes(A.src) && !st.battle.designated) swapAtkR11(st, A.src);
-      if (st.battle && (st.battle.attacker === A.src || (s.atk && st.battle.player === p)) && u && !st.battle.blocker && !((st.battle.co || []).length && st.battle.designated)) { st.battle.designated = u; log(st, p, `指定アタック：${cname(st, u)} にアタックする`); if (s.two && ctx.sel[1]) { st.battle.designated2 = ctx.sel[1]; log(st, p, `同時に ${cname(st, ctx.sel[1])} ともバトルする`); } ctx.did = true; } else ctx.did = false;  // atk：アタックしている自分のスピリットの指定アタック（6期 BSC18-006）
+      if (st.battle && (st.battle.attacker === A.src || ((s.atk || ctx.ev === st.battle.attacker) && st.battle.player === p)) && u && !st.battle.blocker && !((st.battle.co || []).length && st.battle.designated)) { st.battle.designated = u; log(st, p, `指定アタック：${cname(st, u)} にアタックする`); if (s.two && ctx.sel[1]) { st.battle.designated2 = ctx.sel[1]; log(st, p, `同時に ${cname(st, ctx.sel[1])} ともバトルする`); } ctx.did = true; } else ctx.did = false;  // atk：アタックしている自分のスピリットの指定アタック（6期 BSC18-006）。「自分の〜がアタックした時」の効果（ctx.ev＝アタックしたスピリット）は印が無くても同じ（2027-01-01）
       break;
     }
     case "rsvmove": {
@@ -12210,7 +12226,7 @@ const funsai = k === "lv";      if (k === "lv") { const me = st.players[p].field
       const me = st.players[p].field.find(x => x.uid === A.src); if (me && got.length) { (me.fx = me.fx || []).push({k: "sym", v: got, dur: "turn", by: p}); log(st, p, `${cnameFc(me)}：シンボル${got.length}つ追加（このターン中）`); }
       ruleProcess(st); ctx.did = got.length > 0; break; }
     case "countGone": ctx.mult = (ctx.sel || []).filter(u => !["p1", "p2"].some(w => st.players[w].field.some(x => x.uid === u))).length; ctx.did = ctx.mult > 0; break;  // 部品 countGone（8期W3）：選んだうち場を離れた数
-    case "blockedLife": if (st.battle && (ctx.mult || 0) > 0) st.battle.blockedLife = {uid: A.src, n: ctx.mult}; break;  // 部品 blockedLife（8期W3 BS39-X01）：ブロックされたバトルの終了時に、相手のライフ n 個をリザーブへ
+    case "blockedLife": if (st.battle && (ctx.mult || 0) > 0) st.battle.blockedLife = {uid: A.src, n: ctx.mult, held: heldMark(st, p, A, [])}; break;  // 部品 blockedLife（8期W3 BS39-X01）：ブロックされたバトルの終了時に、相手のライフ n 個をリザーブへ
     case "stealUse": {  // 部品 stealUse（8期W3 BS39-X06）：破棄した相手のカードのメイン/フラッシュ効果（アクセル）を、コストを支払わずに発揮する。カードは相手のトラッシュのまま
       let k = 0; for (const u of ctx.sel || []) { const c = st.players[other(p)].trash.find(x => x.uid === u); if (!c) continue; const fa = face(c.no), tm = st.prompt && st.prompt.kind === "main" ? "main" : "flash";
         const mab = fa.kind === "magic" ? fa.abilities.find(a => a.kind === "magic" && a.timing.includes(tm)) || fa.abilities.find(a => a.kind === "magic") : fa.abilities.find(a => a.asMagic);
@@ -18436,7 +18452,7 @@ Object.assign(OPSW1, {
   // BS77-X12：相手のトラッシュのカードの『アタック時』効果1つを、このターン中このスピリットが持つ
   n18w4CopyAtk(st, p, s, A, ctx) { const q = other(p), L = TR(st, st.players[q]).filter(c => (face(c.no, c.side || "A").abilities || []).some(a => (a.trig || []).includes("attack") && a.steps)); ctx.did = false; if (!L.length) return; const a = choiceW1(st, p, A, {reason: "『アタック時』効果を得る、相手のトラッシュのカード1枚", cands: L.map(c => c.uid), cards: handCardsW1(L), n: 1, upto: true}); if (a === "wait") return a; if (!a.length) return; const c = L.find(x => x.uid === a[0]), ab = face(c.no, c.side || "A").abilities.find(x => (x.trig || []).includes("attack") && x.steps); execStep(st, p, {op: "turnTrig", ev: {ev: "attack", subj: "src"}, steps: JSON.parse(JSON.stringify(ab.steps)), text: `${face(c.no).name} の『アタック時』`}, A); ctx.did = true; },
   // BS77-X02：このスピリットのシンボル1つにつき相手ライフ1個
-  n18w4SymLife(st, p, s, A, ctx) { const me = st.players[p].field.find(x => x.uid === A.src); ctx.did = false; const n = me ? symsOf(me, st).length : 0; if (n) execStep(st, p, {op: "life", who: "op", n, to: "reserve"}, A); },
+  n18w4SymLife(st, p, s, A, ctx) { const me = st.players[p].field.find(x => x.uid === (s.tgt === "sel" ? (ctx.sel || [])[0] : A.src)); ctx.did = false; const n = me ? symsOf(me, st).length : 0; if (n) execStep(st, p, {op: "life", who: "op", n, to: "reserve"}, A); },
 });
 
 // ===== 18期 担当 W5（26RBS01・26RBS02・26RSD07〜10）の部品はこの区切りの中に足す =====
