@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.210</title>
+<title>バトスピシミュ v5.211</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -2094,7 +2094,7 @@ setTimeout(() => { try { if (new URLSearchParams(location.search).get("tenkai"))
 const kourind = () => 2000 * uSp();  // 2.9秒は「長いかも」で2秒に（2027-01-01 ユーザー）
 const KOU = {up: .12, beam: .06, show: .16, hold: .46, land: .54, back: .88};  // 手札から昇りきる・柱が降り始める・カードが見え始める・落ち始める・着地・消え始め（全体に対する割合）
 const kouBaked = {};
-// 煌臨の種類ごとの違い（2027-01-01 ユーザー「契約煌臨とか神煌臨、超煌臨など、少しずつ変えて」）。流れ・長さ・「煌臨」の金は共通で、足すものと差し色だけを変える
+// 煌臨の種類ごとの違い（2027-01-02 ユーザー「契約煌臨とか神煌臨、超煌臨など、少しずつ変えて」）。流れ・長さ・「煌臨」の金は共通で、足すものと差し色だけを変える
 //   c1〜c4＝光の色（濃い・中・淡い・白）、tc＝種類の名前の色、sign＝契約の陣（重ねる先に描かれ、着地で弾ける。two：二重）、wing＝光の翼、side＝左右の細い柱、
 //   spike＝着地の大きな光芒、bolt＝稲妻、orb＝左右から飛び込んで1つになる光、seal＝着地で交わる封印の帯、dark＝まわりを暗くする濃さ
 const KOU_GOLD = {id: "g", c1: "#ffb81c", c2: "#ffc93c", c3: "#ffe9a0", c4: "#fff6d0", tc: "#ffe48a"};

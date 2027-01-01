@@ -78,6 +78,7 @@ function face(no, side = "A") {
   { const tc = (eff || "").match(/トラッシュにあるこの(?:スピリット|ブレイヴ|アルティメット)カードはコスト(\d+)として扱う/); if (tc) out.trashCost = +tc[1]; }  // 7期 部品 trashCost：トラッシュにあるときのコスト（絞りの f._trash が見る）
   out.braveNoFight = out.brave && /このブレイヴは、疲労せず、スピリット状態のとき、アタックとブロックができ(?:ない|ず)/.test(eff);  // 7期 左右合体ブレイヴ（ず：PB16-DD01 光魔神）：スピリット状態ではアタックもブロックもできない
   out.abilities = root.EffectParser ? root.EffectParser.parseFace(out) : [];
+  for (const ab of out.abilities) if (ab.zone === "burst" && ab.kind === "event" && ab.burst && ab.steps && ab.steps.length && !ab.steps.some(t => t.op === "burstOpen")) ab.steps = [{op: "may", what: "バーストを発動する", burst: true}, {op: "burstOpen"}, ...ab.steps];  // 手順を置き換えた定義で、発動するかの問いが抜けているものを補う（CB29-027 ほか）
   // 旧テキスト「この効果はターンに1回しか使えない（発揮しない）」：同じカード名の同じ効果で、プレイヤーごとにターンに1回（公式 Q4543・Q24283・Q14943 ほか）。カードに「ターンに1回、〜」と書かれた効果はカードごとのまま（Q5147・Q24267。読み替えで同じ文になるので、元の文で見分ける）
   for (const ab of out.abilities) burstAfterSummon(ab);
   out.onceNm = ONCE_NM.test(eff);
@@ -2669,7 +2670,7 @@ function view(st, viewer) {
     if (p !== viewer) {
       pl.hand = pl.hand.map(c => ((pl.revealed.includes(c.uid) || c.temoto) && !(c.temoto && c.down) ? c : {uid: c.uid, hidden: true, temoto: c.temoto, down: c.down}));  // down：手元の裏向き（11期 W2）
       pl.peek = [];
-      if (pl.burst && !pl.burst.open && !ruleFlags(st, p, "burstFaceUp9W3").length) pl.burst = {uid: pl.burst.uid, hidden: true};  // 9期 W3 burstFaceUp9W3：相手はバーストをオープンし続ける（BSC30-012）
+      if (pl.burst && !pl.burst.open && !pl.burst.decl && !ruleFlags(st, p, "burstFaceUp9W3").length) pl.burst = {uid: pl.burst.uid, hidden: true};  // 9期 W3 burstFaceUp9W3：相手はバーストをオープンし続ける（BSC30-012）
     } else {
       const pool = {};
       for (const q of Object.values(st.players)) for (const c of q.deck) pool[c.uid] = c;
@@ -2682,7 +2683,7 @@ function view(st, viewer) {
   v.legal = legal(st, viewer);
   v.earlyActs = earlyActList(st, viewer);
   if (v.prompt && v.prompt.burstAsk && v.prompt.player !== viewer) v.prompt = Object.assign({}, v.prompt, {reason: "相手がバーストを発動するか選んでいます", cands: [], cards: undefined});  // 発動前のバーストは相手に見せない
-  if (v.windows) v.windows = v.windows.map(w => w.auto && w.auto.burst && w.player !== viewer && !(st.burstOpened || {})[w.player] ? {player: w.player, reason: "相手のバースト（非公開）", hiddenBurst: true} : w);  // 発動前のバーストの中身は相手に見せない
+  if (v.windows) v.windows = v.windows.map(w => w.auto && w.auto.burst && w.player !== viewer && !w.auto.dc && !(st.burstOpened || {})[w.player] ? {player: w.player, reason: "相手のバースト（非公開）", hiddenBurst: true} : w);  // 発動前のバーストの中身は相手に見せない
   v.log = st.log.slice(-120).filter(l => !l.priv || l.priv === viewer);  // priv：見た本人にだけ出すログ（deckPeek）
   v.fx = (st.fx || []).map(e => e.k === "draw" && e.p !== viewer ? Object.assign({}, e, {cards: e.cards.map(() => ({hidden: true}))}) : e);
   delete v.seed;
@@ -2937,8 +2938,66 @@ function markGroup(st) {
   let id = 0; for (const w of st.windows) if (!w.grp) w.grp = id || (id = st.grpSeq = (st.grpSeq || 0) + 1);
 }
 const sameGrp = (st, i) => i < st.windows.length && fresh(st.windows[i]) && st.windows[i].grp === st.windows[0].grp;
-// 条件を満たして発動するバースト（印 burstEndF0102）は、ほかの効果をすべて解決したあとに解決するので、順番選びに入れない（エターナルのマニュアル「バーストの発動」・Q7734・Q19472）。「ただちに発動できる」ものは今までどおり選べる
-const ordGrpF0102 = (st, i) => sameGrp(st, i) && !st.windows[i].burstEndF0102;
+// ---- バーストの発動の宣言（公式どおり。2027-01-02 ユーザー指示）：条件を満たしたら、誘発した効果の解決に入る前に、ブロック側（ターンプレイヤーでない方）から発動するか宣言する（エターナルのマニュアル バースト Q5・Q7949）。
+// 窓の印 burstD："late"＝解決はほかの効果をすべて解決したあと、宣言した順（Q7379・Q19472・Q8181）／"now"＝「ただちに発動できる」。ほかの効果より先に解決し、複数あればターンプレイヤーが順番を選ぶ（Q9847・Q10006・Q32000）
+// 宣言が済むと auto.dc（宣言の番号）が付く。カードは解決するまで「セットされているバースト」のまま（印 decl。表になっている）
+const burstNowD = t => /ただちに発動(?:できる|する)/.test(t || "");
+function burstMarkD(w, text, bEv) { w.burstLast = true; w.burstD = burstNowD(text) ? "now" : "late"; if (bEv) w.auto.bEv = bEv; }
+const burstFlagTextD = (fa, k) => ((fa.abilities || []).find(a => (a.steps || []).some(t => t.k === k)) || {}).text || "";
+function burstSweepD(st) {  // 無くなったバーストの窓を外し、窓の無くなったバーストの印を消す（宣言したバーストは元に戻る：Q9041）
+  const gone = w => { if (!w.burstD || w.begun) return false; const pl = st.players[w.player], u = w.auto.src;
+    return !(pl.burst && pl.burst.uid === u || pl.burstStash && pl.burstStash.uid === u || pl.hand.some(c => c.uid === u) || w.auto.trashBurstW5 && pl.trash.some(c => c.uid === u)); };
+  for (const w of (st.windows || []).filter(gone)) { st.windows.splice(st.windows.indexOf(w), 1); if (w.auto.dc) log(st, w.player, `発動を宣言したバースト ${face(w.auto.no, w.auto.side || "A").name} が無くなったので、効果は発揮されない`); }
+  const live = new Set((st.windows || []).concat(st.pend || []).filter(w => w.auto && w.auto.burst).map(w => w.auto.src));
+  for (const pl of Object.values(st.players)) for (const c of [pl.burst, pl.burstStash, ...pl.hand, ...pl.trash]) if (c && (c.queued || c.decl) && !live.has(c.uid)) { delete c.queued; delete c.decl; }
+}
+const burstDropD = (st, uid) => { st.windows = (st.windows || []).filter(w => !(w.auto && w.auto.burst === uid && !w.begun)); };
+function burstDeclD(st) {  // 宣言の済んでいないバーストがあれば、その窓を先頭へ（runAuto が発動するかを聞き、burstOpenD が宣言まで進める）
+  burstSweepD(st); const h = st.windows[0]; if (!h || (h.begun && !h.yieldD) || h.cutD) return;
+  const L = st.windows.filter(w => w.burstD && !w.auto.dc && !w.begun);
+  if (L.length) {
+    markGroup(st); const w = L.find(x => x.player !== st.active) || L[0];
+    st.windows.splice(st.windows.indexOf(w), 1); st.windows.unshift(w); w.begun = 1; w.ordered = true;
+    if (w.auto.bEv) (st.burstEv = st.burstEv || {})[w.player] = w.auto.bEv; return;
+  }
+  const late = w => w.burstD === "late" && !w.begun;
+  if (late(h) && st.windows.some(w => !late(w))) st.windows = [...st.windows.filter(w => !late(w)), ...st.windows.filter(late)];
+}
+function burstPlaceD(st, w) {  // 宣言した窓を、解決する場所へ
+  delete w.auto.dcGo; delete w.begun; st.windows.splice(st.windows.indexOf(w), 1);
+  if (w.burstD === "late") { st.windows.push(w); return; }
+  delete w.ordered; let i = 0; while (i < st.windows.length && (st.windows[i].cutD || (st.windows[i].burstD === "now" && st.windows[i].auto.dc && !st.windows[i].begun))) i++;
+  st.windows.splice(i, 0, w);
+}
+// 手順 burstOpen の前半＝発動の宣言。"wait"：聞いている／"yield"：宣言して、ほかの効果へ／"stop"：発動できない／""：続けて解決する（burstForce などで発動させたもの）
+function burstOpenD(st, p, A, ctx) {
+  if (A.dc || A.brokenW1) return "";
+  const pl = st.players[p], X = other(p), w = st.windows[0], split = !!(w && w.auto === A && w.burstD), set = !!(pl.burst && pl.burst.uid === A.src), stop = () => { ctx.did = false; A.pc = 1e9; return "stop"; };
+  if (!set && !(A.handBurst && pl.hand.some(x => x.uid === A.src)) && !(A.trashBurstW5 && pl.trash.some(x => x.uid === A.src))) return stop();
+  const nm = face(A.no, A.side || "A").name;
+  if (!ctx.payD) {  // バーストのコストは、発動を宣言するときに支払う。足りなければ発動できず、元の状態に戻す（Q4617・Q5709・Q5711）
+    const n = (ruleFlags(st, p, "burstPay").length ? face(A.no, A.side || "A").cost || 0 : 0) + ruleFlags(st, p, "burstTax").filter(r => !r.lateD).reduce((x, r) => x + (r.v || 0) + (r.cardCost ? payCost(st, p, A.no)[0] : 0), 0);
+    if (n && pl.cores.reserve < n) { log(st, p, `相手の効果で、コスト${n}を支払えないので、バーストを発動できない`); return stop(); }
+    if (n) { moveCores(st, p, "reserve", "trash", n); log(st, p, `相手の効果で、コスト${n}を支払ってバーストの発動を宣言`); }
+    ctx.payD = true;
+  }
+  if (ctx.burstNeg) { delete ctx.burstNeg; log(st, p, `バースト ${nm} の発動は無効になり、破棄された`); moveCard(st, A.src, "trash"); return stop(); }  // 部品 burstNegate の結果
+  if (!ctx.mnAsked && ruleFlags(st, p, "millNegate").length) { ctx.mnAsked = true;  // 部品 millNegate（バースト）
+    if ((st.used || {})[`${X}:millNegate`] !== st.turn && st.players[X].deck.length >= 3) { prompt(st, X, "choose", {reason: `相手のバースト ${nm}：デッキの上から3枚を破棄して、発動を無効にする？`, cands: ["無効にする", "しない"], n: 1, upto: false, goal: "help", what: "pick1", mnQ: X, mnBurst: true}); return "wait"; } }
+  if (!ctx.bnAsked) { const rs = ruleFlags(st, X, "burstNegate");  // 決まり burstNegate（5期 BS21-052）：相手がバーストの発動を宣言したとき（Q4286・Q4287）、f に合う自分のスピリット1体を破壊することで、その発動を無効にして破棄する
+    const cands = rs.length ? st.players[X].field.filter(x => isSpK(face(x.no, x.side).kind) && rs.some(r => cardOk(st, X, x, face(x.no, x.side), r.f || {}, true))).map(x => x.uid) : [];
+    if (cands.length) { ctx.bnAsked = true; prompt(st, X, "choose", {reason: `相手のバースト：自分のスピリット1体を破壊して、バーストの発動を無効にする？（選ばなければ無効にしない）`, cands, n: 1, upto: true, goal: "help", what: "pick1", burstNegQ: X}); return "wait"; } }
+  A.dc = st.dcSeqD = (st.dcSeqD || 0) + 1; st.declD = {p, uid: A.src};
+  if (set) pl.burst.decl = true; else if (!pl.revealed.includes(A.src)) pl.revealed.push(A.src);
+  const n0 = (st.pend || []).length; fireEvent(st, "burst_declare", {owner: p, by: p, card: {uid: A.src, no: A.no, side: A.side || "A"}});  // 「相手のバーストが発動するとき」は、発動の宣言に割り込んで、ただちに解決する（公式 Q17115・Q17127）
+  const mine = (st.pend || []).splice(n0); for (const x of mine) x.cutD = true;
+  if (!split && !mine.length) return "";
+  log(st, p, `バースト発動を宣言：${nm}`);
+  if (set) { fx(st, "burst", p, [pl.burst], {from: "burst"}); A.dcFx = true; }  // 画面の演出（伏せたカードが跳ねてめくれる）は宣言のとき
+  A.dcGo = split; st.windows.unshift(...mine); delete ctx.h0; delete ctx.handR11; return "yield";
+}
+// 順番選びの組：宣言したバースト（late）は入れない。「ただちに発動できる」バースト（now）は、それだけで先に選ぶ
+const ordGrpD = (st, i) => sameGrp(st, i) && st.windows[i].burstD !== "late" && (st.windows[i].burstD === "now") === (st.windows[0].burstD === "now");
 // 手順の先頭が「このステップなら」の条件で、外れたら全部飛ばす形か（step_start の出来事用）
 function stepOffF0101(st, p, c, ab) {
   const s0 = (ab.steps || [])[0]; if (!s0 || s0.op !== "if" || !s0.c || (s0.skip || 0) < ab.steps.length - 1) return false;
@@ -2959,12 +3018,7 @@ function orderNameF0101(st, w, who) {
 }
 function askOrder(st) {
   markGroup(st);
-  let k = 0; while (sameGrp(st, k)) k++;
-  const g = st.windows.slice(0, k);
-  if (k > 1 && g.some(w => w.burstEndF0102)) {  // バーストは組の最後へ。バーストどうしは、ブロック側（ターンプレイヤーでない方）から
-    const v = w => !w.burstEndF0102 ? 0 : w.player === st.active ? 2 : 1; st.windows.splice(0, k, ...g.sort((a, b) => v(a) - v(b)));
-  }
-  k = 0; while (ordGrpF0102(st, k)) k++;
+  let k = 0; while (ordGrpD(st, k)) k++;
   if (k < 2) return false;
   const grp = st.windows.slice(0, k), t = st.active, late = new Set(grp.filter(w => godAtkLateF0101(st, w)));
   grp.sort((a, b) => (late.has(a) ? 1 : 0) - (late.has(b) ? 1 : 0) || (a.player === t ? 0 : 1) - (b.player === t ? 0 : 1));
@@ -2990,7 +3044,7 @@ const isOracleWin = w => !!(w && w.auto) && (w.auto.inline ? /^《神託》/.tes
 function autoOracle(st, p) {
   const pr = st.prompt; if (!pr || st.winner || pr.player !== p || st.active !== p || pr.kind !== "choose") return null;
   if (pr.what === "order") {  // 同時に発揮する効果の順番：神託・解封を先に
-    const L = []; for (let j = 0; ordGrpF0102(st, j); j++) L.push(st.windows[j]);
+    const L = []; for (let j = 0; ordGrpD(st, j); j++) L.push(st.windows[j]);
     const i = L.findIndex(w => w.player === p && isOracleWin(w)); return i < 0 || !pr.cands[i] ? null : {type: "choose", cards: [pr.cands[i]]};
   }
   const w = (st.windows || [])[0]; if (pr.what !== "yesno" || !isOracleWin(w) || w.player !== p) return null;
@@ -3013,6 +3067,7 @@ function nextWindow(st) {
 }
 function nextWindow0(st) {
   while (waitFlow(st), st.windows.length) {
+    burstDeclD(st); if (!st.windows.length) break;
     if (st.windows[0].waitOut) {  // 待機状態の終わり
       const m = st.windows.shift(); waitEnd(st, m.waitOut); ruleProcess(st); if (st.winner) return true;
       if ((st.pend || []).length) { const w0 = st.windows; st.windows = []; flushPend(st); const add = st.windows; st.windows = [...add.filter(x => !x.burstLast), ...w0, ...add.filter(x => x.burstLast)]; }
@@ -3026,11 +3081,14 @@ function nextWindow0(st) {
     if (!w.auto) { prompt(st, w.player, "window", {reason: w.reason}); return true; }
     if (!w.begun && godAtkLateF0101(st, w)) { st.windows.shift(); continue; }
     if (w.sumTrig && w.auto && !w.auto.hjW2 && !w.auto.pc) { w.auto.hjW2 = 1; if (hijackOfferW2(st, w)) continue; }  // 部品 hijackSummonW2（P17-17）
-    w.begun = 1; numberWindows(st);
-    const r0 = runAuto(st, w); if (r0 === "wait") return true; if (r0 === "yield") continue;  // yield：前に置いた効果を先に処理して、あとでこの効果の続きへ
+    w.begun = 1; delete w.yieldD; numberWindows(st);
+    const r0 = runAuto(st, w); if (r0 === "wait") return true; if (r0 === "yield") { if (w.auto.dcGo) burstPlaceD(st, w); else w.yieldD = true; continue; }  // yield：前に置いた効果を先に処理して、あとでこの効果の続きへ
     st.windows.shift();
     if (st.turnRules) st.turnRules = st.turnRules.filter(r => !r.eff);  // 9期：その効果の間だけの決まり（「ブレイヴのコストを無視して」）
-    if (w.auto && w.auto.burst) burstDone(st, w.player, w.auto.burst);
+    if (w.auto && w.auto.burst) {
+      if (!w.auto.dc && w.auto.undoD) { if (w.auto.undoD === "u") { if (st.uHandUsed) delete st.uHandUsed[w.player]; } else if (st.used) delete st.used[w.auto.undoD]; }  // 発動しなかった：「ターンに1回」は使っていない
+      burstDone(st, w.player, w.auto.burst);
+    }
     if (w.auto && w.sumTrig && !ruleFlags(st, w.player, "muteSummonBurst13").some(r => cardOk(st, w.player, null, face(w.auto.no, w.auto.side || "A"), r.f || {}, true))) fireEvent(st, "summon_trig_done", {owner: w.player, card: {uid: w.auto.src, no: w.auto.no, side: w.auto.side}, by: w.player});
     if (w.auto && w.kouTrig) fireEvent(st, "kou_trig_done", {owner: w.player, card: {uid: w.auto.src, no: w.auto.no, side: w.auto.side}, by: w.player});  // 10期 W4：相手の『煌臨時』発揮後のバースト（CB07-009）
     if (w.auto && w.tdW) fireEvent(st, w.tdW, {owner: w.player, card: {uid: w.auto.src, no: w.auto.no, side: w.auto.side}, by: w.player});  // 『転醒時』『配置時』の発揮後（バースト条件「召喚/転醒時」「召喚/配置時」）
@@ -3064,6 +3122,7 @@ function endOffer(st, p) {
   st.endOffered = true; fireEvent(st, "op_ends", {owner: other(p), by: other(p)}); flushPend(st); return true;
 }
 function windowsDone(st) {
+  burstSweepD(st);
   if ((st.waits || []).length && !(st.windows || []).length && !(st.pend || []).length && !st.winner) { for (const e of st.waits.slice()) waitEnd(st, e.uid); if ((st.pend || []).length) { flushPend(st); if (nextWindow(st)) return; } }
   if ((st.endTurnNow === st.turn || st.endTurnW2 === st.turn) && !st.winner && !(st.windows || []).length && !(st.pend || []).length) {  // 相手の効果でターンが実際に終わるとき（公式Q&A Q17595）
     const p = st.active, by = st.endTurnNow === st.turn ? other(p) : st.endTurnBy || p;
@@ -3073,7 +3132,7 @@ function windowsDone(st) {
       if (ruleFlags(st, by, "noEndTurn").length) { delete st.endTurnNow; delete st.endTurnW2; log(st, p, "相手は効果でターンを終了できない：ターンを続ける"); }
     }
   }
-  if (st.endTurnNow === st.turn && !st.winner) { delete st.endTurnNow; delete st.after_windows; st.battle = null; st.flash = null; st.windows = []; st.pend = []; return endTurn(st); }  // W6(8期) endTurnSoon
+  if (st.endTurnNow === st.turn && !st.winner) { delete st.endTurnNow; delete st.after_windows; st.battle = null; st.flash = null; st.windows = []; st.pend = []; burstSweepD(st); return endTurn(st); }  // W6(8期) endTurnSoon
   if (st.endTurnW2 === st.turn && !st.winner && !(st.windows || []).length && !(st.pend || []).length) { delete st.endTurnW2; delete st.after_windows; return endTurnNowW2(st); }  // 部品 endTurnW2：解決待ちの効果を解決し終えてからターンを終える
   const cont = st.after_windows; delete st.after_windows;
   if (!st.winner && cont) runCont(st, cont);
@@ -6877,10 +6936,13 @@ function burstTrigOk(fa, ev, info) {  // 実際に発揮したカードの種類
 }
 // 【バースト】（4期。2026-12-12）：セットしているバーストの条件（effects.js BURST_EV）の出来事が起きたら、ほかに処理待ちの効果の後に積む（manual-eternal「バースト効果の発揮」）。
 // 発動するかは持ち主が選ぶ（may）。発動したら表にして本文を処理し、終わったらトラッシュへ（召喚されていなければ。nextWindow）。相手の効果で「バーストを発動できない」ときは積まない
+// 「〜消滅/破壊後」：そのカードがトラッシュに置かれず手札に戻ったら、宣言はできても発動できない（SD34-011 Q24202）
+const burstLostD = (st, ev, info) => (ev === "destroyed_any" || ev === "vanished") && !!info.card && ["p1", "p2"].some(q => st.players[q].hand.some(c => c.uid === info.card.uid));
 function fireBurst(st, ev, info) {
+  if (!burstLostD(st, ev, info)) for (const w of (st.windows || []).concat(st.pend || [])) if (w.burstD && w.auto.keepD && w.auto.keepD.lost === `${ev}:${info.owner}`) w.auto.keepD.lost = null;  // 同時に、トラッシュに置かれたものもある
   for (const q of [st.active, other(st.active)]) {
     const pl = st.players[q], c0 = pl.burst;
-    if (c0 && (c0.open || c0.queued)) continue;
+    if (c0 && c0.open) continue;
     const hb = ruleFlags(st, q, "burstFromHand"), hands = (hb.length && !(pl.burst && pl.burst.open) ? pl.hand.filter(h => !h.queued && hb.some(r => [...(r.v || "")].some(ch => (face(h.no, h.side || "A").attributes || "").includes(ch)))) : []).concat(pl.burst && pl.burst.open ? [] : pl.hand.filter(h => !h.queued && (face(h.no, h.side || "A").abilities || []).some(a => (a.steps || []).some(t => t.k === "handBurstSelfW1" && TR(st, pl).some(x => face(x.no, x.side || "A").attributes === t.v)))));  // 10期 W1 handBurstSelfW1（BS45-055）  // 決まり burstFromHand（6期 BS28-054 ほか）：v の色の手札のカードも、バースト条件を満たしたら手札から発動できる
     for (const h of pl.hand) if (h.temoto && h.down && !h.queued && (face(h.no, h.side || "A").abilities || []).some(a => (a.steps || []).some(t => t.k === "uraBurstW1")) && (st.used || {})[`${q}:${face(h.no).name}#urab`] !== st.turn && !hands.includes(h)) hands.push(h);  // 11期 W1 uraBurstW1（BS49-023）：裏向きの手元のこのカードもバーストを発動できる
     const trashW5 = TR(st, pl).filter(t => !t.queued && (face(t.no, t.side || "A").abilities || []).some(a => (a.steps || []).some(x => x.k === "burstTrashW5")) && (st.used || {})[`${q}:${face(t.no, t.side || "A").name}#trashburstW5`] == null);  // 11期 W5 burstTrashW5
@@ -6888,17 +6950,17 @@ function fireBurst(st, ev, info) {
     const bnbW1 = !!c0 && burstNoBanW1(c0);  // 9期 W1 部品 burstNoBanW1：セットしているこのバーストは相手の「バーストを発動できない」効果を受けない（BS40-022）
     let blocked = noBanT3(st) ? false : !!st.noBurstEffW5 || !bnbW1 && !!(ruleFlags(st, q, "noBurst").some(r => (!r.c || condOk(st, r.p || other(q), r.c)) && (!r.f || (c0 && cardOk(st, q, null, face(c0.no, c0.side || "A"), r.f, true)))) || (st.battle && st.battle.noBurst === q) || !!st.noBurstW6);  // noBurst の f：その条件のバーストだけ（7期 BS35-066）
     if (!blocked && !bnbW1 && st.battle && !st.battle.ended && (st.turnRules || []).some(r => r.turn === st.turn && r.k === "noBurstAtk" && r.p === other(q) && (() => { try { const at = cardAt(st, st.battle.attacker); return at[0] === r.p && at[1] === "field" && cardOk(st, r.p, at[2], face(at[2].no, at[2].side), r.f || {}, true); } catch (e) { return false; } })())) blocked = true;  // turnRule noBurstAtk（5期 BS19-104）：このターン中、f に合う自分のスピリットがアタックするとき、相手はバーストを発動できない
-    let found = false;
     const uh = (st.uHandUsed || {})[q] === st.turn;  // 【Ｕハンド】はターンに1回（推定：持ち主ごとに数える）。相手の「バーストを発動できない」効果を受けない
-    for (const c of (c0 && !blocked ? [c0] : []).concat(uh ? [] : hands, blocked ? [] : trashW5)) {
+    // セットしているバースト・手札（手元）・トラッシュは、それぞれ宣言できる（Q7379・Q7786・Q7948）
+    for (const grp of [c0 && !blocked && !c0.queued ? [c0] : [], uh ? [] : hands, blocked ? [] : trashW5]) { let found = false; for (const c of grp) {
       if (ruleFlags(st, q, "burstFieldColor").length) { const cols = new Set(fieldSymbols(st, q).flatMap(([sy]) => [...sy].filter(ch => COLORS.includes(ch)))); if (![...(face(c.no, c.side || "A").attributes || "")].some(ch => cols.has(ch))) continue; }  // 決まり burstFieldColor（5期 BS20-X06）：自分のフィールドにあるシンボルと同じ色のバーストしか発動できない
       const imW1 = c === c0 && bnbW1;  // 9期 W1 burstNoBanW1
       if (!imW1 && ["spirit", "ultimate"].includes(face(c.no, c.side || "A").kind) && ruleFlags(st, q, "noBurstSpiritW4").length) continue;  // 11期 W4：スピリットカードのバースト効果は発揮できない（BSC35-X04）
       if (!imW1 && ruleFlags(st, q, "noTrashNameN15B65").length && TR(st, st.players[q]).some(x => face(x.no).name === face(c.no).name)) continue;  // 15期 担当 BS65（X09）
       if (!imW1 && ruleFlags(st, q, "noBurstKindN15B65").some(r => r.v.includes(face(c.no, c.side || "A").kind))) continue;  // 15期 担当 BS65：そのカードの種類のバースト効果を発揮できない
       if (!imW1 && ruleFlags(st, q, "noBurstColor").some(r => [...(r.v || "")].some(ch => (face(c.no, c.side || "A").attributes || "").includes(ch)))) continue;  // 決まり noBurstColor（5期）：v の色のバーストを発動できない  // battleRule noBurst：このバトル中、相手はバーストを発動できない（4期）
-      if (ruleFlags(st, q, "burstPay").length) { const bc0 = face(c.no, c.side || "A").cost || 0; if (st.players[q].cores.reserve < bc0) continue; st.players[q].cores.reserve -= bc0; st.players[q].cores.trash += bc0; log(st, q, `相手の効果で、バーストのコスト${bc0}を支払って発動`); }  // 決まり burstPay（5期）：バーストを発動するとき、そのカードのコストを支払わなければ発動できない
-      for (const ab of face(c.no, c.side || "A").abilities) {
+      if (ruleFlags(st, q, "burstPay").length) { if (st.players[q].cores.reserve < (face(c.no, c.side || "A").cost || 0)) continue; }  // 決まり burstPay（5期）：バーストを発動するとき、そのカードのコストを支払わなければ発動できない。支払うのは宣言のとき（burstOpenD）
+      const fc2 = face(c.no, c.side || "A").abilities || []; for (const ab of fc2) {
         const alias = ab.kind === "event" && ab.zone === "burst" && ab.ev.ev !== ev && ruleFlags(st, q, "burstAlias").some(r => (r.from === ab.ev.ev || r.from === "*") && r.to === ev && (!r.color || (face(c.no, c.side || "A").attributes || "").includes(r.color)) && (r.to === "attack" ? info.owner !== q : info.owner === q) && (!r.byOp || (info.by != null && info.by !== q && !!info.card && isSpK(face(info.card.no, info.card.side || "A").kind))));  // from "*"：どのバースト条件のカードでも（W6 BSC20-X03）  // 部品 burstAlias（常時 tgt rule）：バースト条件が from の自分のバーストは、to（自分の出来事）でも発動できる（4期 BS15-069）
         const alsoW5 = ab.kind === "event" && ab.zone === "burst" && ev === "attack" && ab.ev.ev !== "attack" && info.owner !== q && (face(c.no, c.side || "A").abilities || []).some(a => (a.steps || []).some(t => t.k === "burstAlsoAtkW5" && (!t.c || condOk(st, q, t.c, null))));  // 11期 W5 burstAlsoAtkW5：相手のアタック後にも発動できる（CB10-030）
         const exT2 = ab.kind === "event" && ab.zone === "burst" && (face(c.no, c.side || "A").abilities || []).some(a => (a.steps || []).some(t => t.k === "burstExtraT2" && (t.ev === ev || t.ev2 === ev) && (t.subj === "me" ? info.owner === q : info.owner !== q) && (!t.c || condOk(st, q, t.c, null)) && (!t.srcF || (info.src && info.by === q && cardOk(st, q, null, face(info.src.no, info.src.side || "A"), t.srcF, true))) && (!t.f || (info.card && cardOk(st, info.owner, info.card, face(info.card.no, info.card.side || "A"), t.f, true))) && (!t.byEffect || (info.card && (info.card.byFx || info.card.sumBy))) && (!t.byOpN14W6 || (info.by != null && info.by !== q)) && (!t.notBurstN14W6 || !(info.card && info.card.freeSumW5 === "burst"))));  // 12期 W2：バースト条件を無視して発動できる
@@ -6928,11 +6990,18 @@ function fireBurst(st, ev, info) {
         if (!ok) continue;
         const w = queueAbility(st, q, c, ab, "バースト", info.card && info.card.uid); found = true;
         if (alias && w && w.auto) for (const r of ruleFlags(st, q, "burstAlias")) if (r.lifeAs && r.to === ev && face(c.no, c.side || "A").name === r.lifeAs.name) w.auto.ctx.lifeAs = r.lifeAs.v;  // burstAlias の lifeAs（8期 BS38-CP06）
-        if (w && w.auto) { w.auto.burst = c.uid; w.burstLast = true; if (!/セットしているこのカードは|ただちに発動(?:できる|する)/.test(ab.text || "")) w.burstEndF0102 = true; c.queued = true; if (trashW5.includes(c)) { w.auto.trashBurstW5 = true; (st.used = st.used || {})[`${q}:${face(c.no, c.side || "A").name}#trashburstW5`] = st.turn; } else if (c !== c0) { w.auto.handBurst = true; if (w.auto.ctx) w.auto.ctx.handBurst = true; (st.uHandUsed = st.uHandUsed || {})[q] = st.turn; } if (info.n != null && w.auto.ctx) w.auto.ctx.evN = info.n; (st.burstEv = st.burstEv || {})[q] = {ev, card: info.card ? {uid: info.card.uid, no: info.card.no, side: info.card.side || "A", bp: info.bp != null ? info.bp : null} : null}; }
+        if (w && w.auto) {
+          const ura = c.temoto && c.down, xt = exT2 && (fc2.find(a => (a.steps || []).some(t => t.k === "burstExtraT2")) || {}).text, text = ura ? burstFlagTextD(face(c.no, c.side || "A"), "uraBurstW1") : xt || (/セットしているこの[^。]*ただちに発動/.test(ab.text || "") ? ab.text : "");
+          w.auto.burst = c.uid; burstMarkD(w, text, {ev, card: info.card ? {uid: info.card.uid, no: info.card.no, side: info.card.side || "A", bp: info.bp != null ? info.bp : null} : null}); c.queued = true;
+          if (w.auto.ctx && info.n != null) w.auto.ctx.evN = info.n;
+          { const ac = alsoW5 && ((fc2.flatMap(a => a.steps || []).find(t => t.k === "burstAlsoAtkW5") || {}).c), atk = ev === "attack" && (xt || /セットしているこの/.test(ab.text || "")) && info.card && info.card.uid; const lost = burstLostD(st, ev, info); if (ac || atk || alias || lost) w.auto.keepD = {atk: atk || null, c: ac || null, al: alias ? [ab.ev.ev, ev] : null, lost: lost ? `${ev}:${info.owner}` : null}; }
+          if (trashW5.includes(c)) { w.auto.trashBurstW5 = true; w.auto.undoD = `${q}:${face(c.no, c.side || "A").name}#trashburstW5`; (st.used = st.used || {})[w.auto.undoD] = st.turn; }
+          else if (c !== c0) { w.auto.handBurst = true; w.auto.undoD = "u"; if (w.auto.ctx) w.auto.ctx.handBurst = true; (st.uHandUsed = st.uHandUsed || {})[q] = st.turn; }
+        }
         break;
       }
       if (found) break;
-    }
+    } }
   }
 }
 const FX_JA = {noUntapGameW2: "回復できない", noAttack: "アタックできない", noBlock: "ブロックできない", unblockable: "ブロックされない", blockTapped: "疲労状態でもブロックできる",
@@ -6964,12 +7033,12 @@ function burstOnCount(st, q) {  // 部品 burstOnCount（7期 BS52-010 ほか）
   const fb = face(b.no, b.side || "A"), fl = (fb.abilities || []).flatMap(ab => ab.zone === "burst" && ab.kind === "static" ? (ab.steps || []) : []).find(t => t.k === "burstOnCount");
   if (!fl || (st.players[q].count || 0) < (fl.v || 0)) return;
   const bab = mainBurst(fb); const w = bab && queueAbility(st, q, b, bab, "バースト", null);
-  if (w && w.auto) { w.auto.burst = b.uid; w.burstLast = true; b.queued = true; log(st, q, `カウントが${fl.v}以上になったので、バースト ${fb.name} を条件を無視して発動できる`); }
+  if (w && w.auto) { w.auto.burst = b.uid; burstMarkD(w, burstFlagTextD(fb, "burstOnCount")); b.queued = true; log(st, q, `カウントが${fl.v}以上になったので、バースト ${fb.name} を条件を無視して発動できる`); }
 }
 function burstDone(st, p, uid) {
   const pl = st.players[p];
   if (pl.burst && pl.burst.uid === uid) {
-    delete pl.burst.queued;
+    delete pl.burst.queued; delete pl.burst.decl;
     if (pl.burst.breakPend && !pl.burst.open) { const c = pl.burst; delete c.breakPend; moveCard(st, uid, "trash"); log(st, p, `${face(c.no).name}：発動しなかったので破棄`); fx(st, "move", p, [c], {from: "burst", to: "trash"}); return; }  // burstOnBreak
     if (pl.burst.open && pl.burst.stayW4) { const c = pl.burst; delete c.stayW4; delete c.open; pl.burst = null; (pl.stay = pl.stay || []).push(c); log(st, p, `${face(c.no).name}：バーストの後、自分のフィールドに置いた`); fx(st, "move", p, [c], {from: "burst", to: "field"}); if (isSongFc(c)) fireEvent(st, "songPlacedW4", {owner: p, by: p, face: face(c.no, c.side || "A")}); }  // magicField（バースト。9期 W4）
     else if (pl.burst.open) { const c = pl.burst; moveCard(st, uid, "trash"); log(st, p, `${face(c.no).name}：バースト → トラッシュ`); fx(st, "move", p, [c], {from: "burst", to: "trash"}); }
@@ -6981,18 +7050,22 @@ function burstDone(st, p, uid) {
   if (opened) { delete st.burstOpened[p]; let c = null; try { c = cardAt(st, uid)[2]; } catch (e) {} if (c) { st.lastBurst = {p, uid, no: c.no, ev: be ? be.ev : null, turn: st.turn}; const qd = st.qidouUid === uid; delete st.qidouUid; fireEvent(st, "burst_done", {owner: p, qidou: qd, card: c, face: face(c.no, c.side || "A"), by: p}); } }  // 部品 ev burst_done：『自分のバースト発動後』（4期。発動して効果の処理が終わった後）
 }
 // 発動を宣言されたバーストを破棄して、その効果を発揮させない（SD51-X03）。発動したことにならない（Q17121・Q27854）。宣言したバーストだけが対象（Q17118）
+const declWinD = (st, q) => { const d = st.declD; return d && d.p === q ? st.windows.find(x => x.player === q && x.auto && x.auto.src === d.uid && x.auto.dc && !(st.burstOpened || {})[q]) : null; };  // いま宣言されたバーストの窓
+function burstKeepD(st, p, A) {  // 宣言したあとで条件を満たさなくなったら発動しない（アタックしているスピリットがいなくなった：Q13830、「〜がいるなら」が外れた：Q13880、条件を変える効果が無くなった：Q22774）
+  const k = A.keepD; return !k.lost && !(k.atk && !["p1", "p2"].some(q => st.players[q].field.some(c => c.uid === k.atk))) && !(k.c && !condOk(st, p, k.c, null)) && !(k.al && !ruleFlags(st, p, "burstAlias").some(r => (r.from === k.al[0] || r.from === "*") && r.to === k.al[1]));
+}
 function declBurstBreak(st, q) {
-  const pl = st.players[q], b = pl.burst, w = b && st.windows.find(x => x.player === q && x.auto && x.auto.burst === b.uid);
-  if (!b || !b.open || !w) return;
+  const pl = st.players[q], w = declWinD(st, q), b = w && (pl.burst && pl.burst.uid === w.auto.src ? pl.burst : pl.hand.concat(pl.trash).find(c => c.uid === w.auto.src));
+  if (!b) return;
   const f = face(b.no, b.side || "A"), flag = (k, c) => (f.abilities || []).some(ab => ab.zone === "burst" && ab.kind === "static" && (ab.steps || []).some(t => t.k === k && (!c || !t.c || condOk(st, q, t.c, b.uid))));
   if (w.auto.trashBurstW5) { log(st, q, "トラッシュで発動するバーストは破棄できない"); return; }  // Q17119
   if (!w.auto.handBurst && (burstSafe(st, q) || setGuardN15C29(st, q, b) || flag("burstImmune", true) || ruleFlags(st, q, "burstImmuneN19").length || ruleFlags(st, q, "burstKeep").length   // 「破棄されない」はセットしているバーストだけ（Q17125）
       || (f.abilities || []).some(ab => ab.alsoBurst && (ab.steps || []).some(t => t.k === "trashImmune")))) { log(st, q, "セットしているバーストは破棄されない"); return; }
-  w.auto.pc = 1e9; w.auto.burst = null; delete st.burstOpened[q]; delete b.open; delete b.queued;
+  st.windows.splice(st.windows.indexOf(w), 1); delete b.decl; delete b.queued; delete st.declD;
   if (st.burstEv) delete st.burstEv[q];
   const bab = flag("burstOnBreak") && mainBurst(f);  // 「相手によって破棄されたとき発動できる」（Q17117）
   const w2 = bab && queueAbility(st, q, b, bab, "バースト", null);
-  if (w2 && w2.auto) { w2.auto.burst = b.uid; w2.burstLast = true; b.queued = true; b.breakPend = true; log(st, q, `バースト ${f.name} は破棄されたので、バースト条件を無視して発動できる`); return; }
+  if (w2 && w2.auto) { w2.auto.burst = b.uid; burstMarkD(w2, burstFlagTextD(f, "burstOnBreak")); b.queued = true; b.breakPend = true; log(st, q, `バースト ${f.name} は破棄されたので、バースト条件を無視して発動できる`); return; }
   moveCard(st, b.uid, "trash"); log(st, q, `バースト ${f.name} の発動は無効になり、破棄された`); fx(st, "move", q, [b], {from: "burst", to: "trash"});
   if (pl.burstStash && !pl.burst) { pl.burst = pl.burstStash; delete pl.burstStash; }
   fireEvent(st, "burst_trashed", {owner: q, by: other(q), card: b});
@@ -7290,7 +7363,7 @@ function askR10(st, p, s, A) {  // 効果の手順の直前に、任意の「で
   const ask = (who, k, o) => { prompt(st, who, "choose", Object.assign({cands: ["yes"], n: 1, upto: true, goal: "help", what: "yesno"}, o, {r10: {k: K(k), multi: !!o.multi}})); return true; };
   const src = () => face(A.no, A.side || "A").name;
   if (s.op === "burstOpen" && R[K("uraBurst")] === undefined && st.players[q].field.some(c => staticActive(st, q, c).some(([x]) => x.k === "uraBurstBreakW1")) && uraW1(st, q).length >= 2) return ask(q, "uraBurst", {reason: `相手が ${src()} のバーストを発動する：裏向きの手元2枚を除外して破棄する？`});  // 11期 W1（BS49-019）
-  if (s.op === "burstOpen" && R[K("uraBurst")] === true) { R[K("uraBurst")] = "done"; uraTakeW1(st, q, 2); const b = st.players[p].burst; if (b && b.uid === A.src) { st.players[p].burst = null; st.players[p].trash.push({uid: b.uid, no: b.no, side: b.side || "A"}); log(st, p, `${face(b.no).name} のバーストは破棄された`); A.brokenW1 = true; } }
+  if (s.op === "burstOpen" && R[K("uraBurst")] === true) { R[K("uraBurst")] = "done"; uraTakeW1(st, q, 2); const b = st.players[p].burst; if (A.handBurst && st.players[p].hand.some(c => c.uid === A.src)) { moveCard(st, A.src, "trash"); log(st, p, `${src()} のバーストは破棄された`); A.brokenW1 = true; } else if (b && b.uid === A.src) { st.players[p].burst = null; st.players[p].trash.push({uid: b.uid, no: b.no, side: b.side || "A"}); log(st, p, `${face(b.no).name} のバーストは破棄された`); A.brokenW1 = true; } }
   if (s.op === "life" && s.who !== "me" && !s.soul) { const r = askLifeW1(st, p, q, s, A, R, K, ask, src); if (r) return true; }  // 11期 W1
   if (s.op === "act" && ["destroy", "bounce", "deck_bottom", "deck_top"].includes(s.what)) for (const u of s.tgt === "sel" ? ctx.sel || [] : s.tgt === "all" ? st.players[q].field.map(x => x.uid) : []) {  // 11期 W1 stayRule の askW1：残るためのコストを払うか聞く
     const c = st.players[q].field.find(x => x.uid === u); if (!c || R[K("stayW1" + u)] !== undefined) continue;
@@ -9020,6 +9093,7 @@ function runAuto0(st, w) {
     { const t = negTrigT1(st, p, s, A); if (t === "wait") return "wait"; if (t === "end") break; }  // 12期 W1 BS52-TX03
     { const t = spTaxAskR11(st, p, s, A, steps); if (t === "wait") return "wait"; if (t === "end") break; }  // BS50-072：2コスト払わないと発揮できない
     if (s.upR11) { const v = A.r10 && A.r10[`${A.pc}:numR11`]; if (v) s = Object.assign({}, s, {n: parseInt(v[0], 10)}); }  // 「N個まで」は持ち主が数を選ぶ（CB12-028）
+    if (s.op === "burstOpen") { const t = burstOpenD(st, p, A, ctx); if (t === "wait" || t === "yield") return t; if (t === "stop") break; }
     st.ans10 = ansR10(A); if (s.noBurstW2) st.tmpNoBurstOwn = s.noBurstW2 === "me" ? p : other(p);  // noBurstW2（11期 W2）：この手順で相手のバーストは発動できない
     const nb14 = n14w3SumNoBurst(st, p, A); if (nb14) st.tmpNoBurstOwn = other(p);  // 14期 W3（BS63-036）
     const chg = chargePlan(st, p, A);
@@ -9665,7 +9739,7 @@ Object.assign(OPSW1, {  // 未対応の片付け（2026-12-26。末尾 U）
     const a = choiceW1(st, p, A, {reason: "バーストを発動するカードを選ぶ（選ばなくてもよい）", cands: L.map(c => c.uid), cards: handCardsW1(L), n: 1}); if (a === "wait") return a;
     const c = L.find(x => x.uid === a[0]); if (!c) return;
     pl.deck = pl.deck.filter(x => x.uid !== c.uid); ctx.open = open.filter(u => u !== c.uid); pl.hand.push(c);
-    const w = queueAbility(st, p, c, abOf(c), "バースト"); if (w && w.auto) { w.auto.burst = c.uid; w.auto.handBurst = true; w.burstLast = true; c.queued = true; if (w.auto.ctx) w.auto.ctx.handBurst = true; }
+    const w = queueAbility(st, p, c, abOf(c), "バースト"); if (w && w.auto) { w.auto.burst = c.uid; w.auto.handBurst = true; burstMarkD(w, (A.inline || abilityOf(A.no, A.side, A.ab) || {}).text); c.queued = true; if (w.auto.ctx) w.auto.ctx.handBurst = true; }
     ctx.did = true;
   },
 });
@@ -9678,7 +9752,7 @@ Object.assign(OPSW1, {  // W2 の手順（聞くときは W1 の choiceW1）
   numSelW2(st, p, s, A, ctx) { ctx.num = (ctx.sel || []).length; },
   oppHandDivW2(st, p, s, A, ctx) { ctx.mult = Math.min(s.max, Math.floor(st.players[other(p)].hand.length / s.per)); ctx.did = ctx.mult > 0; },
   distinctNamesW2(st, p, s, A, ctx) { ctx.mult = new Set(st.players[p].field.map(x => face(x.no, x.side || "A").name).filter(n => n.includes(s.name))).size; ctx.did = ctx.mult > 0; },
-  peekBurstKindW2(st, p, s, A, ctx) { const q = other(p), pl = st.players[q], b = pl.burst; ctx.did = false; if (!b || b.open || b.queued) return; const fa = face(b.no, b.side || "A"); log(st, p, `相手のバーストを見た：${fa.name}`); if ((isSpK(fa.kind) || fa.kind === "ultimate") && !burstSafe(st, q)) { pl.burst = null; pl.trash.push(b); log(st, q, `${fa.name} を破棄した`); ctx.did = true; } },
+  peekBurstKindW2(st, p, s, A, ctx) { const q = other(p), pl = st.players[q], b = pl.burst; ctx.did = false; if (!b || b.open || (b.queued && !b.decl)) return; const fa = face(b.no, b.side || "A"); log(st, p, `相手のバーストを見た：${fa.name}`); if ((isSpK(fa.kind) || fa.kind === "ultimate") && !burstSafe(st, q)) { pl.burst = null; pl.trash.push(b); log(st, q, `${fa.name} を破棄した`); ctx.did = true; } },
   negWhiteAllW2(st, p, s, A, ctx) { let k = 0; for (const u of Object.keys(st.whiteW10 || {})) { const w = st.whiteW10[u]; if (w.p === p || !whiteLiveW10(st, u)) continue; ctx.sel = [u]; execStep(st, p, {op: "negWhiteW10", any: s.any}, A); k++; } ctx.did = k > 0; },
   opGodsCoreW2(st, p, s, A, ctx) { const pl = st.players[other(p)]; let k = 0; for (const c of pl.field) if (isGod(face(c.no, c.side || "A"))) { const m = Math.min(s.n, c.cores || 0, rmMaxW1(st, other(p), c, p, true)); c.cores -= m; k += m; } if (k) log(st, other(p), `創界神ネクサスのコア${k}個をボイドに置いた`); ctx.did = k > 0; },
   stayDiscardOpW2(st, p, s, A, ctx) { const q = other(p), pl = st.players[q], L = pl.stay || [], n = s.n; if (L.length < 1) { ctx.did = false; return; } const a = choiceW1(st, p, A, {reason: `相手のフィールドのマジックカード${Math.min(n, L.length)}枚を破棄する`, cands: L.map(c => c.uid), cards: handCardsW1(L), n: Math.min(n, L.length), upto: !!s.may, goal: "harm"}); if (a === "wait") return a; const got = L.filter(c => a.includes(c.uid)); pl.stay = L.filter(c => !got.includes(c)); pl.trash.push(...got); if (got.length) log(st, q, `フィールドの ${got.map(c => face(c.no).name).join("・")} を破棄した`); ctx.did = got.length > 0; },
@@ -10475,27 +10549,22 @@ function execStepF17(st, p, s, A) {
       else st.windows.splice(1, 0, {player: p, reason: `マジック ${fa.name} の効果を処理（手動。終わったら完了）`});
       log(st, p, `${fa.name} の効果をもう一度発揮する`); ctx.did = true; break;
     }
-    case "burstOpen": if (A.brokenW1) { A.pc = 1e9; break; } oppBurstN15B66(st, p); {  // バーストを発動：表にする（本文の前）
-      const pl = st.players[p];
+    case "burstOpen": if (A.brokenW1) { A.pc = 1e9; break; } {  // バーストを発動（解決）：バースト状態にする（本文の前）。発動の宣言は burstOpenD
+      const pl = st.players[p]; if (A.bEv) (st.burstEv = st.burstEv || {})[p] = A.bEv;
+      if (A.keepD && !burstKeepD(st, p, A)) { log(st, p, `${face(A.no, A.side).name}：条件を満たさなくなったので、バーストは発動せず元に戻す`); ctx.did = false; A.pc = 1e9; break; }
       if (A.handBurst && pl.hand.some(x => x.uid === A.src)) { if (pl.burst) pl.burstStash = pl.burst; const hc = pl.hand.splice(pl.hand.findIndex(x => x.uid === A.src), 1)[0]; pl.burst = hc; log(st, p, `${face(hc.no).name} を手札からバーストとして発動する`); }  // 決まり burstFromHand（6期）
       if (A.trashBurstW5 && pl.trash.some(x => x.uid === A.src)) { if (pl.burst) pl.burstStash = pl.burst; const tc = pl.trash.splice(pl.trash.findIndex(x => x.uid === A.src), 1)[0]; delete tc.queued; pl.burst = tc; log(st, p, `${face(tc.no).name} をトラッシュからバーストとして発動する`); }  // 11期 W5 burstTrashW5
       if (!pl.burst || pl.burst.uid !== A.src) { ctx.did = false; A.pc = 1e9; break; }
-      if (ctx.burstNeg) { delete ctx.burstNeg; log(st, p, `バースト ${face(A.no, A.side).name} の発動は無効になり、破棄された`); moveCard(st, A.src, "trash"); ctx.did = false; A.pc = 1e9; break; }  // 部品 burstNegate の結果
-      if (!ctx.mnAsked && ruleFlags(st, p, "millNegate").length) { const X = other(p); ctx.mnAsked = true;  // 部品 millNegate（バースト）
-        if ((st.used || {})[`${X}:millNegate`] !== st.turn && st.players[X].deck.length >= 3) { prompt(st, X, "choose", {reason: `相手のバースト ${face(A.no, A.side).name}：デッキの上から3枚を破棄して、発動を無効にする？`, cands: ["無効にする", "しない"], n: 1, upto: false, goal: "help", what: "pick1", mnQ: X, mnBurst: true}); return "wait"; } }
-      if (!ctx.bnAsked) { const X = other(p), rs = ruleFlags(st, X, "burstNegate");  // 決まり burstNegate（5期 BS21-052）：相手のバーストが発動したとき、f に合う自分のスピリット1体を破壊することで、その発動を無効にして破棄する
-        const cands = rs.length ? st.players[X].field.filter(x => isSpK(face(x.no, x.side).kind) && rs.some(r => cardOk(st, X, x, face(x.no, x.side), r.f || {}, true))).map(x => x.uid) : [];
-        if (cands.length) { ctx.bnAsked = true; prompt(st, X, "choose", {reason: `相手のバースト：自分のスピリット1体を破壊して、バーストの発動を無効にする？（選ばなければ無効にしない）`, cands, n: 1, upto: true, goal: "help", what: "pick1", burstNegQ: X}); return "wait"; } }
+      oppBurstN15B66(st, p); delete pl.burst.decl;
       pl.burst.open = true; (st.burstOpened = st.burstOpened || {})[p] = A.src; log(st, p, `バースト発動：${face(pl.burst.no).name}`);
-      fx(st, "burst", p, [pl.burst], {from: A.handBurst ? "hand" : A.trashBurstW5 ? "trash" : "burst"});  // 画面の演出（伏せたカードが跳ねてめくれる。2026-12-31）
+      if (!A.dcFx)
+        fx(st, "burst", p, [pl.burst], {from: A.handBurst ? "hand" : A.trashBurstW5 ? "trash" : "burst"});  // 画面の演出（伏せたカードが跳ねてめくれる。2026-12-31）
       if (st.step === "main") for (const r of ruleFlags(st, other(p), "burstCoreVoidW4")) { let n = r.n || 4; const t = Math.min(n, pl.cores.trash); pl.cores.trash -= t; n -= t; for (const x of pl.field) { if (n <= 0 || !isSpK(face(x.no, x.side).kind)) continue; const k = Math.min(n, x.cores || 0); x.cores -= k; n -= k; } log(st, p, `相手の効果で、スピリット/トラッシュのコア${(r.n || 4) - n}個をボイドに置いた`); }  // 11期 W4 BSC35-X03（推定：トラッシュから先に取る）
       if (!A.logged) { A.logged = true; log(st, p, `（自動）${face(A.no, A.side).name}：${cutOf(A.inline || abilityOf(A.no, A.side, A.ab)).replace(/\n/g, " ")}`); A.fxPending = true; }
-      { const tax = ruleFlags(st, p, "burstTax").reduce((x, r) => x + (r.v || 0) + (r.cardCost && pl.burst ? payCost(st, p, pl.burst.no)[0] : 0), 0); if (tax) { if (pl.cores.reserve < tax) { log(st, p, `相手の効果で、リザーブのコア${tax}個をトラッシュに置けないので、バーストの効果を発揮できない`); ctx.did = false; A.pc = 1e9; break; } moveCores(st, p, "reserve", "trash", tax); log(st, p, `リザーブのコア${tax}個をトラッシュに置いて、バーストの効果を発揮する（推定：置けるなら置く）`); } }  // 決まり burstTax（4期 BS17-068）
-      { const n0 = (st.pend || []).length; fireEvent(st, "burst_declare", {owner: p, by: p, card: pl.burst});  // 「相手のバーストが発動するとき」は、発動の宣言に割り込む（公式 Q17115・Q17127）
-        const mine = (st.pend || []).splice(n0); if (mine.length) { st.windows.unshift(...mine); ctx.uYield = true; } }
+      { const tax = ruleFlags(st, p, "burstTax").filter(r => r.lateD).reduce((x, r) => x + (r.v || 0), 0); if (tax) { if (pl.cores.reserve < tax) { log(st, p, `相手の効果で、リザーブのコア${tax}個をトラッシュに置けないので、バーストの効果を発揮できない`); ctx.did = false; A.pc = 1e9; break; } moveCores(st, p, "reserve", "trash", tax); log(st, p, `リザーブのコア${tax}個をトラッシュに置いて、バーストの効果を発揮する（推定：置けるなら置く）`); } }  // 決まり burstTax（4期 BS17-068）
       ctx.did = true; break;
     }
-    case "declBurst": { const q2 = other(p), b = st.players[q2].burst; ctx.did = !!(b && b.open && (st.burstOpened || {})[q2] === b.uid); break; }  // 相手の宣言中のバーストがまだある（Q17120）
+    case "declBurst": ctx.did = !!declWinD(st, other(p)); break;  // 相手の宣言中のバーストがまだある（Q17120）
     case "declBurstBreak": declBurstBreak(st, other(p)); ctx.did = true; break;  // 破棄できなくても、続き（コア）は行う（Q17115）
     case "burstFlash": {  // 「その後コストを支払うことで、このカードのフラッシュ効果を発揮する」：コストを払い、このマジックのフラッシュ効果をすぐ処理する
       const pl = st.players[p], cost = ctx.bfCostF0102 ?? payCost(st, p, A.no, A.side)[0]; delete ctx.bfCostF0102;
@@ -12172,7 +12241,7 @@ const funsai = k === "lv";      if (k === "lv") { const me = st.players[p].field
     }
     case "countMilledW3": ctx.mult = (ctx.milled || []).filter(u => st.players[p].trash.some(x => x.uid === u && cardOk(st, p, null, face(x.no, x.side || "A"), s.f || {}, true))).length; ctx.did = ctx.mult > 0; break;  // 13期 W3：破棄したうち f の枚数
     case "burstDiscardSpW3": {  // 13期 W3：相手のバースト1つを破棄し、スピリットカードなら ctx.did（CB22-045）
-      const q = other(p), pl = st.players[q], b = pl.burst; ctx.did = false; if (!b || b.open || b.queued) break;
+      const q = other(p), pl = st.players[q], b = pl.burst; ctx.did = false; if (!b || b.open || (b.queued && !b.decl)) break;
       const sp = isSpK(face(b.no, b.side || "A").kind); moveCard(st, b.uid, "trash"); log(st, q, `バースト ${face(b.no, b.side || "A").name} を破棄した`); ctx.did = sp; break;
     }
     case "useAccelW3": {  // 13期 W3：選んだカードの【アクセル】をコストを支払わずに使う。summon：手元に置かずに召喚する
@@ -12337,7 +12406,7 @@ const funsai = k === "lv";      if (k === "lv") { const me = st.players[p].field
     case "burstHandAll": {  // 8期 BS38-X06：手札のバースト効果を持つカード（選んだもの）の効果を、条件を無視して順に発動する
       const pl = st.players[p], list = [];
       for (const u of ctx.sel || []) { const c = pl.hand.find(x => x.uid === u); if (!c || c.queued) continue; const ab = mainBurst(face(c.no, c.side || "A")); if (ab) list.push([c, ab]); }
-      for (const [c, ab] of list) { const w = queueAbility(st, p, c, ab, "バースト"); if (w && w.auto) { w.auto.burst = c.uid; w.auto.handBurst = true; w.burstLast = true; c.queued = true; if (w.auto.ctx) w.auto.ctx.handBurst = true; } }
+      for (const [c, ab] of list) { const w = queueAbility(st, p, c, ab, "バースト"); if (w && w.auto) { w.auto.burst = c.uid; w.auto.handBurst = true; burstMarkD(w, ""); c.queued = true; if (w.auto.ctx) w.auto.ctx.handBurst = true; } }
       st.windows.splice(1, 0, ...(st.pend || [])); st.pend = []; ctx.did = list.length > 0; break;
     }
     case "selBurstCard": {  // 8期 BS38-CP04：このバースト発動時に消滅/破壊された、自分のトラッシュのアルティメット
@@ -12571,7 +12640,7 @@ const funsai = k === "lv";      if (k === "lv") { const me = st.players[p].field
     }
     case "burstDiscard": {  // 部品（4期）：`who`（me/op）のセットしているバースト1つを破棄する（「自分のバースト1つを破棄することで」のコストにも）
       const q2 = s.who === "op" ? other(p) : p, pl = st.players[q2], b = pl.burst;
-      if (!b || b.open || b.queued) { ctx.did = false; break; }
+      if (!b || b.open || (b.queued && !b.decl)) { ctx.did = false; break; }
       if (q2 !== p && (face(b.no, b.side || "A").abilities || []).some(ab => ab.zone === "burst" && ab.kind === "static" && (ab.steps || []).some(t => t.k === "burstImmuneW4")) && st.players[q2].field.some(x => /七倉小春|桜庭ローラ/.test(face(x.no, x.side).name))) { log(st, p, "セットしているバーストは相手の効果を受けない"); ctx.did = false; break; }  // 11期 W4 BSC35-XA04
       if (q2 !== p && mirageBurstSafePrW4(st, q2)) { log(st, q2, "セットしているバーストは相手の効果を受けない"); ctx.did = false; break; }  // プロモ W4 PX25-04
       if (q2 !== p && setGuardN15C29(st, q2, b)) { log(st, p, "セットしているそのカードは破棄されない"); ctx.did = false; break; }  // 15期 CB29-017・042
@@ -12579,8 +12648,9 @@ const funsai = k === "lv";      if (k === "lv") { const me = st.players[p].field
       if (s.notColor) { const fb = face(b.no, b.side || "A"); log(st, p, `相手のバーストを見る：${fb.name}`); if ((fb.attributes || "").includes(s.notColor)) { ctx.did = false; break; } }  // notColor：見て、その色以外のときだけ破棄（7期 BS36-054）
       if (q2 !== p && s.to !== "hand" && ((face(b.no, b.side || "A").abilities || []).some(ab => ab.zone === "burst" && ab.kind === "static" && (ab.steps || []).some(t => t.k === "burstOnBreak")) || ruleFlags(st, q2, "burstOnBreakRule").some(r => cardOk(st, q2, null, face(b.no, b.side || "A"), r.f || {}, true)))) {  // 部品 burstOnBreakRule（BS28-040）：f に合うバーストが相手によって破棄された時、バースト条件を無視して発動できる  // 部品 burstOnBreak（7期 BS45-006 ほか）：相手によって破棄された時、バースト条件を無視して発動できる（発動しなければ破棄）
         const bab = mainBurst(face(b.no, b.side || "A"));
+        burstDropD(st, b.uid); delete b.decl;
         const w = bab && queueAbility(st, q2, b, bab, "バースト", null);
-        if (w && w.auto) { w.auto.burst = b.uid; w.burstLast = true; b.queued = true; b.breakPend = true; log(st, q2, `バースト ${face(b.no, b.side || "A").name} は破棄されたので、バースト条件を無視して発動できる`); ctx.did = true; break; }
+        if (w && w.auto) { w.auto.burst = b.uid; burstMarkD(w, burstFlagTextD(face(b.no, b.side || "A"), "burstOnBreak")); b.queued = true; b.breakPend = true; log(st, q2, `バースト ${face(b.no, b.side || "A").name} は破棄されたので、バースト条件を無視して発動できる`); ctx.did = true; break; }
       }
       if ((face(b.no, b.side || "A").abilities || []).some(ab => ab.alsoBurst && (ab.steps || []).some(t => t.k === "trashImmune"))) { log(st, q2, "セットしているバーストは一切の効果を受けない"); ctx.did = false; break; }  // trashImmune alsoBurst（7期 BS43-071）
       if (q2 !== p && ruleFlags(st, q2, "burstImmuneN19").length) { log(st, q2, "セットしているバーストは相手の効果を受けない"); ctx.did = false; break; }  // BS60-XX02
@@ -12952,7 +13022,7 @@ function burstOnAtkW8(st, info) {
   const bab = mainBurst(fb); if (!bab) return;
   const w = queueAbility(st, q, b, bab, "バースト", null); if (!w || !w.auto) return;
   st.pend.splice(st.pend.indexOf(w), 1); st.pend.unshift(Object.assign(w, {ordered: true}));
-  w.auto.burst = b.uid; w.burstLast = true; b.queued = true; log(st, q, `${face(info.card.no, info.card.side || "A").name} がアタックしたので、バースト ${fb.name} をバースト条件を無視してただちに発動できる`);
+  w.auto.burst = b.uid; burstMarkD(w, burstFlagTextD(fb, "burstOnAtkW8")); w.auto.keepD = {atk: info.card.uid}; b.queued = true; log(st, q, `${face(info.card.no, info.card.side || "A").name} がアタックしたので、バースト ${fb.name} をバースト条件を無視してただちに発動できる`);
 }
 // 16期 n16BurstOnDiscard（CB34-028）：自分の赤の効果で自分の手札が破棄されたとき、セットしているこのバーストをただちに発動できる
 function n16BurstOnDiscard(st, info) {
@@ -12962,7 +13032,7 @@ function n16BurstOnDiscard(st, info) {
   if (!noBanT3(st) && ruleFlags(st, q, "noBurst").some(r => (!r.c || condOk(st, r.p || other(q), r.c)) && (!r.f || cardOk(st, q, null, fb, r.f, true))) || (st.battle && st.battle.noBurst === q)) return;
   const bab = mainBurst(fb); if (!bab) return;
   const w = queueAbility(st, q, b, bab, "バースト", null); if (!w || !w.auto) return;
-  w.auto.burst = b.uid; w.burstLast = true; b.queued = true; log(st, q, `手札が破棄されたので、バースト ${fb.name} をただちに発動できる`);
+  w.auto.burst = b.uid; burstMarkD(w, burstFlagTextD(fb, "n16BurstOnDiscard")); b.queued = true; log(st, q, `手札が破棄されたので、バースト ${fb.name} をただちに発動できる`);
 }
 // 決まり magicRule の rsvTaxW8：マジックを使うとき、リザーブのコア v 個をトラッシュに置く（9期 W8 CB04-055）
 function magicTaxW8(st, p) {
@@ -15019,7 +15089,7 @@ Object.assign(OPSW1, {
     if (hit && TR(st, st.players[q]).length) (st.pend = st.pend || []).push({player: p, reason: "相手のトラッシュのカードすべてを除外する", auto: {src: A.src, no: A.no, side: A.side || "A", inline: {steps: [{op: "may", what: "相手のトラッシュのカードすべてをゲームから除外する"}, {op: "n16ExileAllOpTrash"}], text: "相手のトラッシュを除外"}, pc: 0, ctx: {sel: [], did: true, open: []}}});  // 任意（できる）
   },
   n16ExileAllOpTrash(st, p, s, A, ctx) { const q = other(p), ol = st.players[q], m = ol.trash.length; ctx.did = m > 0; if (!m) return; (ol.removed = ol.removed || []).push(...ol.trash.splice(0)); log(st, q, `トラッシュのカード${m}枚がゲームから除外された`); },
-  n16PeekBurstKill(st, p, s, A, ctx) { const q = other(p), pl = st.players[q], b = pl.burst; ctx.did = false; if (!b || b.open || b.queued) return; const fa = face(b.no, b.side || "A"); log(st, p, `相手のバーストを見た：${fa.name}`); if (s.costs.includes(fa.cost) && !burstSafe(st, q)) { pl.burst = null; pl.trash.push(b); log(st, q, `${fa.name} を破棄した`); ctx.did = true; } },
+  n16PeekBurstKill(st, p, s, A, ctx) { const q = other(p), pl = st.players[q], b = pl.burst; ctx.did = false; if (!b || b.open || (b.queued && !b.decl)) return; const fa = face(b.no, b.side || "A"); log(st, p, `相手のバーストを見た：${fa.name}`); if (s.costs.includes(fa.cost) && !burstSafe(st, q)) { pl.burst = null; pl.trash.push(b); log(st, q, `${fa.name} を破棄した`); ctx.did = true; } },
   n16HeavyMult(st, p, s, A, ctx) { ctx.mult = ["p1", "p2"].reduce((k, q) => k + st.players[q].field.filter(c => c.state === "heavy" && isSpK(face(c.no, c.side || "A").kind)).length, 0) + (s.base || 0); ctx.did = ctx.mult > 0; },
   n16ExileOne(st, p, s, A, ctx) {  // 選んだ相手の対象1体をゲームから除外
     const q = other(p), L = st.players[q].field.filter(c => (ctx.sel || []).includes(c.uid)); ctx.did = false; if (!L.length) return;
@@ -15487,7 +15557,7 @@ Object.assign(W9W3COND, {
 });
 const faceC16 = c => face(c.no, c.side || "A");
 Object.assign(OPSW1, {
-  n16OpBurstToHand(st, p, s, A, ctx) { const q = other(p), pl = st.players[q], b = pl.burst; ctx.did = !!b && !b.open && !b.queued && !burstSafe(st, q); if (!ctx.did) return; pl.burst = null; pl.hand.push(b); log(st, q, "セットしていたバーストが手札に戻った"); },
+  n16OpBurstToHand(st, p, s, A, ctx) { const q = other(p), pl = st.players[q], b = pl.burst; ctx.did = !!b && !b.open && !(b.queued && !b.decl) && !burstSafe(st, q); if (!ctx.did) return; pl.burst = null; pl.hand.push(b); log(st, q, "セットしていたバーストが手札に戻った"); },
   n16CoreRemoveCheck(st, p, s, A, ctx) { const u = (ctx.sel || [])[0], q = other(p); if (!u) { ctx.did = true; return; } execStep(st, p, {op: "rmcore", tgt: "sel", n: s.n, to: "reserve"}, A); ruleProcess(st); ctx.did = !st.players[q].field.some(x => x.uid === u); },
   n16CoreIfOpen(st, p, s, A, ctx) { const pl = st.players[p], me = pl.field.find(x => x.uid === A.src); if (me && pl.deck.some(c => (ctx.open || []).includes(c.uid) && cardOk(st, p, null, faceC16(c), s.f, true))) execStep(st, p, {op: "addcore", from: "void", n: 1, to: "self"}, A); },
   n16TrashSummonCostSum(st, p, s, A, ctx) {  // トラッシュの f のカードをコスト合計 max まで好きなだけ召喚
@@ -16571,7 +16641,7 @@ function payWallW3(st, p, what) { const v = (st.turnRules || []).filter(r => r.k
 // 17期 担当 W3 flag soulSetW3：魂状態のこのカードはメインステップにセットできる（BS74-047）
 const soulSetW3 = f => (f.abilities || []).some(a => (a.steps || []).some(t => t.k === "soulSetW3"));
 // 17期 担当 W3 flag soulBurstW3（zone burst・v）：自分のカードが魂状態になったとき v 枚以上なら、セットしているこのバーストを発動できる（BS74-X06。魂状態からの発動は未対応）
-function soulBurstW3(st, q) { soulBurstF17(st, q); const pl = st.players[q], b = pl.burst; if (!b || b.open || b.queued) return; const fa = face(b.no, b.side || "A"), fl = (fa.abilities || []).flatMap(a => a.steps || []).find(t => t.k === "soulBurstW3"); if (!fl || (pl.souls || []).length < fl.v) return; const bab = mainBurst(fa); const w = bab && queueAbility(st, q, b, bab, "バースト"); if (w && w.auto) { w.auto.burst = b.uid; b.queued = true; } }
+function soulBurstW3(st, q) { soulBurstF17(st, q); const pl = st.players[q], b = pl.burst; if (!b || b.open || b.queued) return; const fa = face(b.no, b.side || "A"), fl = (fa.abilities || []).flatMap(a => a.steps || []).find(t => t.k === "soulBurstW3"); if (!fl || (pl.souls || []).length < fl.v) return; const bab = mainBurst(fa); const w = bab && queueAbility(st, q, b, bab, "バースト"); if (w && w.auto) { w.auto.burst = b.uid; burstMarkD(w, burstFlagTextD(fa, "soulBurstW3")); b.queued = true; } }
 // 17期 担当 W3 flag openTakeW3（tgt self・f）：f の系統のカードの効果でオープンされた f のカード1枚を手札に加えられる（ターンに1回：同名）（BS74-003）
 function openTakeW3(st, p, A, ctx) {
   if (!A.no || A.inline) return; const pl = st.players[p], src = face(A.no, A.side || "A");
@@ -16590,7 +16660,7 @@ function soulPutBurstW3(st, q) {
   const fa = face(b.no, b.side || "A"), flag = (fa.abilities || []).filter(a => a.zone === "burst" && a.kind === "static").flatMap(a => a.steps || []).find(t => t.k === "soulPutBurstW3");
   if (!flag || !face(g.no, g.side || "A").name.includes(flag.name)) return;
   const bab = mainBurst(fa); if (!bab) return;
-  const w = queueAbility(st, q, b, bab, "バースト"); if (w && w.auto) { w.auto.burst = b.uid; b.queued = true; (st.burstEv = st.burstEv || {})[q] = {ev: bab.ev.ev, card: null}; }
+  const w = queueAbility(st, q, b, bab, "バースト"); if (w && w.auto) { w.auto.burst = b.uid; burstMarkD(w, burstFlagTextD(fa, "soulPutBurstW3"), {ev: bab.ev.ev, card: null}); b.queued = true; }
 }
 Object.assign(OPSW1, {
   n17TrashCoresW3(st, p, s, A, ctx) {  // トラッシュのソウルコア以外のコア n 個までを、f に合う自分のスピリット/ネクサスに好きなように置く（1個ずつ選ぶ。選ばなければ終わり）
@@ -17182,7 +17252,7 @@ Object.assign(OPSW1, {
     moveCores(st, p, me.uid, t.uid, +a[0]); ctx.did = true; log(st, p, `${cnameFc(me)} のコア${a[0]}個を ${cnameFc(t)} に置いた`);
   },
   w5ChangeTarget(st, p, s, A, ctx) {  // 相手のスピリット/ネクサス/バースト1つをデッキの下（BSC48-X09）
-    const q = other(p), ol = st.players[q], b = ol.burst && !ol.burst.open && !ol.burst.queued ? ol.burst : null, L = ol.field.map(c => c.uid).concat(b ? ["バースト"] : []); if (!L.length) return;
+    const q = other(p), ol = st.players[q], b = ol.burst && !ol.burst.open && !(ol.burst.queued && !ol.burst.decl) ? ol.burst : null, L = ol.field.map(c => c.uid).concat(b ? ["バースト"] : []); if (!L.length) return;
     const a = choiceW1(st, p, A, {reason: "デッキの下に戻す相手のスピリット/ネクサス/バーストを選ぶ", cands: L, n: 1, upto: false, goal: "harm", what: "field"}); if (a === "wait") return a;
     if (a[0] === "バースト") return execStep(st, p, {op: "burstDiscard", who: "op", to: "deck_bottom"}, A);
     ctx.sel = a.slice(); execStep(st, p, {op: "act", what: "deck_bottom", tgt: "sel"}, A);
@@ -18188,7 +18258,7 @@ Object.assign(OPSW1, {
     handMove(st, p, a, "trash", "chosen"); ctx.did = true; if (hit) draw(st, p, hit);
   },
   n18TokVoid(st, p, s, A, ctx) { ctx.tokVoid18 = true; },
-  n18OpBurstBottom(st, p, s, A, ctx) { const q = other(p), pl = st.players[q], b = pl.burst; ctx.did = !!b && !b.open; if (!ctx.did) return; pl.burst = null; delete b.queued; pl.deck.push(b); log(st, q, "バーストをデッキの下に戻した"); },
+  n18OpBurstBottom(st, p, s, A, ctx) { const q = other(p), pl = st.players[q], b = pl.burst; ctx.did = !!b && !b.open; if (!ctx.did) return; pl.burst = null; delete b.queued; delete b.decl; pl.deck.push(b); log(st, q, "バーストをデッキの下に戻した"); },
 });
 Object.assign(OPSW1, {
   // 【雷神砲撃】（BS76-X02）：デッキの上から2枚をオープンし、名前に「ゼウス」「Z」「神皇」を含むカード1枚につき相手のライフ1個をリザーブに。オープンしたカードは手札へ。減らなければ（Lv2以上で）ターンに1回回復
