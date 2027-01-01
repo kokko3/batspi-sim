@@ -246,7 +246,7 @@ function fieldAbs0(c, st, p) {
   const shF17 = st && p && st.players ? nxShareF17(st, p, c, fa) : [];
   let a = (fa.brave || (!c.brv && !asBrv16(c) && !shF17.length)) && !(st && p && fa.kind === "ultimate" && !c.brv && unfusedUltOf(st, p, c).length) ? fa.abilities.filter(x => !x.fused) : fa.abilities;  // unfusedUlt（6期 BS30-X08）：合体していないアルティメットも《合体時》を使える  // スピリット自身の《合体時》は合体している間だけ
   if (a.some(x => x.zone === "temoto")) a = a.filter(x => x.zone !== "temoto");  // 手元にあるあいだの効果は場では発揮しない（7期 BS42）
-  for (const b of bravesOf(c).slice(0, 2)) a = a.concat(fusedAbs(b).filter(x => hostOkW3(fa, x)));
+  for (const b of bravesOf(c).slice(0, 2)) a = a.concat(fusedAbs(b).filter(x => hostOkW3(fa, x) || isTenshin(c)));  // 【転神】中は【スピリット合体中】の効果も加わる（エターナルのマニュアル「神話ブレイヴ」。2027-01-01 バグ報告 0101-8ts73）
   for (const b of shF17) for (const x of fusedAbs(b)) if (x.hostW3 === "spirit" || /【スピリット合体中】/.test(x.line || "")) a = a.concat(Object.assign({}, x, {id: "n" + b.uid + x.id}));
   for (const h of temotoIma(st, p, c)) a = a.concat(fusedAbs(h).map(x => Object.assign({}, x, {id: "t" + h.uid + x.id})));  // 8期W3 temotoBraveFx
   if (c.noShinikiPrW11 && st && c.noShinikiPrW11 === st.turn) a = a.filter(x => !/【神域】/.test(x.line || ""));  // 追加 W11 LM19-06
@@ -1647,7 +1647,8 @@ function payCost0(st, p, no, side = "A", keishou = [], opts = {}) {  // 11-1-1-2
   fsy = symAsChgW5(st, p, f, fsy);  // 11期 W5 状態 symAsChgW5（CB09-CP04）
   if (f.kind === "nexus" && (f.name || "").includes("大創界石")) for (const fc of st.players[p].field) for (const [t] of staticActive(st, p, fc)) if (t.op === "flag" && t.k === "onPlaceSymT2" && t.tgt === "self") fsy = fsy.concat([[t.v, fc.uid]]);  // 12期 W2：大創界石を配置するときシンボル1つを追加
   if (isSpK(f.kind) && st.active === p && st.step === "main" && (f.name || "").includes("魔界")) for (const fc of st.players[p].field) for (const [s0] of staticActive(st, p, fc)) if (s0.op === "flag" && s0.k === "redSym2Early") fsy = fsy.filter(x => x[1] !== fc.uid).concat([["紫", fc.uid], ["紫", fc.uid]]);  // BS45-086
-  { const also = uid => { const c0 = st.players[p].field.find(z => z.uid === uid); if (!c0) return ""; return (face(c0.no, c0.side || "A").abilities || []).filter(a => a.kind === "static").flatMap(a => a.steps || []).filter(t => t.k === "n16SymAlso").map(t => t.v).join(""); }; fsy = fsy.map(y => { const v = also(y[1]); return v ? [y[0] + v, y[1]] : y; }); for (const t of (f.abilities || []).filter(a => a.kind === "static").flatMap(a => a.steps || []).filter(t => t.k === "n16SymAlso")) reds2 = reds2.map(r => r + t.v); }  // 16期：シンボルと軽減シンボルは〜としても扱う
+  let redAlso0101 = "";  // 軽減シンボルに足す色（軽減シンボルを決めてから足す。2027-01-01 前は決める前に足そうとして落ち、BSC46-CP02 などを手札から使えなかった）
+  { const also = uid => { const c0 = st.players[p].field.find(z => z.uid === uid); if (!c0) return ""; return (face(c0.no, c0.side || "A").abilities || []).filter(a => a.kind === "static").flatMap(a => a.steps || []).filter(t => t.k === "n16SymAlso").map(t => t.v).join(""); }; fsy = fsy.map(y => { const v = also(y[1]); return v ? [y[0] + v, y[1]] : y; }); for (const t of (f.abilities || []).filter(a => a.kind === "static").flatMap(a => a.steps || []).filter(t => t.k === "n16SymAlso")) redAlso0101 += t.v; }  // 16期：シンボルと軽減シンボルは〜としても扱う
   let base = f.cost, syms = ex.concat(fsy.map(x => x[0])), extra = 0, redAll = false, plusRed = 0, once = false, addRedN19 = [], redSetN19 = null, altBottom = null, millN = 0, back = null, lifeP = null;
   for (const r of ruleFlags(st, p, "magicUpT4")) if (f.kind === "magic") extra += st.players[other(p)].field.filter(c => isSpK(face(c.no, c.side || "A").kind) && cardOk(st, other(p), c, face(c.no, c.side || "A"), r.cntF || {}, true)).length;  // 12期 W4 magicUpT4（CB13-065）
   if (f.kind === "magic") { const ups = ruleFlags(st, p, "magicUpW6"); if (ups.length) extra += Math.max(...ups.map(r => r.v || 0)); }  // 11期 W6 決まり magicUpW6：相手はマジックのコスト+v（重複しない。SD53-010・015）
@@ -1715,7 +1716,7 @@ function payCost0(st, p, no, side = "A", keishou = [], opts = {}) {  // 11-1-1-2
   if (st.players) for (const t of f.abilities.flatMap(ab => ab.steps || [])) if (t.k === "costIfN15C29") { const pl15 = st.players[p]; if ((t.trashName && TR(st, pl15).some(x => face(x.no).name.includes(t.trashName))) || (t.cnt && (pl15.count || 0) >= t.cnt && !(t.inTrash && pl15.hand.some(x => x.no === no)))) base = t.v; }  // 15期 CB29-033・035〜037
   if (st.players && f.abilities.some(ab => (ab.steps || []).some(t => t.k === "costLifeSumN15C29"))) base = st.players.p1.cores.life + st.players.p2.cores.life;  // 15期 CB29-016
   // 初年度の常時効果：軽減シンボルを与える・コストを N にする・余分に支払う・軽減できない（tgt:"rule" の flag）
-  let reds2 = (redSetN19 || reds).concat(addRedN19), noRed = false;
+  let reds2 = (redSetN19 || reds).concat(addRedN19).map(x => x + redAlso0101), noRed = false;
   { const ra = f.abilities.find(ab => ab.kind === "static" && (ab.steps || []).some(t => t.k === "redAlso")), tx = /(?:このカードの軽減シンボルは|このカードは、?系統：「[^」]+」を持ち、軽減シンボルを)((?:[赤紫緑白黄青]\/?)+)としても扱う/.exec(f.effect || "");  // 本文からも拾う（次の「合体条件」などの行とつながると static にならないため。BS51-083）
     const v = ra ? ra.steps.find(t => t.k === "redAlso").v : tx && tx[1].replace(/\//g, ""); if (v) reds2 = reds2.map(x => x.length === 1 ? x + v : x);
     for (const r of ruleFlags(st, p, "redAsUltN14W1")) if (f.kind === "ultimate" && cardOk(st, p, null, f, r.f || {}, true)) reds2 = reds2.map(x => x.length === 1 ? x + r.v : x); }  // 部品 redAlso：このカードの軽減シンボルは〜としても扱う（7期）

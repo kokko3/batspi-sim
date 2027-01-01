@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.203</title>
+<title>バトスピシミュ v5.204</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -4856,12 +4856,12 @@ function decorate() {
   const st = G.st; if (!st || st.step === "lobby") { seenLog = st ? st.log.length : 0; return; }
   const pr = st.prompt, pl = st.players[ME];
   if (pr && pr.player === ME && (pr.kind === "main" || pr.kind === "flash")) {
-    const have = pl.cores.reserve + (pl.soul === "reserve" ? 1 : 0) + pl.field.reduce((n, x) => n + x.cores + (pl.soul === x.uid ? 1 : 0), 0);
+    const have = pl.cores.reserve + (pl.soul === "reserve" ? 1 : 0) + pl.field.reduce((n, x) => n + (godFcUI(x) ? 0 : x.cores + (pl.soul === x.uid ? 1 : 0)), 0);  // 創界神ネクサスのコアは払えない（2027-01-01 バグ報告 0101-gm9rg）
     for (const el of document.querySelectorAll("[data-hand]")) {
       const c = pl.hand.find(x => x.uid === el.dataset.hand); if (!c) continue;
       let ok = false;
       try { const f = Engine.face(c.no); if (f.kind !== "magic" && Engine.kourinOpts(st, ME, c) && !Engine.kourinOpts(st, ME, c).why) ok = true; else if ((Engine.kengenOpts(st, ME, c) || {why: 1}).why === null) ok = true;  // 煌臨できる手札も光らせる（7期〜）
-        else if (pr.kind === "main" || (f.kind === "magic" && f.flash) || ((f.kind === "spirit" || f.kind === "ultimate") && Engine.flashSummonAb(st, ME, c))) { const [cost] = Engine.payCost(st, ME, c.no); ok = cost + (f.kind === "spirit" || f.kind === "ultimate" ? Engine.lv1Cost({no: c.no, side: "A"}) : 0) <= have;
+        else if (pr.kind === "main" || (f.kind === "magic" && f.flash) || ((f.kind === "spirit" || f.kind === "ultimate") && Engine.flashSummonAb(st, ME, c))) { const [cost] = Engine.payCost(st, ME, c.no), god = pr.kind === "flash" && f.kind === "spirit" ? Math.min(cost, godPayList(c.uid, "summon").reduce((n, u) => n + pl.field.find(x => x.uid === u).cores, 0)) : 0; ok = cost - god + (f.kind === "spirit" || f.kind === "ultimate" ? Engine.lv1Cost({no: c.no, side: "A"}) : 0) <= have;
         // ソウルマジック：指定の色のシンボルがあり、ソウルコアがリザーブか場にあれば、コストに足りなくても使える（2026-12-07）
         if (!ok && pr.kind === "flash" && pl.soul === "reserve" && (Engine.flashSummonAb(st, ME, c) || {}).soulFull && pl.cores.reserve >= Engine.lv1Cost({no: c.no, side: "A"})) ok = true;  // 【ソウル神速】
         if (!ok && f.kind === "magic" && Engine.soulMagicOk(st, ME, f) && (pl.soul === "reserve" || pl.field.some(x => x.uid === pl.soul))) ok = true; } } catch (e) {}
@@ -5829,7 +5829,7 @@ function pdCheck() {
   if (!sm && pay !== cost) msg.push(pay < cost ? `支払いあと ${cost - pay}` : `支払いが ${pay - cost} 多い`);
   if (lv1 && put < lv1) msg.push(`置くのあと ${lv1 - put}`);
   if (I.max && put > I.max) msg.push(`置くのが ${put - I.max} 多い`);
-  const soulOk = !I.own || I.soulAt, have = pl.cores.reserve + (soulOk && pl.soul === "reserve" ? 1 : 0) + pl.field.reduce((n, x) => n + (I.own && godFcUI(x) ? 0 : x.cores) + (soulOk && pl.soul === x.uid ? 1 : 0), 0);
+  const soulOk = !I.own || I.soulAt, have = pl.cores.reserve + (soulOk && pl.soul === "reserve" ? 1 : 0) + pl.field.reduce((n, x) => n + (godFcUI(x) ? 0 : x.cores + (soulOk && pl.soul === x.uid ? 1 : 0)), 0) + Math.min(cost, (I.godPay || []).reduce((n, u) => n + pdHave(u, "pay"), 0));  // 創界神ネクサスのコアは【音速】などの支払いにだけ数える
   if (!sm && cost + lv1 > have) msg.unshift(`コアが足りない（要る ${cost + lv1}・ある ${have}）`);
   $("#pdTally").innerHTML = (msg.length ? `<span style="color:#ff8a8a">${msg.join("／")}</span>` : "OK") + `　<span class="mini">${pdIn("reserve", "pay") ? "リザーブ・スピリットをタップしてコアを取る" + ((I.godPay || []).length ? "（払う分は創界神ネクサスのコアも。ボイドに置く）" : "") : ""}</span>`;
   $("#pdOk").disabled = msg.length > 0;
