@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.199</title>
+<title>バトスピシミュ v5.200</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -733,11 +733,12 @@ html.tenOn { overflow:hidden; } html.tenOn body { overflow:clip; }
 .cntline b { color:#fff; font-size:15px; }
 /* 特大の C の足元から ount、その上に数字（C の 2/3）。2027-01-01 に静止画で決めた形（案1のA）。位置は各文字の大きさに対する割合 */
 .fxCount { position:fixed; height:7.5em; z-index:3; font:italic 900 20px/1 "Times New Roman", "Noto Serif JP", serif; color:#fff; --c0:#0a5fa8; --c1:#3aaee6; }
-.fxCount::before { content:""; position:absolute; inset:-18% -12%; z-index:-1; background:radial-gradient(closest-side, rgba(0,0,0,.8), rgba(0,0,0,.45) 60%, transparent); }
+.fxCount::before { content:""; position:absolute; inset:-45% -30%; z-index:-1; background:radial-gradient(closest-side, rgba(0,0,0,.72), rgba(0,0,0,.62) 25%, rgba(0,0,0,.4) 48%, rgba(0,0,0,.18) 68%, rgba(0,0,0,.05) 86%, transparent); }
 .fxCount > * { position:absolute; line-height:1; white-space:nowrap; -webkit-text-stroke:.014em var(--c0); text-shadow:0 0 .07em var(--c0), 0 0 .2em var(--c1), 0 .03em .06em #000; }
 .fxCount i { font-size:9em; left:0; bottom:-.178em; }
 .fxCount small { font-size:2.5em; left:2.3em; bottom:-.1em; }
-.fxCount b { font-size:6em; left:1.125em; top:-.042em; font-variant-numeric:tabular-nums; }
+/* 余白 .5em は光のぼかしを箱の中に収めるため（動く間、箱の端でぼかしが切れて輪郭が見えるのを防ぐ。明るさの filter も使わない。2027-01-01） */
+.fxCount b { font-size:6em; left:.625em; top:-.542em; padding:.5em; font-variant-numeric:tabular-nums; }
 .fxCount.red { color:#ff3d3d; --c0:#5c0008; --c1:#ff2a2a; }
 .cntred b, .strip .chip.cntred b { color:#ff5a5a; }
 .fxGod { position:fixed; width:0; height:0; }
@@ -2220,10 +2221,9 @@ function fxCount(layer, b, n0, n1, dir = 0, red = () => false) {  // red：そ�
   const end = D + (steps - 1) * gap;
   el.animate([{opacity: 0, transform: tr(.8)}, {opacity: 1, transform: tr(1), offset: .1}, {opacity: 1, transform: tr(1), offset: .82}, {opacity: 0, transform: tr(1.04)}], {duration: end, fill: "both"}).onfinish = () => el.remove();
   for (let i = 1; i <= steps; i++) setTimeout(() => {
-    const last = i === steps, p = last ? 1 : .5, k = (X, R, z) => ({transform: `translate(${X * p}%,${-Math.abs(X) * p * .4}%) rotate(${R * p}deg) scale(${1 + z * p})`});
+    const last = i === steps, p = last ? 1 : .5, k = (X, R, z) => ({transform: `translate(${X * p * .008}em,${-Math.abs(X) * p * .004}em) rotate(${R * p}deg) scale(${1 + z * p})`});
     num.textContent = last ? n1 : n0 + i; el.classList.toggle("red", red(+num.textContent));
     num.animate([k(0, 0, .4), k(-5, -4, .25), k(4.5, 3.5, .15), k(-3, -2.5, .08), k(2, 1.5, .03), k(-1, -.7, 0), k(0, 0, 0)], {duration: last ? D * .36 : gap, easing: "ease-out"});
-    if (last) num.animate([{filter: "brightness(1.8)"}, {filter: "none"}], {duration: D * .3});
   }, t0 + (i - 1) * gap);
   sfx("count", t0);
 }
