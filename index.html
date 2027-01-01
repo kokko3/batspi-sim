@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.193</title>
+<title>バトスピシミュ v5.194</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -2031,8 +2031,8 @@ setTimeout(() => { try { if (new URLSearchParams(location.search).get("tenkai"))
 //   → 一気に落ちて元のカードに重なり、金の衝撃波と光の粒が弾ける →「煌臨」の文字
 //   色はカードの色によらず金で統一。軽さの決まりは tenkai.js と同じ（絵は1回だけ焼く。動かすのは transform と opacity だけ）
 //   エンジンの fx『kourin』（cards＝重ねたカード・host＝煌臨元・card＝重ねる前の uid・from＝置き場）を受ける。見本は ?kourin=demo（&uslow=4 でゆっくり）、試験は test_kourinfx.js
-const kourind = () => 2900 * uSp();
-const KOU = {up: .16, beam: .1, show: .24, hold: .56, land: .64, back: .9};  // 手札から昇りきる・柱が降り始める・カードが見え始める・落ち始める・着地・消え始め（全体に対する割合）
+const kourind = () => 2000 * uSp();  // 2.9秒は「長いかも」で2秒に（2027-01-01 ユーザー）
+const KOU = {up: .12, beam: .06, show: .16, hold: .46, land: .54, back: .88};  // 手札から昇りきる・柱が降り始める・カードが見え始める・落ち始める・着地・消え始め（全体に対する割合）
 const KOU_C1 = "#ffb81c", KOU_C2 = "#fff0b0";
 const kouBaked = {};
 // 後光：放射の光と、刻みのある二重の輪
