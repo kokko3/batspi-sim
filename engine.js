@@ -622,6 +622,8 @@ function millFireW1(st, q, got, by) { if (millMuteT3(st)) return; const pl = st.
 // 12期 W3 常時 millMuteT3（BS55-TX01）：『自分のアタックステップ』カウント5以上なら、このスピリットのデッキ破棄で破棄するカードの効果は発揮されない
 function millMuteT3(st) { const u = st.effSrc && st.effSrc.uid; if (!u || st.effBy == null || st.active !== st.effBy || st.step !== "attack" || (st.players[st.effBy].count || 0) < 5) return false; const c = st.players[st.effBy].field.find(x => x.uid === u); return !!c && staticActive(st, st.effBy, c).some(([x]) => x.op === "flag" && x.k === "millMuteT3"); }
 // 《転醒》で裏返った時の演出（画面用の fx『tenkai』。build/tenkai.js）。from：フィールド以外から裏返って出たときの元の場所
+// 煌臨の演出（画面用。build/kourin.js）：host＝煌臨元になったカード、card＝重ねる前の uid、from＝どこから重ねたか（2027-01-01）
+const kourinFxEv = (st, p, fc, host, card, from) => fx(st, "kourin", p, [fc], {host: {uid: host.uid, no: host.no, side: host.side || "A"}, card, from: from || "hand"});
 const tenkaiFx = (st, p, fc, from = "field") => fx(st, "tenkai", p, [fc], {from});
 function fx(st, k, p, cards, more) {
   st.fx = st.fx || []; st.fxN = (st.fxN || 0) + 1;
@@ -4585,6 +4587,7 @@ function kourinCore(st, p, c, fc, o = {}) {
       for (const ab of ufa.abilities || []) if (ab.kind === "event" && ab.ev && ab.ev.ev === "soutenFuseK2" && periodOk(st, p, fc, ab.period)) queueAbility(st, p, {uid: fc.uid, no: under.no, side: under.side}, ab, "【装填】で合体した時");  // 9期 K2 出来事 soutenFuseK2：このブレイヴが【装填】で合体した時（BSC30-018。このスピリット＝合体したスピリット）
     }
   }
+  kourinFxEv(st, p, fc, under, c.uid, zone);
   fx(st, "summon", p, [{uid: fc.uid, no: fc.no, side: fc.side}]);
   return fc;
   for (const t of onto16) {
@@ -4644,6 +4647,7 @@ function actKourin(st, p, a) {
       if (totalCores(st, p, fc) < lv1Cost(fc)) err(`${f.name} には Lv1 コスト（${lv1Cost(fc)}）以上のコアを置く`);
       if (o.ab.fcon) fc.fconN18W1 = true;
       log(st, p, `契約煌臨：${tg.buddy ? "隣の" : "魂状態の"} ${face(tg.no, tg.side || "A").name} に ${f.name} を重ねた（コア${fc.cores}個）`);
+      kourinFxEv(st, p, fc, tg, c.uid, zone);
       return;
     }
     const noSoul = kouCardFlags(c).some(t => t.k === "kouNoSoulOnto" && (!t.c || condOk(st, p, t.c, null)) && cardOk(st, p, fc, face(fc.no, fc.side || "A"), t.f || {}, true));  // 部品 kouNoSoulOnto：「このカードをXに《煌臨》するとき、ソウルコアをトラッシュに置かずに重ねられる」（SD41-007。得なので必ずそうする。条件は守る：公式Q&A SD41-007）
