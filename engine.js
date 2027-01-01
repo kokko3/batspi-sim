@@ -2895,25 +2895,43 @@ function markGroup(st) {
   let id = 0; for (const w of st.windows) if (!w.grp) w.grp = id || (id = st.grpSeq = (st.grpSeq || 0) + 1);
 }
 const sameGrp = (st, i) => i < st.windows.length && fresh(st.windows[i]) && st.windows[i].grp === st.windows[0].grp;
+// 手順の先頭が「このステップなら」の条件で、外れたら全部飛ばす形か（step_start の出来事用）
+function stepOffF0101(st, p, c, ab) {
+  const s0 = (ab.steps || [])[0]; if (!s0 || s0.op !== "if" || !s0.c || (s0.skip || 0) < ab.steps.length - 1) return false;
+  const cs = s0.c.t === "and" ? [s0.c.a, s0.c.b] : [s0.c];
+  return cs.some(x => x && ["stepK2", "step_attack"].includes(x.t) && !condOk(st, p, x, c.uid));
+}
+// 「自分の〜のアタック時」の【神技】（BS46-X09）：いまは Lv・コアが足りない。ほかのアタック時効果や《神託》で足りるかもしれないので最後まで待ち（Q29695）、足りないままなら出さずに外す
+function godAtkLateF0101(st, w) {
+  const ab = w.auto && !w.auto.inline ? abilityOf(w.auto.no, w.auto.side, w.auto.ab) : null; if (!ab || !ab.godAtkF0101) return false;
+  const p = w.player, fc = st.players[p].field.find(x => x.uid === w.auto.src); if (!fc) return true;
+  return level(st, p, fc) < ab.godAtkF0101 || fc.cores < godPayW1(st, p, fc, ab.godPay) || fc.noGodArtN16 >= st.turn || ["noKamiwazaW2", "noGodArtW3", "noGodSkillW4"].some(k => ruleFlags(st, p, k).length);
+}
+// 順番を選ぶ人に見せる効果の名前。相手の非公開のカード（手札・伏せたバースト）は名前を出さない
+function orderNameF0101(st, w, who) {
+  const ab = w.auto.inline || abilityOf(w.auto.no, w.auto.side, w.auto.ab) || {}, o = st.players[w.player], u = w.auto.src;
+  if (w.player !== who) { if (o.hand.some(c => c.uid === u && !c.temoto)) return "相手の手札のカードの効果"; if (o.burst && o.burst.uid === u) return "相手のバーストの効果"; }
+  return `${w.player !== who ? "相手の " : ""}${face(w.auto.no, w.auto.side).name}「${cutOf(ab).replace(/\n/g, " ").slice(0, 30)}…」`;
+}
 function askOrder(st) {
   markGroup(st);
   let k = 0; while (sameGrp(st, k)) k++;
   if (k < 2) return false;
-  const grp = st.windows.slice(0, k), t = st.active;
-  grp.sort((a, b) => (a.player === t ? 0 : 1) - (b.player === t ? 0 : 1));
+  const grp = st.windows.slice(0, k), t = st.active, late = new Set(grp.filter(w => godAtkLateF0101(st, w)));
+  grp.sort((a, b) => (late.has(a) ? 1 : 0) - (late.has(b) ? 1 : 0) || (a.player === t ? 0 : 1) - (b.player === t ? 0 : 1));
   st.windows.splice(0, k, ...grp);
-  const who = grp[0].player, mine = grp.filter(x => x.player === who);
-  if (mine.length < 2) { grp[0].ordered = true; return false; }
-  const cands = mine.map((x, i) => `${i + 1}：${face(x.auto.no, x.auto.side).name}「${cutOf(x.auto.inline || abilityOf(x.auto.no, x.auto.side, x.auto.ab)).replace(/\n/g, " ").slice(0, 30)}…」`);
+  // 相手の効果も含めて、ターンプレイヤーが1つずつ選ぶ（総合ルール 9-1-5-7・9-4-1、エターナルのマニュアル。2027-01-01。前は持ち主がそれぞれ選んでいた）
+  const who = t || grp[0].player, mine = grp.filter(x => !late.has(x));
+  if (mine.length < 2) { if (mine.length) grp[0].ordered = true; return false; }
+  const cands = mine.map((x, i) => `${i + 1}：${orderNameF0101(st, x, who)}`);
   prompt(st, who, "choose", {reason: "同時に発揮する効果がある。先に処理する効果を選ぶ", cands, n: 1, upto: false, goal: "help", what: "order"});
   return true;
 }
 function actOrderPick(st, p, a) {
   const pr = st.prompt, i = pr.cands.indexOf((a.cards || [])[0]);
   if (i < 0) err("先に処理する効果を1つ選ぶ");
-  const who = st.windows[0].player, idx = []; for (let j = 0; sameGrp(st, j); j++) if (st.windows[j].player === who) idx.push(j);
-  const [w] = st.windows.splice(idx[i], 1); w.ordered = true; st.windows.unshift(w);
-  log(st, p, `先に処理：${face(w.auto.no, w.auto.side).name}`);
+  const [w] = st.windows.splice(i, 1); w.ordered = true; st.windows.unshift(w);  // 候補は組の先頭から並んでいる（askOrder）
+  log(st, p, `先に処理：${w.player === p ? face(w.auto.no, w.auto.side).name : orderNameF0101(st, w, p).replace(/「.*$/, "")}`);
   if (!nextWindow(st)) windowsDone(st);
 }
 // オート神託モード（2026-12-31 ユーザー指示）：自分のターンに自分の《神託》《真・神託》《解封》が発生していたら、画面が代わりに打つ手を返す（無ければ null）。
@@ -2923,8 +2941,8 @@ const isOracleWin = w => !!(w && w.auto) && (w.auto.inline ? /^《神託》/.tes
 function autoOracle(st, p) {
   const pr = st.prompt; if (!pr || st.winner || pr.player !== p || st.active !== p || pr.kind !== "choose") return null;
   if (pr.what === "order") {  // 同時に発揮する効果の順番：神託・解封を先に
-    const L = []; for (let j = 0; sameGrp(st, j); j++) if (st.windows[j].player === p) L.push(st.windows[j]);
-    const i = L.findIndex(isOracleWin); return i < 0 || !pr.cands[i] ? null : {type: "choose", cards: [pr.cands[i]]};
+    const L = []; for (let j = 0; sameGrp(st, j); j++) L.push(st.windows[j]);
+    const i = L.findIndex(w => w.player === p && isOracleWin(w)); return i < 0 || !pr.cands[i] ? null : {type: "choose", cards: [pr.cands[i]]};
   }
   const w = (st.windows || [])[0]; if (pr.what !== "yesno" || !isOracleWin(w) || w.player !== p) return null;
   const steps = abOfWin(w).steps || []; if ((steps[w.auto.pc] || {}).op !== "may") return null;
@@ -2957,6 +2975,7 @@ function nextWindow0(st) {
     if (askOrder(st)) return true;
     const w = st.windows[0];
     if (!w.auto) { prompt(st, w.player, "window", {reason: w.reason}); return true; }
+    if (!w.begun && godAtkLateF0101(st, w)) { st.windows.shift(); continue; }
     if (w.sumTrig && w.auto && !w.auto.hjW2 && !w.auto.pc) { w.auto.hjW2 = 1; if (hijackOfferW2(st, w)) continue; }  // 部品 hijackSummonW2（P17-17）
     w.begun = 1; numberWindows(st);
     const r0 = runAuto(st, w); if (r0 === "wait") return true; if (r0 === "yield") continue;  // yield：前に置いた効果を先に処理して、あとでこの効果の続きへ
@@ -3169,6 +3188,9 @@ function coreToReserve(st, u) {  // 場のカードのコア1個をリザーブ�
 }
 // コストを払えるコアの数：リザーブ（ソウルコアが居れば込み）と、場のカードのコア（ソウルコア込み）。2026-12-14 ユーザー「ソウルコアを使わなければ使用出来ないタイミングで使用の可否を問われない」
 const reserveAvail = (pl) => pl.cores.reserve + (pl.soul === "reserve" ? 1 : 0);
+// 手順 usemagic の pay で払うコストと、払いに使えるコア（リザーブ・場のカード・ソウルコア）
+const usePayF0101 = (st, p, no, s) => payCost(st, p, no, "A", [], s.setN19 != null ? {setN19: s.setN19} : {})[0];
+const useHaveF0101 = (st, p) => { const pl = st.players[p]; return reserveAvail(pl) + coreHolders(pl).reduce((n, u) => { const fc = pl.field.find(x => x.uid === u); return n + (fc.cores || 0) + (pl.soul === u ? 1 : 0); }, 0); };
 // 創界神ネクサス（契約創界神も）の上のコアは、創界神ネクサスを対象にした効果でしか取り除けない：コストの支払い・召喚で置くコアには使えない（ルールマニュアル「創界神ネクサスの特徴」。2026-12-24 ユーザー「界放などの創界神上のコアを対象にしてない場合、載せることも外すこともできない」）
 const godFc = fc => !!fc && isGod(face(fc.no, fc.side || "A"));
 // 効果の出どころの絞り srcSpec（effects.js srcSpecOf）：colors [[色, 1色か]]・kinds（spirit/nexus/god）・names・nameHas・fams。どれも無ければ自分の効果なら何でも
@@ -5220,6 +5242,7 @@ function battleNext(st, stage) {
     st.flash = null;
     if (b.forceBlock && !atkOn(st)) delete b.forceBlock;
     if (b.forceBlock) { const bo = b.blkOwner ?? q, t = st.players[bo].field.find(x => x.uid === b.forceBlock); delete b.forceBlock; if (t && fights(t)) { log(st, bo, `効果で、${cnameFc(t)} でブロックする`); return blockDo(st, bo, t, face(t.no, t.side)); } delete b.blkOwner; }  // 部品 forceBlockWith（4期 BS18-082）
+    if (!atkOn(st)) { log(st, q, "アタックしているスピリットがいないので、ブロックは行わない"); return battleNext(st, "resolve"); }  // ブロックする相手がいない（2027-01-01 ユーザーのバグ報告 0101-484m8。公式の明文は無い）
     if ((b.co || []).length && !b.coPicked && coPickR11(st)) return;
     const atk = st.players[p].field.find(x => x.uid === b.attacker);
     const rw = ruleFlags(st, q, "blockUnblockable").length > 0;  // 1期 レッドウォール
@@ -6327,6 +6350,7 @@ function trigNow(why, ab) {
 }
 const trigIs = (A, ab, ts) => A && A.trg ? ts.includes(A.trg) : ((ab || {}).trig || []).some(t => ts.includes(t));
 function queueAbility(st, p, src, ab, why, evUid = null) {
+  if (ab.ev && ab.ev.ev === "step_start" && !ab.ev.step && src && stepOffF0101(st, p, src, ab)) return null;  // 先頭の条件がステップの指定だけで、いまのステップが違えば積まない（2027-01-01。何もしないのに毎ステップ表示が出ていた）
   if (ab.lv && ab.lv.includes(1) && src && src.fx && hasFx(src, "lv1MuteN15C30")) return null;  // 15期 CB30-004
   if (st.muteDrawT1 === p && !(st.muteBurstOkF17 && (ab.burst || ab.zone === "burst")) && ab.ev && ["drew", "hand_added", "hand_up"].includes(ab.ev.ev)) return null;  // 12期 W1 BS52-052
   if (ab.pre && !condOk(st, p, ab.pre, src.uid)) return;  // 条件が整っていない効果は出さない
@@ -8618,6 +8642,18 @@ function runAuto0(st, w) {
         return "wait";
       }
     }
+    if (s.op === "may" && !s.skip && (steps[A.pc + 1] || {}).op === "selSrc" && (steps[A.pc + 2] || {}).op === "usemagic" && steps[A.pc + 2].pay) {  // 「手札にあるこのカードは、〜した時、使用できる」：払えないなら聞かない
+      const need = usePayF0101(st, p, A.no, steps[A.pc + 2]), have = useHaveF0101(st, p);
+      if (need > have) { log(st, p, `${face(A.no, A.side).name}：コストを支払えないので使えない（コスト${need}・使えるコア${have}個）`); A.pc = 1e9; continue; }
+    }
+    if (s.op === "usemagic" && s.pay && !s.accelW1 && (ctx.sel || []).length && !ctx.sumStop) {  // リザーブで足りなければ、場のカードのコアからも払える（burstFlash と同じ聞き方）
+      const pl = st.players[p]; let c = null; try { c = cardAt(st, ctx.sel[0])[2]; } catch (e) {}
+      const need = c ? (ctx.useCostF0101 = ctx.useCostF0101 ?? usePayF0101(st, p, c.no, s)) : 0, cands = coreHolders(pl);  // コストは払い始める前に決まる（払いでスピリットが消滅して軽減が減っても変わらない）
+      if (need > reserveAvail(pl) && need <= useHaveF0101(st, p) && cands.length) {
+        prompt(st, p, "choose", {reason: `${face(c.no, c.side || "A").name}：使用するコストが、リザーブにあと${need - reserveAvail(pl)}個足りない。コアを1個取るカードを選ぶ（スピリットはコアが無くなると消滅する。ソウルコアも取れる。選ばなければ使わない）`, cands, n: 1, upto: true, goal: "help", what: "field"});
+        return "wait";
+      }
+    }
     if (s.op === "may" && s.both && !mayBothOk(st, p, A, steps)) { log(st, p, `${face(A.no, A.side).name}：「〜することで」の両方を行えないので、使えない`); A.pc += 1 + (s.skip != null ? s.skip : 1e9); continue; }  // 総合ルール：「Xすることで、Y」は X と Y の両方を行えるときだけ宣言できる（BS13-019 コロコーン）
     if (s.op === "sel" && s.who === "op" && !s.all && s.n === 1 && (steps[A.pc + 1] || {}).op === "bp" && steps[A.pc + 1].d < 0 && ruleFlags(st, p, "bpMinusAllW1").length) s = Object.assign({}, s, {all: true});  // 10期 W1 bpMinusAllW1（BS45-RV004）
     if (s.op === "sel" && s.who === "op") A.pierceW1 = pierceW1(st, p, A, s, steps[A.pc + 1]);
@@ -10449,7 +10485,7 @@ function execStepF17(st, p, s, A) {
         const c = pl.hand.find(x => x.uid === u) || pl.trash.find(x => x.uid === u) || (s.fromOpen ? pl.deck.find(x => x.uid === u) : null); if (!c) continue;  // fromOpen：オープンしたデッキのカード（3期 輝竜シャイニング・ドラゴン系）。トラッシュのマジックも「手札にあるときと同様に」使える（2期 堕天使ミカファール）
         const tm = s.timing === "auto" ? (st.prompt && st.prompt.kind === "main" ? "main" : "flash") : s.timing;  // timing auto：いまのタイミングで（3期）
         const fa = face(c.no), mab = fa.abilities.find(a => a.kind === "magic" && a.timing.includes(tm));
-        if (s.pay) { const [cost] = payCost(st, p, c.no, "A", [], s.setN19 != null ? {setN19: s.setN19} : {}); if (pl.cores.reserve < cost) { log(st, p, `${fa.name}：コストを支払えないので使えない`); continue; } pl.cores.reserve -= cost; pl.cores.trash += cost; if (cost) log(st, p, `${cost}コスト支払った`); }  // 12期 W3：usemagic の pay（コストを支払って、ただちに使う）
+        if (s.pay) { const cost = A.ctx.useCostF0101 ?? usePayF0101(st, p, c.no, s); delete A.ctx.useCostF0101; if (reserveAvail(pl) < cost) { log(st, p, `${fa.name}：コストを支払えないので使えない`); continue; } payFromReserve(st, p, cost); if (cost) log(st, p, `${cost}コスト支払った`); }  // 12期 W3：usemagic の pay（コストを支払って、ただちに使う）
         if (pl.trash.some(x => x.uid === u)) st.n18w4MagicTrash = u; pl.hand = pl.hand.filter(x => x.uid !== u); pl.trash = pl.trash.filter(x => x.uid !== u); pl.deck = pl.deck.filter(x => x.uid !== u); ctx.open = (ctx.open || []).filter(x => x !== u); pl.trash.push(c);
         log(st, p, `（自動）${fa.name} の${s.timing === "flash" ? "フラッシュ" : "メイン"}効果をコストを支払わずに使用`);
         if (/【魔述】/.test((A.inline || abilityOf(A.no, A.side, A.ab) || {}).line || "")) st.majutsu = {uid: c.uid, turn: st.turn};  // 「【魔述】でこのカードを使用していたなら」用
@@ -12734,9 +12770,9 @@ function actChoose(st, p, a) {
     A.ctx.sumN = A.ctx.sumN || {}; A.ctx.sumSoul = A.ctx.sumSoul || {}; A.ctx.sumN[pr.sumU] = n; A.ctx.sumSoul[pr.sumU] = soul;
     log(st, p, `置くコア：${n}個${soul ? "（ソウルコアを含む）" : ""}`); if (!nextWindow(st)) windowsDone(st); return;
   }
-  else if (s.op === "summon" || s.op === "burstFlash") {  // 召喚コストに使うコア：選んだカードから1個リザーブへ
+  else if (s.op === "summon" || s.op === "burstFlash" || (s.op === "usemagic" && s.pay)) {  // 召喚コストに使うコア：選んだカードから1個リザーブへ
     if (!pick.length) A.ctx.sumStop = true;
-    else { coreToReserve(st, pick[0]); log(st, p, `${cnameFc(cardAt(st, pick[0])[2])} のコア1個を召喚のコストに使う`); ruleProcess(st); }
+    else { coreToReserve(st, pick[0]); log(st, p, `${cnameFc(cardAt(st, pick[0])[2])} のコア1個を${s.op === "usemagic" ? "使用" : "召喚"}のコストに使う`); ruleProcess(st); }
     if (!nextWindow(st)) windowsDone(st);
     return;
   }
@@ -15330,6 +15366,10 @@ Object.assign(OPSW1, {
     const a = choiceW1(st, p, A, {reason: `破壊するBP${s.bp}以下の相手を選ぶ`, cands: L.map(c => c.uid), n: 1, upto: false, goal: "harm", what: "field"}); if (a === "wait") return a;
     ctx.sel = a.slice(); execStep(st, p, {op: "act", what: "destroy", tgt: "sel", noTrig: true}, A); ctx.did = true;
   },
+  godAtkAskF0101(st, p, s, A, ctx) {  // 「〜のアタック時」の【神技】を使うか聞く
+    const a = yesW1(st, p, A, `【神技】（コア${s.n}個をボイドに置く）を発揮する？`); if (a === "wait") return a;
+    if (!a.length) A.pc = 1e9;
+  },
   n16GodPayOpt(st, p, s, A, ctx) {  // このネクサス（from "sel" なら選んだネクサス）のコアを opts のどれかの数だけボイドに置く
     const pl = st.players[p], u = s.from === "sel" ? (ctx.sel || [])[0] : A.src, me = pl.field.find(x => x.uid === u); ctx.did = false; st.n16Paid = null; if (!me) return;
     const L = s.opts.filter(n => me.cores >= n); if (!L.length) return;
@@ -15982,7 +16022,7 @@ Object.assign(OPSW1, {
     const me = st.players[p].field, nx = s.host === "self" || s.host === "host" ? me.find(x => x.uid === A.src) : s.host === "sel" ? me.find(x => x.uid === (ctx.sel || [])[0]) : me.find(x => isGod(face(x.no, x.side || "A")) && (!s.name || face(x.no, x.side || "A").name.includes(s.name)));
     if (!nx || !isGod(face(nx.no, nx.side || "A"))) return;
     if (ruleFlags(st, p, "noKamiwazaW2").length || ruleFlags(st, p, "noGodArtW3").length || ruleFlags(st, p, "noGodSkillW4").length) return;
-    const L = fieldAbs(nx, st, p).filter(a => a.godPay != null && a.steps && lvOk(a, level(st, p, nx)) && (s.free || nx.cores >= godPayW1(st, p, nx, a.godPay)) && (s.ignoreOnce || !a.once || (st.used || {})[onceKey(p, nx, a, st)] !== st.turn));
+    const L = fieldAbs(nx, st, p).filter(a => a.godPay != null && !a.godAtkF0101 && a.steps && lvOk(a, level(st, p, nx)) && (s.free || nx.cores >= godPayW1(st, p, nx, a.godPay)) && (s.ignoreOnce || !a.once || (st.used || {})[onceKey(p, nx, a, st)] !== st.turn));
     if (!L.length) return;
     const names = L.map((a, i) => `${i + 1}. ${(a.line || a.text || "").slice(0, 70)}`), pick = L.length === 1 ? [names[0]] : choiceW1(st, p, A, {reason: "ただちに発揮する【契約技】/【神技】を選ぶ", cands: names, what: "option", upto: false}); if (pick === "wait") return pick;
     const ab = L[names.indexOf(pick[0])]; if (!ab) return;

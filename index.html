@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.202</title>
+<title>バトスピシミュ v5.203</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -5502,6 +5502,9 @@ async function showDetail(uid, box) {
   box.innerHTML = h;
 }
 // 自分のメインステップで手札の《煌臨》《顕現》ができるか（［メイン］や『自分のターン』のもの）。ブラウザ版はエンジンに聞く
+// 煌臨を持つか：《封印F契約煌臨》《超契約煌臨》《天魔煌臨》なども（前は名前の並びで見ていて、この3種のボタンが出なかった。2027-01-01）
+function hasKourin(fa) { return /《[^》：:]*煌臨[:：][^》]/.test(fa.effect || ""); }
+function kourinWhy(uid) { try { const c = G.st.players[ME].hand.find(x => x.uid === uid), o = c && Engine.kourinOpts(G.st, ME, c); return o ? o.why || "" : "この煌臨は今は使えない時期だけ"; } catch (e) { return "今だけ"; } }
 function mainUsable(fn, uid) { try { const c = G.st.players[ME].hand.find(x => x.uid === uid), o = c && Engine[fn](G.st, ME, c); return !!o && !o.why; } catch (e) { return false; } }
 function cardActions(p, z, c, fa) {
   const pr = V.prompt; if (!pr || pr.player !== ME) return "";
@@ -5515,9 +5518,14 @@ function cardActions(p, z, c, fa) {
     if (hasMirage(fa)) b += `<button onclick="playDialog('${u}','mirage_set')">ミラージュセット</button>`;
   }
   if (mine && z === "hand" && isBraveFace(fa) && (k === "main" || (k === "flash" && flashSummonable(u, fa)))) b += `<button onclick="fuseHostDialog('${u}','summon')">直接合体して召喚</button>`;  // 【神速】などのフラッシュ召喚でも直接合体できる
+  if (k === "flash" && mine && z === "hand" && (fa.kind === "spirit" || fa.kind === "ultimate") && flashSummonable(u, fa)) b += `<button class="main" onclick="playDialog('${u}','summon')">召喚</button>`;  // 【神速】【音速】など（前は置き場へ運ぶしかなかった。2027-01-01）
   if (k === "flash" && mine && z === "hand" && fa.kind === "magic") b += `<button class="main" onclick="playDialog('${u}','magic')">使用</button>`;
   if (mine && z === "hand" && /《(?:超|封印|大地)?顕現[:：]/.test(fa.effect || "") && (k === "flash" || k === "main" && (/[\[［]メイン[\]］]《(?:超|封印|大地)?顕現/.test(fa.effect || "") || mainUsable("kengenOpts", u)))) b += `<button class="main" onclick="kengenGo('${u}')">顕現</button>`;  // 顕現（7期〜）
-  if ((k === "flash" || k === "main" && mainUsable("kourinOpts", u)) && mine && z === "hand" && /《(?:[FＦ]?契約|裏契約|最終契約|神|超|超雷|檀黎斗神)?煌臨[:：][^》]/.test(fa.effect || "")) b += `<button class="main" onclick="kourinDialog('${u}')">煌臨</button>`;  // 煌臨（7期〜）：手札から自分のスピリットに重ねる
+  if (mine && z === "hand" && (k === "flash" || k === "main") && hasKourin(fa)) {  // 煌臨（7期〜）：手札から自分のスピリットに重ねる
+    const why = k === "main" ? kourinWhy(u) : "";
+    if (!why) b += `<button class="main" onclick="kourinDialog('${u}')">煌臨</button>`;
+    else if (!/だけ/.test(why)) b += `<div class="mini">煌臨できない：${esc(why)}</div>`;  // いまがその時期なのにできないときは、理由を出す（2027-01-01）
+  }
   if (k === "main" && mine && z === "field") b += `<button onclick="coreMoveDialog('${u}')">コア移動</button>`;
   if (k === "main" && mine && z === "field" && isBraveFace(fa)) b += `<button onclick="fuseHostDialog('${u}','fuse')">合体</button>`;
   if (k === "main" && mine && z === "field" && c.brv) {  // 分離：ブレイヴを Lv1 にするコアはリザーブから（足りなければトラッシュへ）。交換：ブレイヴをほかのスピリットへ
@@ -5572,11 +5580,11 @@ async function kourinDialog(uid) {
   const hosts = []; for (const fc of me.field) { const fa = (await card(fc.no)).faces[fc.side || "A"]; const fcon = !!(opts && opts.ab.fcon), nx = fcon && /ネクサス/.test(fa.category || ""); if (!nx && (!/スピリット|アルティメット/.test(fa.category || "") || /ブレイヴ/.test(fa.category || ""))) continue; hosts.push({fc, fa, no: ok && !ok.has(fc.uid), cores: nx}); }
   for (const sc of (me.souls || [])) { const fa = (await card(sc.no)).faces.A; hosts.push({fc: {uid: sc.uid}, fa, no: ok && !ok.has(sc.uid), soul: true}); }  // 魂状態のカード（契約煌臨）
   for (const t of (opts && opts.targets || []).filter(t => t.buddy)) { const fa = (await card(t.no)).faces.A; hosts.push({fc: {uid: t.uid}, fa, no: false, soul: true, buddy: true}); }  // 【バディ】の隣（14期）
-  const cond = ((kf.effect || "").match(/《(?:[FＦ]?契約)?煌臨[:：]([^》]*)》/) || [])[1] || "";
+  const cond = ((kf.effect || "").match(/《[^》：:]*煌臨[:：]([^》]*)》/) || [])[1] || "";
   dlg(`<h3>${esc(kf.name)} の煌臨元${cond ? `（煌臨：${esc(cond)}）` : ""}</h3>` + (opts && opts.why ? `<p class="mini">${esc(opts.why)}</p>` : "") +
     (hosts.length ? hosts.map(h => `<button ${h.no ? "disabled" : ""} onclick="kourinGo('${uid}','${h.fc.uid}',${!!(h.soul || h.cores)})">${h.buddy ? "隣に：" : h.soul ? "魂状態：" : ""}${esc(h.fa.name)}（コスト${h.fa.cost}${(h.fc.kou || []).length ? "・煌臨元" + h.fc.kou.length : ""}）</button>`).join(" ") : `<p class="mini">重ねられる自分のスピリットがいない</p>`) +
     (opts && (opts.alts || []).length ? `<p>支払い：<select id="kouPay"><option value="">${opts.alts[0].startsWith("ura") ? "おまかせ" : "ソウルコアをトラッシュに置く"}</option>${opts.alts.map(x => `<option value="${x}">${x === "uraSoul" ? "自分のソウルコアをトラッシュに置く" : x === "uraOpSoul" ? "相手のソウルコアをトラッシュに置く" : x === "uraOpCnt" ? "相手のカウント-1" : x === "lifeW5" ? "ライフのコア1個をボイドに置く" : "重ねる先のコア1個をトラッシュに置く"}</option>`).join("")}</select></p>` : "") +
-    `<p class="mini">ソウルコア1個をトラッシュに置いて、選んだスピリットに重ねる（コアと状態はそのまま）。</p><p><button onclick="closeDlg()">やめる</button></p>`);
+    `<p class="mini">ソウルコア1個を${opts && opts.ab.cost === "life" ? "ライフ" : "トラッシュ"}に置いて、選んだスピリットに重ねる（コアと状態はそのまま）。</p><p><button onclick="closeDlg()">やめる</button></p>`);
 }
 async function fuseHostDialog(uid, mode) {
   const me = V.players[ME], f = findCard(uid), bno = f.c.brv ? f.c.brv.no : f.c.no;
@@ -5634,7 +5642,7 @@ async function playDialog(uid, type, fuse = null, ability = null, actCost = 0) {
     <div hidden>${srcs.map(v => `<input class="pay" data-loc="${v}" value="0"><input class="put" data-loc="${v}" value="0">`).join("")}
       <input type="checkbox" id="pdPS"><input type="checkbox" id="pdST"></div>`;
   document.body.appendChild(bar); document.body.classList.add("paying");
-  window.pdInfo = {uid, lv1: noCores ? 0 : info.lv1, noCores, soulAt, mode: "pay", hist: [], fuse, ability, soulFull: !!info.soul_full};
+  window.pdInfo = {uid, lv1: noCores ? 0 : info.lv1, noCores, soulAt, mode: "pay", hist: [], fuse, ability, soulFull: !!info.soul_full, godPay: godPayList(uid, type)};
   bar.querySelectorAll("input[type=checkbox]").forEach(i => i.addEventListener("change", pdCheck));
   pdAuto();
   // ソウルマジックで使えるのにコストが足りないときは、初めからソウルマジックを選ぶ
@@ -5745,11 +5753,18 @@ async function spOk() {
   await act({type: "choose", cards: [pr.cands[0]], place});
 }
 function pdIn(loc, m) { return document.querySelector(`#payBar .${m}[data-loc="${loc}"]`); }
+// 払い・置きに使えるコアの数。赤緑の【音速】など、創界神ネクサスのコアをボイドに置いて払えるときは、払う側だけ創界神ネクサスのコアも数える
+function pdHave(loc, m) { return m === "pay" && (window.pdInfo?.godPay || []).includes(loc) ? V.players[ME].field.find(x => x.uid === loc)?.cores || 0 : coreAvail(ME, loc); }
+function godPayList(uid, type) {
+  if (type !== "summon" || typeof Engine === "undefined" || typeof G === "undefined" || !G.st || V.prompt?.kind !== "flash") return [];
+  try { const c = G.st.players[ME].hand.find(x => x.uid === uid), fs = c && Engine.flashSummonAb(G.st, ME, c); if (!fs || !fs.godVoidW3) return [];
+    return V.players[ME].field.filter(fc => godFcUI(fc) && [...(cardCache[fc.no].faces[fc.side || "A"].attributes || "")].some(ch => fs.godVoidW3.includes(ch))).map(fc => fc.uid); } catch (e) { return []; }
+}
 function pdMode(m) { window.pdInfo.mode = m; pdCheck(); }
 function pdTap(loc, el) {
   const I = window.pdInfo, m = I.sp || (I.mode === "pay" && !I.noCores && pdPaid() >= pdNeed()) ? "put" : I.mode, o = m === "pay" ? "put" : "pay";  // 払い終わっている（コスト0を含む）・効果の召喚では、タップは置くコアになる
   const i = pdIn(loc, m), used = +i.value + +pdIn(loc, o).value, soulHere = I.soulAt === loc && !$("#pdPS").checked && !$("#pdST").checked && !godFcUI(V.players[ME].field.find(x => x.uid === loc));
-  if (used < coreAvail(ME, loc)) { i.value = +i.value + 1; I.hist.push([loc, m]); }
+  if (used < (pdHave(loc, m))) { i.value = +i.value + 1; I.hist.push([loc, m]); }
   else if (soulHere) { $(m === "pay" ? "#pdPS" : "#pdST").checked = true; I.hist.push(["soul", m]); }
   else { if (el) pdFlash(el); return; }
   // 支払いがちょうど揃ったら、置く方へ切り替える
@@ -5794,7 +5809,13 @@ function pdAuto() {
   if (!I.noCores) { r = Math.min(put, Math.max(0, pl.cores.reserve - pdSum(".pay"))); put -= r - take("put", r); if (put > 0 && I.soulAt === "reserve") { $("#pdST").checked = true; I.hist.push(["soul", "put"]); put--; } }
   if (need > 0 && I.soulAt === "reserve" && !$("#pdST").checked) { $("#pdPS").checked = true; I.hist.push(["soul", "pay"]); need--; }
   if (need > 0) need = take("pay", need);
-  if (put > 0) take("put", put);
+  for (const loc of I.godPay || []) { const i = pdIn(loc, "pay"), k = Math.min(need, pdHave(loc, "pay")); if (!i || k <= 0) continue; i.value = k; need -= k; for (let j = 0; j < k; j++) I.hist.push([loc, "pay"]); }  // 足りない分だけ創界神ネクサスから
+  if (put > 0) put = take("put", put);
+  for (const loc of I.godPay || []) while (put > 0) {  // 置く分が足りないときは、リザーブから払う分を創界神ネクサスに替えて、リザーブのコアを置く
+    const g = pdIn(loc, "pay"), rp = pdIn("reserve", "pay"), ru = pdIn("reserve", "put"); if (!g || !+rp.value || +g.value >= pdHave(loc, "pay")) break;
+    g.value = +g.value + 1; rp.value = +rp.value - 1; ru.value = +ru.value + 1; put--;
+    I.hist.splice(I.hist.findIndex(h => h[0] === "reserve" && h[1] === "pay"), 1, [loc, "pay"]); I.hist.push(["reserve", "put"]);
+  }
   I.mode = need > 0 || I.noCores ? "pay" : "put";
   if (I.forceSoul && !$("#pdPS").checked) pdSoulOn();
   pdCheck();
@@ -5810,7 +5831,7 @@ function pdCheck() {
   if (I.max && put > I.max) msg.push(`置くのが ${put - I.max} 多い`);
   const soulOk = !I.own || I.soulAt, have = pl.cores.reserve + (soulOk && pl.soul === "reserve" ? 1 : 0) + pl.field.reduce((n, x) => n + (I.own && godFcUI(x) ? 0 : x.cores) + (soulOk && pl.soul === x.uid ? 1 : 0), 0);
   if (!sm && cost + lv1 > have) msg.unshift(`コアが足りない（要る ${cost + lv1}・ある ${have}）`);
-  $("#pdTally").innerHTML = (msg.length ? `<span style="color:#ff8a8a">${msg.join("／")}</span>` : "OK") + `　<span class="mini">${pdIn("reserve", "pay") ? "リザーブ・スピリットをタップしてコアを取る" : ""}</span>`;
+  $("#pdTally").innerHTML = (msg.length ? `<span style="color:#ff8a8a">${msg.join("／")}</span>` : "OK") + `　<span class="mini">${pdIn("reserve", "pay") ? "リザーブ・スピリットをタップしてコアを取る" + ((I.godPay || []).length ? "（払う分は創界神ネクサスのコアも。ボイドに置く）" : "") : ""}</span>`;
   $("#pdOk").disabled = msg.length > 0;
   $("#pdMpay").classList.toggle("on", I.mode === "pay"); $("#pdMput")?.classList.toggle("on", I.mode === "put");
   $("#pdMpay").dataset.n = `${pay}／${cost}`; if ($("#pdMput")) $("#pdMput").dataset.n = `${put}／Lv1：${lv1}`;
@@ -5823,8 +5844,8 @@ function pdBadges() {
   document.querySelectorAll(`[data-cloc^="${ME}|"]`).forEach(el => {
     const loc = el.dataset.cloc.split("|")[1]; if (!pdIn(loc, "pay")) return;
     const a = +pdIn(loc, "pay").value + (I.soulAt === loc && $("#pdPS").checked ? 1 : 0), b = +pdIn(loc, "put").value + (I.soulAt === loc && $("#pdST").checked ? 1 : 0);
-    const fc = V.players[ME].field.find(x => x.uid === loc), left = coreAvail(ME, loc) + (I.soulAt === loc ? 1 : 0) - a - b;
-    const dies = fc && a + b > 0 && left < pdKeep(fc) + (I.soulAt === loc && left > 0 ? 1 : 0);
+    const fc = V.players[ME].field.find(x => x.uid === loc), left = pdHave(loc, I.mode) + (I.soulAt === loc ? 1 : 0) - a - b;
+    const dies = fc && !godFcUI(fc) && a + b > 0 && left < pdKeep(fc) + (I.soulAt === loc && left > 0 ? 1 : 0);
     el.classList.toggle("pdSrcOn", left > 0); el.classList.toggle("pdDies", !!dies);
     if (!a && !b && !dies) return;
     const g = document.createElement("span"); g.className = "pdBadge";

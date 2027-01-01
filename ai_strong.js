@@ -252,7 +252,7 @@ function choosePlan(st, p) {
     return null;
   }
   if (pr.what === "order") {  // カウントとドローを先に（ワイバルトの破壊する数が増える）
-    const i = pr.cands.findIndex(x => /カウント\+2/.test(x)); return i >= 0 ? one(pr.cands[i]) : null;
+    const i = pr.cands.findIndex(x => /カウント\+2/.test(x) && !/^\d+：相手の /.test(x)); return i >= 0 ? one(pr.cands[i]) : null;
   }
   if (pr.what === "sumn") {  // 効果で出すとき：自分のアタックステップなら、余っているコアで上の Lv まで置く
     const n = pr.cands.map(x => parseInt(x, 10)), keep = st.active === p ? 0 : 2, lv = [5, 3, 1].find(k => n.includes(k) && k + 1 + keep <= pl.cores.reserve);

@@ -9232,7 +9232,7 @@ const FIX7C_10W1 = {
     [/Lv2コストを\+3し、【神技】で指定されたコアの数を\+3個/, W1S([{op: "flag", tgt: "all", who: "op", k: "lv2NxW1", f: {god: true}, d: 3, dur: "static"}, {op: "flag", tgt: "all", who: "op", k: "godPayW1", f: {god: true}, d: 3, dur: "static"}])]],
   "BS46-X09": [[/「オリン」を持つ自分の創界神ネクサスすべてのシンボルは赤としても扱う/, W1S([{op: "flag", tgt: "rule", who: "me", k: "nxSymAddW1", v: "赤", f: {god: true, fam: ["オリン"]}, dur: "static"}])],
     [/5個なら、この効果の「シンボル1つ」を/, () => ({godPay: 3, steps: [{op: "godPay", n: 3}].concat(W1MAY("コアをさらに2個（合計5個）ボイドに置いて、シンボル2つの相手を破壊する", [{op: "godPay", n: 2}, W1SEL("op", "spirit", 1, {spu: true, symEq: 2}), W1ACT("destroy")], [W1SEL("op", "spirit", 1, {spu: true, symEq: 1}), W1ACT("destroy")]))})],
-    [/このターン終了後、『自分のターン』を行う/, () => ({godPay: 6, steps: [{op: "godPay", n: 6}, {op: "extraTurn"}, {op: "skipMainNext"}]})]],
+    [/このターン終了後、『自分のターン』を行う/, () => ({kind: "event", act: null, trig: null, lv: null, ev: {ev: "attack", subj: "mine", f: {fam: ["皇獣"]}}, godPay: 6, godAtkF0101: 2, steps: [{op: "godAtkAskF0101", n: 6}, {op: "godPay", n: 6}, {op: "ifdid"}, {op: "extraTurn"}, {op: "skipMainNext"}]})]],  // 「皇獣」のアタック時だけ（Q22914・Q29695）
   "BS46-X11": [[/手元の系統：「機人」を持つカード1枚につき-1個する/, W1G(4, [W1SEL("me", "spirit", 1, {fam: ["機人"]}), W1ACT("untap"), {op: "ifdid"}, W1SEL("op", "spirit", 1, {spu: true}), W1ACT("bounce")], {extra: [{kind: "static", trig: null, lv: null, period: null, steps: [{op: "flag", tgt: "self", k: "godPayTemotoW1", f: {fam: ["機人"]}, max: 3, dur: "static"}]}]})],
     [/自分の手元の系統：「機人」を持つカード1枚を召喚できる/, W1T([{op: "hsel", f: {fam: ["機人"], temoto: true}, type: "spirit", n: 1, upto: true}, {op: "summon", tgt: "sel", how: "召喚", free: false}])]],
   "BS46-X12": [[/「エジット」を持つ自分の創界神ネクサスすべてのシンボルは黄としても扱う/, W1S([{op: "flag", tgt: "rule", who: "me", k: "nxSymAddW1", v: "黄", f: {god: true, fam: ["エジット"]}, dur: "static"}])],
@@ -19823,7 +19823,7 @@ N71("CP07", /この効果で置いたコア3個につき/, N15E({ev: "start_atta
 N71("CP07", /すべてに赤シンボル1つを追加する/, N15E({ev: "attack", subj: "mine", f: {fam: ["古竜"]}}, [N68UP(1, {bpLeEv: true}), N68A("destroy"), {op: "flag", tgt: "all", who: "me", k: "sym", v: "赤", f: {fam: ["古竜"]}, dur: "battle"}], {period: "自分のアタックステップ", lv: [2, 3]}));
 N71("CP08", /破壊したトークン1体につき/, N15M([{op: "n16BpKillPlusTokens", base: 15000, per: 5000}]));
 for (const no of ["CX01", "CX02", "CX03"]) N71(no, /魂状態のこのカードは配置できる/, N68NOP);
-N71("CX01", /コア2\/3\/5個をボイドに置く/, N15A([{op: "n16GodPayOpt", opts: [2, 3, 5]}, {op: "ifdid"}, {op: "cnt", d: 2, who: "me"}, ...N15IF({t: "n16Paid", n: 3}, {op: "draw", n: 1}), ...N15IF({t: "n16Paid", n: 5}, N68SEL(1, {symEq: 1}), N68A("destroy"))], {act: ["メイン", "フラッシュ"], period: "お互いのアタックステップ", lv: [1, 2]}));
+N71("CX01", /コア2\/3\/5個をボイドに置く/, N15A([{op: "n16GodPayOpt", opts: [2, 3, 5]}, {op: "ifdid"}, {op: "cnt", d: 2, who: "me"}, ...N15IF({t: "n16Paid", n: 3}, {op: "draw", n: 1}), ...N15IF({t: "n16Paid", n: 5}, N68SEL(1, {symEq: 1}), N68A("destroy"))], {act: ["メイン", "フラッシュ"], period: "お互いのアタックステップ", lv: [1, 2], once: true}));  // 〔ターンに1回、…〕はカードごと（2027-01-01 抜けていた）
 N71("CX01", /ソウルコアをトラッシュに置いたものとして《顕現》できる/, N15ST([{op: "flag", tgt: "self", k: "n16KengenSubZ", nameHas: "・Z・", only: "ゼウス"}], {lv: [2]}));
 N71("CX02", /ミラージュのみ2枚までセットできる/, N69NONE);
 N71("CX02", /すでにセットされていた自分のミラージュは/, N15A([{op: "godPay", n: 4}, {op: "cnt", d: 2, who: "me"}, {op: "open", n: 3}, {op: "pick", f: {fam: ["兵虫"], textRe: "［ミラージュ|\\[ミラージュ"}, type: null, n: 1, upto: true, to: "hand"}, {op: "setCard13W1", kind: "mirage", orHand: true, fromPicked: true}, {op: "rest", to: "deckBottom"}], {act: ["メイン", "フラッシュ"], period: "お互いのアタックステップ", lv: [1]}));
@@ -20227,7 +20227,7 @@ C45("091", /スピリットカードのバースト効果を発揮できない/,
 C45("092", /ボイドからコア1個をその対象に置ける/, N15E({ev: "attack", ev2: "block_ev", subj: "mine", f: {anyOf: [{fam: ["獣頭"]}, {textRe: "強襲"}]}}, [C45ME(1, {state: "tapped", anyOf: [{fam: ["獣頭"]}, {textRe: "強襲"}]}, {upto: true}), {op: "addcore", from: "void", n: 1, to: "sel"}], {once: "turn", period: "お互いのアタックステップ", lv: [1, 2]}));
 C45("093", /破壊した対象のコスト1につき、相手のデッキの上から1枚を破棄する/, N15E({ev: "bp_win", subj: "mine"}, [{op: "n16MillByDestroyedCost"}], {period: "お互いのアタックステップ", lv: [1, 2]}));
 C45("093", /【粉砕】『アタック(?:時)?』/, N69NONE);
-C45("094", /このカードは手札に戻る。残ったカード/, N15M([{op: "draw", n: 2}, {op: "open", n: 1}, {op: "pick", f: {color: "赤"}, type: null, n: 1, upto: true, to: "hand"}, {op: "rest", to: "deckTop"}], {once: "name"}));
+C45("094", /このカードは手札に戻る。残ったカード/, N15M([{op: "draw", n: 2}, {op: "open", n: 1}, {op: "pick", f: {color: "赤"}, type: null, n: 1, upto: true, to: "hand"}, {op: "if", c: {t: "did"}, skip: 2}, {op: "if", c: {t: "hand_le", n: 5}, skip: 1}, {op: "magicback"}, {op: "rest", to: "deckTop"}], {once: "name"}));  // 赤を手札に加えた後、手札5枚以下なら手札に戻る（Q27686）
 C45("096", /疲労状態のコスト4以下/, N15M(C45KILL({state: "tapped", costMax: 4})));
 C45("097", /相手のスピリット\/アルティメット2体を相手が重疲労させる/, N15M([N68SEL(2, {}, {chooser: "op"}), N68A("heavy"), {op: "n16ExileOpTrash", n: 3}]));
 C45("098", /^\[バースト/, T2BURST("destroyed_any", "mine", "相手による自分のスピリット消滅/破壊後", () => [{op: "tsel", f: {}, type: "spirit", n: 1, upto: true}, {op: "act", what: "bounce", tgt: "sel"}, {op: "hsel", f: {fam: ["武装"]}, type: null, n: 1, upto: true}, {op: "summon", tgt: "sel", how: "召喚", free: true}], {ev2: "vanished", noSummon: true, e: {byOpAny: true}}));
