@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.205</title>
+<title>バトスピシミュ v5.206</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -4940,6 +4940,7 @@ let chosen = [];
 function chooseHtml(pr) {
   if (pr.what === "yesno") { const [y, n] = pr.ask ? ["はい", "いいえ"] : ["使う", "使わない"]; return `<button class="main" onclick="act({type:'choose', cards:['yes']})">${y}</button><button onclick="act({type:'choose', cards:[]})">${n}</button>`; }
   if (pr.what === "order" || pr.what === "num" || pr.what === "pick1") return `<div class="mini" style="width:100%">${{order: "押した効果から先に処理する", num: "置く数を選ぶ", pick1: "どちらかを選ぶ"}[pr.what]}</div>` + pr.cands.map((u, i) => `<button onclick="act({type:'choose', cards:[G.st.prompt.cands[${i}]]})">${esc(u)}</button>`).join("");
+  if (pr.what === "cores") return `<div class="mini" style="width:100%">下の帯が出ている間に、光っているカード・リザーブをタップするとコアを1個ずつ取れる。何体からでもまとめて選べる</div>`;
   chosen = chosen.filter(u => pr.cands.includes(u));
   const info = u => {
     const x = (pr.cards || []).find(c => c.uid === u);
@@ -5850,12 +5851,42 @@ document.addEventListener("click", e => {
 }, true);
 // 効果で召喚するときの置くコア選び：普通の召喚の「このカードに置く」と同じ帯。リザーブ・場のスピリットをタップして置くコアを選ぶ（払う側は無し）
 function spSync() {
-  const pr = V && V.prompt, want = !!(pr && pr.kind === "choose" && pr.what === "sumn" && pr.place && pr.player === ME && V.step !== "lobby");
-  const I = window.pdInfo;
+  const pr = V && V.prompt, pull = pr && pr.kind === "choose" && pr.pull, want = !!(pr && pr.kind === "choose" && (pr.what === "sumn" && pr.place || pull) && pr.player === ME && V.step !== "lobby");
+  const I = window.pdInfo, key = pull ? "pull" + JSON.stringify(pull) : pr && pr.sumU;
   if (I && I.own) return;  // 顕現・煌臨の帯（putOpen）
-  if (I && I.sp && (!want || I.key !== pr.sumU)) { pdClose(); }
+  if (I && I.sp && (!want || I.key !== key)) { pdClose(); }
   else if (I && I.sp) return;
-  if (want && !window.pdInfo) spOpen(pr);
+  if (want && !window.pdInfo) pull ? pullOpen(pr, key) : spOpen(pr);
+}
+// 【覚醒】【超覚醒】など「コアを好きなだけこのカードに置く」：同じ帯で、何体からでもまとめて選ぶ（2027-01-01）
+async function pullOpen(pr, key) {
+  const pl = V.players[ME], P = pr.pull; for (const fc of pl.field) await card(fc.no);
+  if (window.pdInfo || V.prompt !== pr && "pull" + JSON.stringify(V.prompt?.pull) !== key) return;
+  closeDlg(); if (typeof closeSheet === "function") closeSheet();
+  const maxN = Object.fromEntries(P.srcs.map(x => [x.loc, x.max])), totN = Object.fromEntries(P.srcs.map(x => [x.loc, x.tot]));
+  const bar = document.createElement("div"); bar.id = "payBar";
+  bar.innerHTML = `<div class="pbHead"><b>${esc(pr.reason)}</b><span id="pdCost" hidden>0</span><span id="pdRed" hidden>0</span></div>
+    <div class="pbBtns">${P.soulAt ? `<button id="pdSoulBtn" class="pdSoul" onclick="pullSoul()">ソウルコアを置く</button>` : ""}
+    ${maxN.count ? `<button id="pullCnt" class="pdSoul" onclick="pdTap('count')">カウントエリアから1個（<span>0</span>／${maxN.count}）</button>` : ""}</div>
+    <div id="pdTally" class="mini"></div>
+    <div class="pbBtns"><button onclick="pdUndo()">戻す</button><button onclick="pdClear()">0から</button><button onclick="pullAll(true)">消滅しない分</button><button onclick="pullAll()">全部</button></div>
+    <div class="pbBtns"><button onclick="act({type: 'choose', cards: []})">置かない</button><button class="main" id="pdOk" onclick="spOk()">決定</button></div>
+    <div hidden>${P.srcs.map(x => `<input class="pay" data-loc="${x.loc}" value="0"><input class="put" data-loc="${x.loc}" value="0">`).join("")}<button id="pdMpay"></button><button id="pdMput"></button><input type="checkbox" id="pdPS"><input type="checkbox" id="pdST"></div>`;
+  document.body.appendChild(bar); document.body.classList.add("paying");
+  window.pdInfo = {sp: true, pull: true, key, uid: P.to, lv1: 1, maxN, totN, noCores: false, soulAt: P.soulAt, mode: "put", hist: []};
+  pdCheck();
+}
+// いま loc からあと何個（ソウルコア以外）取れるか。ソウルコアも入れた上限がある場所では、その分も引く
+function pullLeft(loc) { const I = window.pdInfo, n = +pdIn(loc, "put").value; return Math.min(I.maxN[loc] - n, I.totN[loc] - n - (I.soulAt === loc && $("#pdST").checked ? 1 : 0)); }
+function pullSoul() { const I = window.pdInfo; if (I && !$("#pdST").checked && I.totN[I.soulAt] - +pdIn(I.soulAt, "put").value < 1) return; spSoul(); }
+// 全部：取れるコアすべて（ソウルコアは除く）。keep＝スピリットが Lv1 を保てる分を残す
+function pullAll(keep) {
+  pdClear(); const I = window.pdInfo;
+  for (const loc of Object.keys(I.maxN)) {
+    const fc = V.players[ME].field.find(x => x.uid === loc), n = Math.min(pullLeft(loc), keep && fc && !godFcUI(fc) ? Math.max(0, fc.cores - pdKeep(fc)) : 99);
+    for (let i = 0; i < n; i++) { const e = pdIn(loc, "put"); e.value = +e.value + 1; I.hist.push([loc, "put"]); }
+  }
+  pdCheck();
 }
 async function spOpen(pr) {
   const pl = V.players[ME]; for (const fc of pl.field) await card(fc.no);
@@ -5911,11 +5942,11 @@ async function spOk() {
   const place = {cores: {}, soul: null};
   document.querySelectorAll("#payBar .put").forEach(i => { if (+i.value) place.cores[i.dataset.loc] = +i.value; });
   if ($("#pdST").checked) place.soul = I.soulAt;
-  await act({type: "choose", cards: [pr.cands[0]], place});
+  await act({type: "choose", cards: I.pull ? [] : [pr.cands[0]], place});
 }
 function pdIn(loc, m) { return document.querySelector(`#payBar .${m}[data-loc="${loc}"]`); }
 // 払い・置きに使えるコアの数。赤緑の【音速】など、創界神ネクサスのコアをボイドに置いて払えるときは、払う側だけ創界神ネクサスのコアも数える
-function pdHave(loc, m) { return m === "pay" && (window.pdInfo?.godPay || []).includes(loc) ? V.players[ME].field.find(x => x.uid === loc)?.cores || 0 : coreAvail(ME, loc); }
+function pdHave(loc, m) { if (window.pdInfo?.pull) return Math.min(window.pdInfo.maxN[loc] ?? 0, +pdIn(loc, "put").value + Math.max(0, pullLeft(loc))); return m === "pay" && (window.pdInfo?.godPay || []).includes(loc) ? V.players[ME].field.find(x => x.uid === loc)?.cores || 0 : coreAvail(ME, loc); }
 function godPayList(uid, type) {
   if (type !== "summon" || typeof Engine === "undefined" || typeof G === "undefined" || !G.st || V.prompt?.kind !== "flash") return [];
   try { const c = G.st.players[ME].hand.find(x => x.uid === uid), fs = c && Engine.flashSummonAb(G.st, ME, c); if (!fs || !fs.godVoidW3) return [];
@@ -5924,7 +5955,7 @@ function godPayList(uid, type) {
 function pdMode(m) { window.pdInfo.mode = m; pdCheck(); }
 function pdTap(loc, el) {
   const I = window.pdInfo, m = I.sp || (I.mode === "pay" && !I.noCores && pdPaid() >= pdNeed()) ? "put" : I.mode, o = m === "pay" ? "put" : "pay";  // 払い終わっている（コスト0を含む）・効果の召喚では、タップは置くコアになる
-  const i = pdIn(loc, m), used = +i.value + +pdIn(loc, o).value, soulHere = I.soulAt === loc && !$("#pdPS").checked && !$("#pdST").checked && !godFcUI(V.players[ME].field.find(x => x.uid === loc));
+  const i = pdIn(loc, m), used = +i.value + +pdIn(loc, o).value, soulHere = (!I.pull || I.totN[loc] > used) && I.soulAt === loc && !$("#pdPS").checked && !$("#pdST").checked && !godFcUI(V.players[ME].field.find(x => x.uid === loc));
   if (used < (pdHave(loc, m))) { i.value = +i.value + 1; I.hist.push([loc, m]); }
   else if (soulHere) { $(m === "pay" ? "#pdPS" : "#pdST").checked = true; I.hist.push(["soul", m]); }
   else { if (el) pdFlash(el); return; }
@@ -5991,8 +6022,11 @@ function pdCheck() {
   if (lv1 && put < lv1) msg.push(`置くのあと ${lv1 - put}`);
   if (I.max && put > I.max) msg.push(`置くのが ${put - I.max} 多い`);
   const soulOk = !I.own || I.soulAt, have = pl.cores.reserve + (soulOk && pl.soul === "reserve" ? 1 : 0) + pl.field.reduce((n, x) => n + (godFcUI(x) ? 0 : x.cores + (soulOk && pl.soul === x.uid ? 1 : 0)), 0) + Math.min(cost, (I.godPay || []).reduce((n, u) => n + pdHave(u, "pay"), 0));  // 創界神ネクサスのコアは【音速】などの支払いにだけ数える
-  if (!sm && cost + lv1 > have) msg.unshift(`コアが足りない（要る ${cost + lv1}・ある ${have}）`);
-  $("#pdTally").innerHTML = (msg.length ? `<span style="color:#ff8a8a">${msg.join("／")}</span>` : "OK") + `　<span class="mini">${pdIn("reserve", "pay") ? "リザーブ・スピリットをタップしてコアを取る" + ((I.godPay || []).length ? "（払う分は創界神ネクサスのコアも。ボイドに置く）" : "") : ""}</span>`;
+  if (!sm && !I.pull && cost + lv1 > have) msg.unshift(`コアが足りない（要る ${cost + lv1}・ある ${have}）`);
+  if (I.pull) {
+    $("#pdTally").innerHTML = `<b>置くコア：${put}個</b>${$("#pdST").checked ? "（ソウルコアを含む）" : ""}　<span class="mini">光っている所をタップして取る</span>`;
+    const c = $("#pullCnt span"); if (c) c.textContent = pdIn("count", "put").value;
+  } else $("#pdTally").innerHTML = (msg.length ? `<span style="color:#ff8a8a">${msg.join("／")}</span>` : "OK") + `　<span class="mini">${pdIn("reserve", "pay") ? "リザーブ・スピリットをタップしてコアを取る" + ((I.godPay || []).length ? "（払う分は創界神ネクサスのコアも。ボイドに置く）" : "") : ""}</span>`;
   $("#pdOk").disabled = msg.length > 0;
   $("#pdMpay").classList.toggle("on", I.mode === "pay"); $("#pdMput")?.classList.toggle("on", I.mode === "put");
   $("#pdMpay").dataset.n = `${pay}／${cost}`; if ($("#pdMput")) $("#pdMput").dataset.n = `${put}／Lv1：${lv1}`;

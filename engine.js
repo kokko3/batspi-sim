@@ -1825,6 +1825,30 @@ function choiceW1(st, p, A, o) {  // W1 の手順の選択：聞いたら "wait"
   prompt(st, o.who || p, "choose", {reason: `${face(A.no, A.side || "A").name}：${o.reason}`, cands: o.cands, n: o.n ?? 1, upto: o.upto !== false, goal: o.goal || "help", what: o.what || "hand", cards: o.cards, w1: {pc: A.pc}});
   return "wait";
 }
+// 部品 coreGather のコアの出どころ：[{loc, max: ソウルコア以外で取れる数, tot: ソウルコアも入れて取れる数}]
+function pullSrcs(st, p, s, A, me) {
+  const pl = st.players[p], out = [], add = (loc, max, tot) => { if (tot > 0) out.push({loc, max, tot}); }, has = k => s.from.includes(k);
+  if (has("count")) add("count", pl.count || 0, pl.count || 0);
+  if (has("reserve")) add("reserve", pl.cores.reserve, pl.cores.reserve + (pl.soul === "reserve" ? 1 : 0));
+  const sp = has("spirit") ? selCands(st, p, {who: "me", type: "spirit", n: 99, f: {}}, A) : [], noMove = ruleFlags(st, p, "noCoreMovePrW1").length, noTap = ruleFlags(st, p, "noTapCoreMoveN16").length;
+  if (noMove && isSpK(face(me.no, me.side || "A").kind)) return out.filter(x => x.loc === "count");
+  for (const fc of pl.field) {
+    const fa = face(fc.no, fc.side || "A"); if (fc.uid === me.uid) continue;
+    if (!(sp.includes(fc.uid) || (has("field") && !isGod(fa)) || (has("contractGod") && isGod(fa) && cardOk(st, p, fc, fa, {contractN16: true}, true)))) continue;
+    if (hasState(st, p, fc, "coreLock") || (isSpK(fa.kind) && (noMove || (noTap && fc.state !== "up")))) continue;
+    add(fc.uid, rmMaxW1(st, p, fc, p, true), rmMaxW1(st, p, fc, p, false));
+  }
+  return out;
+}
+// 答え：place（{cores: {場所: 個数}, soul: ソウルコアのある場所}）。無ければ、選んだ場所のコアすべて
+function pullAnswer(pull, pick, place) {
+  const cores = {}; let soul = null;
+  if (place) { for (const [k, v] of Object.entries(place.cores || {})) { const n = Math.floor(+v) || 0; if (n < 0) err("コアの数が正しくない"); if (n) cores[k] = n; } soul = place.soul || null; }
+  else for (const x of pull.srcs) if (pick.includes(x.loc)) { soul = pull.soulAt === x.loc ? x.loc : soul; const n = Math.min(x.max, x.tot - (pull.soulAt === x.loc ? 1 : 0)); if (n) cores[x.loc] = n; }
+  if (soul && soul !== pull.soulAt) err("そこにソウルコアは無い");
+  for (const [k, n] of Object.entries(cores)) { const x = pull.srcs.find(y => y.loc === k); if (!x || n > x.max || n + (soul === k ? 1 : 0) > x.tot) err("そこからは、その数のコアを取れない"); }
+  return {cores, soul};
+}
 const yesW1 = (st, p, A, reason, who) => choiceW1(st, p, A, {reason, cands: ["yes"], what: "yesno", who});
 const handCardsW1 = L => L.map(c => ({uid: c.uid, no: c.no}));
 function fireTemotoN14W2(st, p, c, A, from) { const sf = A && A.no ? face(A.no, A.side || "A") : null; fireEvent(st, "temotoPutN14W2", {owner: p, card: c, by: p, from, srcNo: A && A.no, srcSide: A && A.side, srcUid: A && A.src, srcFams: (sf && sf.families) || []}); }  // 14期 W2：出来事「手元に置かれた」
@@ -12689,7 +12713,7 @@ function actChoose(st, p, a) {
   if (pr.gnQ && pr.gnQ.discard2) { if (pick.length >= 2) { handMove(st, pr.gnQ.q, pick.slice(0, 2), "trash"); A.ctx.sel = (A.ctx.sel || []).filter(u => u !== pr.gnQ.host); log(st, pr.gnQ.q, "手札2枚を破棄して、相手の効果を受けない"); } if (!nextWindow(st)) windowsDone(st); return; }
   if (pr.gnQ) { if (pick.length) graniDo(st, A, pr.gnQ, pick[0]); if (!nextWindow(st)) windowsDone(st); return; }
   if (pr.r10) { (A.r10 = A.r10 || {})[pr.r10.k] = pr.r10.multi ? pick.slice() : !!pick.length; if (!nextWindow(st)) windowsDone(st); return; }
-  if (pr.w1) { A.w1ans = {pc: pr.w1.pc, pick: pick.slice()}; if (!nextWindow(st)) windowsDone(st); return; }  // 11期 W1 choiceW1 の答え
+  if (pr.w1) { A.w1ans = {pc: pr.w1.pc, pick: pick.slice()}; if (pr.pull) { try { A.w1ans.place = pullAnswer(pr.pull, pick, a.place); } catch (e) { delete A.w1ans; throw e; } } if (!nextWindow(st)) windowsDone(st); return; }  // 11期 W1 choiceW1 の答え
   if (pr.kgQ) { if (pick.length) A.ctx.kgPick = {q: pr.kgQ, uid: pick[0]}; if (!nextWindow(st)) windowsDone(st); return; }  // 【影武者】を召喚する？
   if (pr.kgN) { A.ctx.kgPick.n = parseInt(pick[0], 10); if (!nextWindow(st)) windowsDone(st); return; }
   if (pr.kgFree) { A.ctx.kgPick.free = pick.length > 0; if (!nextWindow(st)) windowsDone(st); return; }
@@ -18499,20 +18523,33 @@ Object.assign(OPSW1, {
     const n = st.players[p].field.filter(x => { const f = face(x.no, x.side || "A"); return (isSpK(f.kind) || f.kind === "nexus") && cardOk(st, p, x, f, s.f || {}, true); }).length;
     for (const t of [{op: "bp", tgt: "sel", d: -(s.base + s.per * n), dur: "turn"}, {op: "selBp0", ult: true}, {op: "act", what: "deck_bottom", tgt: "sel"}]) execStep(st, p, t, A);
   },
-  gatherPrW2(st, p, s, A, ctx) {  // P24-06：自分のスピリット/契約創界神ネクサスのコアを、このスピリットに好きなだけ（1枚ずつ個数を聞く）
-    const pl = st.players[p], me = pl.field.find(x => x.uid === A.src); if (!me) { ctx.did = false; return; }
-    const G = (A.gPr = A.gPr || {got: 0, done: []});
-    for (;;) {
-      if (!G.from) {
-        const L = pl.field.filter(x => { if (x.uid === me.uid || G.done.includes(x.uid) || (x.cores || 0) < 1) return false; const f = face(x.no, x.side || "A"); return (isSpK(f.kind) && !hasState(st, p, x, "coreLock")) || (isGod(f) && cardOk(st, p, x, f, {contractN16: true}, true)); });
-        if (!L.length) break;
-        const a = choiceW1(st, p, A, {reason: "コアを移す元を選ぶ（選ばなければ終わり）", cands: L.map(x => x.uid), cards: L, n: 1, upto: true, what: "field"}); if (a === "wait") return a; if (!a.length) break; G.from = a[0];
-      }
-      const src = pl.field.find(x => x.uid === G.from), max = src ? src.cores : 0;
-      if (max) { const a = choiceW1(st, p, A, {reason: `${cnameFc(src)} から移すコアの数`, cands: Array.from({length: max}, (_, i) => String(max - i)), n: 1, upto: false, what: "number"}); if (a === "wait") return a; const k = Math.min(max, parseInt(a[0], 10) || 0); src.cores -= k; me.cores += k; G.got += k; if (k) log(st, p, `${cnameFc(src)} のコア${k}個を ${cnameFc(me)} に置いた`); }
-      G.done.push(G.from); G.from = null;
+  coreGather(st, p, s, A, ctx) {  // 部品 coreGather：from の自分のカード（1回で何枚からでも）のコアを好きなだけ to（既定はこのカード／"sel"）へ。画面1つでまとめて選ぶ
+    const pl = st.players[p], dest = s.to === "sel" ? (ctx.sel || [])[0] : A.src, me = pl.field.find(x => x.uid === dest); ctx.did = false; ctx.gatheredW6 = 0;
+    if (!me || (dest !== A.src && onlyOwnCoreFace(face(me.no, me.side)))) return;
+    let ans = null; if (A.w1ans && A.w1ans.pc === A.pc) { ans = A.w1ans.place; delete A.w1ans; }
+    if (!ans) {
+      const srcs = pullSrcs(st, p, s, A, me); if (!srcs.length) { log(st, p, `${face(A.no, A.side || "A").name}：移せるコアが無い`); return; }
+      const soulAt = srcs.some(x => x.loc === pl.soul) ? pl.soul : null, kw = abKw(abilityOf(A.no, A.side, A.ab) || A.inline || {}) || "";
+      prompt(st, p, "choose", {reason: `${face(A.no, A.side || "A").name}${kw ? `【${kw}】` : ""}：${dest === A.src ? "このカード" : cnameFc(me)}に置くコアを選ぶ（何か所からでも）`, cands: srcs.map(x => x.loc), n: srcs.length, upto: true, goal: "help", what: "cores", pull: {to: dest, srcs, soulAt}, w1: {pc: A.pc}});
+      return "wait";
     }
-    ctx.did = G.got > 0; delete A.gPr; ruleProcess(st);
+    const ents = Object.entries(ans.cores).filter(x => x[1] > 0), soul = ans.soul, tot = ents.reduce((t, x) => t + x[1], 0) + (soul ? 1 : 0); if (!tot) { log(st, p, "コアを置かない"); return; }
+    const soulBefore = pl.soul, touched = [];
+    for (const loc of new Set(ents.map(x => x[0]).concat(soul || []))) { const fc = pl.field.find(x => x.uid === loc); if (fc) { preLvW6(st, p, fc); touched.push(fc); } }
+    for (const [loc, k] of ents) { if (loc === "reserve") pl.cores.reserve -= k; else if (loc === "count") pl.count -= k; else pl.field.find(x => x.uid === loc).cores -= k; }
+    if (soul) pl.soul = me.uid;
+    const nm = loc => loc === "reserve" ? "リザーブ" : loc === "count" ? "カウントエリア" : cnameFc(pl.field.find(x => x.uid === loc));
+    log(st, p, `${ents.map(([l, k]) => `${nm(l)} のコア${k}個`).concat(soul ? [`${nm(soul)} のソウルコア`] : []).join("・")}を ${cnameFc(me)} へ`);
+    me.cores += tot - (soul ? 1 : 0); me.cores += corePlus(st, p, me);
+    const kab = abilityOf(A.no, A.side, A.ab) || A.inline || {}, kaku = /覚醒/.test(abKw(kab) || "") || (kab.kind === "activated" && /【[^】]*覚醒】/.test(face(A.no, A.side).effect || ""));
+    const gone = touched.filter(c => c.cores <= 0 && pl.soul !== c.uid);
+    ruleProcess(st);
+    if (kaku) {
+      if (!s.noEv) fireEvent(st, "n15sdKakusei", {owner: p, by: p, card: me});
+      for (const c of gone) if (!pl.field.some(x => x.uid === c.uid)) fireEvent(st, "kakusei_vanish", {owner: p, card: c, by: p});
+      if (soulBefore !== me.uid && pl.soul === me.uid) fireEvent(st, "kakusei_soul", {owner: p, card: me, by: p});
+    }
+    ctx.gatheredW6 = tot; ctx.did = true;
   },
   banCost4PrW2(st, p, s, A, ctx) {  // P24-G01：このバトル中、相手はコスト4のマジックとアクセルコスト4の【アクセル】を使えない
     if (!st.battle) return; const q = other(p); (st.battle.magicBan = st.battle.magicBan || {})[q] = 4; st.battle.accelBanPrW2 = q; log(st, p, "このバトル中、相手はコスト4のマジックと、アクセルコスト4の【アクセル】を使えない");

@@ -963,6 +963,8 @@ function sentence0(x) {
   // 初年度：手札のスピリットカードの【神速】を変更する（コストの出どころの制限を外す／このスピリットからも払える）
   if (/^自分の手札にあるスピリットカードすべての【神速】の効果を“【神速】このスピリットは手札からフラッシュのタイミングで召喚できる”に変更する$/.test(x)) return [{op: "flag", tgt: "rule", who: "me", k: "shinsokuSrc", v: "any", dur: "static"}];
   if (/^自分の手札にあるスピリットカードすべての【神速】の効果を“【神速】このスピリットは手札からフラッシュのタイミングで召喚できる。このときスピリットに置くコアとコストは、すべて\[[^\]]+\]上か自分のリザーブから支払われなくてはならない”に変更する$/.test(x)) return [{op: "flag", tgt: "rule", who: "me", k: "shinsokuSrc", v: "self", dur: "static"}];
+  if (/^自分のスピリットのコアを好きなだけこのスピリットに置く$/.test(x)) return [{op: "coreGather", from: ["spirit"]}];  // 【覚醒】：1回で何体からでも（2027-01-01）
+  if (/^自分のスピリット\/リザーブのコアを好きなだけこのスピリットに置く$/.test(x)) return [{op: "coreGather", from: ["spirit", "reserve"]}];  // BS05-048（1回で両方から取れる：公式Q&A）
   if (/^自分のリザーブのコアを好きなだけこのスピリットに置く$/.test(x)) return [{op: "num", from: "reserve", max: 99, self: true}, {op: "movecore", n: "num", from: "reserve", tgt: "self"}];  // 初年度【覚醒】（リザーブから）
   if (/^このスピリットのコアを好きなだけ、このスピリット以外の自分のスピリット\/ネクサス1つに置ける$/.test(x)) return [{op: "sel", who: "me", type: "both", n: 1, upto: true, chooser: "me", f: {notSelf: true}}, {op: "num", from: "self", max: 99}, {op: "movecore", n: "num", from: "self", to: "sel"}];
   if ((m = x.match(/^自分のリザーブ(?:の|にある)コア(\d+)個をボイドに置くことで、(.+)$/))) { const r = sentence(m[2]); return r && [{op: "may", what: `リザーブのコア${m[1]}個をボイドに置く`}, {op: "pay", n: +m[1], to: "void"}].concat(r); }  // 初年度
@@ -1562,7 +1564,7 @@ function sentence0(x) {
 
 // 本文（複数の文）→ 手順。▶ の前はコスト
 // 読めない文は note（そこで止めて、その文だけ手動で処理してもらう）にする。読めた手順が1つも無ければ null
-const REAL = new Set(["stayBreakN15B65", "n15b65CopyAtk", "coreMoveOppN15B65", "summonOppTrashN15B65", "rmAllDrawN15B65", "stayBreakKwN15B65", "n15b65MarkCost", "discardDownN15B65", "opMayMillN15B65", "soulTrashToRsvN15B65", "drawOpHandN15B65", "swapOpenN15B65", "stayFromSelN15B65", "useMagicN15B65", "deckTemoto13", "countBurstCostT2", "refreshKeepT2", "countOpTrashT2", "godShiftT2", "numMultT2", "fieldToTemotoT2", "openToTemotoT2", "immuneT2", "godTakeT2", "godFireT2", "kouSelBackK", "noSealK", "accelVoidK", "kouPickEachK", "kouSrc", "kouHost", "kourinFx", "kouAddHost", "kouAdd", "kouSel", "kouOut", "kouTake", "kouBackN", "kouLastSel", "reAtkKou", "evoW7", "evoDoneW7", "selAccW7", "opDoW7", "rsvAllTrash", "soulMark", "soulGone", "selfToReserve", "qidouKill", "openBoth", "openBottom", "skipRefreshNext", "pool", "uguardIt", "uTrTo", "skipRefresh", "tcPay", "underMoveKill", "redistApply", "braveSplit", "openDuel", "burstPeekColor", "trashToDeck", "discardAlt", "guardKill", "borrowUtrig", "endExtra", "opDeckPeek", "bpCmpMark", "markCores", "underSelf", "bunMerge", "burstHand", "evFire", "costmod", "uTrTo", "tenkai", "extraTurn", "selfUtrig", "scry", "duel", "braveOff", "myunit", "myunitWhen", "song", "winGame", "deckPeek", "kouPick", "kouBack", "mirageDiscard", "godPay", "cnt", "kouDiscard", "magicField", "utrig", "xu", "xuHit", "under", "burstFlash", "coreTake", "noflash", "tenshouAlt", "sel", "tsel", "hsel", "act", "bp", "bpall", "rmcore", "addcore", "draw", "life", "mill", "open", "pick", "pay", "hand",
+const REAL = new Set(["coreGather", "stayBreakN15B65", "n15b65CopyAtk", "coreMoveOppN15B65", "summonOppTrashN15B65", "rmAllDrawN15B65", "stayBreakKwN15B65", "n15b65MarkCost", "discardDownN15B65", "opMayMillN15B65", "soulTrashToRsvN15B65", "drawOpHandN15B65", "swapOpenN15B65", "stayFromSelN15B65", "useMagicN15B65", "deckTemoto13", "countBurstCostT2", "refreshKeepT2", "countOpTrashT2", "godShiftT2", "numMultT2", "fieldToTemotoT2", "openToTemotoT2", "immuneT2", "godTakeT2", "godFireT2", "kouSelBackK", "noSealK", "accelVoidK", "kouPickEachK", "kouSrc", "kouHost", "kourinFx", "kouAddHost", "kouAdd", "kouSel", "kouOut", "kouTake", "kouBackN", "kouLastSel", "reAtkKou", "evoW7", "evoDoneW7", "selAccW7", "opDoW7", "rsvAllTrash", "soulMark", "soulGone", "selfToReserve", "qidouKill", "openBoth", "openBottom", "skipRefreshNext", "pool", "uguardIt", "uTrTo", "skipRefresh", "tcPay", "underMoveKill", "redistApply", "braveSplit", "openDuel", "burstPeekColor", "trashToDeck", "discardAlt", "guardKill", "borrowUtrig", "endExtra", "opDeckPeek", "bpCmpMark", "markCores", "underSelf", "bunMerge", "burstHand", "evFire", "costmod", "uTrTo", "tenkai", "extraTurn", "selfUtrig", "scry", "duel", "braveOff", "myunit", "myunitWhen", "song", "winGame", "deckPeek", "kouPick", "kouBack", "mirageDiscard", "godPay", "cnt", "kouDiscard", "magicField", "utrig", "xu", "xuHit", "under", "burstFlash", "coreTake", "noflash", "tenshouAlt", "sel", "tsel", "hsel", "act", "bp", "bpall", "rmcore", "addcore", "draw", "life", "mill", "open", "pick", "pay", "hand",
   "stayMagic", "pickMod", "hitOnceGame", "flag", "summon", "token", "usemagic", "delay", "movecore", "soulto", "selfmill", "rsv2life", "magicback", "selev", "runkw", "unblockEvBp", "pickcolor", "soulmove", "handall", "lifeguard", "num", "selfback", "cancelfx", "choice", "symas", "endbattle", "kouboh", "designate", "skipRefresh", "rsvmove", "deadCoreMove", "turnRule", "coreToVoid", "revive", "burstSet", "burstDiscard", "burstReveal", "skipMainNext", "battleRule", "braveKill", "fushiFree", "turnTrig", "bunshin", "temoto"]);
 for (const x of ["untenkaiT3", "oneCoreT3", "opTaxT3", "exileOpTrashT3", "magicBackBattleT3", "fieldCoresT3", "trashFamT3", "refreshT3", "loseNextT3", "kwOwnT3", "fuseFieldBravesT3", "kansouTenkaiT3", "markBuryokuT3"]) REAL.add(x);  // 12期 W3 の手順
 for (const x of ["repW6", "repEndW6", "countEachW6", "selKillerW6", "copyKillMagicW6", "batchUseW6", "reviveBatchW6", "runTrigW6", "sideCoreW6"]) REAL.add(x);  // 9期 W6 の手順
@@ -2199,8 +2201,8 @@ const OLD4 = [
   [/(自分|相手)(?:の|が)バーストをセットしていない(?:間|とき)、/g, "$1のバーストがないなら、"],
   // @@OLD4-BEGIN
   [/自分のトラッシュにあるカードが([赤紫緑白黄青])のカードだけ(?:の間|のとき)、/g, "自分のトラッシュのカードすべてが$1なら、"],
-  [/\[フラッシュ\]【覚醒】自分のスピリットのコアを、好きなだけこのスピリットに置(?:ける|くことができる)。?/g, "【起動：フラッシュ】【覚醒】このスピリット以外の自分のスピリット1体を指定できる。それのコアをこのスピリットに好きなだけ置く。"],
-  [/【覚醒】自分のスピリットのコアを、好きなだけこのスピリットに置(?:ける|くことができる)。?/g, "【覚醒】このスピリット以外の自分のスピリット1体を指定できる。それのコアをこのスピリットに好きなだけ置く。"],
+  [/\[フラッシュ\]【覚醒】自分のスピリットのコアを、好きなだけこのスピリットに置(?:ける|くことができる)。?/g, "【起動：フラッシュ】【覚醒】自分のスピリットのコアを好きなだけこのスピリットに置く。"],
+  [/【覚醒】自分のスピリットのコアを、好きなだけこのスピリットに置(?:ける|くことができる)。?/g, "【覚醒】自分のスピリットのコアを好きなだけこのスピリットに置く。"],
   [/『破壊時』このスピリットは手札に戻る/g, "『破壊時』このスピリットを手札に戻す"],
   [/自分はデッキから、このスピリットのLvと同じ枚数ドローする/g, "このスピリットのLvと同じ枚数ドローする"],
   [/『自分のバースト発動後』/g, "自分のバースト発動後時、"],  // 部品 ev burst_done
@@ -2236,11 +2238,11 @@ const OLD4 = [
   // @@OLD4-END
 ];
 const OLD3 = [
-  [/\[フラッシュ\]【覚醒】\n自分のスピリット上から、?コアを好きなだけこのスピリット(?:上)?に置くことができる。/g, "【起動：フラッシュ】【覚醒】このスピリット以外の自分のスピリット1体を指定できる。それのコアをこのスピリットに好きなだけ置く。"],
+  [/\[フラッシュ\]【覚醒】\n自分のスピリット上から、?コアを好きなだけこのスピリット(?:上)?に置くことができる。/g, "【起動：フラッシュ】【覚醒】自分のスピリットのコアを好きなだけこのスピリットに置く。"],
   [/『相手のリフレッシュステップ』\n+で回復できない/g, "『相手のリフレッシュステップ』で回復できない"],
   [/『合体(アタック|ブロック|アタック\/ブロック)時』/g, "『$1時』"],
   [/合体スピリット/g, "合体しているスピリット"],
-  [/“【覚醒】自分のスピリット上から、フラッシュタイミングで、コアを好きなだけこのスピリット(?:上)?に置(?:ける|くことができる)”(?:という効果)?/g, "“【起動：フラッシュ】【覚醒】このスピリット以外の自分のスピリット1体を指定できる。それのコアをこのスピリットに好きなだけ置く”"],
+  [/“【覚醒】自分のスピリット上から、フラッシュタイミングで、コアを好きなだけこのスピリット(?:上)?に置(?:ける|くことができる)”(?:という効果)?/g, "“【起動：フラッシュ】【覚醒】自分のスピリットのコアを好きなだけこのスピリットに置く”"],
   [/ボイドからこの(スピリット|ネクサス)上にコア(\d+)個を置く/g, "ボイドからコア$2個をこの$1に置く"],
   [/(?:『アタック\/ブロック時』|『アタック時』|『ブロック時』)?バトル終了時、このスピリットは破壊される/g, (m0) => m0.replace(/バトル終了時、このスピリットは破壊される/, "このバトル終了時、このスピリットを破壊する")],
   [/(スピリット)すべてを、そのスピリットが持つ最高Lvとして扱う/g, "$1すべてのLvを、そのスピリットが持つ最高Lvとして扱う"],
@@ -2339,7 +2341,7 @@ const OLD_SENT = [
   [/自分は、相手の手札(\d+)枚を内容を見ないで破棄する/g, "相手の手札$1枚をランダムに破棄する"],
   [/自分のトラッシュにある(.*?)(スピリット|ネクサス|マジック)カード1枚を選び、手札に戻す/g, "自分のトラッシュの$1$2カード1枚を手札に戻す"],
   // 3回目：旧キーワード
-  [/【覚醒】自分のスピリット上から、?コアを好きなだけこのスピリットに置くことができる。?/g, "【覚醒】このスピリット以外の自分のスピリット1体を指定できる。それのコアをこのスピリットに好きなだけ置く。"],
+  [/【覚醒】自分のスピリット上から、?コアを好きなだけこのスピリットに置くことができる。?/g, "【覚醒】自分のスピリットのコアを好きなだけこのスピリットに置く。"],
   [/(【起動：フラッシュ】)『(アタック|ブロック|アタック\/ブロック)時』/g, "$1『$2中』"],
   [/自分のリザーブ(?:から、?|の|にある)コア(\d+)個を(?:自分の)?トラッシュに置くことで、(?:ただちに)?/g, "$1コスト支払う▶"],
   [/バトルを終了できる/g, "このバトルを終了する"],
@@ -2451,8 +2453,8 @@ const OLD_SENT = [
   [/相手はデッキを上から(\d+)枚破棄する/g, "相手のデッキを上から$1枚破棄する"],
   [/自分のトラッシュにある(.*?)(スピリット|ネクサス|マジック)カード1枚を手札に戻す/g, "自分のトラッシュの$1$2カード1枚を指定する。それを手札に戻す"],
   // 【覚醒】を与える・書き換える（初年度）。与える先では【起動：フラッシュ】として読む
-  [/“【覚醒】自分のスピリット上から、フラッシュのタイミングで、コアを好きなだけこのスピリットに置くことができる”(?:という効果)?/g, "“【起動：フラッシュ】【覚醒】このスピリット以外の自分のスピリット1体を指定できる。それのコアをこのスピリットに好きなだけ置く”"],
-  [/^(\[Lv[^\]]*\])自分のスピリットすべての【覚醒】の効果を“【覚醒】自分のスピリット上か自分のリザーブから、フラッシュのタイミングで、コアを好きなだけこのスピリットに置くことができる”に変更する。?$/gm, "$1【覚醒】を持つ自分のスピリットすべてに“【起動：フラッシュ】【覚醒】自分のリザーブのコアを好きなだけこのスピリットに置く”を与える"],
+  [/“【覚醒】自分のスピリット上から、フラッシュのタイミングで、コアを好きなだけこのスピリットに置くことができる”(?:という効果)?/g, "“【起動：フラッシュ】【覚醒】自分のスピリットのコアを好きなだけこのスピリットに置く”"],
+  [/^(\[Lv[^\]]*\])自分のスピリットすべての【覚醒】の効果を“【覚醒】自分のスピリット上か自分のリザーブから、フラッシュのタイミングで、コアを好きなだけこのスピリットに置くことができる”に変更する。?$/gm, "$1【覚醒】を持つ自分のスピリットすべてに“【起動：フラッシュ】【覚醒】自分のスピリット/リザーブのコアを好きなだけこのスピリットに置く”を与える"],
   [/相手のスピリット\/ネクサス\/マジックの効果によって破壊されない/g, "相手の効果では破壊されない"],  // サファイアの城壁
   [/BP比べで破壊された時、(\d+)コスト支払う▶手札に戻る/g, "BP比べで破壊された時、$1コスト支払って手札に戻る"],  // 果て無き地平線
   [/自分か相手のフィールドに(.*?)スピリットがいる間、/g, "お互いの$1スピリットがいるなら、"],  // 斬竜刀のガイ
@@ -2650,7 +2652,7 @@ function era7Words(t) {
     .replace(/【六天連鎖[:：][^】]*】\n?/g, "")  // 【六天連鎖：条件《シンボル2色》】は条件の見出し（本文に条件が書いてある）
     .replace(/『このスピリット\/ブレイヴの/g, "『")
     .replace(/([^\n])◆/g, "$1\n◆")
-    .replace(/【覚醒】自分のスピリットのコアを、好きなだけこのスピリットに置(?:ける|くことができる)。?/g, "【覚醒】このスピリット以外の自分のスピリット1体を指定できる。それのコアをこのスピリットに好きなだけ置く。")
+    .replace(/【覚醒】自分のスピリットのコアを、好きなだけこのスピリットに置(?:ける|くことができる)。?/g, "【覚醒】自分のスピリットのコアを好きなだけこのスピリットに置く。")
     .replace(/(\[フラッシュ\]『[^』\n]+』)\n?自分の手元にあるこの(?:スピリット|ブレイヴ)カードは、召喚コストの支払いと上に置くコアをリザーブから使用することで召喚できる。?/g, "$1手元のこのカードは、召喚コストの支払いと上に置くコアをリザーブから使用して召喚できる。")  // 手元の【神速】のような召喚（BS37〜）
     .replace(/自分の(?:([赤紫緑白黄青])の)?【(アクセル|ソウルドライブ)】の効果発揮後、/g, (z, c, k) => `自分の${c ? c + "の" : ""}【${k}】の効果発揮時、`)  // 色つき（BS42-012）も
     .replace(/(系統：「[^」]+」(?:\/「[^」]+」)*を持つ自分のスピリットカードの【アクセル】の効果発揮)後、/g, "$1時、")  // BS42-086
@@ -2839,10 +2841,9 @@ const NO_IMPL = {"BS02-063": /フィールドに移動させる/};
 // 1期の一品もの：カード番号 → [元の文（正規表現）, 読める文] の列。normalize の後に当てる（2026-12-08）。
 // 読める文に直せないものは、能力オブジェクト（steps など）で上書きする：[行に当たる正規表現, {steps, ...}]
 const SEL1 = (who, type = "spirit", f = {}) => ({op: "sel", who, type, n: 1, upto: false, chooser: "me", f});
-// 【超覚醒】：自分のスピリットのコアを好きなだけこのスピリットに置き、置いたら回復。決まり chokakuRsv があればリザーブからも選べる（3期 鎧竜人アンキロング）
-const CHOKAKU = [{op: "if", c: {t: "has_rule", k: "chokakuRsv"}, skip: 1}, {op: "choice", q: "どこからコアを置く？", a: "自分のスピリットから", b: "自分のリザーブから", skipA: 4},
-  {op: "sel", who: "me", type: "spirit", n: 1, upto: true, chooser: "me", f: {notSelf: true}}, {op: "num", from: "sel", max: 99}, {op: "movecore", n: "num", from: "sel", to: "self"}, {op: "jump", n: 2},
-  {op: "num", from: "reserve", max: 99, self: true}, {op: "movecore", n: "num", from: "reserve", tgt: "self"}, {op: "ifdid"}, {op: "act", what: "untap", tgt: "self"}];
+// 【超覚醒】：自分のスピリット（1回で何体からでも。2027-01-01 ユーザー指摘）のコアを好きなだけこのスピリットに置き、置いたら回復。決まり chokakuRsv があればリザーブからも選べる（3期 鎧竜人アンキロング）
+const CHOKAKU = [{op: "if", c: {t: "has_rule", k: "chokakuRsv"}, skip: 1}, {op: "choice", q: "どこからコアを置く？", a: "自分のスピリットから", b: "自分のリザーブから", skipA: 2},
+  {op: "coreGather", from: ["spirit"]}, {op: "jump", n: 1}, {op: "coreGather", from: ["reserve"]}, {op: "ifdid"}, {op: "act", what: "untap", tgt: "self"}];
 // 「この効果は自分のフィールドにシンボル2つ以上のスピリットがいないと使えない」
 const NEED2 = steps => [{op: "if", c: {t: "count", who: "me", type: "spirit", f: {symMin: 2}, min: 1}, skip: steps.length}].concat(steps);
 const FIX = {
@@ -3436,7 +3437,7 @@ const FIX4 = {
   "BS10-107": [[/合体していないスピリットのバトルが終了したとき、アタックステップを終了する/, {steps: [{op: "turnTrig", ev: {ev: "battle_end", subj: "anyF", f: {fused: false}}, text: "このターン中、合体していないスピリットのバトルが終わった時、アタックステップを終える", steps: [{op: "turnRule", r: {k: "attackEnd"}, text: "アタックステップを終える"}]}]}]],
   "BS10-110": [[/BPのかわりにコストを比べ/, {steps: [{op: "battleRule", k: "costCompare", text: "BP のかわりにコストを比べる"}]}]],
   "BS10-113": [[/「闘神」\/「星魂」を持つ自分のスピリットのアタックによって相手のライフを減らした時、相手のデッキの上から10枚を破棄する/, {steps: [{op: "turnTrig", ev: {ev: "life_hit", subj: "mine", f: {fam: ["闘神", "星魂"]}}, text: "このターン中、系統：「闘神」/「星魂」の自分のスピリットのアタックで相手のライフを減らした時、相手のデッキを上から10枚破棄する", steps: [{op: "mill", n: 10}]}]}]],
-  "BS10-X01": [[/【超覚醒】/, {kind: "activated", act: ["フラッシュ"], text: "【超覚醒】自分のスピリットのコアを好きなだけこのスピリットに置く。置いたら、このスピリットを回復させる（推定：1体ずつ・何度でも）", kw: "超覚醒", steps: CHOKAKU}], [/このスピリットに置いてあるコアは取り除くことはできない/, {kind: "static", steps: [{op: "flag", tgt: "self", k: "coreLock", dur: "static"}]}],
+  "BS10-X01": [[/【超覚醒】/, {kind: "activated", act: ["フラッシュ"], text: "【超覚醒】自分のスピリットのコアを好きなだけこのスピリットに置く。置いたら、このスピリットを回復させる（1回で何体からでも）", kw: "超覚醒", steps: CHOKAKU}], [/このスピリットに置いてあるコアは取り除くことはできない/, {kind: "static", steps: [{op: "flag", tgt: "self", k: "coreLock", dur: "static"}]}],
     [/破壊された相手のスピリットすべての上のコアすべてはボイドに置かれる/, {steps: [{op: "battleRule", k: "deadCoreVoid", text: "このバトル中、破壊された相手のスピリットのコアはボイドに置かれる"}]}]],
   "BS10-X02": [[/このスピリット以外のスピリットすべてのコア1個ずつを持ち主のリザーブに置く/, {steps: [{op: "sel", who: "any", type: "spirit", all: true, chooser: "me", f: {notSelf: true}}, {op: "rmcore", tgt: "sel", n: 1, to: "reserve"}, {op: "count", what: "vanishedNow", per: 1}, {op: "draw", n: 1, mult: true}]}],
     [/持つ自分のスピリット1体につき、お互い、それぞれの手札1枚を破棄する/, {steps: [{op: "count", what: "field", who: "me", type: "spirit", f: {fam: ["光導", "星魂"]}, per: 1}, {op: "hand", who: "op", n: 1, mult: true, to: "trash"}, {op: "hand", who: "me", n: 1, mult: true, to: "trash"}]}]],
@@ -4668,7 +4669,7 @@ const FIX9 = {
   "BS28-015": [[/カードが2枚以上、下にある相手の.*?の効果は発揮されない/, ST([{op: "flag", tgt: "rule", who: "op", k: "silenceF", f: {underMin: 2, spu: true}, dur: "static"}], "カードが2枚以上下にある相手のスピリット/アルティメットすべての効果は発揮されない")]],
   "BS29-066": [[/シンボルを持たない自分のブレイヴ1つにつき/, ST([{op: "flag", tgt: "self", k: "symPerBrave", v: ["赤"], dur: "static"}], "フィールドにあるシンボルを持たない自分のブレイヴ1つにつき、このネクサスに赤のシンボル1つを追加する")]],
   "BS29-070": [[/【スピリットソウル】を無いものとして扱い/, ST([{op: "flag", tgt: "rule", who: "both", k: "noSoulSym", v: 3, dur: "static"}], "コスト3以下のスピリットすべては【スピリットソウル】を無いものとして扱い、新たに得ることもない")]],
-  "BS28-007": [[/コアが置かれた時、このスピリットを回復させる/, {steps: [{op: "markCores"}].concat(DIST9(8, {op: "sel", who: "me", type: "spirit", n: 1, upto: true, chooser: "me", f: {notSelf: true}}, [{op: "num", from: "sel", max: 99}, {op: "movecore", from: "sel", n: "num"}], [{op: "if", c: {t: "self_cores_up"}, skip: 1}, {op: "act", what: "untap", tgt: "self"}]))}]],
+  "BS28-007": [[/コアが置かれた時、このスピリットを回復させる/, {steps: [{op: "coreGather", from: ["spirit"]}, {op: "ifdid"}, {op: "act", what: "untap", tgt: "self"}]}]],
   // @@FIX9-END
 };
 for (const [k, v] of Object.entries(FIX9)) FIX[k] = (FIX[k] || []).concat(v);
@@ -7426,7 +7427,7 @@ const FIX7C_W3 = {
   "BS33-077": [[/主君.*相手のライフのコア1個をリザーブ/, () => ({steps: [KSEL7("op", "spirit", 1, {}), KACT7("tap"), ...KIF7(KPAID7, KSEL7("me", "spirit", 1, {fam: ["主君", "家臣"]}), {op: "turnTrig", ev: {ev: "life_hit", subj: "sel"}, text: "アタックで相手のライフを減らした時、ライフのコア1個をリザーブに置く", steps: [{op: "life", n: 1, to: "reserve"}]})]})]],
   "BS33-080": [[/黄のシンボル2つにする/, () => ({steps: [{op: "battleRule", k: "unbSym", v: {n: 2, f: {fam: ["妖戒"]}}, text: "妖戒がブロックされなかったらシンボル2つ"}]})]],
   "BS33-X01": [[/このとき、このスピリットは疲労しない/, () => ({kind: "trigger", trig: ["attack"], steps: KIF7(KSOUL7, KSEL7("op", "spirit", 1, {spu: true}, {upto: true}), {op: "designate"}, {op: "ifdid"}, {op: "act", what: "untap", tgt: "self"})})],
-    [/【覚醒】/, () => ({kind: "static", steps: [{op: "flag", tgt: "all", who: "me", k: "grant", f: {fam: ["主君", "家臣"]}, kws: ["覚醒"], dur: "static", v: {id: 9310, granted: true, kind: "activated", act: ["フラッシュ"], trig: null, lv: null, period: null, kw: "覚醒", line: "【起動：フラッシュ】【覚醒】自分のスピリットのコアを、好きなだけこのスピリットに置く", text: "【覚醒】このスピリット以外の自分のスピリット1体のコアを、好きなだけこのスピリットに置く", steps: [KSEL7("me", "spirit", 1, {notSelf: true}, {upto: true}), {op: "num", from: "sel", max: 99}, {op: "movecore", n: "num", from: "sel", to: "self"}]}}]})]],
+    [/【覚醒】/, () => ({kind: "static", steps: [{op: "flag", tgt: "all", who: "me", k: "grant", f: {fam: ["主君", "家臣"]}, kws: ["覚醒"], dur: "static", v: {id: 9310, granted: true, kind: "activated", act: ["フラッシュ"], trig: null, lv: null, period: null, kw: "覚醒", line: "【起動：フラッシュ】【覚醒】自分のスピリットのコアを、好きなだけこのスピリットに置く", text: "【覚醒】自分のスピリットのコアを、好きなだけこのスピリットに置く", steps: [{op: "coreGather", from: ["spirit"]}]}}]})]],
   "BS33-X03": [[/BP以下のスピリットが疲労したら/, ab => ({steps: ab.steps.flatMap(t => t.op === "note" ? [{op: "ifdid"}, ...KIF7({t: "sel_bp_le_ev"}, {op: "life", n: 1, to: "reserve"})] : [t])})]],
   "BS34-021": [[/テンセイ/, () => ({kind: "event", trig: null, ev: {ev: "battle_end", subj: "mine", f: {color: "緑", spu: true}}, steps: KIF7({t: "count", who: "me", type: "spirit", f: {nameHas: "戦国六武将テンセイ", spu: true}, min: 1}, {op: "may", what: "コア3個をトラッシュに置いて、そのスピリットを回復させる"}, {op: "selev"}, ...KIF7({t: "sel_cores_ge", n: 3}, {op: "rmcore", tgt: "sel", n: 3, to: "trash", keepSoul: false}, {op: "ifdid"}, KACT7("untap")))})]],
   "BS34-029": [[/スピリット2体か、アルティメット2体でないと/, KT7(() => [{op: "flag", tgt: "self", k: "blockPair", v: 1, dur: "battle"}, {op: "flag", tgt: "self", k: "blockPairSame", v: 1, dur: "battle"}])]],
@@ -13823,9 +13824,9 @@ const FIX7C_13W1 = {
   "BS56-TX01": [
     [/自分のトラッシュに赤1色のカードがあれば、このスピリットを裏返せる/, W6S("trigger", W6IF({t: "trash_count", who: "me", f: {color: "赤", nColors: 1}, type: null, min: 1}, W6MAY("このスピリットを裏返す（転醒）"), {op: "tenkai", cntMax: 5}), {trig: ["attack"], ev: null})],
     [/このスピリットのコアは、取り除けない/, W6ST([W6F("self", "coreLock")])],
-    [/自分のスピリットのコアを、このスピリットに好きなだけ置ける。/, W6S("activated", [{op: "gatherW6", from: ["field"], to: "self"}, {op: "ifdid"}, W6ACT("untap", "self")], {act: ["フラッシュ"]})],
+    [/自分のスピリットのコアを、このスピリットに好きなだけ置ける。/, W6S("activated", [{op: "coreGather", from: ["spirit"]}, {op: "ifdid"}, W6ACT("untap", "self")], {act: ["フラッシュ"]})],
     [/相手によって破壊された時、裏返して召喚できる/, W6EV({ev: "destroyed_any", subj: "self", byOpAny: true}, [W6MAY("裏返してこのスピリットを召喚する"), {op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚", free: true}], {zone: "trash"})],
-    [/カウントエリア\/スピリットのコアを/, W6S("activated", [{op: "countToSelf13"}, {op: "gatherW6", from: ["field"], to: "self"}, W6ACT("untap", "self")], {act: ["フラッシュ"]})]],
+    [/カウントエリア\/スピリットのコアを/, W6S("activated", [{op: "coreGather", from: ["count", "spirit"]}, {op: "ifdid"}, W6ACT("untap", "self")], {act: ["フラッシュ"]})]],
   "BS56-TX02": [
     [/このスピリットが相手によってフィールドを離れるとき、このスピリットを裏返せる/, W6EV({ev: "life_lost", subj: "opp", atk: true}, W6IF({t: "count", who: "me", type: "spirit", f: {anyOf: [{nameHas: "竜騎士"}, {nameHas: "龍騎皇"}], costMin: 5}, min: 1}, W6MAY("このスピリットを裏返す（転醒）"), {op: "tenkai", cntMax: 5, cores: "reserve"}), {extra: [{kind: "static", trig: null, ev: undefined, steps: [W6F("self", "stayRule", {v: {from: ["destroy", "vanish", "bounce", "deck"], via: "any", byOpW4: true, state: "same", cost: {k: "tenkaiT2", cntMax: 5, cores: "reserve"}}})]}]})],
     [/自分のカウント1につき、相手は、相手のスピリットのコア1個をトラッシュに置かなければブロックできない/, W6EV({ev: "attack", subj: "mine", f: {anyOf: [{nameHas: "竜騎士"}, {nameHas: "龍騎皇"}]}}, [{op: "blockCoreTax13"}])],
@@ -18389,7 +18390,7 @@ const NSDONCE = (key, ...s) => [{op: "if", c: {t: "uses_lt", key, n: 1}, skip: s
 const NSDSELF = {op: "selSrc"};
 const NSDSUM = (how, o) => Object.assign({op: "summon", tgt: "sel", how: how || "召喚", free: true}, o || {});
 // このスピリット以外の自分のスピリットのコアを好きなだけ置く（【覚醒】）
-const NSDKAKU = [{op: "gatherW6", from: ["field"], to: "self", onlySpirit: true}, ...NSDIF({t: "gatheredW6", min: 1}, {op: "n15sdEv", ev: "n15sdKakusei"})];  // 自分のスピリット何体からでも
+const NSDKAKU = [{op: "coreGather", from: ["spirit"]}];  // 自分のスピリット何体からでも
 for (const no of ["SD66-001", "SD66-002", "SD66-RV001", "SD66-RV003"]) NSD(no, /自分のスピリットのコアを、このスピリットに好きなだけ置ける/, NSDR(NSDKAKU));
 // SD66
 NSD("SD66-001", /「ダブルドロー」1枚のメイン効果を/, NSDR([{op: "hsel", f: {nameHas: "ダブルドロー"}, type: "magic", n: 1, upto: true}, {op: "useMagicN15B65"}], {once: "name"}));
@@ -18404,7 +18405,7 @@ NSD("SD66-009", /「テッペンバディ アイボウ」1枚を召喚できる/
 NSD("SD66-009", /「ジーク」1体をBP\+10000/, NSDR([NSDSEL("me", "spirit", 1, {nameHas: "ジーク"}), {op: "bp", tgt: "sel", d: 10000, dur: "turn"}]));
 NSD("SD66-CP01", /対象と合体した時/, NSDE({ev: "fused", subj: "self"}, [{op: "gatherW6", from: ["trash"], to: "self"}], {once: "gameName"}));
 NSD("SD66-CX01", /魂状態のこのカードには《契約煌臨》できる/, () => N14W1SOULK());
-NSD("SD66-CX01", /「緋炎」を持つ自分のスピリット\/ネクサス1つに好きなだけ置ける/, NSDS("activated", [NSDSEL("me", "both", 1, {fam: ["緋炎"]}), {op: "gatherW6", from: ["field", "reserve"], to: "sel", keep: true}, ...NSDIF({t: "did"}, ...NSDONCE("nsd-cx01", NSDCNT(1), ...NSDIF({t: "and", a: {t: "turn_of", who: "me"}, b: {t: "n15sdStep", step: "attack"}}, NSDCNT(1)))), {op: "n15sdEv", ev: "n15sdKakusei"}], {kw: "覚醒", act: ["フラッシュ"], kou: true, soulSt: true}));
+NSD("SD66-CX01", /「緋炎」を持つ自分のスピリット\/ネクサス1つに好きなだけ置ける/, NSDS("activated", [NSDSEL("me", "both", 1, {fam: ["緋炎"]}), {op: "coreGather", from: ["field", "reserve"], to: "sel", noEv: true}, ...NSDIF({t: "did"}, ...NSDONCE("nsd-cx01", NSDCNT(1), ...NSDIF({t: "and", a: {t: "turn_of", who: "me"}, b: {t: "n15sdStep", step: "attack"}}, NSDCNT(1)))), {op: "n15sdEv", ev: "n15sdKakusei"}], {kw: "覚醒", act: ["フラッシュ"], kou: true, soulSt: true}));
 NSD("SD66-CX01", /「覚醒」を含む効果で自分のスピリットがLv2\/Lv3になった時/, NSDE({ev: "lvUpN15B66", subj: "mine"}, [{op: "may", what: "1枚ドローする"}, {op: "draw", n: 1}], {once: true, period: "お互いのアタックステップ", kou: true}));
 NSD("SD66-RV001", /効果でこのスピリットにコアが置かれた時/, NSDE({ev: "core_placed", subj: "self", byMe: true, effect: true}, [{op: "tsel", f: {textRe: "【[^】]*覚醒"}, type: null, n: 1, upto: true}, NSDA("bounce")], {once: "name", period: "お互いのアタックステップ"}));
 NSD("SD66-RV003", /ソウルコアが置かれた時、このスピリットは回復できる/, NSDE({ev: "core_placed", subj: "self"}, [...NSDIF({t: "self_soul"}, ...NSDMAY("このスピリットを回復させる", NSDFX("untap")))], {once: "name", period: "お互いのアタックステップ"}));
@@ -18906,7 +18907,7 @@ const N42 = (n, re, v) => NCB(R42(n), re, v);
 const FUNSAI = {kw: "粉砕"};
 N42("005", /紫のスピリットがいれば、1枚ドロー/, STCB([{op: "bpall", f: {anyOf: [{color: "赤"}, {color: "紫"}]}, orSelf: true, d: 2000}], {period: "自分のアタックステップ", extra: [{kind: "event", trig: null, lv: [1, 2, 3], period: "自分のアタックステップ", ev: {ev: "destroyed_any", subj: "mine"}, steps: IFCB({t: "count", who: "me", type: "spirit", f: {color: "紫"}, min: 1}, MAYCB("1枚ドローする", {op: "draw", n: 1}))}]}));
 N42("007", /コア1個をリザーブに置ける/, RCB(IFCB({t: "count", who: "me", type: "spirit", f: {color: "紫"}, min: 1}, MAYCB("相手のスピリットのコア1個をリザーブに置く", SELCB("op", "spirit", 1), {op: "rmcore", tgt: "sel", n: 1, to: "reserve"}))));
-N42("008", /好きなだけ置ける/, ACCB(["フラッシュ"], [SELCB("me", "spirit", 1, {notSelf: true}, {upto: true}), {op: "num", from: "sel", max: 99}, {op: "movecore", n: "num", from: "sel", to: "self"}]));
+N42("008", /好きなだけ置ける/, ACCB(["フラッシュ"], [{op: "coreGather", from: ["spirit"]}]));
 N42("009", /同じBPのスピリット1体を破壊/, TCB(MAYCB("このスピリットと同じBPのスピリット1体を破壊する", SELCB("any", "spirit", 1, {bpEqSelfN15cb: true}), ACTCB("destroy"))));
 N42("009", /このスピリットをBP\+1000できる/, TCB(MAYCB("このバトル中、BP+1000する", {op: "bp", tgt: "self", d: 1000, dur: "battle"})));
 N42("011", /コア2個までを自分のスピリットに置く/, TCB([SELCB("me", "spirit", 1), {op: "addcore", from: "trash", n: 1, to: "sel"}, SELCB("me", "spirit", 1, {}, {upto: true}), {op: "addcore", from: "trash", n: 1, to: "sel"}]));
@@ -21944,7 +21945,7 @@ N75("005", /相手のネクサス1つを破壊できる/, N75ATK(N75V, [N15UP("o
 N75("006", /自分のデッキの上から3枚をオープンできる/, N15T([...N15IF(N75SIEG, N15MAY("デッキの上から3枚をオープンする", {skip: 4}), {op: "open", n: 3}, {op: "pick", f: N75V3, type: null, n: 1, upto: true, to: "hand"}, ...N15IF({t: "did"}, N15CNT(1)), {op: "rest", to: "trash"})], {once: "name"}));
 N75("007", /デッキからオープンされたこのカードは/, N15ST([N15F("self", "onOpened", {act: "set13", c: {t: "n17w4Mirage", has: false}})], {zone: "deck", lv: null}));
 N75("007", /自分のライフが減った時/, N15E({ev: "life_lost", subj: "me"}, [...N15IF(N75SIEG, N15CNT(1), ...N15IF({t: "not", c: {t: "life_ge", n: 4}}, N68UP(1, {bpMax: 15000}), {op: "jump", n: 1}), ...N15IF({t: "life_ge", n: 4}, N68UP(1, {bpMax: 5000})), N68A("destroy"), {op: "ifdid"}, {op: "draw", n: 1})]));
-N75("008", /【覚醒】/, N15A([{op: "sel", who: "me", type: "spirit", n: 1, upto: true, chooser: "me", f: {notSelf: true}}, {op: "num", from: "sel", max: 99}, {op: "movecore", from: "sel", n: "num", tgt: "self"}], {act: ["フラッシュ"]}));
+N75("008", /【覚醒】/, N15A([{op: "coreGather", from: ["spirit"]}], {act: ["フラッシュ"]}));
 N75("008", /このスピリットにコアが置かれた時/, N15E({ev: "core_placed", subj: "self", byMe: true, effect: true}, [N15MAY("1枚ドローする", {skip: 1}), {op: "draw", n: 1}], {once: "name"}));
 N75("008", /相手のライフを減らした時/, N15E({ev: "life_hit", subj: "mine", f: {nameHas: "ヴルム"}}, [{op: "tsel", f: {nameHas: "紅蓮"}, type: null, n: 1, upto: true}, N68A("bounce")]));
 N75("009", /その後、自分のソウルコアを創界神ネクサス/, N15T([N68UP(1, {bpMax: 7000}), N68A("destroy"), N75SOUL(N75OM, true), {op: "ifdid"}, N15CNT(1)]));
@@ -22125,7 +22126,7 @@ N75("085", /このカードをセットできる/, N15M([N68UP(1, {costIn: [3]})
 N75("086", /その対象から減らされない/, N15M([{op: "n17w4SetMult", base: 1, per: 4}, {op: "sel", who: "op", type: "both", n: 1, mult: true, upto: true, chooser: "me", f: {spu: true, orNexus: true}}, {op: "lifeguard", tgt: "sel", max: 0, dur: "turn"}]));
 // X・AX
 N75("AX01", /1コスト支払って召喚できる/, N15E({ev: "life_lost", subj: "anyone"}, [...N15IF({t: "and", a: {t: "n16EitherLifeLe", n: 3}, b: {t: "inclN14W1", f: {costMin: 6, costMax: 6, contract: true}, zones: ["field", "kou", "soul"]}}, ...N71MAYSELF("このカードを召喚する（1コスト）", 1))], {zone: "hand", once: "name", lv: null}));
-N75("AX01", /このスピリットに好きなだけ置き/, N15A([{op: "addcore", from: "void", n: 1, to: "self"}, {op: "sel", who: "me", type: "spirit", n: 1, upto: true, chooser: "me", f: {notSelf: true}}, {op: "num", from: "sel", max: 99}, {op: "movecore", from: "sel", n: "num", tgt: "self"}, N68UP(1), N68A("deck_bottom")], {act: ["フラッシュ"], once: "name"}));
+N75("AX01", /このスピリットに好きなだけ置き/, N15A([{op: "addcore", from: "void", n: 1, to: "self"}, {op: "coreGather", from: ["spirit"]}, N68UP(1), N68A("deck_bottom")], {act: ["フラッシュ"], once: "name"}));
 N75("AX02", /超雷煌臨/, () => ({kind: "kourin", manual: undefined, noImpl: false, period: "お互いのアタックステップ", kf: {fam: ["雷武"]}, tk: ["spirit"], cost: "soulRai", cnt: 8, kname: "超雷煌臨", steps: []}));
 N75("AX02", /相手のライフのコア1個をリザーブに置ける/, N15T([...N15ONCE("n75-ax02", "このスピリットを回復させる", [{op: "act", what: "untap", tgt: "self"}]), ...N15IF({t: "and", a: {t: "n17w4KouCost", min: 6}, b: {t: "step_attack16"}}, N15MAY("「アタック/ブロックできない」相手の数だけ、相手のライフを減らす", {skip: 1}), {op: "n17w4LifeByStun"})]));
 N75("AX02", /5体はアタック\/ブロックできない/, N15T([N68UP(5), ...N75LOCK]));
@@ -23928,7 +23929,7 @@ PW2("P23-05", /このカードをセットできる/, AB2P("magic", [{op: "draw"
 PW2("P23-06", /手元から召喚していた時、相手のスピリットのコア2個/, T2P("summon", IF2({t: "from_temoto"}, SL2("op", "spirit", 1, {}), {op: "rmcore", tgt: "sel", n: 2, to: "reserve", keepSoul: false}, ...IF2({t: "selGoneT1"}, {op: "draw", n: 1})), {lv: [1]}));
 // P23-07 極龍帝ジーク・ソル・フリードXV
 PW2("P23-07", /「ジーク」1枚を、召喚条件を無視して/, T2P("summon", [MAY2("手札の「ジーク」を、召喚条件を無視してコストを支払わず召喚する（【転召】させない）", {skip: 3}), {op: "hsel", f: {nameHas: "ジーク"}, type: "spirit", n: 1, upto: true}, {op: "summon", tgt: "sel", how: "召喚", free: true, noCond: true, skipKw: "転召"}, {op: "jump", n: 3}, ...IF2({t: "and", a: CNTGE2(6), b: {t: "uses_lt", key: "P23-07煌臨", n: 1}}, {op: "kouContractN14W1", f: {nameHas: "ジーク"}}, {op: "useMark", key: "P23-07煌臨"})], {lv: [1, 2, 3]}));
-PW2("P23-07", /自分のフィールドのコアを、このスピリットに好きなだけ置ける/, A2P([{op: "gatherW6", from: ["field"], to: "self"}, {op: "ifdid"}, ...IF2({t: "uses_lt", key: "P23-07ネクサス", n: 1}, SL2("op", "nexus", 1, {}), AC2("destroy"), {op: "useMark", key: "P23-07ネクサス"})], {lv: [1, 2, 3], act: ["フラッシュ"]}));
+PW2("P23-07", /自分のフィールドのコアを、このスピリットに好きなだけ置ける/, A2P([{op: "coreGather", from: ["field"]}, {op: "ifdid"}, ...IF2({t: "uses_lt", key: "P23-07ネクサス", n: 1}, SL2("op", "nexus", 1, {}), AC2("destroy"), {op: "useMark", key: "P23-07ネクサス"})], {lv: [1, 2, 3], act: ["フラッシュ"]}));
 // P23-11 神海少年ク・アーロ
 PW2("P23-11", /相手へのデッキ除外効果」の枚数を\+1枚する/, S2P([FL2("rule", "millPlusW1", {who: "me", v: 1, srcF: {}})], {lv: [1, 2]}));
 PW2("P23-11", /自分のカウント2につき、この「コスト破壊効果」の上限/, T2P("attack", [{op: "count", what: "myCount", per: 2}, SL2("op", "spirit", 1, {spu: true, costMax: 3}, {costMaxPerT1: 1}), AC2("destroy"), {op: "ifdid"}, {op: "addcore", from: "void", n: 1, to: "self"}], {lv: [1, 2], ocOn: true}));
@@ -23959,7 +23960,7 @@ PW2("P24-05", /^このターン中、相手の|^系統：「原初」を持つ|^
 // P24-06 幻羅星龍ガイ・アスラXV
 PW2("P24-06", /《顕現：契約創界神ネクサス＆C8以上》/, AB2P("kengen", [], {period: "自分のターン", nx: "契約創界神ネクサス", nxF: {contractN16: true}, cnt: 8}));
 PW2("P24-06", /このスピリットのコアは移動できず/, S2P([FL2("self", "coreLock"), FL2("self", "noSwap13")], {lv: [1, 2, 3, 4]}));
-PW2("P24-06", /自分のスピリット\/契約創界神ネクサスのコアを、このスピリットに好きなだけ置ける/, A2P([{op: "gatherPrW2"}, {op: "ifdid"}, {op: "act", what: "untap", tgt: "self"}], {lv: [1, 2, 3, 4], act: ["フラッシュ"], period: "お互いのアタックステップ"}));
+PW2("P24-06", /自分のスピリット\/契約創界神ネクサスのコアを、このスピリットに好きなだけ置ける/, A2P([{op: "coreGather", from: ["spirit", "contractGod"]}, {op: "ifdid"}, {op: "act", what: "untap", tgt: "self"}], {lv: [1, 2, 3, 4], act: ["フラッシュ"], period: "お互いのアタックステップ"}));
 PW2("P24-06", /相手は効果でアタックステップを終了できない/, T2P("attack", [{op: "turnRule", r: {k: "noEndAttack", who: "op"}, text: "相手は効果でアタックステップを終了できない"}], {lv: [4]}));
 // P24-07 霜の妖精シルティス
 PW2("P24-07", /「契約神ブリギット」があれば、ボイドからコア1個/, A2P([MAY2("このスピリットを疲労させる"), {op: "act", what: "tap", tgt: "self", cost: true}, {op: "ifdid"}, ...IF2({t: "count", who: "me", type: "nexus", f: {nameHas: "契約神ブリギット", god: true}, min: 1}, {op: "addcore", from: "void", n: 1, to: "self"})], {lv: [2], act: ["フラッシュ"]}));

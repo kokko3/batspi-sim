@@ -395,6 +395,11 @@ async function next(st, p, mode, sample, mem, tier) {
   if (k === "main") return easyMain(st, p, plan);
   if (k === "attack") return easyAttack(st, p, plan);
   if (k === "block") return easyBlock(st, p, plan);
+  if (k === "choose" && pr.pull) {  // 【覚醒】など：Lv1 を保てる分だけ、ソウルコア以外を集める
+    const cores = {}; for (const x of pr.pull.srcs) { const fc = st.players[p].field.find(c => c.uid === x.loc), f = fc && E.face(fc.no, fc.side || "A"), lv = f && f.kind !== "nexus" && f.levels && f.levels.length ? Math.min(...f.levels.map(l => l[1])) : 0;
+      const n = Math.min(x.max, fc ? Math.max(0, fc.cores - Math.max(0, lv - (pr.pull.soulAt === x.loc ? 1 : 0))) : x.max); if (n > 0) cores[x.loc] = n; }
+    return {type: "choose", cards: [], place: {cores, soul: null}};
+  }
   if (k === "choose") return {type: "choose", cards: chooseCards(st, p, pr)};
   if (k === "flash") { try { const a = flashMagic(st, p, mem) || flashKourin(st, p, mem); if (a) return a; } catch (e) { /* 飛ばす */ } return {type: "pass"}; }
   return {type: "done"};
