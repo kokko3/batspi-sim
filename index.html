@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.208</title>
+<title>バトスピシミュ v5.209</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -1602,7 +1602,7 @@ function resignBtn() {
     $("#bugBtn").onclick = () => bugForm();
     $("#fastChk").checked = fastMode();
     $("#fastChk").onchange = e => { try { localStorage.setItem("bsFast", e.target.checked ? "1" : "0"); } catch (x) {} };
-    $("#oraChk").onchange = e => { ORA.mem = e.target.checked; try { localStorage.setItem("bsAutoOra", e.target.checked ? "1" : "0"); } catch (x) {} autoOraTick(); };
+    $("#oraChk").onchange = e => { ORA.mem = e.target.checked; try { localStorage.setItem("bsAutoOra", e.target.checked ? "1" : "0"); } catch (x) {} ORA.ng = null; renderPrompt(); autoOraTick(); };
     $("#hypeChk").checked = hype();
     $("#hypeChk").onchange = e => { try { localStorage.setItem("bsHype", e.target.checked ? "1" : "0"); } catch (x) {} if (e.target.checked) { const r = e.target.getBoundingClientRect(); sparks({x: r.x + r.width / 2, y: r.y + r.height / 2}, "#ffd84a", 18, 0, 70); } };
   }
@@ -1612,8 +1612,11 @@ function resignBtn() {
 // ---- オート神託モード（2026-12-31 ユーザー指示）：自分のターンに自分の《神託》《真・神託》《解封》が発生したら、順番の問いも「使う？」も自動で答えて最優先で処理する。
 // 判定は engine.js の autoOracle。相手のターンはチェックを灰色にして効かなくする（チェックの状態は残る）
 const autoOra = () => { try { return localStorage.getItem("bsAutoOra") === "1"; } catch (e) { return ORA.mem; } };
-const ORA = {mem: false, timer: null, link: null, linkAt: 0};
+const ORA = {ng: null, mem: false, timer: null, link: null, linkAt: 0};
 const oraMine = () => !!V && V.active === ME && !V.winner;
+// いまの問いに自動で答えるところか：この間、問いのボタンは出さない（renderPrompt）。自動の答えが通らなかった問い（ORA.ng）は、ふつうに出して自分で選んでもらう
+const oraKey = () => G.st ? `${G.st.log.length}:${JSON.stringify(G.st.prompt)}` : "";
+const oraWait = () => autoOra() && oraMine() && !!G.st && !!Engine.autoOracle(G.st, ME) && ORA.ng !== oraKey();
 function autoOraSync() {
   const c = $("#oraChk"), l = $("#oraLbl"); if (!c) return;
   c.checked = autoOra(); c.disabled = !oraMine(); l.classList.toggle("off", c.disabled);
@@ -1621,12 +1624,12 @@ function autoOraSync() {
   autoOraTick();
 }
 function autoOraTick(wait = 0) {
-  if (ORA.timer || STAGING || !autoOra() || !oraMine() || !G.st || !Engine.autoOracle(G.st, ME)) return;
+  if (ORA.timer || STAGING || !oraWait()) return;
   ORA.timer = setTimeout(() => {
-    ORA.timer = null; if (STAGING || !autoOra() || !oraMine()) return;
+    ORA.timer = null; if (STAGING || !oraWait()) return;
     // 2人対戦：つなぎ直した直後や、届いた手を当てている途中は待つ（自分の手が重なって盤面がずれないように）
     if (netOn() && (netBusy || performance.now() - ORA.linkAt < 1500)) return autoOraTick(200);
-    const a = Engine.autoOracle(G.st, ME); if (a) act(a);
+    const k = oraKey(); act(Engine.autoOracle(G.st, ME)).then(ok => { if (!ok && oraKey() === k) { ORA.ng = k; renderPrompt(); } });
   }, wait);
 }
 
@@ -4936,9 +4939,12 @@ async function clearImages() {
 
 // ---- 効果の対象を選ぶ（prompt.kind === "choose"）
 let chosen = [];
+let chooseShown = "";  // ボタンを出したときの問い。もう別の問いに進んでいたら、残っていたボタンは何もしない（2027-01-02 報告：押すと画面のエラーになっていた）
+function chooseAt(i) { const pr = G.st.prompt; if (pr && pr.kind === "choose" && JSON.stringify(pr) === chooseShown && i < pr.cands.length) act({type: "choose", cards: [pr.cands[i]]}); }
 function chooseHtml(pr) {
+  chooseShown = JSON.stringify(G.st && G.st.prompt);
   if (pr.what === "yesno") { const [y, n] = pr.ask ? ["はい", "いいえ"] : ["使う", "使わない"]; return `<button class="main" onclick="act({type:'choose', cards:['yes']})">${y}</button><button onclick="act({type:'choose', cards:[]})">${n}</button>`; }
-  if (pr.what === "order" || pr.what === "num" || pr.what === "pick1") return `<div class="mini" style="width:100%">${{order: "押した効果から先に処理する", num: "置く数を選ぶ", pick1: "どちらかを選ぶ"}[pr.what]}</div>` + pr.cands.map((u, i) => `<button onclick="act({type:'choose', cards:[G.st.prompt.cands[${i}]]})">${esc(u)}</button>`).join("");
+  if (pr.what === "order" || pr.what === "num" || pr.what === "pick1") return `<div class="mini" style="width:100%">${{order: "押した効果から先に処理する", num: "置く数を選ぶ", pick1: "どちらかを選ぶ"}[pr.what]}</div>` + pr.cands.map((u, i) => `<button onclick="chooseAt(${i})">${esc(u)}</button>`).join("");
   if (pr.what === "cores") return `<div class="mini" style="width:100%">下の帯が出ている間に、光っているカード・リザーブをタップするとコアを1個ずつ取れる。何体からでもまとめて選べる</div>`;
   chosen = chosen.filter(u => pr.cands.includes(u));
   const info = u => {
@@ -5300,6 +5306,7 @@ function renderPrompt() {
   if (V.winner) h = `<div class="what">決着：${esc(V.players[V.winner].name)} の勝ち</div><div class="btns"><button onclick="newGame()">新しく始める</button></div>`;
   else if (!pr) h = `<div class="mini">待っている…</div>`;
   else if (pr.player !== ME) h = `<div class="mini">相手（${esc(V.players[pr.player].name)}）の番：${PROMPT_JA[pr.kind] || pr.kind}${pr.reason ? "「" + esc(pr.reason) + "」" : ""}</div>`;
+  else if (typeof oraWait === "function" && oraWait()) h = `<div class="what">オート神託で処理中…</div>`;  // すぐ自動で答える問いは出さない（出すと一瞬で消える。2027-01-02 報告 bkcmn）
   else {
     h = `<div class="what">あなたの番：${PROMPT_JA[pr.kind]}${pr.reason ? "<br>「" + esc(pr.reason) + "」" : ""}</div><div class="btns">`;
     if (pr.kind === "order") h += `<button class="main" onclick="act({type:'order',choice:'first'})">先攻</button><button onclick="act({type:'order',choice:'second'})">後攻</button>`;

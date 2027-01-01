@@ -2937,6 +2937,8 @@ function markGroup(st) {
   let id = 0; for (const w of st.windows) if (!w.grp) w.grp = id || (id = st.grpSeq = (st.grpSeq || 0) + 1);
 }
 const sameGrp = (st, i) => i < st.windows.length && fresh(st.windows[i]) && st.windows[i].grp === st.windows[0].grp;
+// 条件を満たして発動するバースト（印 burstEndF0102）は、ほかの効果をすべて解決したあとに解決するので、順番選びに入れない（エターナルのマニュアル「バーストの発動」・Q7734・Q19472）。「ただちに発動できる」ものは今までどおり選べる
+const ordGrpF0102 = (st, i) => sameGrp(st, i) && !st.windows[i].burstEndF0102;
 // 手順の先頭が「このステップなら」の条件で、外れたら全部飛ばす形か（step_start の出来事用）
 function stepOffF0101(st, p, c, ab) {
   const s0 = (ab.steps || [])[0]; if (!s0 || s0.op !== "if" || !s0.c || (s0.skip || 0) < ab.steps.length - 1) return false;
@@ -2958,6 +2960,11 @@ function orderNameF0101(st, w, who) {
 function askOrder(st) {
   markGroup(st);
   let k = 0; while (sameGrp(st, k)) k++;
+  const g = st.windows.slice(0, k);
+  if (k > 1 && g.some(w => w.burstEndF0102)) {  // バーストは組の最後へ。バーストどうしは、ブロック側（ターンプレイヤーでない方）から
+    const v = w => !w.burstEndF0102 ? 0 : w.player === st.active ? 2 : 1; st.windows.splice(0, k, ...g.sort((a, b) => v(a) - v(b)));
+  }
+  k = 0; while (ordGrpF0102(st, k)) k++;
   if (k < 2) return false;
   const grp = st.windows.slice(0, k), t = st.active, late = new Set(grp.filter(w => godAtkLateF0101(st, w)));
   grp.sort((a, b) => (late.has(a) ? 1 : 0) - (late.has(b) ? 1 : 0) || (a.player === t ? 0 : 1) - (b.player === t ? 0 : 1));
@@ -2983,7 +2990,7 @@ const isOracleWin = w => !!(w && w.auto) && (w.auto.inline ? /^《神託》/.tes
 function autoOracle(st, p) {
   const pr = st.prompt; if (!pr || st.winner || pr.player !== p || st.active !== p || pr.kind !== "choose") return null;
   if (pr.what === "order") {  // 同時に発揮する効果の順番：神託・解封を先に
-    const L = []; for (let j = 0; sameGrp(st, j); j++) L.push(st.windows[j]);
+    const L = []; for (let j = 0; ordGrpF0102(st, j); j++) L.push(st.windows[j]);
     const i = L.findIndex(w => w.player === p && isOracleWin(w)); return i < 0 || !pr.cands[i] ? null : {type: "choose", cards: [pr.cands[i]]};
   }
   const w = (st.windows || [])[0]; if (pr.what !== "yesno" || !isOracleWin(w) || w.player !== p) return null;
@@ -3183,7 +3190,7 @@ function ruleProcess(st) {
   lvUpEvN15B66(st);
   for (const [p, pl] of Object.entries(st.players)) {
     for (const fc of pl.field.slice()) {
-      if (fc.vanishWait) continue;  // 【転召】で指定された：召喚したスピリットの『召喚時』の処理が終わるまで消滅待機（終わったら nextWindow が外して消滅させる）
+      if (fc.vanishWait || fc.payHoldF0102) continue;  // payHoldF0102：効果の召喚・使用のコストを払っている途中（payHold〜）／【転召】で指定された：召喚したスピリットの『召喚時』の処理が終わるまで消滅待機（終わったら nextWindow が外して消滅させる）
       const plusK = lvCostPlus(st, p, fc), okK = totalCores(st, p, fc) >= (face(fc.no, fc.side).kind === "nexus" ? lv1Cost(fc) : (lvCostZeroW10(st, p, fc) ? 0 : Math.max(lv1Cost(fc) > 0 ? 1 : 0, lv1Cost(fc) - lvCostMinusW7(st, p, fc)))) + plusK;
       if (okK) fc.okCores = totalCores(st, p, fc);  // 9期：生き残ったときのコア数（下の lvUpOp 用）
       if (!okK) {
@@ -3223,6 +3230,25 @@ function ruleProcess(st) {
   }
 }
 const cnameFc = fc => face(fc.no, fc.side).name;
+// 効果の召喚・使用で、場のカードのコアを払いに使うとき：払い終えるまでは消滅させず、コストも最初に決めた値のままにする（コストが決まったあとの支払いで消滅しても、コストは変わらない：エターナルのマニュアル「コストの支払いについて」1）。
+// やめたら、払い始める前に戻す（同 2）。2027-01-02 報告 gfb3q・gba3v。控えは ctx.payBackF0102、決めたコストは ctx.payLockF0102
+function payHoldF0102(st, p, ctx) {
+  const pl = st.players[p]; if (ctx.payBackF0102) return;
+  ctx.payBackF0102 = {reserve: pl.cores.reserve, soul: pl.soul, f: Object.fromEntries(pl.field.map(fc => [fc.uid, fc.cores || 0]))};
+  for (const fc of pl.field) fc.payHoldF0102 = true;
+}
+function payEndF0102(st, p, ctx, stop) {  // 払い終えた（stop なら途中でやめた）
+  const pl = st.players[p], b = ctx.payBackF0102; if (!b) return; delete ctx.payBackF0102; for (const fc of pl.field) delete fc.payHoldF0102;
+  const lk = ctx.payLockF0102 || {}, L = Object.values(lk), have = reserveAvail(pl);
+  const can = r => { let n = 0; for (const x of L) if (r >= x.cost + x.lv1) { r -= x.cost + x.lv1; n++; } return n; };  // r 個のコアで召喚できる枚数
+  // やめた・場のコアを全部使っても足りない：元に戻す。何枚かまとめて召喚するとき、ここまでに取ったコアで召喚できる枚数が増えるなら、その分は払う
+  const back = L.length ? (stop || can(have) < L.length) && can(have) <= can(b.reserve + (b.soul === "reserve" ? 1 : 0)) : stop || (ctx.bfCostF0102 ?? ctx.useCostF0101 ?? 0) > have;
+  if (back) {
+    pl.cores.reserve = b.reserve; pl.soul = b.soul; for (const fc of pl.field) if (b.f[fc.uid] != null) fc.cores = b.f[fc.uid];
+    if (L.length === 1) ctx.payQuitF0102 = Object.keys(lk)[0]; delete ctx.payLockF0102; log(st, p, `支払いを${stop ? "やめた" : "終えられない"}ので、コアを元の場所に戻した`);
+  }
+  ruleProcess(st);
+}
 function coreToReserve(st, u) {  // 場のカードのコア1個をリザーブへ（ふつうのコアが先。無ければそのカードのソウルコア）
   const [q, , fc] = cardAt(st, u), pl = st.players[q];
   if (fc.cores > 0) { fc.cores--; pl.cores.reserve++; }
@@ -6902,7 +6928,7 @@ function fireBurst(st, ev, info) {
         if (!ok) continue;
         const w = queueAbility(st, q, c, ab, "バースト", info.card && info.card.uid); found = true;
         if (alias && w && w.auto) for (const r of ruleFlags(st, q, "burstAlias")) if (r.lifeAs && r.to === ev && face(c.no, c.side || "A").name === r.lifeAs.name) w.auto.ctx.lifeAs = r.lifeAs.v;  // burstAlias の lifeAs（8期 BS38-CP06）
-        if (w && w.auto) { w.auto.burst = c.uid; w.burstLast = true; c.queued = true; if (trashW5.includes(c)) { w.auto.trashBurstW5 = true; (st.used = st.used || {})[`${q}:${face(c.no, c.side || "A").name}#trashburstW5`] = st.turn; } else if (c !== c0) { w.auto.handBurst = true; if (w.auto.ctx) w.auto.ctx.handBurst = true; (st.uHandUsed = st.uHandUsed || {})[q] = st.turn; } if (info.n != null && w.auto.ctx) w.auto.ctx.evN = info.n; (st.burstEv = st.burstEv || {})[q] = {ev, card: info.card ? {uid: info.card.uid, no: info.card.no, side: info.card.side || "A", bp: info.bp != null ? info.bp : null} : null}; }
+        if (w && w.auto) { w.auto.burst = c.uid; w.burstLast = true; if (!/セットしているこのカードは|ただちに発動(?:できる|する)/.test(ab.text || "")) w.burstEndF0102 = true; c.queued = true; if (trashW5.includes(c)) { w.auto.trashBurstW5 = true; (st.used = st.used || {})[`${q}:${face(c.no, c.side || "A").name}#trashburstW5`] = st.turn; } else if (c !== c0) { w.auto.handBurst = true; if (w.auto.ctx) w.auto.ctx.handBurst = true; (st.uHandUsed = st.uHandUsed || {})[q] = st.turn; } if (info.n != null && w.auto.ctx) w.auto.ctx.evN = info.n; (st.burstEv = st.burstEv || {})[q] = {ev, card: info.card ? {uid: info.card.uid, no: info.card.no, side: info.card.side || "A", bp: info.bp != null ? info.bp : null} : null}; }
         break;
       }
       if (found) break;
@@ -8679,7 +8705,7 @@ function runAuto0(st, w) {
     }
     if (s.op === "may" && s.payCost === "self" && !canPayBurst(st, p, A)) { log(st, p, `${face(A.no, A.side).name}：コストを支払えないので、フラッシュ効果は発揮しない`); A.pc = 1e9; continue; }  // 【バースト】の「その後コストを支払うことで」
     if (s.op === "burstFlash" && !ctx.sumStop) {  // 足りなければ場のカードのコアからも払える（効果の召喚と同じ聞き方）
-      const pl = st.players[p], need = payCost(st, p, A.no, A.side)[0], cands = coreHolders(pl);
+      const pl = st.players[p], need = ctx.payBackF0102 ? ctx.bfCostF0102 : (ctx.bfCostF0102 = payCost(st, p, A.no, A.side)[0]), cands = coreHolders(pl);
       if (need > reserveAvail(pl) && cands.length) {
         prompt(st, p, "choose", {reason: `${face(A.no, A.side).name}：フラッシュ効果のコストが、リザーブにあと${need - reserveAvail(pl)}個足りない。コアを1個取るカードを選ぶ（スピリットはコアが無くなると消滅する。ソウルコアも取れる。選ばなければ発揮しない）`, cands, n: 1, upto: true, goal: "help", what: "field"});
         return "wait";
@@ -8944,12 +8970,14 @@ function runAuto0(st, w) {
     }
     if (s.op === "summon" && !s.fuse && !ctx.sumStop && ctx.sel && ctx.sel.length) {  // 「コストを支払わずに」でも Lv1 分のコアは要る：リザーブに無ければ場のカードのコアからも置ける（2026-12-12 ユーザー報告「マネキキャットでジュエルグΣが召喚されずトラッシュへ」）  // 効果での召喚のコスト：リザーブが足りなければ場のカードのコアからも払える（2026-12-07 ユーザー指示「操霊が不発。リザーブ以外でも払える」）
       const pl = st.players[p], souryou = !A.inline && (abilityOf(A.no, A.side, A.ab) || {}).kw === "操霊";
-      const info = [];  // 召喚するカード：{u, fa, lv1, cost}
+      const info = [], lkF0102 = ctx.payBackF0102 ? ctx.payLockF0102 || {} : (ctx.payLockF0102 = {});  // 召喚するカード：{u, fa, lv1, cost}。払い始めたあとは、払い始める前に決めたコストを使う
       for (const u of ctx.sel) {
         let at; try { at = cardAt(st, u); } catch (e) { continue; }
         if (at[1] === "field" || (ctx.fuseHost || {})[u]) continue;
         const fa = face(at[2].no), lv1 = fa.kind === "nexus" || !fa.levels.length ? 0 : Math.max(1, Math.min(...fa.levels.map(x => x[1])));
-        info.push({u, fa, lv1, cost: s.free ? 0 : s.fixCost != null ? s.fixCost : s.setCostF17 != null ? Math.max(0, s.setCostF17 - (payCost(st, p, at[2].no)[1] || 0)) : Math.max(0, payCost(st, p, at[2].no, "A", [], {via: souryou ? "souryou" : null})[0] - (s.lessW3 || 0))});  // fixCost：「1コストずつ支払って」は1（2026-12-24 ユーザー「ベリオットの召喚で何故か払わないコスト分のコアを要求される」）
+        if (lkF0102[u]) { info.push({u, fa, lv1, cost: lkF0102[u].cost}); continue; }
+        info.push({u, fa, lv1, cost: s.free ? 0 : s.fixCost != null ? s.fixCost : s.setCostF17 != null ? Math.max(0, s.setCostF17 - (payCost(st, p, at[2].no)[1] || 0)) : Math.max(0, payCost(st, p, at[2].no, "A", [], {via: souryou ? "souryou" : null})[0] - (s.lessW3 || 0))});
+        lkF0102[u] = {cost: info[info.length - 1].cost, lv1, pc: s.free || s.fixCost != null ? null : Object.assign({}, payCost(st, p, at[2].no, "A", [], {via: souryou ? "souryou" : null, fullRed: !!s.fullRed}))};  // fixCost：「1コストずつ支払って」は1（2026-12-24 ユーザー「ベリオットの召喚で何故か払わないコスト分のコアを要求される」）
       }
       // 置くコアの数：Lv1 より多く置ける（リザーブか場のカードのコアが余るなら選ぶ。2026-12-14 ユーザー「カタストロフから召喚するとき置く個数を増やしたい」）。ソウルコアも置ける
       ctx.sumN = ctx.sumN || {}; ctx.sumSoul = ctx.sumSoul || {};
@@ -8976,6 +9004,7 @@ function runAuto0(st, w) {
         return "wait";
       }
     }
+    if (ctx.payBackF0102) payEndF0102(st, p, ctx, !!ctx.sumStop); else if (s.op === "summon") delete ctx.payLockF0102;
     delete ctx.tokStop; delete ctx.sumStop;
     const fx0 = st.fxN || 0, log0 = st.log.length;
     if (s.op === "open" && s.n >= 2 && A.no && !A.inline && (face(A.no, A.side || "A").families || []).includes("忍風")) { const x = st.players[p].field.find(y => y.state === "up" && staticActive(st, p, y).some(([t]) => t.op === "flag" && t.k === "openPlusW3") && ctx.openPlusF17 === `${A.pc}:${y.uid}`); if (x) { x.state = "tapped"; s = Object.assign({}, s, {n: s.n + 1}); log(st, p, `${cnameFc(x)} を疲労させて、オープンする枚数を+1する`); } }  // 17期 W3（自動）
@@ -10342,6 +10371,7 @@ function execStepF17(st, p, s, A) {
       for (const u of ctx.sel) {
         let at; try { at = cardAt(st, u); } catch (e) { continue; }
         if (at[1] === "field") continue;
+        if (ctx.payQuitF0102 === u) { log(st, p, `${face(at[2].no).name} は${s.how || "召喚"}しない`); continue; }
         if (face(at[2].no).kind !== "nexus" && ruleFlags(st, p, "noSummonF").some(r => ((r.fromHand && at[1] === "hand") || r.anyW1 || (r.fromTrashW3 && at[1] === "trash")) && (r.ult || face(at[2].no).kind !== "ultimate") && (r.brave || !face(at[2].no).brave) && cardOk(st, p, null, face(at[2].no), r.f || {}))) { log(st, p, `${face(at[2].no).name}：効果で、このカードは召喚できない`); continue; }  // 9期 W1：noSummonF の anyW1（どこからの効果の召喚も止める。BS41-081）／fromHand（「相手は手札の〜を召喚できない」は効果での召喚も止める。BS40-CP01）
         if (at[1] === "trash" && isSpK(face(at[2].no).kind) && ruleFlags(st, p, "trashSummonBurstW3").length) { const pl3 = st.players[p]; if (!pl3.burst || pl3.burst.open || pl3.burst.queued) { log(st, p, "バーストを破棄できないので、トラッシュからは召喚できない"); continue; } log(st, p, `バーストの ${face(pl3.burst.no).name} を破棄して、トラッシュから召喚する`); pl3.trash.push(pl3.burst); pl3.burst = null; }  // 11期 W3 trashSummonBurstW3（BS51-034）
         if (at[1] === "deck" && s.how !== "配置" && face(at[2].no, at[2].side || "A").kind === "spirit" && ruleFlags(st, p, "noDeckSummonN19").some(r => cardOk(st, p, null, face(at[2].no, at[2].side || "A"), r.f || {}, true))) { log(st, p, `${face(at[2].no).name}：効果で、デッキから召喚できない`); continue; }  // BS57-074
@@ -10378,7 +10408,7 @@ function execStepF17(st, p, s, A) {
         let cost = 0, selfMill = 0, back = null;
         if (!s.free) {  // 「コストを支払わずに」と書いていない召喚・配置はコストを払う（リザーブから）
           const fxc = (face(at[2].no, at[2].side || "A").abilities || []).flatMap(x => x.zone === "hand" ? (x.steps || []) : []).find(t => t.k === "fxCostT2");  // 部品 fxCostT2（10期 W2 BS47-060）：効果で召喚するときコスト v
-          if (fxc && at[1] === "hand") cost = fxc.v; else if (s.fixCost != null) cost = s.fixCost; else { const pc = payCost(st, p, at[2].no, "A", [], {via: souryou ? "souryou" : null, fullRed: !!s.fullRed}); cost = s.setCostF17 != null ? Math.max(0, s.setCostF17 - (pc[1] || 0)) : pc[0]; if (s.costMinusW10) cost = Math.max(0, cost - s.costMinusW10 * (ctx.mult || 0)); if (s.less) cost = Math.max(0, cost - s.less); selfMill = pc.selfMill || 0; back = pc.trashBack || null; if (s.via === "fushi" && ruleFlags(st, p, "fushiRed13W1").length && (st.used || {})[`${p}:fushiRed13`] !== st.turn) { const fr = payCost(st, p, at[2].no, "A", [], {via: null, fullRed: true})[0], c2 = Math.max(cost - 2, fr); if (c2 < cost) { (st.used = st.used || {})[`${p}:fushiRed13`] = st.turn; cost = c2; log(st, p, "【不死】の召喚で、軽減シンボル2つを満たした"); } } if (pc.lifePay9W3) lifePayCost9W3(st, p, face(at[2].no).name); if (pc.opRes) { const ol = st.players[other(p)]; ol.cores.reserve -= pc.opRes; ol.cores.trash += pc.opRes; log(st, p, `相手のリザーブのコア${pc.opRes}個で支払った`); } }
+          if (fxc && at[1] === "hand") cost = fxc.v; else if (s.fixCost != null) cost = s.fixCost; else { let pc = payCost(st, p, at[2].no, "A", [], {via: souryou ? "souryou" : null, fullRed: !!s.fullRed}); const lk = ((ctx.payLockF0102 || {})[u] || {}).pc; if (lk && lk[0] < pc[0]) pc = lk; cost = s.setCostF17 != null ? Math.max(0, s.setCostF17 - (pc[1] || 0)) : pc[0]; if (s.costMinusW10) cost = Math.max(0, cost - s.costMinusW10 * (ctx.mult || 0)); if (s.less) cost = Math.max(0, cost - s.less); selfMill = pc.selfMill || 0; back = pc.trashBack || null; if (s.via === "fushi" && ruleFlags(st, p, "fushiRed13W1").length && (st.used || {})[`${p}:fushiRed13`] !== st.turn) { const fr = payCost(st, p, at[2].no, "A", [], {via: null, fullRed: true})[0], c2 = Math.max(cost - 2, fr); if (c2 < cost) { (st.used = st.used || {})[`${p}:fushiRed13`] = st.turn; cost = c2; log(st, p, "【不死】の召喚で、軽減シンボル2つを満たした"); } } if (pc.lifePay9W3) lifePayCost9W3(st, p, face(at[2].no).name); if (pc.opRes) { const ol = st.players[other(p)]; ol.cores.reserve -= pc.opRes; ol.cores.trash += pc.opRes; log(st, p, `相手のリザーブのコア${pc.opRes}個で支払った`); } }
           if (s.paidAs) cost = Math.max(0, cost - (s.paidAs === "mult" ? ctx.mult || 0 : +s.paidAs || 0));  // 部品 summon paidAs：Nコストを支払ったものとして（5期 BS22-073）
           if (cost < minPayOf(at[2].no, at[2].side)) { log(st, p, `${fa.name}：コスト${minPayOf(at[2].no, at[2].side)}以上支払わなければ召喚できない`); continue; }
           const tax = fxSummonTaxOf(st, p, fa, s.how);  // W5 fxSummonTax
@@ -10416,7 +10446,7 @@ function execStepF17(st, p, s, A) {
       if (s.noBurstEarly) for (const fc of out) fc.noBurstEarly = true;
       st.oracleBatch = [];
       for (const fc of out) { const noOracle = !!s.noOracle; if (!s.noTrig && !(s.noTrigCostMax != null && face(fc.no).cost <= s.noTrigCostMax)) fire(st, face(fc.no).kind === "nexus" ? "place" : "summon", p, fc); if (["spirit", "ultimate"].includes(face(fc.no).kind) && !face(fc.no).brave) fireEvent(st, "summoned", {owner: p, card: fc, by: p, srcUid: A.src, noOracle}); else if (face(fc.no).brave) fireEvent(st, "brave_summoned", {owner: p, card: fc, by: p, srcUid: A.src, noOracle}); else if (face(fc.no).kind === "nexus") fireEvent(st, "placed", {owner: p, card: fc, by: p, srcUid: A.src, noOracle}); }  // 効果で配置したネクサスも「配置した時」（9期 W5 SD43-RV001）
-      delete st.oracleBatch;
+      delete st.oracleBatch; delete ctx.payLockF0102; delete ctx.payQuitF0102;
       ctx.summonN = out.length; ctx.did = n > 0; break;
     }
     case "token": {
@@ -10468,7 +10498,7 @@ function execStepF17(st, p, s, A) {
     case "declBurst": { const q2 = other(p), b = st.players[q2].burst; ctx.did = !!(b && b.open && (st.burstOpened || {})[q2] === b.uid); break; }  // 相手の宣言中のバーストがまだある（Q17120）
     case "declBurstBreak": declBurstBreak(st, other(p)); ctx.did = true; break;  // 破棄できなくても、続き（コア）は行う（Q17115）
     case "burstFlash": {  // 「その後コストを支払うことで、このカードのフラッシュ効果を発揮する」：コストを払い、このマジックのフラッシュ効果をすぐ処理する
-      const pl = st.players[p], cost = payCost(st, p, A.no, A.side)[0];
+      const pl = st.players[p], cost = ctx.bfCostF0102 ?? payCost(st, p, A.no, A.side)[0]; delete ctx.bfCostF0102;
       delete ctx.sumStop;
       if (face(A.no, A.side).kind === "magic" && ruleFlags(st, p, "noBurstFlash").length) { log(st, p, "効果で、マジックのバースト効果からメイン/フラッシュ効果は発揮できない"); ctx.did = false; break; }  // 部品 noBurstFlash（8期W3 BS39-018）
       if (reserveAvail(pl) < cost) { log(st, p, `${face(A.no, A.side).name}：コスト${cost}を支払えないので、フラッシュ効果は発揮しない`); ctx.did = false; break; }
@@ -12810,16 +12840,17 @@ function actChoose(st, p, a) {
       if (tot < pr.place.lv1 || tot > pr.place.lv1 + pr.place.extra) err(`置くコアは${pr.place.lv1}〜${pr.place.lv1 + pr.place.extra}個`);
       if (soulAt && pl.soul !== soulAt) err("そこにソウルコアは無い");
       for (const [k, v] of cs) { if (k === "reserve") { if (pl.cores.reserve < v) err("リザーブのコアが足りない"); } else { const fc = pl.field.find(x => x.uid === k); if (!fc || (st.windows[0].auto.ctx.sel || []).includes(k) || fc.cores < v) err("そのカードからコアを取れない"); } }
+      if (cs.some(([k]) => k !== "reserve") || soulAt && soulAt !== "reserve") payHoldF0102(st, p, A.ctx);
       for (const [k, v] of cs) if (k !== "reserve") { const fc = pl.field.find(x => x.uid === k); fc.cores -= v; pl.cores.reserve += v; }
       if (soulAt && soulAt !== "reserve") pl.soul = "reserve";
-      n = tot; soul = !!soulAt; ruleProcess(st);
+      n = tot; soul = !!soulAt;
     }
     A.ctx.sumN = A.ctx.sumN || {}; A.ctx.sumSoul = A.ctx.sumSoul || {}; A.ctx.sumN[pr.sumU] = n; A.ctx.sumSoul[pr.sumU] = soul;
     log(st, p, `置くコア：${n}個${soul ? "（ソウルコアを含む）" : ""}`); if (!nextWindow(st)) windowsDone(st); return;
   }
   else if (s.op === "summon" || s.op === "burstFlash" || (s.op === "usemagic" && s.pay)) {  // 召喚コストに使うコア：選んだカードから1個リザーブへ
     if (!pick.length) A.ctx.sumStop = true;
-    else { coreToReserve(st, pick[0]); log(st, p, `${cnameFc(cardAt(st, pick[0])[2])} のコア1個を${s.op === "usemagic" ? "使用" : "召喚"}のコストに使う`); ruleProcess(st); }
+    else { payHoldF0102(st, p, A.ctx); coreToReserve(st, pick[0]); log(st, p, `${cnameFc(cardAt(st, pick[0])[2])} のコア1個を${s.op === "usemagic" ? "使用" : "召喚"}のコストに使う`); }
     if (!nextWindow(st)) windowsDone(st);
     return;
   }
@@ -12855,6 +12886,8 @@ function actChoose(st, p, a) {
 }
 // 起動効果（【起動：メイン】【起動：フラッシュ】）
 // 「〜する▶〜する」：▶ の前（コスト）を全部払えて、▶ の後の対象もいるときだけ使える。使えないなら理由、使えるなら null
+// 起動効果の〔このネクサスのコアN個（N/M個）をボイドに置く〕：最低限いるコアの数（書いていなければ 0）。godPay を持たない定義（コアの数を選ぶもの・条件つきのもの）でも、足りなければ使えないようにする
+function voidCostF0102(ab) { const m = String(ab.line || "").match(/〔[^〕]*このネクサスのコア([\d\/]+)個をボイドに置く〕/); return m ? Math.min(...m[1].split("/").map(Number)) : 0; }
 function costBlock(st, p, fc, ab) {
   const steps = ab.steps || []; if (!steps.some(s => s.pre || s.needTgt)) return null;
   const pl = st.players[p], A = {inline: true, src: fc.uid, no: fc.no, side: fc.side, ab: ab.id, ctx: {open: [], sel: []}};
@@ -13051,6 +13084,7 @@ function actActivate(st, p, a) {
   if (ab.godPay != null && (st.players[p].field.find(x => x.uid === a.card) || {}).noGodArtN16 >= st.turn) err("相手の効果で、この創界神ネクサスの【神技】は発揮できない");  // 16期 BSC43-061  // 11期 W3 決まり noGodArtW3（BS50-094）
   if (ab.godPay != null && ruleFlags(st, p, "noGodSkillW4").length) err("相手の効果で、このターンは【神技】を発揮できない");
   if (ab.godPay != null && fc.cores < godPayW1(st, p, fc, ab.godPay)) err(`このネクサスのコアが${godPayW1(st, p, fc, ab.godPay)}個要る（今${fc.cores}個）`);
+  if (ab.godPay == null && !inHand && !inTrash) { const n = voidCostF0102(ab); if (n && fc.cores < Math.min(n, godPayW1(st, p, fc, n))) err(`このネクサスのコアが${Math.min(n, godPayW1(st, p, fc, n))}個要る（今${fc.cores}個）`); }  // 2027-01-02 報告 btjbq：0〜1個でも【契約技】を使えて、ターンに1回を使い切っていた
   if (ab.once) { const key = onceKey(p, fc, ab, st), used = st.used = st.used || {}; if (ab.once === "gameName" ? used[key] != null : used[key] === st.turn) err(ab.once === "gameName" ? "この効果はゲーム中1回" : "この効果はターンに1回"); }
   { const cb = ab.steps && costBlock(st, p, fc, ab); if (cb) err(cb); }
   if (inHand && ab.steps && ab.steps.some(t => t.op === "temotoSelf")) { const ng = magicNegator(st, p, "accel"); if (ng) {  // 9期 担当 K BS41-RV008：相手が【アクセル】を使用した時、その効果発揮前に無効にする。コストは払い、カードは手元に置かれずトラッシュへ（公式Q&A BS41-RV008）
