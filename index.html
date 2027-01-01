@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.194</title>
+<title>バトスピシミュ v5.195</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -728,6 +728,24 @@ html.tenOn { overflow:hidden; } html.tenOn body { overflow:clip; }
 #bugDlg h3 { margin:0 0 8px; } #bugDlg textarea { width:100%; box-sizing:border-box; font-size:16px; min-height:0; height:auto; }
 #bugDlg .btns { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; } #bugDlg .bugno { font-size:22px; letter-spacing:.05em; user-select:all; }
 #bugDlg .buglist { margin-top:12px; } #bugDlg .bugrow { border-top:1px solid var(--line); padding:8px 0; }
+/* ---- カウントが増えた時・創界神にコアが置かれた時（build/godcore.js。2027-01-01） */
+.cntline { display:flex; align-items:center; gap:5px; width:max-content; margin-top:2px; padding:0 8px; border-radius:99px; background:#262b37; color:#c9ccd3; font-size:12px; }
+.cntline b { color:#fff; font-size:15px; }
+.fxCount { position:fixed; width:68px; height:68px; color:#eaf6ff; text-align:center; }
+.fxCount svg { position:absolute; inset:0; overflow:visible; }
+.fxCount .bg { fill:#0b1220e6; stroke:#8fb4d055; stroke-width:1; }
+.fxCount .rg { fill:none; stroke:#9fe0ff; stroke-width:2.5; stroke-linecap:round; }
+.fxCount .tk path { stroke:#9fc4dd; stroke-width:1.5; opacity:.7; }
+.fxCount small { position:absolute; left:0; right:0; top:15px; font:700 9px/1 system-ui, sans-serif; color:#b8d4e6; }
+.fxCount .nm { position:absolute; left:0; right:0; top:26px; height:28px; overflow:hidden; }
+.fxCount .nm b { position:absolute; inset:0; font:800 25px/28px system-ui, sans-serif; }
+.fxGod { position:fixed; width:0; height:0; }
+.fxGod > * { position:absolute; left:0; top:0; }
+.fxGod .eg { translate:-50% -50%; border-radius:5px; box-shadow:0 0 0 2px var(--c2), 0 0 16px 3px var(--c1); }
+.fxGod .ray { background:linear-gradient(to bottom, transparent, var(--c1) 50%, var(--c2) 80%, transparent); -webkit-mask:linear-gradient(to right, transparent, #000 50%, transparent); mask:linear-gradient(to right, transparent, #000 50%, transparent); }
+.fxGod .hx { overflow:visible; }
+.fxGod .hx polygon { fill:none; stroke:var(--c2); stroke-width:2.5; }
+#flyLayer .fxGod .core.fly { position:absolute; }
 #netBadge{position:fixed;right:8px;bottom:8px;z-index:50;font-size:12px;padding:3px 8px;border-radius:10px;background:#244;color:#cfe;pointer-events:none}
 #netBadge.ng{background:#622;color:#fdd}
 .btnlike{display:inline-block;padding:4px 10px;border:1px solid #888;border-radius:6px;cursor:pointer;background:#2a2f3a;color:#eee}
@@ -813,7 +831,7 @@ function coreCounts(v) {
     for (const fc of pl.field) { m[p + "|" + fc.uid] = fc.cores || 0; lv[fc.uid] = [fc.lv, fc.bp]; }
     soul[p] = pl.soul;
   }
-  return {m, soul, lv};
+  return {m, soul, lv, cnt: {p1: v.players.p1.count || 0, p2: v.players.p2.count || 0}};
 }
 function ownerOf(el) {
   if (el.dataset.cloc) return el.dataset.cloc.split("|")[0];
@@ -856,7 +874,8 @@ function animPost() {
   animCards(s, layer, wait);
   let busy = animFx(s, layer, fxNew, base) || 0;
   if (ANIM.cutBusy) { busy = Math.max(busy, ANIM.cutBusy); ANIM.cutBusy = 0; }  // 召喚カットインが終わるまで CPU を待たせる
-  busy = Math.max(busy, animLvUp(s.prev, now, base + 120, wait.kouEnd));  // 演出が終わるまで CPU を待たせる（高速モード以外）
+  const lvAfter = {...wait.kouEnd}; busy = Math.max(busy, animGodCount(s, now, layer, Math.max(base, busy), lvAfter));  // カウント・創界神のコア（build/godcore.js）
+  busy = Math.max(busy, animLvUp(s.prev, now, base + 120, lvAfter));  // 演出が終わるまで CPU を待たせる（高速モード以外）
   if (busy) ANIM.busyUntil = Math.max(ANIM.busyUntil || 0, performance.now() + busy + 250);
   const life = now.m[ME + "|life"], OP = ME === "p1" ? "p2" : "p1", lifeOp = now.m[OP + "|life"];
   if (ANIM.lifeMe != null && life < ANIM.lifeMe) { hurt(); if (hype()) hyLife(ME, ANIM.lifeMe - life, base); }
@@ -985,10 +1004,12 @@ function animCores(s, now, layer) {
     const a = s.prev.soul[p], b = now.soul[p];
     if (a !== b) pairs.push([a && a !== "void" ? p + "|" + a : null, b && b !== "void" ? p + "|" + b : null, 1, true]);
   }
-  const tally = {};
+  const tally = {}, god = s.god = {};
+  const toGod = (b, n, soul, fly) => { const g = god[b] = god[b] || {k: b, n: 0, soul: false, fly: true}; g.n += n; g.soul = g.soul || soul; g.fly = g.fly && fly; };  // 創界神に増えたコア：演出は godcore.js
   pairs.forEach(([a, b, n, soul], i) => {
     const from = a && (s.locs[a] || s.cards[a.split("|")[1]]), to = b && locBox(b);
     if (!from && !to) return;
+    if (to && godOf(b)) { toGod(b, n, soul, !!from); if (!from) return; }
     for (let j = 0; j < Math.min(n, 5); j++) flyCore(layer, from, to, soul, (i * 2 + j) * 45);
     if (a) tally[a] = (tally[a] || 0) - n; if (b) tally[b] = (tally[b] || 0) + n;
   });
@@ -2156,6 +2177,76 @@ async function kourinDemo() {
 }
 setTimeout(() => { try { if (new URLSearchParams(location.search).get("kourin")) kourinDemo().catch(e => console.warn("kourin", e)); } catch (e) {} }, 1800);
 
+// ---- カウントが増えた時・創界神ネクサスにコアが置かれた時の演出（2027-01-01 ユーザー「カウントが上がる時と、創界神にコアが置かれる時の演出が欲しい。派手すぎる必要はない」）
+//   どちらも盤面の前後の差（coreCounts の m・cnt）で気づく。エンジンの出来事は使わないので、どの効果で増えても出る。
+//   カウント：カウントの欄の上に目盛りの輪が1周し、数字が下から繰り上がる（約1.2秒）。減った時は出さない
+//   創界神：カードの色の細い光が上から差し、コアが降りて着く → 六角形の波紋と縁の光（約1.1秒）。ボイド以外からのコアはいつもどおり飛んで、着いた時に波紋だけ
+//   高速モードは約半分。動かすのは transform と opacity と線だけ。見本は ?godcore=demo（&uslow=4 でゆっくり）
+const CNT_MS = 1200, GOD_MS = 1100, GOD_LAND = .34;  // GOD_LAND：コアが着く時（全体に対する割合）
+const isGodFc = c => { try { const f = Engine.face(c.no, c.side || "A"); return f.kind === "nexus" && (f.families || []).includes("創界神"); } catch (e) { return false; } };
+const godOf = k => { const [p, u] = k.split("|"), pl = V.players[p]; return (pl && pl.field.find(x => x.uid === u && isGodFc(x))) || null; };
+// animPost から：s.god（animCores が控えた、創界神に増えたコア）とカウントの差を流す。t＝先に出ている演出が終わる時。after＝Lv アップを待たせる時間（uid ごと）。返り値：終わる時（ms）
+function animGodCount(s, now, layer, t, after) {
+  let end = 0;
+  for (const g of Object.values(s.god || {})) {
+    const u = g.k.split("|")[1], el = visEl(`#board [data-uid="${u}"]`); if (!el) continue;
+    const at = Math.max(t, g.fly ? AD * .6 : AD + 20);  // カードの並び替え（AD）が済んでから、位置を測って出す
+    setTimeout(() => { const e = visEl(`#board [data-uid="${u}"]`), c = findCard(u); if (e && c && c.z === "field") fxGodCore(layer, boxOf(e), locBox(g.k) || boxOf(e), c.c, g.n, g.soul, g.fly); }, at);
+    after[u] = Math.max(after[u] || 0, at + (g.fly ? 0 : GOD_MS * GOD_LAND * uSp()));
+    end = Math.max(end, at + GOD_MS * uSp());
+  }
+  for (const p of ["p1", "p2"]) {
+    const a = (s.prev.cnt || {})[p], b = now.cnt[p]; if (a == null || b <= a) continue;
+    setTimeout(() => { const el = visEl(`[data-cnt="${p}"]`); if (el) fxCount(layer, boxOf(el), a, b); }, t);
+    end = Math.max(end, t + CNT_MS * uSp() * .7);
+  }
+  return end;
+}
+function fxCount(layer, b, n0, n1) {
+  const D = CNT_MS * uSp(), R = 34, el = document.createElement("div"); el.className = "fxCount";
+  const x = Math.max(R + 4, Math.min(innerWidth - R - 4, b.x));  // スマホの状態の行は横に送れるので、画面の外なら端に寄せる
+  Object.assign(el.style, {left: x + "px", top: b.y + "px"});
+  const L = 2 * Math.PI * 29, ticks = Array.from({length: 12}, (_, i) => `<path d="M0,-25 V-22" transform="rotate(${i * 30})"/>`).join("");
+  el.innerHTML = `<svg viewBox="-34 -34 68 68"><circle class="bg" r="32"/><g class="tk">${ticks}</g><circle class="rg" r="29" transform="rotate(-90)" stroke-dasharray="${L}"/></svg>
+    <small>カウント</small><div class="nm"><b>${n0}</b><b>${n1}</b></div>`;
+  layer.appendChild(el);
+  const an = (n, a, c, k, easing = "ease-out") => n.animate(k, {duration: D * (c - a), delay: D * a, easing, fill: "both"}), q = z => el.querySelector(z), [o, n] = el.querySelectorAll("b");
+  const tr = z => `translate(-50%,-50%) scale(${z})`;
+  an(el, 0, 1, [{opacity: 0, transform: tr(.7)}, {opacity: 1, transform: tr(1), offset: .14}, {opacity: 1, transform: tr(1), offset: .78}, {opacity: 0, transform: tr(1.06)}], "linear").onfinish = () => el.remove();
+  an(q(".rg"), .1, .5, [{strokeDashoffset: L}, {strokeDashoffset: 0}], "cubic-bezier(.5,0,.2,1)");
+  an(q(".tk"), .1, .5, [{transform: "rotate(-30deg)"}, {transform: "rotate(0deg)"}], "cubic-bezier(.3,0,.2,1)");
+  an(o, .2, .42, [{transform: "translateY(0)", opacity: 1}, {transform: "translateY(-100%)", opacity: 0}], "cubic-bezier(.5,0,.3,1)");
+  an(n, .24, .5, [{transform: "translateY(100%)", opacity: 0}, {transform: "translateY(0)", opacity: 1}], "cubic-bezier(.2,.8,.3,1.25)");
+  sfx("count");
+}
+// b＝カードの位置、c＝コアの数の札の位置、card＝カード（色を見る）、fly＝ほかの置き場から飛んできた（光の筋とコアは出さない）
+function fxGodCore(layer, b, c, card, n, soul, fly) {
+  const D = GOD_MS * uSp(), [c1, c2] = burstCol(card), land = fly ? 0 : GOD_LAND, H = Math.min(150, Math.max(70, b.y - 4)), w = b.w, h = w * 1.4;
+  const wr = document.createElement("div"); wr.className = "fxGod"; Object.assign(wr.style, {left: b.x + "px", top: b.y + "px"});
+  wr.style.setProperty("--c1", c1); wr.style.setProperty("--c2", c2);
+  const S = w * 1.5, hex = '<svg class="hx" viewBox="-50 -50 100 100"><polygon points="-22,-40 22,-40 44,0 22,40 -22,40 -44,0"/></svg>', m = Math.min(n, 3);
+  wr.innerHTML = `<div class="eg" style="width:${w}px;height:${h}px;rotate:${b.rot || 0}deg"></div>${fly ? "" : `<div class="ray" style="width:${w * .5}px;height:${H}px"></div>`}${hex}${hex}` + (fly ? "" : `<i class="core fly${soul ? " soul" : ""}"></i>`.repeat(m));
+  layer.appendChild(wr);
+  const an = (e, a, z, k, easing = "ease-out") => e.animate(k, {duration: D * (z - a), delay: D * a, easing, fill: "both"});
+  const ray = wr.querySelector(".ray"); if (ray) an(ray, 0, .7, [{opacity: 0, transform: "translate(-50%,-100%) scaleX(.2)"}, {opacity: .85, transform: "translate(-50%,-100%) scaleX(1)", offset: .3}, {opacity: .6, offset: .6}, {opacity: 0, transform: "translate(-50%,-100%) scaleX(.3)"}]);
+  wr.querySelectorAll("i.core").forEach((e, j) => { const x = (j - (m - 1) / 2) * 18, at = .05 + j * .06, tr = (y, z) => `translate(-50%,-50%) translate(${x}px,${y}px) scale(${z})`;
+    an(e, at, at + land + .16, [{opacity: 0, transform: tr(-H, .7)}, {opacity: 1, offset: .2}, {opacity: 1, transform: tr(0, 1.25), offset: .7}, {opacity: 0, transform: tr(0, 2)}], "cubic-bezier(.45,0,.6,1)"); });
+  wr.querySelectorAll(".hx").forEach((e, j) => { e.style.width = e.style.height = S + "px"; an(e, land + j * .12, land + .45 + j * .12, [{opacity: 0, transform: "translate(-50%,-50%) scale(.2)"}, {opacity: j ? .55 : .95, offset: .2}, {opacity: 0, transform: `translate(-50%,-50%) scale(${j ? 1.25 : 1})`}], "cubic-bezier(.15,.7,.3,1)"); });
+  an(wr.querySelector(".eg"), land, 1, [{opacity: 0}, {opacity: 1, offset: .2}, {opacity: 0}]);
+  if (!fly) floatNum(layer, c, n, false, D * land);
+  sfx("godcore", D * land);
+  wr.animate([{opacity: 1}, {opacity: 1}], {duration: D}).onfinish = () => wr.remove();
+}
+// 見本：?godcore=demo で、6色の創界神（コア1個・3個）とカウントを順に流す
+async function godCoreDemo() {
+  const L = flyLayer(), no = Object.keys(Engine.cards()).filter(n => isGodFc({no: n})), pick = [..."赤紫緑白黄青"].map(a => no.find(n => (Engine.face(n).attributes || "") === a)).filter(Boolean);
+  let cap = document.getElementById("uDemoCap"); if (!cap) { cap = document.createElement("div"); cap.id = "uDemoCap"; document.body.appendChild(cap); }
+  for (const [i, n] of pick.entries()) { cap.textContent = `創界神にコアの見本 ${i + 1}/${pick.length}：${Engine.face(n).name}`; const b = {x: innerWidth * (.3 + .4 * (i % 2)), y: innerHeight * .6, w: 70, rot: 0}; fxGodCore(L, b, b, {no: n}, i % 2 ? 3 : 1, false, false); await new Promise(r => setTimeout(r, GOD_MS * uSp() + 300)); }
+  for (const [a, b] of [[0, 1], [1, 2], [9, 12]]) { cap.textContent = `カウントの見本：${a} → ${b}`; fxCount(L, {x: innerWidth / 2, y: innerHeight / 2}, a, b); await new Promise(r => setTimeout(r, CNT_MS * uSp() + 300)); }
+  cap.innerHTML = `見本：おわり <button onclick="godCoreDemo()">もう一度</button>`;
+}
+setTimeout(() => { try { if (new URLSearchParams(location.search).get("godcore")) godCoreDemo().catch(e => console.warn("godcore", e)); } catch (e) {} }, 1800);
+
 // ==== 召喚カットイン（2026-12-08 ユーザー「これを召喚演出として登録しといて。背景色とか文字色はカードの色によって変えよう」）
 // 登録したカード（cutin/specs.json。キーはカード名＝再録も同じ）が場に出たら、対戦画面ごと寄って紅蓮の背景を丸く開き、
 // カードと毛筆の文字を手前から叩きつける → 揺れ・ブレ・白フラッシュ・衝撃波・集中線 → 文字は吹き飛び、カードはフィールドへ戻って着地。
@@ -2524,7 +2615,7 @@ setTimeout(() => { try { const no = new URLSearchParams(location.search).get("zo
 //   card：カード番号（前方一致）。name：カード名の一部。どちらも無ければどのカードでも。who：me / op / any（既定 any）
 //   until：leave（そのカードが場を離れるまで・既定）／ turn（そのターンの終わりまで）／ battle（そのバトルの終わりまで）／ game（決着まで）
 //   loop：false なら1回だけ流して元の BGM に戻る（既定 true）
-// 出来事（効果音の名前）：levelup leveldown summon attack block destroy life effect magic turn step draw win lose brave charge burst tenkai
+// 出来事（効果音の名前）：levelup leveldown summon attack block destroy life effect magic turn step draw win lose brave charge burst tenkai count godcore
 // ブレイヴはエンジンにまだ無い。入ったら fx の k:"brave"（cards[0] がスピリット・cards[1] がブレイヴ）で鳴る。
 const SOUND_DEFAULT = {se: {}, bgm: {}, themes: [], volume: {se: 0.8, bgm: 0.5}};
 const SND = {cfg: SOUND_DEFAULT, url: {}, buf: {}, ctx: null, bgmEl: null, bgmKey: null, theme: null, ready: false, unlocked: false};
@@ -4900,7 +4991,7 @@ function area(p, mine) {
   const top = pl.trash.length ? pl.trash[pl.trash.length - 1] : null;
   const isActive = V.active === p;
   const left = `<div class="col cl">
-      <div><span class="pname">${esc(pl.name)}</span>${isActive ? '<span class="active-mark">● 手番</span>' : ""}</div>
+      <div><span class="pname">${esc(pl.name)}</span>${isActive ? '<span class="active-mark">● 手番</span>' : ""}${pl.count ? `<div class="cntline" data-cnt="${p}">カウント<b>${pl.count}</b>${pl.soul === "count" ? '<i class="core soul" title="ソウルコアを含む"></i>' : ""}</div>` : ""}</div>
       ${seqBox(p)}
       ${coreBox(pl, p, "life", "Life", "ライフ")}
       ${coreBox(pl, p, "reserve", "Reserve", "リザーブ")}
@@ -4930,7 +5021,7 @@ function area(p, mine) {
       <span class="chip life" ${dz(p, "life")} onclick="coreDialog('${p}','life')">ライフ<b>${cnt("life")}</b>${sm("life")}</span>
       <span class="chip" ${dz(p, "reserve")} onclick="coreDialog('${p}','reserve')">リザーブ<b>${cnt("reserve")}</b>${sm("reserve")}</span>
       <span class="chip" ${dz(p, "trash")} onclick="pile('${p}','trash')">トラッシュ<b>${pl.trash.length}</b>・コア<b>${cnt("trash")}</b>${sm("trash")}</span>
-      <span class="chip" data-anc="${p}|deck">デッキ<b>${pl.deck_count}</b></span>${pl.count ? `<span class="chip">カウント<b>${pl.count}</b>${pl.soul === "count" ? '（<i class="core soul" title="ソウルコア"></i>ソウルコアを含む）' : ""}</span>` : ""}${(pl.souls || []).length ? `<span class="chip">魂状態<b>${pl.souls.map(c => esc(cardCache[c.no]?.name || c.no)).join("・")}</b></span>` : ""}
+      <span class="chip" data-anc="${p}|deck">デッキ<b>${pl.deck_count}</b></span>${pl.count ? `<span class="chip" data-cnt="${p}">カウント<b>${pl.count}</b>${pl.soul === "count" ? '（<i class="core soul" title="ソウルコア"></i>ソウルコアを含む）' : ""}</span>` : ""}${(pl.souls || []).length ? `<span class="chip">魂状態<b>${pl.souls.map(c => esc(cardCache[c.no]?.name || c.no)).join("・")}</b></span>` : ""}
       ${mine ? "" : `<span class="chip" data-anc="${p}|hand">手札<b>${handOnly(pl).length}</b></span>`}
       ${pl.removed.length ? `<span class="chip" onclick="pile('${p}','removed')">除外<b>${pl.removed.length}</b></span>` : ""}
     </div>`;
