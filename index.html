@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.195</title>
+<title>バトスピシミュ v5.196</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -731,14 +731,10 @@ html.tenOn { overflow:hidden; } html.tenOn body { overflow:clip; }
 /* ---- カウントが増えた時・創界神にコアが置かれた時（build/godcore.js。2027-01-01） */
 .cntline { display:flex; align-items:center; gap:5px; width:max-content; margin-top:2px; padding:0 8px; border-radius:99px; background:#262b37; color:#c9ccd3; font-size:12px; }
 .cntline b { color:#fff; font-size:15px; }
-.fxCount { position:fixed; width:68px; height:68px; color:#eaf6ff; text-align:center; }
-.fxCount svg { position:absolute; inset:0; overflow:visible; }
-.fxCount .bg { fill:#0b1220e6; stroke:#8fb4d055; stroke-width:1; }
-.fxCount .rg { fill:none; stroke:#9fe0ff; stroke-width:2.5; stroke-linecap:round; }
-.fxCount .tk path { stroke:#9fc4dd; stroke-width:1.5; opacity:.7; }
-.fxCount small { position:absolute; left:0; right:0; top:15px; font:700 9px/1 system-ui, sans-serif; color:#b8d4e6; }
-.fxCount .nm { position:absolute; left:0; right:0; top:26px; height:28px; overflow:hidden; }
-.fxCount .nm b { position:absolute; inset:0; font:800 25px/28px system-ui, sans-serif; }
+.fxCount { position:fixed; text-align:center; z-index:3; font-family:"Times New Roman", "Noto Serif JP", serif; color:#fff; font-weight:900; font-style:italic; --c0:#0a5fa8; --c1:#3aaee6; }
+.fxCount::before { content:""; position:absolute; inset:-15% -12%; z-index:-1; background:radial-gradient(closest-side, rgba(0,0,0,.75), rgba(0,0,0,.45) 60%, transparent); }
+.fxCount small { display:block; font-size:.72em; line-height:1.1; letter-spacing:.04em; text-shadow:0 0 .12em var(--c0), 0 0 .3em var(--c1), 0 .05em .1em #000; }
+.fxCount b { display:block; font-size:2.9em; line-height:1; font-variant-numeric:tabular-nums; letter-spacing:.02em; -webkit-text-stroke:.02em var(--c0); text-shadow:0 0 .08em var(--c0), 0 0 .25em var(--c1), 0 .04em .08em #000; }
 .fxGod { position:fixed; width:0; height:0; }
 .fxGod > * { position:absolute; left:0; top:0; }
 .fxGod .eg { translate:-50% -50%; border-radius:5px; box-shadow:0 0 0 2px var(--c2), 0 0 16px 3px var(--c1); }
@@ -2179,7 +2175,7 @@ setTimeout(() => { try { if (new URLSearchParams(location.search).get("kourin"))
 
 // ---- カウントが増えた時・創界神ネクサスにコアが置かれた時の演出（2027-01-01 ユーザー「カウントが上がる時と、創界神にコアが置かれる時の演出が欲しい。派手すぎる必要はない」）
 //   どちらも盤面の前後の差（coreCounts の m・cnt）で気づく。エンジンの出来事は使わないので、どの効果で増えても出る。
-//   カウント：カウントの欄の上に目盛りの輪が1周し、数字が下から繰り上がる（約1.2秒）。減った時は出さない
+//   カウント：カウントの欄のそばに BP と同じ書体の大きな数字が出て、上がる時に跳ねて少し揺れる（約1.2秒）。減った時は出さない
 //   創界神：カードの色の細い光が上から差し、コアが降りて着く → 六角形の波紋と縁の光（約1.1秒）。ボイド以外からのコアはいつもどおり飛んで、着いた時に波紋だけ
 //   高速モードは約半分。動かすのは transform と opacity と線だけ。見本は ?godcore=demo（&uslow=4 でゆっくり）
 const CNT_MS = 1200, GOD_MS = 1100, GOD_LAND = .34;  // GOD_LAND：コアが着く時（全体に対する割合）
@@ -2197,27 +2193,28 @@ function animGodCount(s, now, layer, t, after) {
   }
   for (const p of ["p1", "p2"]) {
     const a = (s.prev.cnt || {})[p], b = now.cnt[p]; if (a == null || b <= a) continue;
-    setTimeout(() => { const el = visEl(`[data-cnt="${p}"]`); if (el) fxCount(layer, boxOf(el), a, b); }, t);
+    setTimeout(() => { const el = visEl(`[data-cnt="${p}"]`); if (el) fxCount(layer, boxOf(el), a, b, p === ME ? 1 : -1); }, t);
     end = Math.max(end, t + CNT_MS * uSp() * .7);
   }
   return end;
 }
-function fxCount(layer, b, n0, n1) {
-  const D = CNT_MS * uSp(), R = 34, el = document.createElement("div"); el.className = "fxCount";
-  const x = Math.max(R + 4, Math.min(innerWidth - R - 4, b.x));  // スマホの状態の行は横に送れるので、画面の外なら端に寄せる
-  Object.assign(el.style, {left: x + "px", top: b.y + "px"});
-  const L = 2 * Math.PI * 29, ticks = Array.from({length: 12}, (_, i) => `<path d="M0,-25 V-22" transform="rotate(${i * 30})"/>`).join("");
-  el.innerHTML = `<svg viewBox="-34 -34 68 68"><circle class="bg" r="32"/><g class="tk">${ticks}</g><circle class="rg" r="29" transform="rotate(-90)" stroke-dasharray="${L}"/></svg>
-    <small>カウント</small><div class="nm"><b>${n0}</b><b>${n1}</b></div>`;
+// BP と同じ書体の大きな数字（2027-01-01 ユーザー「BPと同じような感じのフォントでデカめにして、数字が上がる時に少し揺れる」）。2つ以上増えたら1つずつ数え、上がるたびに跳ねて揺れる
+function fxCount(layer, b, n0, n1, dir = 0) {  // dir：欄から上（-1）・下（1）へずらす向き。両者が同時に増えても重ならない
+  const D = CNT_MS * uSp(), w = Math.min(150, Math.max(104, innerWidth * .28)), el = document.createElement("div"); el.className = "fxCount";
+  const x = Math.max(w / 2 + 4, Math.min(innerWidth - w / 2 - 4, b.x)), h = w * .72, y = Math.max(h / 2 + 4, Math.min(innerHeight - h / 2 - 4, b.y + dir * h * .5));  // スマホの状態の行は横に送れるので、画面の外なら端に寄せる
+  Object.assign(el.style, {left: x + "px", top: y + "px", width: w + "px", fontSize: w / 5 + "px"});
+  el.innerHTML = `<small>カウント</small><b>${n0}</b>`;
   layer.appendChild(el);
-  const an = (n, a, c, k, easing = "ease-out") => n.animate(k, {duration: D * (c - a), delay: D * a, easing, fill: "both"}), q = z => el.querySelector(z), [o, n] = el.querySelectorAll("b");
-  const tr = z => `translate(-50%,-50%) scale(${z})`;
-  an(el, 0, 1, [{opacity: 0, transform: tr(.7)}, {opacity: 1, transform: tr(1), offset: .14}, {opacity: 1, transform: tr(1), offset: .78}, {opacity: 0, transform: tr(1.06)}], "linear").onfinish = () => el.remove();
-  an(q(".rg"), .1, .5, [{strokeDashoffset: L}, {strokeDashoffset: 0}], "cubic-bezier(.5,0,.2,1)");
-  an(q(".tk"), .1, .5, [{transform: "rotate(-30deg)"}, {transform: "rotate(0deg)"}], "cubic-bezier(.3,0,.2,1)");
-  an(o, .2, .42, [{transform: "translateY(0)", opacity: 1}, {transform: "translateY(-100%)", opacity: 0}], "cubic-bezier(.5,0,.3,1)");
-  an(n, .24, .5, [{transform: "translateY(100%)", opacity: 0}, {transform: "translateY(0)", opacity: 1}], "cubic-bezier(.2,.8,.3,1.25)");
-  sfx("count");
+  const num = el.querySelector("b"), steps = Math.min(n1 - n0, 4), gap = D * .1, t0 = D * .2, tr = z => `translate(-50%,-50%) scale(${z})`;
+  const end = D + (steps - 1) * gap;
+  el.animate([{opacity: 0, transform: tr(.8)}, {opacity: 1, transform: tr(1), offset: .1}, {opacity: 1, transform: tr(1), offset: .82}, {opacity: 0, transform: tr(1.04)}], {duration: end, fill: "both"}).onfinish = () => el.remove();
+  for (let i = 1; i <= steps; i++) setTimeout(() => {
+    const last = i === steps, p = last ? 1 : .5, k = (X, R, z) => ({transform: `translate(${X * p}%,${-Math.abs(X) * p * .4}%) rotate(${R * p}deg) scale(${1 + z * p})`});
+    num.textContent = last ? n1 : n0 + i;
+    num.animate([k(0, 0, .4), k(-5, -4, .25), k(4.5, 3.5, .15), k(-3, -2.5, .08), k(2, 1.5, .03), k(-1, -.7, 0), k(0, 0, 0)], {duration: last ? D * .36 : gap, easing: "ease-out"});
+    if (last) num.animate([{filter: "brightness(1.8)"}, {filter: "none"}], {duration: D * .3});
+  }, t0 + (i - 1) * gap);
+  sfx("count", t0);
 }
 // b＝カードの位置、c＝コアの数の札の位置、card＝カード（色を見る）、fly＝ほかの置き場から飛んできた（光の筋とコアは出さない）
 function fxGodCore(layer, b, c, card, n, soul, fly) {
