@@ -658,6 +658,28 @@ const TR = (st, pl) => !(st.waits || []).length ? pl.trash : pl.trash.filter(c =
 const waitsOn = (st, pl) => (st.waits || []).filter(e => st.players[e.p] === pl && !pl.field.some(x => x.uid === e.uid));
 const RF = (st, pl) => !(st.waits || []).length ? pl.field : pl.field.concat(waitsOn(st, pl).map(e => e.fc));
 const noWaitSoul = (st, pl) => !(st.waits || []).length ? pl.souls || [] : (pl.souls || []).filter(c => !st.waits.some(e => e.u.includes(c.uid)));
+// 発揮待ちの間に、効果を持つカードがフィールドからいなくなったら発揮できない（総合ルール 9-1-5-5・9-4-1-2、Q8245。煌臨元になったカードの効果も発揮しない：エターナルのマニュアル「煌臨による変化」。2027-01-01）
+// 積むときにフィールドにいたものだけ auto.onF に控える（cid＝同じ uid のままカードが替わった回数。煌臨・入れ替えで cardSwapped が増やす）。破壊時・離れるとき・魂状態の効果、「煌臨するとき」は対象外
+const cardSwapped = fc => { fc.cid = (fc.cid || 0) + 1; };
+const LEAVE_TRIG = /^(destroyed|vanished|bounced|left|leave)/;
+function srcOnField(st, u) { for (const q of ["p1", "p2"]) for (const c of st.players[q].field) { if (c.uid === u) return [c, true]; if (bravesOf(c).some(b => b.uid === u)) return [c, false]; } return null; }
+function srcMark(st, w, src, ab) {
+  if (!w || !w.auto || !src || ab.soulSt || [].concat(ab.trig || []).some(t => LEAVE_TRIG.test(t)) || (ab.ev && (LEAVE_EVS.has(ab.ev.ev) || LEAVE_TRIG.test(ab.ev.ev || "") || ab.ev.ev === "kouStack"))) return;
+  const at = srcOnField(st, src.uid); if (!at || !at[1]) return;
+  w.auto.onF = {cid: at[0].cid || 0, own: !ab.granted, km: !!ab.kmoto};
+}
+function srcGone(st, w) {
+  const A = w.auto, m = A && A.onF; if (!m || w.begun || A.logged || A.pc || w.dw || waitOf(st, A.src)) return false;
+  if (A.bno && (Object.keys(st.braveWait || {}).length || ["p1", "p2"].some(q => st.players[q].field.some(c => c.no === A.bno || bravesOf(c).some(b => b.no === A.bno) || (c.kou || []).some(k => k.no === A.bno))))) return false;  // 合体しているブレイヴ・【契約煌臨元】の効果は、そのカードが残っていればそのまま
+  const at = srcOnField(st, A.src); if (!at) return true;
+  return at[1] && m.own && !A.bno && (at[0].cid || 0) !== m.cid && !(m.km && at[0].kkind);  // 与えられた効果は煌臨しても引き継ぐ
+}
+function dropGone(st) {
+  if (!st.windows.length || st.windows[0].begun) return;
+  const L = st.windows.filter(w => srcGone(st, w)); if (!L.length) return;
+  for (const w of L) log(st, w.player, `${face(w.auto.no, w.auto.side || "A").name} がフィールドにいないので、効果は発揮されない：${cutOf(w.auto.inline || abilityOf(w.auto.no, w.auto.side, w.auto.ab) || {}).replace(/\n/g, " ").slice(0, 40)}`);
+  st.windows = st.windows.filter(w => !L.includes(w));
+}
 function numberWindows(st) { for (const w of st.windows || []) if (!w.wid) w.wid = st.widSeq = (st.widSeq || 0) + 1; }
 function waitAdd(st, p, was, lv, how, n0) {  // was：離れる直前の写し。n0：この破壊/消滅より前に積まれていた誘発の数
   numberWindows(st); const h = (st.windows || [])[0], soul = !!was.waitSoul;
@@ -2928,6 +2950,7 @@ function nextWindow0(st) {
       continue;
     }
     if (st.windows[0].flashDone) { const m = st.windows.shift(); flashDoneFire(st, m); st.windows.unshift(...(st.pend || [])); st.pend = []; continue; }  // フラッシュ効果の派生効果まで終わった
+    dropGone(st); if (!st.windows.length || st.windows[0].waitOut || st.windows[0].flashDone) continue;
     reviveGroup(st);
     if (askOrder(st)) return true;
     const w = st.windows[0];
@@ -4552,7 +4575,7 @@ function kourinCore(st, p, c, fc, o = {}) {
   const under = {uid: `${fc.uid}~k${st.kouSeq = (st.kouSeq || 0) + 1}`, no: fc.no, side: fc.side || "A"}, nm0 = cnameFc(fc), had = (fc.kou || []).length > 0;
   (fc.kou = fc.kou || []).push(under);
   fc.kouOn = {no: under.no, side: under.side, kou: had, turn: st.turn, fit: fitK};  // 条件 kouOnto：「Xに《煌臨》していた時」（重ねた先のカード。CB04-009 ほか）
-  fc.no = c.no; fc.side = c.side || "A"; fc.kouTurn = st.turn;  // フィールドのカードは同じまま、カードだけ替わる（アタック/ブロック中なら続行）
+  fc.no = c.no; fc.side = c.side || "A"; fc.kouTurn = st.turn; cardSwapped(fc);  // フィールドのカードは同じまま、カードだけ替わる（アタック/ブロック中なら続行）
   log(st, p, `煌臨：${nm0} に ${f.name} を重ねた（煌臨元${fc.kou.length}枚${zone && zone !== "hand" ? "・" + ({trash: "トラッシュ", deck: "デッキ", burst: "バースト", field: "フィールド"}[zone]) + "から" : ""}）`);
   const ufa = face(under.no, under.side);  // 7期 BS42【装填】：「このブレイヴに《煌臨》した時、この煌臨元カードは、そのスピリットに合体できる」（得なので、合体条件に合えば合体させる）
   const bfl = ufa.brave ? (ufa.abilities || []).flatMap(a => a.kind === "static" ? a.steps || [] : []) : [];
@@ -6323,6 +6346,7 @@ function queueAbility(st, p, src, ab, why, evUid = null) {
     auto: Object.assign({src: src.uid, no: src.no, side: src.side || "A", ab: ab.id, pc: 0, ctx: {sel: [], did: true, open: [], ev: evUid}}, isFlashAb(ab) ? {flashFx: true} : {}, ab.granted || ab.id === undefined ? {inline: Object.assign({steps: ab.steps, text: ab.text}, ab.cut ? {cut: ab.cut} : {})} : {}, ab.fromBrave ? {bno: ab.fromBrave} : {})});
   else st.pend.push({player: p, reason: `${nm}：${ab.line}（自動にできない効果。手動で処理して完了）`});
   const w0 = st.pend[st.pend.length - 1];
+  srcMark(st, w0, src, ab);
   if (w0 && w0.auto && trigNow(why, ab)) w0.auto.trg = trigNow(why, ab);
   if (w0 && w0.auto && w0.auto.ctx) w0.auto.ctx.batchW6 = st.flushSeqW6 || 0;  // 9期 W6：同時に起きた出来事の印（batchFreeW6・reviveBatchW6）
   if (st.curByUlt && w0 && w0.auto && w0.auto.ctx) w0.auto.ctx.evByUlt = true;
@@ -12840,11 +12864,11 @@ function changeSwapW8(st, p, c, zone, fc, ctx, o = {}) {
   const onChg = o.keepState ? [] : (face(fc.no, fc.side).abilities || []).flatMap(a => a.kind === "static" && lvOk(a, level(st, p, fc)) ? (a.steps || []).filter(t => t.k === "onChangedW4") : []);
   if (staticActive(st, p, fc).some(([x]) => x.op === "flag" && x.k === "changeTrashCoreW10" && x.tgt === "self")) { const n10 = pl.cores.trash; if (n10) { pl.cores.trash = 0; fc.cores += n10; log(st, p, `入れ替える前に、トラッシュのコア${n10}個を ${cnameFc(fc)} に置いた`); } }  // 10期 W3（CB06-X05。ソウルコアは置かない）
   if ((face(fc.no, fc.side || "A").brave || face(fc.no, fc.side || "A").kind === "brave") && staticActive(st, p, fc).some(([x]) => x.op === "flag" && x.k === "keepBraveSwapW10")) {  // 10期 W3（CB06-069）：ブレイヴは手札に戻らず、入れ替えたスピリットに合体する
-    const br = {uid: newUid(st), no: fc.no, side: fc.side || "A", owner: p}; fc.no = c.no; fc.side = c.side || "A"; fc.state = "up"; fc.chgTurnW8 = st.turn; delete fc.bAs;
+    const br = {uid: newUid(st), no: fc.no, side: fc.side || "A", owner: p}; fc.no = c.no; fc.side = c.side || "A"; fc.state = "up"; fc.chgTurnW8 = st.turn; cardSwapped(fc); delete fc.bAs;
     log(st, p, `【チェンジ】：${nm} と回復状態で入れ替え、${face(br.no, br.side).name} を合体させた`); fuseInto(st, p, fc, br); fx(st, "summon", p, [{uid: fc.uid, no: fc.no, side: fc.side}]); fireEvent(st, "changeW8", {owner: p, card: fc, by: p}); ruleProcess(st); return;
   }
   const old = {uid: newUid(st), no: fc.no, side: "A"}, to = zone === "trash" ? "trash" : "hand";
-  fc.no = c.no; fc.side = c.side || "A"; if (!o.keepState) fc.state = "up"; fc.chgTurnW8 = st.turn; delete fc.bAs;
+  fc.no = c.no; fc.side = c.side || "A"; if (!o.keepState) fc.state = "up"; fc.chgTurnW8 = st.turn; cardSwapped(fc); delete fc.bAs;
   pl[to].push(old); if (to === "hand") pl.revealed.push(old.uid);
   log(st, p, `${o.keepState ? "" : "【チェンジ】："}${nmOld} を${to === "hand" ? "手札に戻し" : "トラッシュに置き"}、${nm} と${o.keepState ? "同じ" : "回復"}状態で入れ替えた`);
   fx(st, "summon", p, [{uid: fc.uid, no: fc.no, side: fc.side}]);
