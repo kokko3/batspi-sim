@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.213</title>
+<title>バトスピシミュ v5.214</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -730,6 +730,10 @@ html.tenOn { overflow:hidden; } html.tenOn body { overflow:clip; }
 .kenText { font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif CJK JP","Noto Serif JP",serif; }
 .kenText b { font-size:46px; letter-spacing:.16em; margin-right:-.16em; color:var(--k3); -webkit-text-stroke:6px #0b0814; }
 .kenText em { font-style:normal; color:var(--tc); }
+.kenText b { position:relative; text-shadow:none; }
+.kenText i { position:absolute; inset:0; font-style:normal; text-shadow:0 0 16px var(--c1), 0 0 30px var(--c1); }
+.kenText u { position:relative; text-decoration:none; }
+.kenText span { position:relative; }
 @media (max-width:600px) { .kenText b { font-size:38px; } }
 .kenOrb { border-radius:50%; background:radial-gradient(circle, #fff 0 14%, var(--k) 30%, transparent 68%); }
 .kenSeal { background:linear-gradient(90deg, transparent, var(--k) 12%, #fff 50%, var(--k) 88%, transparent); box-shadow:0 0 14px var(--k); }
@@ -2582,7 +2586,8 @@ function kenPlay(layer, s, e, D) {
   // 文字：「顕現」と、出たカードの名前。カードのすぐ下（はみ出すなら上）
   const tx = mk("bstText kenText", wr), half = (rT % 180 ? to.w : to.w * 1.4) / 2, dn = to.y + half + 14;
   tx.style.top = (dn + 84 < VH ? dn : Math.max(8, to.y - half - 92)) + "px"; tx.style.setProperty("--tc", S.tc || P.c3);
-  tx.innerHTML = `<b>${kind ? `<em>${kind}</em>` : ""}顕現</b><span>${esc(cardName(c))}</span>`;
+  const wd = `${kind ? `<em>${kind}</em>` : ""}顕現`;  // 光のにじみは奥の1枚にまとめ、字は全部その手前に置く（隣の字の光が被らないように。2027-01-02 ユーザー指摘）
+  tx.innerHTML = `<b><i aria-hidden="true">${wd}</i><u>${wd}</u></b><span>${esc(cardName(c))}</span>`;
   { const hw = Math.min(tx.offsetWidth / 2 + 16, VW / 2); tx.style.left = Math.max(hw, Math.min(VW - hw, to.x)) + "px"; }
   const tr = z => `translateX(-50%) scale(${z})`;
   an(tx, land + .01, 1, [{transform: tr(2), opacity: 0, easing: "cubic-bezier(.2,.8,.2,1)"}, {transform: tr(1), opacity: 1, offset: .22}, {transform: tr(1), opacity: 1, offset: .82}, {transform: tr(1.05), opacity: 0}]);
