@@ -13242,6 +13242,8 @@ function actActivate(st, p, a) {
     : z === "stay" ? fa.abilities.find(x => String(x.id) === String(a.ability) && x.kind === "activated" && x.zone === "stay")  // 15期 担当 BS65：【幻魂】
     : abilitiesOf(fc, st, p).find(x => String(x.id) === String(a.ability) && x.kind === "activated" && x.zone !== "hand" && x.zone !== "trash" && x.zone !== "stay");  // 与えられた起動効果（初年度【覚醒】）も。合体スピリットのブレイヴの起動効果は id が "b3" のような文字列（3期 ジャンビ・オレピス）
   if (!ab) err("その起動効果は無い");
+  if (ab.pre && ab.steps && !condOk(st, p, ab.pre, fc.uid)) err("条件を満たしていないので、この効果は使えない");  // 2027-01-02 報告 72qx4：queueAbility が黙って何もせず、ターンに1回も数えないので、同じ効果を何度でも宣言できていた
+  if (ab.lv && ab.lv.includes(1) && fc.fx && hasFx(fc, "lv1MuteN15C30")) err("相手の効果で、このカードのLv1の効果は発揮されない");
   if (inHand && fc.temoto && fromHandOnly(ab)) err("【アクセル】などの「手札から使用できる」効果は、手元からは使えない");
   if (ab.turnN15B65 === "me" && st.active !== p || ab.turnN15B65 === "op" && st.active === p) err("この効果は今のターンには使えない");
   if (ab.stepN15B65 === "main" && !(st.step === "main" || st.step === "main2") || ab.stepN15B65 === "notMain" && (st.step === "main" || st.step === "main2")) err("この効果はこのステップでは使えない");
