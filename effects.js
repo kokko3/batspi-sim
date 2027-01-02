@@ -5256,8 +5256,14 @@ function accelTemoto16(f, abs) {
 // 〔重複不可〕：誘発は noDup16（engine の queueAbility）、常時の「すべてに」は noStack13（同じ名前の分は1つだけ数える）
 function noDup16(f, abs) {
   for (const a of abs || []) {
-    if (!/〔重複不可〕/.test(a.line || "")) continue;
-    a.noDup16 = true;
+    const m = (a.line || "").match(/〔重複不可(?:：([^〕]+))?[^〕]*〕/); if (!m) continue;
+    if (a.kind === "trigger" || a.kind === "event") {
+      // 〔重複不可〕は「同時に1つ」だけで、タイミングが違えばその都度発揮できる（総合ルール12-3-2、Q31624・Q31625）。「ターンに1回」ではない（2027-01-02 報告 y3q73）。〔重複不可・ターン1回〕は両方（12-3-3）なので once を残す
+      if (a.once && !/ターン(?:に)?1回|ゲーム(?:中)?(?:に)?1回|バトル(?:に)?1回/.test(a.line)) a.once = false;
+      a.noDup16 = m[1] || true;  // 〔重複不可：【励起3】〕などは、カード名でなくその効果名で見る
+    }
+    if (!/〔重複不可〕/.test(a.line)) continue;
+    a.noDup16 = a.noDup16 || true;
     if (a.kind === "static" && a.steps) a.steps = a.steps.map((s, i) => s.op === "flag" || s.op === "bpall" ? Object.assign({}, s, {noStack13: `重複不可:${f.name}:${i}:${a.line}`}) : s);
   }
   return abs;
@@ -10100,7 +10106,7 @@ const FIX7C_EARLY = {
   "BS70-CX01": [
     [/【復活】/, () => ENOTE],
     [/自分のカウント\+4する/, () => ({manual: undefined, steps: [{op: "godPay", n: 4}, {op: "cnt", d: 4, who: "me"}, {op: "tsel", f: {fam: ["呪鬼"]}, type: null, n: 1, upto: true}, {op: "earlySummonFx", remove: true}], godPay: 4})],
-    [/相手の効果を受けない。この効果は相手の効果では防げない/, EY(() => ({steps: [EFLAG("rule", "trashLock", {who: "me", f: {fam: ["呪鬼"]}, ownSrc: false})], noImpl: false}))]],
+    [/相手の効果を受けない。この効果は相手の効果では防げない/, EY(() => ({steps: [EFLAG("rule", "trashFamImmuneT1", {who: "me", f: {fam: ["眷属", "締皇"], famAll: ["呪鬼"]}})], noImpl: false}))]],
   "BS46-X10": [[/その後、自分の手札の系統：「呪鬼」/, () => ({manual: undefined, steps: [{op: "godPay", n: 4}, {op: "draw", n: 1}, {op: "hsel", f: {fam: ["呪鬼"]}, type: "spirit", n: 1, upto: false}, {op: "selSave"}, {op: "act", what: "discard", tgt: "sel"}, {op: "earlySummonFx"}]})]],
   "BS45-086": [
     [/この効果で破棄したカード1枚につき/, ET(["place"], [{op: "hsel", f: {nameHas: "魔界"}, type: null, n: 2, upto: true}, {op: "count", what: "sel", per: 1}, {op: "act", what: "discard", tgt: "sel"}, {mult: true, op: "draw", n: 1}])],
@@ -10686,7 +10692,7 @@ const FIX7C_11W3 = {
     // 「1コスト支払わなければ、手札/手元にあるカードを使用できない」：マジックの支払い（リザーブのコア1個をトラッシュ）で表す（推定：【アクセル】などには及ばない）
     [/相手は1コスト支払わなければ/, T3ST(KIF7({t: "attacker_f", f: {fam: ["造兵"]}}, T3F("rule", "magicRule", {who: "op", v: {rsvTaxW8: 1}})))]],
   // ---- BS50 ネクサス
-  "BS50-081": [[/系統：「地竜」を持つカードすべては、相手の効果を受けない/, T3ST(T3F("rule", "handImmuneF", {who: "me", f: {fam: ["地竜"]}}), T3F("rule", "trashLock", {who: "me", f: {fam: ["地竜"]}, ownSrc: false}))],
+  "BS50-081": [[/系統：「地竜」を持つカードすべては、相手の効果を受けない/, T3ST(T3F("rule", "handImmuneF", {who: "me", f: {fam: ["地竜"]}}), T3F("rule", "trashFamImmuneT1", {who: "me", f: {fam: ["地竜"]}}))],
     [/1枚ドローできる/, () => Object.assign({kind: "event", trig: null, manual: undefined, ev: {ev: "destroyed_any", subj: "op", srcMine: true, srcF: {anyOf: [{names: ["創界神アヌビス"]}, {fam: ["地竜"]}]}}, steps: [T3MAY("1枚ドローする"), {op: "draw", n: 1}]},
       {extra: [{kind: "event", trig: null, lv: [2], period: "自分のターン", ev: {ev: "bp_win", subj: "mine", f: {fam: ["地竜"]}}, steps: [T3MAY("1枚ドローする"), {op: "draw", n: 1}]}]})]],
   "BS50-083": [[/増えたカード1枚につき/, T3EV({ev: "hand_added", subj: "opp", srcKinds: ["spirit"]}, [{op: "count", what: "evN", per: 1}, {op: "hand", who: "op", n: 1, to: "trash", mult: true}])]],
@@ -15338,6 +15344,8 @@ const N14W1SPU = f => Object.assign({spu: true}, f || {});  // 相手のスピ�
 const N14W1IMM = c => [{op: "if", c, skip: 1}, W6F("self", "armor", {v: "赤紫緑白黄青", kws: []})];  // 条件のあいだ、このカードは相手の効果を受けない
 const N14W1IMMNX = N14W1ST(N14W1IMM({t: "cnt", who: "op", n: 4, cmp: "le"}));
 const N14W1CHOICE = (q, a, sa, b, sb) => [{op: "choice", q, a, b, skipA: sa.length + 1}, ...sa, {op: "jump", n: sb.length}, ...sb];
+// 「Aのコア N個か、Bのコア N個を置くことで」：N個ちょうど置ける方だけを選べる（engine の choice の cost。2027-01-02 報告 76rtw）
+const COREPAYCHOICE = (q, a, sa, b, sb) => [{op: "choice", q, a, b, skipA: 2, cost: [Object.assign({len: 1}, sa), Object.assign({len: 1}, sb)]}, sa, {op: "jump", n: 1}, sb];
 const N14W1STAY = (cost, o) => N14W1ST([W6F("self", "stayRule", {v: Object.assign({from: ["destroy", "vanish", "bounce", "deck"], via: "fx", byOpW4: true, state: "tapped", cost}, o || {})})]);
 const N14W1NOTE = repl => ab => ({manual: undefined, noImpl: false, steps: ab.steps.flatMap(t => t.op === "note" ? repl : [t])});  // 読めたバーストの note の所だけ差し替える
 const N14W1BURST = (ev, subj, what, body, opt) => T2BURST(ev, subj, what, body, opt);
@@ -18444,7 +18452,7 @@ NSD("SD68-007", /《煌臨》できず/, NSDS("static", [{op: "flag", tgt: "rule
 NSD("SD68-CX01", /魂状態のこのカードは配置できる/, NSDS("activated", [{op: "gatherInclN14W1", f: {nameHas: NSD_AP}, zones: ["soul"], n: 1, to: "summon", pay: true}], {soulSt: true, once: "name", act: ["メイン"]}));
 NSD("SD68-CX01", /相手のライフのコア1個をリザーブに置く/, NSDE({ev: "attack", subj: "mine", f: {fam: ["星竜"]}}, [{op: "may", what: "デッキの上から1枚をオープンする", skip: 9}, {op: "n16ApolloOpen"}, {op: "n16ApolloOpened"}, ...NSDIF({t: "n15sdOpenFam", fam: ["眷属", "締皇"]}, {op: "life", who: "op", n: 1, to: "reserve"}), ...NSDIF({t: "n15sdOpenName", name: "太陽皇ヘリオスフィア・ドラゴン"}, NSDUP("me", "spirit", 1), {op: "num", from: "trash", max: 3}, {op: "addcore", from: "trash", n: "num", to: "sel"}), {op: "pick", f: {}, type: null, n: 2, upto: false, to: "hand"}], {period: "自分のアタックステップ", lv: [2], once: true}));
 NSD("SD68-RV X01", /このスピリットをBP\+10000できる/, NSDR([NSDUP("op", "spirit", 1, {spu: true, bpTopOp: true}), NSDA("destroy"), {op: "bp", tgt: "self", d: 10000, dur: "turn"}]));
-NSD("SD68-RV X01", /系統：「星竜」を持つ自分のスピリット1体を回復させる/, NSDR([...N14W1CHOICE("コアはどこから置く？", "トラッシュから2個", [{op: "addcore", from: "trash", n: 2, to: "self"}], "創界神ネクサスから2個", [{op: "n15sdGodToSelf", n: 2}]), ...NSDIF({t: "did"}, NSDUP("me", "spirit", 1, {fam: ["星竜"], state: "tapped"}), NSDA("untap"))]));
+NSD("SD68-RV X01", /系統：「星竜」を持つ自分のスピリット1体を回復させる/, NSDR([...COREPAYCHOICE("コアはどこから置く？（2個ちょうど置いたときだけ回復できる）", "トラッシュから2個", {op: "addcore", from: "trash", n: 2, to: "self", keepSoul: true}, "創界神ネクサスから2個", {op: "n15sdGodToSelf", n: 2}), ...NSDIF({t: "did"}, NSDUP("me", "spirit", 1, {fam: ["星竜"], state: "tapped"}), NSDA("untap"))]));
 NSD("SD68-RV002", /効果でアタックステップを終了できない/, NSDS("static", [...NSDIF({t: "attacker_f", f: {fam: ["星竜"]}}, {op: "flag", tgt: "rule", who: "op", k: "noEndAttack", dur: "static"})], {period: "自分のアタックステップ", lv: [2]}));
 NSD("SD68-RV003", /コア3個までを自分のスピリットに置く/, NSDS("static", []));  // SD68-CX01 の【契約域】の手順で扱う
 NSD("SD68-RV003", /コア5個までを系統：「星竜」/, NSDR([NSDUP("me", "spirit", 1, {fam: ["星竜"]}), {op: "num", from: "trash", max: 5}, {op: "addcore", from: "trash", n: "num", to: "sel"}, ...NSDIF({t: "numW1", min: 3}, NSDUP("op", "spirit", 1, {spu: true, bpMax: 10000}), NSDA("destroy"))]));
@@ -23265,7 +23273,7 @@ function compose18(f, abs) {
   const oracle = (colors, extra) => Object.assign({ev: "milled_own", subj: "self", oracleOnly: true}, colors ? {srcSpec: {colors: colors.split("/").map(c => [c, false]), kinds: ["god"]}} : {}, extra || {});
   const back = [{op: "selSrc"}, {op: "act", what: "bounce", tgt: "sel"}];
   for (const a of abs) {
-    const line = String(a.line || "").replace(/⟦[^⟧]*⟧/g, ""), once = /〔ターンに1回：同名〕|〔重複不可〕/.test(line), s = line.replace(/〔[^〕]*〕/g, "").replace(/^(?:\[[^\]]*\]|【(?!アクセル)[^】]*】|『[^』]*』|《[^》]*》|\/)+/, "").trim(); let m;
+    const line = String(a.line || "").replace(/⟦[^⟧]*⟧/g, ""), once = /〔ターンに1回：同名〕/.test(line), s = line.replace(/〔[^〕]*〕/g, "").replace(/^(?:\[[^\]]*\]|【(?!アクセル)[^】]*】|『[^』]*』|《[^》]*》|\/)+/, "").trim(); let m;
     if (a.kind === "magic" && /^【アクセル】/.test(s) && !abReady(a)) { const a2 = parseLine0("[フラッシュ]" + s, a.id || 0); if (a2.accel && abReady(a2)) { Object.assign(a, a2, {line: a.line, timing: undefined}); continue; } }
     if (abReady(a) && !/《神託》で|効果でデッキからトラッシュに置かれたこのカード/.test(s)) continue;
     const o = once ? {once: "name"} : {};

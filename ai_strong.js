@@ -1,4 +1,6 @@
 // 強い打ち手（先読み）。window.StrongAI = {next(st, p, mem, opts), DECK}
+// デッキごとの打ち手（プロファイル）：ここ（先読み・盤面の点）は共通。炎契約グロウの定石はこのファイル、ほかのデッキは ai_deck_<名前>.js が
+// StrongAI.register({...}) で足す（2026-01-02）。hook の一覧は下の「デッキの登録」
 // 打ち方の決まりは tasks/20261206-個人-3/glow-review-2026-12-27.md（ユーザーが1つずつ確認した考察）。変えるときはそこも直す
 // 考え方：いまの手の候補をそれぞれ実際に打ってみて、自分のターンと次の相手のターンを「かんたん＋デッキの定石」で進め、
 // 盤面の点がいちばん良い手を選ぶ。相手の手札・デッキ・伏せたバーストは混ぜ直してから読む（覗き見しない）。
@@ -17,6 +19,32 @@ const clone = st => { const log = st.log; st.log = []; const s = JSON.stringify(
 const tryApply = (st, p, a) => { const h = E.onStep; E.onStep = null; try { E.apply(st, p, a); return true; } catch (e) { return false; } finally { E.onStep = h; } };
 const faceOf = c => E.face(c.no, c.side || "A");
 const tick = () => new Promise(r => setTimeout(r, 0));
+
+// ---------------------------------------------------------------- デッキの登録
+// StrongAI.register({key, name, label, contract, LIST, ...hooks})。contract は、そのデッキだけの契約カードの番号（盤面のカードから誰がそのデッキかを見分ける）
+// hooks（どれも省ける。省いたら共通の決まりか「かんたん」に任せる）：
+//   mulligan(st,p)→行動 ／ order(st,p)→"first"|"second" ／ first(st,p)→先読みにかけずすぐ打つ行動
+//   *mainPlan(st,p)（打ちたい順に yield。通らない手は飛ばされる）／ attackPlan(st,p) ／ flashPlan(st,p) ／ blockPlan(st,p) ／ choosePlan(st,p)
+//   candidates(st,p,list)→先読みする手の候補（足す・絞る）／ noHardcast(st,p)→普通に召喚しないカード番号 ／ hideEasy（かんたんから常に隠す番号）／ hideFlash（フラッシュで隠す番号）
+//   kourinOk(st,p,no,uid)→その煌臨をしてよいか ／ mirageOk(st,p,c) ／ noBurstSet（伏せない番号）／ keep(st,p,a)→打ってよいか ／ value(st,p)→盤面の点の足し分
+const DECKS_AI = {};
+const PROFILE_BASE = {
+  mulligan: () => ({type: "mulligan", redraw: false}), order: () => "second",
+  hideEasy: [], hideFlash: [], noBurstSet: [],
+  noHardcast: () => [], kourinOk: () => true, mirageOk: () => true, keep: () => true, value: () => 0,
+};
+function register(prof) {
+  const P = Object.assign({}, PROFILE_BASE, prof);
+  P.DECK = Object.entries(P.LIST).flatMap(([no, n]) => Array(n).fill(no));
+  DECKS_AI[P.key] = P; return P;
+}
+// その人が使っているデッキの打ち手。登録の無いデッキ（人のデッキ・自動デッキ）は、前と同じくグロウの定石で読む
+function profOf(st, p) {
+  const pl = st.players[p], all = [pl.field, pl.hand, pl.deck, pl.trash, pl.souls || []];
+  const has = no => all.some(L => L.some(c => c.no === no || (c.kou || []).some(k => k.no === no)));
+  for (const k in DECKS_AI) if (k !== "glow" && has(DECKS_AI[k].contract)) return DECKS_AI[k];
+  return DECKS_AI.glow;
+}
 
 // ---------------------------------------------------------------- 支払い
 const isUnit = f => f.kind === "spirit" || f.kind === "token" || f.kind === "ultimate";
@@ -59,7 +87,7 @@ function mirageActions(st, p) {
   const out = [];
   for (const c of pl.hand) {
     if (!/［ミラージュ[:：]/.test(faceOf(c).effect || "")) continue;
-    if (c.no === "BS70-002" && st.players[E.other(p)].cores.life > 2) continue;  // セイバーガーナードは召喚してネクサスを割る役
+    if (!profOf(st, p).mirageOk(st, p, c)) continue;
     let cost; try { cost = E.mirageCost(st, p, c.no)[0]; } catch (e) { continue; }
     const pay = payFrom(st, p, cost); if (pay) out.push({type: "mirage_set", card: c.uid, pay});
   }
@@ -69,18 +97,18 @@ function kourinActions(st, p) {
   const out = []; if (st.players[p].soul === "life") return out;  // ライフのソウルコアは払わない
   for (const c of st.players[p].hand) if ((faceOf(c).abilities || []).some(a => a.kind === "kourin")) {
     const o = E.kourinOpts(st, p, c);
-    if (o && !o.why) for (const t of o.targets) if (kourinOk(st, p, c.no, t.uid)) out.push(withCores(st, p, c, {type: "kourin", card: c.uid, target: t.uid}));
+    if (o && !o.why) for (const t of o.targets) if (profOf(st, p).kourinOk(st, p, c.no, t.uid)) out.push(withCores(st, p, c, {type: "kourin", card: c.uid, target: t.uid}));
   }
   return out;
 }
 function candidates(st, p) {
-  const pr = st.prompt, k = pr.kind, pl = st.players[p], out = [];
+  const pr = st.prompt, k = pr.kind, pl = st.players[p], out = [], P = profOf(st, p);
   if (k === "main") {
     out.push(...mirageActions(st, p));
     for (const c of pl.hand) {
-      if (!noHardcast(st, p).includes(c.no)) for (const so of [false, true]) try { const a = playX(st, p, c, so); if (a) out.push(a); } catch (e) {}
+      if (!P.noHardcast(st, p).includes(c.no)) for (const so of [false, true]) try { const a = playX(st, p, c, so); if (a) out.push(a); } catch (e) {}
       const f = faceOf(c);
-      if (E.hasBurst(f) && !pl.burst && c.no !== SHIELD) out.push({type: "burst_set", card: c.uid});
+      if (E.hasBurst(f) && !pl.burst && !P.noBurstSet.includes(c.no)) out.push({type: "burst_set", card: c.uid});
       if (f.kind === "magic") { const a = magicX(st, p, c); if (a) out.push(a); }
     }
     out.push(...kourinActions(st, p));  // 『自分のターン』の《契約煌臨》はメインステップでもできる（2026-12-31）
@@ -90,7 +118,7 @@ function candidates(st, p) {
         const lv = E.level(st, p, fc), now = E.totalCores(st, p, fc);
         const next = (f.levels || []).filter(l => l[0] > lv).sort((a, b) => a[1] - b[1])[0];
         const lva = next && {type: "core", src: "reserve", dst: fc.uid, n: next[1] - now, soul: false};
-      if (lva && lva.n > 0 && lva.n <= pl.cores.reserve && keepForRalva(st, p, lva)) out.push(lva);
+      if (lva && lva.n > 0 && lva.n <= pl.cores.reserve && P.keep(st, p, lva)) out.push(lva);
       }
       let abs = []; try { abs = E.fieldAbilities(st, fc.uid); } catch (e) {}
       for (const ab of abs) if (ab.kind === "activated" && (ab.act || "").includes("メイン")) out.push({type: "activate", card: fc.uid, ability: ab.id});
@@ -98,7 +126,6 @@ function candidates(st, p) {
     out.push({type: "end_step"});
   } else if (k === "attack") {
     for (const fc of pl.field) if (fc.state === "up" && faceOf(fc).kind === "spirit" && E.canAttack(st, p, fc)) out.push({type: "attack", card: fc.uid});
-    const g = !soulKourinReady(st, p) && out.find(a => pl.field.some(x => x.uid === a.card && x.no === GLOW)); if (g) out.splice(0, out.length, g);  // 殴るならグロウから（2026-12-27 ユーザー確認）
     out.push({type: "end_step"});
   } else if (k === "flash") {
     out.push({type: "pass"});
@@ -114,7 +141,7 @@ function candidates(st, p) {
     if (pr.n === 1 || pr.upto) for (const c of pr.cands) out.push({type: "choose", cards: [c]});
     if (pr.upto) out.push({type: "choose", cards: []});
   }
-  return out;
+  return P.candidates ? P.candidates(st, p, out) : out;
 }
 
 // ---------------------------------------------------------------- 定石（先読みの中の手と、迷ったときの手）
@@ -193,7 +220,7 @@ function noHardcast(st, p) {
 function safePlay(st, p, c) { try { return playX(st, p, c, true); } catch (e) { return null; } }
 // かんたんの打ち手に聞くときは、通常召喚しないカードを手札から隠す
 function withoutHardcast(st, p) {
-  const ban = noHardcast(st, p).concat(SHIELD), pl = st.players[p];  // 絶甲氷盾も隠す（伏せさせない）
+  const P = profOf(st, p), ban = P.noHardcast(st, p).concat(P.hideEasy), pl = st.players[p];
   return Object.assign({}, st, {players: Object.assign({}, st.players, {[p]: Object.assign({}, pl, {hand: pl.hand.filter(c => !ban.includes(c.no))})})});
 }
 function hideHand(st, p, nos) {
@@ -249,16 +276,18 @@ function choosePlan(st, p) {
       return !attackEnds(st) && st.active !== p && (more || pl.cores.life <= 2) ? one(pr.cands[0]) : one(null);
     }
     if (/ドローする/.test(r) && pl.deck.length <= 2) return one(null);
-    return null;
+    return AI.fxPay(st, p);  // 払い切れない召喚は断る
   }
   if (pr.what === "order") {  // カウントとドローを先に（ワイバルトの破壊する数が増える）
     const i = pr.cands.findIndex(x => /カウント\+2/.test(x) && !/^\d+：相手の /.test(x)); return i >= 0 ? one(pr.cands[i]) : null;
   }
   if (pr.what === "sumn") {  // 効果で出すとき：自分のアタックステップなら、余っているコアで上の Lv まで置く
-    const n = pr.cands.map(x => parseInt(x, 10)), keep = st.active === p ? 0 : 2, lv = [5, 3, 1].find(k => n.includes(k) && k + 1 + keep <= pl.cores.reserve);
+    const n = pr.cands.map(x => parseInt(x, 10)), keep = st.active === p ? 0 : 2, cost = (pr.place || {}).cost || 0, lv = [5, 3, 1].find(k => n.includes(k) && k + cost + 1 + keep <= pl.cores.reserve);
+    const fx = AI.fxPay(st, p, lv); if (fx) return fx;  // 払うコアと置くコアを1回で答える
     return one(pr.cands[lv ? n.indexOf(lv) : 0]);
   }
   if (pr.what === "field" && /足りない/.test(r)) {  // 払うコア：消滅しないカードからだけ取る
+    const fx = AI.fxPay(st, p); if (fx) return fx;
     const L = pr.cands.map(mine).filter(fc => fc && freeCores(st, p, fc) > 0).sort((x, y) => (faceOf(x).kind === "nexus" ? 0 : 1) - (faceOf(y).kind === "nexus" ? 0 : 1) || (faceOf(x).cost || 0) - (faceOf(y).cost || 0));
     return one(L.length ? L[0].uid : null);
   }
@@ -329,14 +358,14 @@ function attackPlan(st, p) {
   return safe || backup ? {type: "attack", card: glow.uid} : null;  // グロウから殴る（カウント+2とドロー）
 }
 async function* plans(st, p, mem) {
-  const k = st.prompt.kind;
-  if (k === "mulligan") { yield mulligan(); return; }
-  if (k === "order") { yield {type: "order", choice: "second"}; return; }  // 後攻を選ぶ：先に殴れて、エデラ砦で相手のLv1グロウも焼ける（2026-12-27 ユーザー確認）
-  if (k === "main" && st.step === "main") yield* mainPlan(st, p);
-  else { const a = k === "flash" ? flashPlan(st, p) : k === "attack" ? attackPlan(st, p) : k === "choose" ? choosePlan(st, p) : null; if (a) yield a; }
+  const k = st.prompt.kind, P = profOf(st, p);
+  if (k === "mulligan") { yield P.mulligan(st, p); return; }
+  if (k === "order") { yield {type: "order", choice: P.order(st, p)}; return; }
+  if (k === "main" && st.step === "main") { if (P.mainPlan) yield* P.mainPlan(st, p); }
+  else { const f = k === "flash" ? P.flashPlan : k === "attack" ? P.attackPlan : k === "choose" ? P.choosePlan : k === "block" ? P.blockPlan : null; const a = f ? f(st, p) : null; if (a) yield a; }
   // かんたんの打ち手は、フラッシュで煌臨を手当たりしだいに重ねる（ゴッドの上にゴッドなど）ので、煌臨体は見せない
-  const a = await AI.next(k === "main" ? withoutHardcast(st, p) : k === "flash" ? hideHand(st, p, KOURIN_ORDER) : st, p, "easy", null, mem);
-  yield keepForRalva(st, p, a) ? a : {type: "end_step"};
+  const a = await AI.next(k === "main" ? withoutHardcast(st, p) : k === "flash" ? hideHand(st, p, P.hideFlash) : st, p, "easy", null, mem);
+  yield P.keep(st, p, a) ? a : {type: "end_step"};
   yield AI.fallback(st);
 }
 // いまの局面の定石の1手（通るもの）
@@ -371,7 +400,7 @@ function side(st, p) {
     let bp = 0; try { bp = E.bp(st, p, fc); } catch (e) {}
     v += 40 + bp / 1000 * 5 + f.symbols.length * 30 + (fc.kou || []).length * 14;
   }
-  return v + cores * 9;
+  return v + cores * 9 + profOf(st, p).value(st, p);
 }
 const WIN = 4000;  // 勝ち負けの点。前は10万で、相手の想像の手札に少しでも負け筋があると、その確率だけで手が決まり、殴れる番に何もせず終えていた（2026-12-27 レビュー）
 function score(st, p) {
@@ -416,8 +445,9 @@ async function think(st, p, mem, opts, pause) {
   mem.base = mem.base || {};
   const def = await policy(st, p, mem.base);
   if (k === "mulligan" || k === "order") return def;
-  if (k === "main" && st.step === "main") { const g = contractFirst(st, p); if (g) return g; }  // 先読みにかけず、すぐ出す
-  if (k === "choose") { const c = choosePlan(st, p); if (c && tryApply(clone(st), p, c)) return c; }  // 打ち方が決まっている選択は、先読みにかけずに答える
+  const P = profOf(st, p);
+  if (k === "main" && st.step === "main" && P.first) { const g = P.first(st, p); if (g && tryApply(clone(st), p, g)) return g; }  // 先読みにかけず、すぐ出す
+  if (k === "choose" && P.choosePlan) { const c = P.choosePlan(st, p); if (c && tryApply(clone(st), p, c)) return c; }  // 打ち方が決まっている選択は、先読みにかけずに答える
   const list = [];
   const seen = new Set();
   const handNo = uid => { const c = st.players[p].hand.find(x => x.uid === uid); return c ? c.no : uid; };
@@ -448,5 +478,19 @@ async function think(st, p, mem, opts, pause) {
 }
 const mean = c => c.n ? c.sum / c.n : -1e9;
 
-root.StrongAI = {next, policy, step, candidates, choosePlan, score, hide, DECK};
+// 炎契約グロウ（上の定石）。通常召喚しないカードは noHardcast、殴るならグロウから（2026-12-27 ユーザー確認）
+register({key: "glow", name: "炎契約グロウ", contract: GLOW, LIST,
+  // 後攻を選ぶ：先に殴れて、エデラ砦で相手のLv1グロウも焼ける（2026-12-27 ユーザー確認）
+  mulligan, order: () => "second", first: contractFirst, mainPlan, attackPlan, flashPlan, choosePlan,
+  noHardcast, hideEasy: [SHIELD], hideFlash: KOURIN_ORDER, noBurstSet: [SHIELD], kourinOk, keep: keepForRalva,  // 絶甲氷盾は伏せさせない
+  mirageOk: (st, p, c) => c.no !== "BS70-002" || st.players[E.other(p)].cores.life <= 2,  // セイバーガーナードは召喚してネクサスを割る役
+  candidates(st, p, out) {
+    if (st.prompt.kind !== "attack" || soulKourinReady(st, p)) return out;
+    const g = out.find(a => st.players[p].field.some(x => x.uid === a.card && x.no === GLOW));
+    return g ? [g, {type: "end_step"}] : out;
+  },
+});
+// 他のデッキの打ち手が使う共通の部品
+const kit = {E, AI, clone, tryApply, faceOf, isUnit, freeCores, payFrom, playX, magicX, mirageActions, kourinActions, kourinList, withCores, isSoul, usesSoul, attackEnds, safePlay, whiteGuard};
+root.StrongAI = {next, policy, step, candidates, choosePlan, score, hide, DECK, register, decks: DECKS_AI, profOf, kit};
 })(typeof window !== "undefined" ? window : globalThis);

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.217</title>
+<title>バトスピシミュ v5.218</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -5806,9 +5806,9 @@ function renderPrompt() {
     h = `<div class="what">あなたの番：${PROMPT_JA[pr.kind]}${pr.reason ? "<br>「" + esc(pr.reason) + "」" : ""}</div><div class="btns">`;
     if (pr.kind === "order") h += `<button class="main" onclick="act({type:'order',choice:'first'})">先攻</button><button onclick="act({type:'order',choice:'second'})">後攻</button>`;
     if (pr.kind === "mulligan") h += `<button onclick="act({type:'mulligan',redraw:true})">引き直す</button><button class="main" onclick="act({type:'mulligan',redraw:false})">このまま</button>`;
-    if (pr.kind === "main") h += `<button onclick="coreMoveDialog()">コア移動</button>${(V.earlyActs || []).map(x => `<button onclick="act({type:'${x.type}',card:'${x.uid}'${x.ability != null ? `,ability:${typeof x.ability === "number" ? x.ability : "'" + x.ability + "'"}` : ""}})">${esc(x.name)}：${x.label}</button>`).join("")}<button class="main" onclick="act({type:'end_step'})">${V.step === "main2" ? "ターン終了" : "メインステップ終了"}</button>`;
+    if (pr.kind === "main") h += `<button onclick="coreMoveDialog()">コア移動</button>${earlyBtns()}<button class="main" onclick="act({type:'end_step'})">${V.step === "main2" ? "ターン終了" : "メインステップ終了"}</button>`;
     if (pr.kind === "attack") h += `<button class="main" onclick="act({type:'end_step'})">アタックステップ終了</button>`;
-    if (pr.kind === "flash") h += `${(V.earlyActs || []).map(x => `<button onclick="act({type:'${x.type}',card:'${x.uid}'${x.ability != null ? `,ability:${typeof x.ability === "number" ? x.ability : "'" + x.ability + "'"}` : ""}})">${esc(x.name)}：${x.label}</button>`).join("")}<button class="main" onclick="act({type:'pass'})">パス</button>`;
+    if (pr.kind === "flash") h += `${earlyBtns()}<button class="main" onclick="act({type:'pass'})">パス</button>`;
     if (pr.kind === "block") h += `<button class="main" onclick="act({type:'no_block'})">ブロックしない</button>`;
     if (pr.kind === "window") h += opButtons();
     if (pr.kind === "choose") h += chooseHtml(pr);
@@ -6227,6 +6227,10 @@ function kengenGo(uid, useSoul = false) {
 }
 // Lv1 に要るコア（engine.js の lv1Cost と同じ。ネクサスは0）
 function lv1Of(f) { const L = (f.levels || []).map(x => x[1]).filter(x => x != null); return f.kind === "nexus" || !L.length ? 0 : Math.max(1, Math.min(...L)); }
+// メインステップ・フラッシュで使える、手札以外からの行動のボタン。【復活】はコストの払い方（場のコア・ソウルコア）を支払いの帯で選ぶ
+function earlyBtns() {
+  return (V.earlyActs || []).map(x => `<button onclick="${x.type === "revive" && x.cost ? `playDialog('${x.uid}','revive',null,null,${x.cost})` : `act({type:'${x.type}',card:'${x.uid}'${x.ability != null ? `,ability:${typeof x.ability === "number" ? x.ability : "'" + x.ability + "'"}` : ""}})`}">${esc(x.name)}：${x.label}${x.type === "revive" && x.cost ? `（コスト${x.cost}）` : ""}</button>`).join("");
+}
 function kourinGo(uid, tg, soul) {
   const a = {type: "kourin", card: uid, target: tg};
   const pw = document.getElementById("kouPay"); if (pw && pw.value) a.pay = pw.value;  // ソウルコアのかわりの払い方（CB09-006・CB10-048）
@@ -6246,8 +6250,8 @@ async function kourinDialog(uid) {
   const cond = ((kf.effect || "").match(/《[^》：:]*煌臨[:：]([^》]*)》/) || [])[1] || "";
   dlg(`<h3>${esc(kf.name)} の煌臨元${cond ? `（煌臨：${esc(cond)}）` : ""}</h3>` + (opts && opts.why ? `<p class="mini">${esc(opts.why)}</p>` : "") +
     (hosts.length ? hosts.map(h => `<button ${h.no ? "disabled" : ""} onclick="kourinGo('${uid}','${h.fc.uid}',${!!(h.soul || h.cores)})">${h.buddy ? "隣に：" : h.soul ? "魂状態：" : ""}${esc(h.fa.name)}（コスト${h.fa.cost}${(h.fc.kou || []).length ? "・煌臨元" + h.fc.kou.length : ""}）</button>`).join(" ") : `<p class="mini">重ねられる自分のスピリットがいない</p>`) +
-    (opts && (opts.alts || []).length ? `<p>支払い：<select id="kouPay"><option value="">${opts.alts[0].startsWith("ura") ? "おまかせ" : "ソウルコアをトラッシュに置く"}</option>${opts.alts.map(x => `<option value="${x}">${x === "uraSoul" ? "自分のソウルコアをトラッシュに置く" : x === "uraOpSoul" ? "相手のソウルコアをトラッシュに置く" : x === "uraOpCnt" ? "相手のカウント-1" : x === "lifeW5" ? "ライフのコア1個をボイドに置く" : "重ねる先のコア1個をトラッシュに置く"}</option>`).join("")}</select></p>` : "") +
-    `<p class="mini">ソウルコア1個を${opts && opts.ab.cost === "life" ? "ライフ" : "トラッシュ"}に置いて、選んだスピリットに重ねる（コアと状態はそのまま）。</p><p><button onclick="closeDlg()">やめる</button></p>`);
+    (opts && (opts.alts || []).length ? `<p>支払い：<select id="kouPay" style="max-width:100%">${opts.noMain ? "" : `<option value="">${opts.alts[0].startsWith("ura") ? "おまかせ" : "ソウルコアをトラッシュに置く"}</option>`}${opts.alts.map(x => `<option value="${x}">${x === "uraSoul" ? "自分のソウルコアをトラッシュに置く" : x === "uraOpSoul" ? "相手のソウルコアをトラッシュに置く" : x === "uraOpCnt" ? "相手のカウント-1" : x.startsWith("god:") ? `${esc(nameOf(x.slice(4)))}のコア1個を、重ねる先に置く` : x === "lifeW5" ? "ライフのコア1個をボイドに置く" : "重ねる先のコア1個をトラッシュに置く"}</option>`).join("")}</select></p>` : "") +
+    `<p class="mini">${opts && (opts.alts || []).some(x => x.startsWith("god:")) ? "支払いを選んで" : `ソウルコア1個を${opts && opts.ab.cost === "life" ? "ライフ" : "トラッシュ"}に置いて`}、選んだスピリットに重ねる（コアと状態はそのまま）。</p><p><button onclick="closeDlg()">やめる</button></p>`);
 }
 async function fuseHostDialog(uid, mode) {
   const me = V.players[ME], f = findCard(uid), bno = f.c.brv ? f.c.brv.no : f.c.no;
@@ -6276,9 +6280,9 @@ function locOptions(p, withVoid, withAll) {
 // 召喚・配置・使用：下に支払いの帯を出し、場のスピリット・リザーブをタップした数だけコアを取る
 // 取るのは通常コアから。通常コアを取りきったら、そこにあるソウルコアを取る
 async function playDialog(uid, type, fuse = null, ability = null, actCost = 0) {  // fuse：ブレイヴの直接合体先（コアは置かない）
-  const c = findCard(uid).c, cd = await card(c.no), fa = type === "activate" ? cd.faces[c.side || "A"] || cd.faces.A : cd.faces.A;
-  const info = type === "activate" ? {cost: actCost, red: 0, base: actCost, lv1: 0, keishou_candidates: []} : await api(`/api/cost?as=${ME}&card=${uid}${type === "mirage_set" ? "&mode=mirage" : ""}`);
-  const noCores = type === "magic" || type === "activate" || type === "mirage_set" || !!fuse || (/ネクサス/.test(fa.category || "") && (fa.families || []).includes("創界神"));  // 創界神ネクサスは配置するときもコアを置けない
+  const c = type === "revive" ? V.players[ME].souls.find(x => x.uid === uid) : findCard(uid).c, cd = await card(c.no), fa = type === "activate" ? cd.faces[c.side || "A"] || cd.faces.A : cd.faces.A;
+  const info = type === "activate" || type === "revive" ? {cost: actCost, red: 0, base: actCost, lv1: 0, keishou_candidates: []} : await api(`/api/cost?as=${ME}&card=${uid}${type === "mirage_set" ? "&mode=mirage" : ""}`);
+  const noCores = type === "magic" || type === "activate" || type === "revive" || type === "mirage_set" || !!fuse || (/ネクサス/.test(fa.category || "") && (fa.families || []).includes("創界神"));  // 創界神ネクサスは配置するときもコアを置けない
   const pl = V.players[ME];
   for (const fc of pl.field) await card(fc.no);
   for (const k of info.keishou_candidates) await card(findCard(k).c.no);
@@ -6287,8 +6291,8 @@ async function playDialog(uid, type, fuse = null, ability = null, actCost = 0) {
   const soulAt = pl.soul;
   closeDlg(); if (typeof closeSheet === "function") closeSheet(); pdClose();
   const bar = document.createElement("div"); bar.id = "payBar";
-  bar.innerHTML = `<div class="pbHead"><b>${esc(fa.name)}</b> を${{summon:"召喚",place:"配置",magic:"使用",activate:"使用",mirage_set:"ミラージュとしてセット"}[type]}${fuse ? `（${esc(nameOf(fuse))} に直接合体）` : ""}
-      <span class="mini">コスト ${type === "activate" ? `<span id="pdRed" hidden>0</span>` : `${info.base}−軽減 <span id="pdRed">${info.red}</span>＝`}<b id="pdCost">${info.cost}</b></span></div>
+  bar.innerHTML = `<div class="pbHead"><b>${esc(fa.name)}</b> を${{summon:"召喚",place:"配置",magic:"使用",activate:"使用",revive:"【復活】で配置",mirage_set:"ミラージュとしてセット"}[type]}${fuse ? `（${esc(nameOf(fuse))} に直接合体）` : ""}
+      <span class="mini">コスト ${type === "activate" || type === "revive" ? `<span id="pdRed" hidden>0</span>` : `${info.base}−軽減 <span id="pdRed">${info.red}</span>＝`}<b id="pdCost">${info.cost}</b></span></div>
     ${info.keishou_candidates.length ? `<div class="mini pbKs">継召（トラッシュから除外して軽減）：` +
       info.keishou_candidates.map(k => `<label><input type="checkbox" class="ks" value="${k}" onchange="recost('${uid}', this)"> ${esc(cardCache[findCard(k).c.no]?.name || nameOf(k))}</label>`).join(" ") + `</div>` : ""}
     ${(info.hand_pay_candidates || []).length ? `<div class="mini pbKs">手札を破棄して払う（1枚でコスト1）：` +
@@ -6392,20 +6396,21 @@ function pullAll(keep) {
 async function spOpen(pr) {
   const pl = V.players[ME]; for (const fc of pl.field) await card(fc.no);
   if (window.pdInfo) return;
-  const srcs = ["reserve"].concat(pl.field.map(fc => fc.uid)), soulAt = pl.soul, L = pr.place.lv1, M = L + pr.place.extra;
+  const P = pr.place, cost = P.cost || 0, srcs = ["reserve"].concat(P.rsvOnly ? [] : pl.field.map(fc => fc.uid)), soulAt = pl.soul, L = P.lv1, M = L + P.extra;  // cost：払うコアもこの帯で選ぶ（1枚だけの召喚。2027-01-02）
+  const soulHere = P.soulOk && srcs.includes(soulAt) && !godFcUI(pl.field.find(fc => fc.uid === soulAt));
   closeDlg(); if (typeof closeSheet === "function") closeSheet();
   const bar = document.createElement("div"); bar.id = "payBar";
-  bar.innerHTML = `<div class="pbHead"><b>${esc(pr.reason)}</b><span class="mini">　置くコア ${L}〜${M}個</span><span id="pdCost" hidden>0</span><span id="pdRed" hidden>0</span></div>
-    ${pr.place.soulOk && (soulAt === "reserve" || pl.field.some(fc => fc.uid === soulAt)) ? `<button id="pdSoulBtn" class="pdSoul" onclick="spSoul()">ソウルコアを置く</button>` : ""}
-    <div class="pdMode"><button id="pdMpay" hidden></button><button id="pdMput" class="on">このカードに置く</button></div>
+  bar.innerHTML = `<div class="pbHead"><b>${esc(pr.reason)}</b><span class="mini">　${cost ? "コスト" : ""}<span id="pdCost" ${cost ? "" : "hidden"}>${cost}</span>${M ? `　置くコア ${L === M ? L : `${L}〜${M}`}個` : ""}</span><span id="pdRed" hidden>0</span></div>
+    ${soulHere ? `<div>${cost ? `<button id="pdSoulBtn" class="pdSoul" onclick="pdSoulBtn()">ソウルコアで払う</button>` : ""}${M ? `<button id="spSoulBtn" class="pdSoul" onclick="spSoul()">ソウルコアを置く</button>` : ""}</div>` : ""}
+    <div class="pdMode"><button id="pdMpay" ${cost ? "" : "hidden"} onclick="pdMode('pay')">払う</button><button id="pdMput" class="on" ${M ? "" : "hidden"} onclick="pdMode('put')">このカードに置く</button></div>
     <div id="pdTally" class="mini"></div>
     <div class="pbBtns"><button onclick="pdUndo()">1つ戻す</button><button onclick="pdAuto()">おまかせ</button><button onclick="pdClear()">0から</button>
-      <button class="main" id="pdOk" onclick="spOk()">決定</button></div>
+      ${pr.upto ? `<button onclick="act({type: 'choose', cards: []})">やめる</button>` : ""}<button class="main" id="pdOk" onclick="spOk()">決定</button></div>
     <div hidden>${srcs.map(v => `<input class="pay" data-loc="${v}" value="0"><input class="put" data-loc="${v}" value="0">`).join("")}<input type="checkbox" id="pdPS"><input type="checkbox" id="pdST"></div>`;
   document.body.appendChild(bar); document.body.classList.add("paying");
-  window.pdInfo = {sp: true, key: pr.sumU, uid: pr.sumU, lv1: L, max: M, noCores: false, soulAt, mode: "put", hist: []};
+  window.pdInfo = {sp: true, spPay: cost > 0, key: pr.sumU, uid: pr.sumU, lv1: L, max: M, noCores: !M, soulAt, mode: cost ? "pay" : "put", hist: []};
   bar.querySelectorAll("input[type=checkbox]").forEach(i => i.addEventListener("change", pdCheck));
-  pdAuto(); window.pdInfo.mode = "put"; pdCheck();
+  pdAuto(); if (!cost) { window.pdInfo.mode = "put"; pdCheck(); }
 }
 // 顕現・魂状態への煌臨で置くコア選び：上と同じ帯。リザーブ・場のカードをタップして選ぶ
 //   soulAt：置くのに使えるソウルコアの場所（使えないときは null）／soulGone：ソウルコアは支払いなどで離れる／hosts：コアを払う創界神ネクサスの候補／skip：コアを取らないカード
@@ -6435,6 +6440,7 @@ async function putOk() {
 }
 function spSoul() {
   const I = window.pdInfo, st = $("#pdST"); if (!I || !st) return;
+  if (I.spPay && !st.checked && $("#pdPS").checked) { pdSoulOff(); I.forceSoul = false; }  // 払う側に使っていたら、置く側へ
   if (st.checked) { st.checked = false; I.hist = I.hist.filter(h => h[0] !== "soul"); } else { st.checked = true; I.hist.push(["soul", "put"]); }
   pdCheck();
 }
@@ -6443,6 +6449,7 @@ async function spOk() {
   const place = {cores: {}, soul: null};
   document.querySelectorAll("#payBar .put").forEach(i => { if (+i.value) place.cores[i.dataset.loc] = +i.value; });
   if ($("#pdST").checked) place.soul = I.soulAt;
+  if (I.spPay) { place.pay = {}; document.querySelectorAll("#payBar .pay").forEach(i => { if (+i.value) place.pay[i.dataset.loc] = +i.value; }); if ($("#pdPS").checked) place.pay_soul = I.soulAt; }
   await act({type: "choose", cards: I.pull ? [] : [pr.cands[0]], place});
 }
 function pdIn(loc, m) { return document.querySelector(`#payBar .${m}[data-loc="${loc}"]`); }
@@ -6455,7 +6462,7 @@ function godPayList(uid, type) {
 }
 function pdMode(m) { window.pdInfo.mode = m; pdCheck(); }
 function pdTap(loc, el) {
-  const I = window.pdInfo, m = I.sp || (I.mode === "pay" && !I.noCores && pdPaid() >= pdNeed()) ? "put" : I.mode, o = m === "pay" ? "put" : "pay";  // 払い終わっている（コスト0を含む）・効果の召喚では、タップは置くコアになる
+  const I = window.pdInfo, m = I.sp && !I.spPay || (I.mode === "pay" && !I.noCores && pdPaid() >= pdNeed()) ? "put" : I.mode, o = m === "pay" ? "put" : "pay";  // 払い終わっている（コスト0を含む）・効果の召喚では、タップは置くコアになる
   const i = pdIn(loc, m), used = +i.value + +pdIn(loc, o).value, soulHere = (!I.pull || I.totN[loc] > used) && I.soulAt === loc && !$("#pdPS").checked && !$("#pdST").checked && !godFcUI(V.players[ME].field.find(x => x.uid === loc));
   if (used < (pdHave(loc, m))) { i.value = +i.value + 1; I.hist.push([loc, m]); }
   else if (soulHere) { $(m === "pay" ? "#pdPS" : "#pdST").checked = true; I.hist.push(["soul", m]); }
@@ -6475,7 +6482,7 @@ function pdFlash(el) { el.classList.remove("ng"); void el.offsetWidth; el.classL
 function pdClear(noForce) {
   document.querySelectorAll("#payBar .pay, #payBar .put").forEach(i => i.value = 0);
   $("#pdPS").checked = false; $("#pdST").checked = false;
-  Object.assign(window.pdInfo, {mode: window.pdInfo.sp || (!window.pdInfo.noCores && pdNeed() <= 0) ? "put" : "pay", hist: []});  // 効果の召喚（払う側なし）・コスト0：置く方から（2026-12-24 ユーザー「ベリオットの効果でコストを支払わずに召喚する時、置くコアを選ぼうとしたら払うコアになって」）
+  Object.assign(window.pdInfo, {mode: window.pdInfo.sp && !window.pdInfo.spPay || (!window.pdInfo.noCores && pdNeed() <= 0) ? "put" : "pay", hist: []});  // 効果の召喚（払う側なし）・コスト0：置く方から（2026-12-24 ユーザー「ベリオットの効果でコストを支払わずに召喚する時、置くコアを選ぼうとしたら払うコアになって」）
   if (window.pdInfo.forceSoul && !noForce) { $("#pdPS").checked = true; window.pdInfo.hist.push(["soul", "pay"]); }
   pdCheck();
 }
@@ -6531,7 +6538,8 @@ function pdCheck() {
   $("#pdOk").disabled = msg.length > 0;
   $("#pdMpay").classList.toggle("on", I.mode === "pay"); $("#pdMput")?.classList.toggle("on", I.mode === "put");
   $("#pdMpay").dataset.n = `${pay}／${cost}`; if ($("#pdMput")) $("#pdMput").dataset.n = `${put}／Lv1：${lv1}`;
-  $("#pdSoulBtn")?.classList.toggle("on", $("#pdSM") ? !!sm : !!I.forceSoul || $("#pdPS").checked || !!I.sp && $("#pdST").checked);
+  $("#pdSoulBtn")?.classList.toggle("on", $("#pdSM") ? !!sm : !!I.forceSoul || $("#pdPS").checked || !!I.sp && !I.spPay && $("#pdST").checked);
+  $("#spSoulBtn")?.classList.toggle("on", $("#pdST").checked);
   pdBadges();
 }
 function pdBadges() {

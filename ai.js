@@ -300,6 +300,44 @@ function easyBlock(st, p, plan) {
 }
 // 効果の対象を選ぶ：相手に害なら相手の BP の高いもの、味方を助けるなら自分の BP の高いもの、
 // 自分のものを害する対象に選ばされたら（相手が指定する効果など）BP の低いもの
+// ---- 効果の召喚・配置のコスト（2027-01-02 報告 wc7w7・9mvdu）：消滅させずに取れるコアだけで払う。払い切れないなら、初めから「召喚しない」と答える
+function spareCores(st, p, fc) {  // 場のカードから、消滅させずに取れるコアの数（ソウルコアは数えない）。創界神ネクサスのコアは使えない
+  const f = E.face(fc.no, fc.side || "A"); if (f.kind === "nexus") return (f.families || []).includes("創界神") ? 0 : fc.cores || 0;
+  const lv1 = f.levels && f.levels.length ? Math.min(...f.levels.map(l => l[1])) : 0;
+  return Math.max(0, (fc.cores || 0) - Math.max(0, lv1 - (st.players[p].soul === fc.uid ? 1 : 0)));
+}
+function spareSort(st, p, not) {  // ネクサス → コストの低いスピリットの順
+  const f = fc => E.face(fc.no, fc.side || "A");
+  return st.players[p].field.filter(fc => !(not || []).includes(fc.uid) && spareCores(st, p, fc) > 0).sort((x, y) => (f(x).kind === "nexus" ? 0 : 1) - (f(y).kind === "nexus" ? 0 : 1) || (f(x).cost || 0) - (f(y).cost || 0));
+}
+function fxPlace(st, p, pr, put) {  // コスト pr.place.cost を払い、put 個を置く組み合わせ。無ければ null
+  const pl = st.players[p], cost = pr.place.cost || 0, out = {cores: {}, soul: null, pay: {}}, src = [["reserve", pl.cores.reserve]].concat(pr.place.rsvOnly ? [] : spareSort(st, p, pr.place.exclude).map(fc => [fc.uid, spareCores(st, p, fc)]));
+  let a = put, b = cost;
+  for (const [loc, n] of src) { let k = Math.min(n, a); if (k) { out.cores[loc] = k; a -= k; } const m = Math.min(n - k, b); if (m) { out.pay[loc] = m; b -= m; } }
+  if (a + b === 1 && pl.soul === "reserve") { if (a) { out.soul = "reserve"; a = 0; } else { out.pay_soul = "reserve"; b = 0; } }
+  if (!cost) delete out.pay; return a + b ? null : out;
+}
+function fxPay(st, p, want) {  // 効果の召喚・配置にかかわる選択だけに答える。ほかは null。want：置きたい個数（払えなければ Lv1 の分）
+  const pr = st.prompt; if (!pr || pr.kind !== "choose" || pr.player !== p) return null;
+  const ans = (cards, o) => Object.assign({type: "choose", cards}, o || {});
+  if (pr.what === "sumn" && pr.place && (pr.place.cost != null || pr.upto)) {
+    const P = pr.place, place = (want > P.lv1 && want <= P.lv1 + P.extra && fxPlace(st, p, pr, want)) || fxPlace(st, p, pr, P.lv1);
+    return place ? ans([pr.cands[0]], {place}) : pr.upto ? ans([]) : null;
+  }
+  if (pr.what === "field" && pr.upto && /足りない。コアを1個取る/.test(pr.reason || "")) {
+    const miss = +((pr.reason.match(/あと(\d+)個/) || [])[1] || 1), L = spareSort(st, p).filter(fc => pr.cands.includes(fc.uid));
+    return ans(L.reduce((t, fc) => t + spareCores(st, p, fc), 0) >= miss ? [L[0].uid] : []);
+  }
+  if (pr.what === "yesno" && pr.upto && !pr.ask && /召喚|配置/.test(pr.reason || "")) {  // 写しで「はい」と答えて、払い切れるか見る
+    const t = JSON.parse(JSON.stringify(st)), k = t.log.length;
+    try {
+      E.apply(t, p, ans([pr.cands[0]]));
+      for (let i = 0; i < 12 && t.prompt && t.prompt.kind === "choose" && t.prompt.player === p && ["sumn", "field"].includes(t.prompt.what); i++) { const a = fxPay(t, p); if (!a) break; E.apply(t, p, a); }
+    } catch (e) { return null; }
+    if (t.log.slice(k).some(l => l.p === p && /支払いを(やめた|終えられない)|コアを払うのをやめた|(払え|置け)ないので(召喚|配置)できない/.test(l.msg || ""))) return ans([]);
+  }
+  return null;
+}
 function chooseCards(st, p, pr) {
   if (pr.ask) return [];  // 読めない条件は、確かめられないので「満たしていない」で控えめに
   if (pr.what === "hand") {  // デッキの下に戻す手札：コストの高いものから
@@ -400,7 +438,7 @@ async function next(st, p, mode, sample, mem, tier) {
       const n = Math.min(x.max, fc ? Math.max(0, fc.cores - Math.max(0, lv - (pr.pull.soulAt === x.loc ? 1 : 0))) : x.max); if (n > 0) cores[x.loc] = n; }
     return {type: "choose", cards: [], place: {cores, soul: null}};
   }
-  if (k === "choose") return {type: "choose", cards: chooseCards(st, p, pr)};
+  if (k === "choose") return fxPay(st, p) || {type: "choose", cards: chooseCards(st, p, pr)};
   if (k === "flash") { try { const a = flashMagic(st, p, mem) || flashKourin(st, p, mem); if (a) return a; } catch (e) { /* 飛ばす */ } return {type: "pass"}; }
   return {type: "done"};
 }
@@ -432,5 +470,5 @@ function autoDeck(color, seed, format) {
   return out;
 }
 
-root.AI = {next, fallback, autoDeck, playAction};
+root.AI = {next, fallback, autoDeck, playAction, fxPay};
 })(typeof window !== "undefined" ? window : globalThis);
