@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.212</title>
+<title>バトスピシミュ v5.213</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -726,6 +726,20 @@ html.tenOn { overflow:hidden; } html.tenOn body { overflow:clip; }
 .kouFeather { position:absolute; width:12px; height:38px; border-radius:60% 40% 55% 45% / 90% 85% 15% 10%; background:linear-gradient(100deg, #fff 45%, #ffeec0 50%, #fffdf4 60%); box-shadow:0 0 8px #ffe9a0; opacity:0; }
 .kouSpike { background:radial-gradient(closest-side, #fff 0, var(--k3) 30%, var(--k1) 60%, transparent); }
 .kouBolt { position:absolute; left:0; top:0; width:1px; height:1px; overflow:visible; fill:none; stroke-linejoin:bevel; }
+/* 顕現（build/kengen.js。2027-01-02）。煌臨の部品（光・カード・粒）を使う。文字・光の玉・封印の帯は煌臨の作り直しに巻き込まれないよう自前（2027-01-02） */
+.kenText { font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif CJK JP","Noto Serif JP",serif; }
+.kenText b { font-size:46px; letter-spacing:.16em; margin-right:-.16em; color:var(--k3); -webkit-text-stroke:6px #0b0814; }
+.kenText em { font-style:normal; color:var(--tc); }
+@media (max-width:600px) { .kenText b { font-size:38px; } }
+.kenOrb { border-radius:50%; background:radial-gradient(circle, #fff 0 14%, var(--k) 30%, transparent 68%); }
+.kenSeal { background:linear-gradient(90deg, transparent, var(--k) 12%, #fff 50%, var(--k) 88%, transparent); box-shadow:0 0 14px var(--k); }
+.kenClip { overflow:hidden; }
+.kenClip > div, .kenFlat > canvas { position:absolute; }
+.kenGod { overflow:hidden; border-radius:10px; -webkit-mask:radial-gradient(closest-side, #000 35%, transparent); mask:radial-gradient(closest-side, #000 35%, transparent); }
+.kenGod img { width:100%; height:100%; object-fit:cover; }
+.kenRay { background:linear-gradient(0deg, var(--k3), var(--k1) 45%, transparent); clip-path:polygon(0 0, 100% 0, 68% 100%, 32% 100%); }
+.kenSoul { clip-path:polygon(50% 0,100% 38%,82% 100%,18% 100%,0 38%); background:radial-gradient(circle at 45% 35%, #fff 0 12%, #ff8fa8 30%, #e0103c 62%, #7a0018); }
+.kenRock { background:linear-gradient(100deg, #d9b27a, #8a5a2c 45%, #43270f); }
 /* ソウルコアの除外（build/soulbreak.js。2027-01-01）。filter・blur・mix-blend-mode は使わない */
 .sbkWrap { position:fixed; inset:0; width:100%; height:100%; max-width:none; max-height:none; margin:0; padding:0; border:0; background:none; overflow:hidden; pointer-events:none; }
 .sbkFull { position:absolute; inset:0; width:100%; height:100%; }
@@ -903,7 +917,7 @@ function animPost() {
   const base = Math.max(0, (ANIM.busyUntil || 0) - 250 - performance.now());  // 前の描き直しの演出がまだ続いていれば、その後ろに並べる
   const wait = fxWait(fxNew, base);  // 効果の発動（光ってカットイン）を見せてから、その効果で消えるカードを動かす
   s.burst = new Set(fxNew.filter(e => e.k === "burst").flatMap(e => e.cards.map(c => c.uid)));  // バースト発動の演出（fxBurst）が動かすカード
-  const kou = fxNew.filter(e => e.k === "kourin"); s.kou = new Set(kou.flatMap(e => [e.card, e.cards[0].uid])); s.kouSkip = new Set();  // 煌臨の演出（fxKourin）が動かすカード
+  const kou = fxNew.filter(e => e.k === "kourin" || e.k === "kengen"); s.kou = new Set(kou.flatMap(e => [e.card, e.cards[0].uid]).filter(Boolean)); s.kouSkip = new Set();  // 煌臨・顕現の演出（fxKourin・fxKengen）が動かすカード
   animCards(s, layer, wait);
   let busy = animFx(s, layer, fxNew, base) || 0;
   if (ANIM.cutBusy) { busy = Math.max(busy, ANIM.cutBusy); ANIM.cutBusy = 0; }  // 召喚カットインが終わるまで CPU を待たせる
@@ -1185,6 +1199,8 @@ function animFx(s, layer, evs, base = 0) {
       t += fxSoulBreak(layer, s, e, t);
     } else if (e.k === "kourin") {  // 煌臨（build/kourin.js）
       t += fxKourin(layer, s, e, t);
+    } else if (e.k === "kengen") {  // 顕現（build/kengen.js）
+      t += fxKengen(layer, s, e, t);
     } else if (e.k === "ucrit") {
       t += fxUcrit(layer, e, t, cw);
     } else if (e.k === "uguard") {
@@ -1510,7 +1526,7 @@ function fxWait(evs, base = 0) {  // カードの uid → 動かし始めを遅�
     if (e.k === "burst") { t += burstd(); continue; }
     if (e.k === "tenkai") { t += tenkaid(); continue; }
     if (e.k === "soulbreak") { t += soulbrkd(); w.soulEnd = t; continue; }
-    if (e.k === "kourin") { t += kourind(); (w.kouEnd = w.kouEnd || {})[e.cards[0].uid] = t; continue; }
+    if (e.k === "kourin" || e.k === "kengen") { t += e.k === "kourin" ? kourind() : kengend(); (w.kouEnd = w.kouEnd || {})[e.cards[0].uid] = t; continue; }
     if (t) for (const c of e.cards || []) if (w[c.uid] == null) w[c.uid] = t;
     if (handDisc(e)) t += discd(e); else if (e.k === "open") t += 1000 + e.cards.length * 60; else if (e.k === "draw") t += 120; else if (e.k === "move") t += 150; else if (e.k === "destroy" || e.k === "vanish") t += 80;
     else if (e.k === "mill" || e.k === "discard" || e.k === "add") t += 200 + Math.min(e.cards.length, 8) * 110;
@@ -2438,6 +2454,158 @@ async function kourinDemo() {
   cap.innerHTML = `煌臨の見本：おわり <button onclick="kourinDemo()">もう一度</button>`;
 }
 setTimeout(() => { try { if (new URLSearchParams(location.search).get("kourin")) kourinDemo().catch(e => console.warn("kourin", e)); } catch (e) {} }, 1800);
+
+// ---- 顕現の演出（2027-01-02 ユーザー「顕現の演出つけよう」）
+//   対象の創界神ネクサスが光り、力の光がネクサスから飛ぶ → 着いた所に六角形の紋の門が開く → 奥に創界神の姿が浮かび、カードが光の影のまま門からせり上がる
+//   → 色がついて姿が現れる → 自分の場所に降りて、六角形の波紋と光の粒 →「顕現」の文字
+//   煌臨（天から降りる・金）と見分けがつくよう、地から現れる・カードの色にした。六角形は創界神にコアが置かれた時の波紋（godcore.js）とそろえる
+//   軽さの決まりは煌臨と同じ（絵は1回だけ焼く。動かすのは transform と opacity だけ）。部品は kourin.js と共用
+//   エンジンの fx『kengen』（cards＝出たカード・host＝対象の創界神ネクサス・from＝置き場）を受ける。見本は ?kengen=demo（&uslow=4 でゆっくり）、試験は test_kengenfx.js
+const kengend = () => 2000 * uSp();
+const KEN = {fly: .05, gate: .2, rise: .3, full: .5, hold: .62, land: .7, back: .92};  // 光が飛び立つ・門が開く・せり上がる・出きる・降り始める・着地・消え始め（全体に対する割合）
+// 種類ごとの違い：pal＝光の色（無ければカードの色）、two＝二重の門、spike＝着地の光芒、soul＝ソウルコアがカードに入る、seal＝封印の帯、rock＝岩が突き出る、dark＝まわりを暗くする濃さ、tc＝種類の名前の色
+const KEN_ST = {
+  "": {},
+  "超": {two: true, spike: true, soul: true, tc: "#ffd76a"},
+  "封印": {seal: "#ff4a55", dark: .5, tc: "#ff9a9a"},
+  "大地": {pal: {id: "e", c1: "#b8742a", c2: "#e6b566", c3: "#ffe6b0", c4: "#fff6e0"}, rock: true, tc: "#ffcf8a"},
+};
+const KEN_COL = {
+  赤: {id: "kr", c1: "#ff3b2e", c2: "#ff8a5c", c3: "#ffd0b0", c4: "#fff3ea"}, 紫: {id: "kp", c1: "#9a3dff", c2: "#c48aff", c3: "#e8d0ff", c4: "#faf2ff"},
+  緑: {id: "kg", c1: "#1fbf52", c2: "#6fe88f", c3: "#ccffd2", c4: "#f2fff4"}, 白: {id: "kw", c1: "#6fb2ff", c2: "#b8dcff", c3: "#e8f5ff", c4: "#ffffff"},
+  黄: {id: "ky", c1: "#ffb81c", c2: "#ffd95a", c3: "#fff0b0", c4: "#fffbe8"}, 青: {id: "kb", c1: "#2478ff", c2: "#6fb0ff", c3: "#c4e0ff", c4: "#f0f8ff"},
+};
+// カードに書かれた《〜顕現：条件》から種類を決める
+function kenKind(c) {
+  let f; try { f = Engine.face(c.no, c.side || "A"); } catch (e) { return ""; }
+  const m = (f.effect || "").match(/《([^《》：:]*)顕現[：:]/), k = m ? m[1] : "";
+  return KEN_ST[k] ? k : "";
+}
+function kenPal(c, S) {
+  if (S.pal) return S.pal;
+  let a = ""; try { a = Engine.face(c.no, c.side || "A").attributes || ""; } catch (e) {}
+  return KEN_COL[[...a].find(x => KEN_COL[x])] || KOU_GOLD;
+}
+// 門の紋：六角形を重ねた輪と、外周の刻み
+function kenGate(P) {
+  const key = "ken" + P.id; if (kouBaked[key]) return kouBaked[key];
+  const S = 480, R = S / 2, cv = document.createElement("canvas"); cv.width = cv.height = S; const x = cv.getContext("2d"); x.translate(R, R); x.lineJoin = "round";
+  const g = x.createRadialGradient(0, 0, 0, 0, 0, R * .8); g.addColorStop(0, P.c4 + "f0"); g.addColorStop(.35, P.c2 + "a0"); g.addColorStop(1, P.c1 + "00"); x.fillStyle = g; x.beginPath(); x.arc(0, 0, R * .8, 0, 7); x.fill();
+  x.shadowColor = P.c1; x.shadowBlur = 14;
+  const hex = (r, o, w, c) => { x.lineWidth = w; x.strokeStyle = c; x.beginPath(); for (let i = 0; i < 6; i++) { const a = o + i * Math.PI / 3; x[i ? "lineTo" : "moveTo"](Math.cos(a) * R * r, Math.sin(a) * R * r); } x.closePath(); x.stroke(); };
+  hex(.93, 0, 7, P.c2); hex(.86, 0, 2.5, P.c4); hex(.72, Math.PI / 6, 5, P.c3); hex(.72, 0, 5, P.c3); hex(.44, Math.PI / 6, 4, P.c4);
+  x.fillStyle = P.c4; for (let i = 0; i < 12; i++) { x.save(); x.rotate(i * Math.PI / 6); const y = -R * (i % 2 ? .93 : .79), h = R * .05; x.beginPath(); x.moveTo(0, y - h); x.lineTo(h * .55, y); x.lineTo(0, y + h); x.lineTo(-h * .55, y); x.fill(); x.restore(); }
+  return kouBaked[key] = cv;
+}
+function fxKengen(layer, s, e, delay) {
+  const c = e.cards[0]; if (!c || (s.kouSkip && s.kouSkip.has(c.uid))) return 0;  // 十二宮・召喚カットインが出るカードは、そちらに任せる
+  const el = c.uid ? visEl(`#board [data-uid="${c.uid}"]`) : null, D = kengend(), at = Math.max(0, delay);
+  if (el) el.animate([{opacity: 0}, {opacity: 0}], {duration: at + D * KEN.land});  // 着地するまで、盤面のカードは隠しておく
+  setTimeout(() => { try { kenPlay(layer, s, e, D); } catch (err) { if (el) el.getAnimations().forEach(a => a.finish()); console.warn("kengen", err); } }, at);  // 位置は動き出す瞬間に測る
+  return D;
+}
+function kenPlay(layer, s, e, D) {
+  const c = e.cards[0], mine = e.p === ME, VW = innerWidth, VH = innerHeight, {fly, gate, rise, full, hold, land, back} = KEN;
+  const el = c.uid ? visEl(`#board [data-uid="${c.uid}"]`) : null;
+  if (el) for (const a of el.getAnimations()) { try { if (a.effect.getKeyframes().some(k => k.transform)) a.finish(); } catch (err) {} }
+  const to = el ? {...boxOf(el), rot: ROT(el)} : e.at || {x: VW / 2, y: VH * (mine ? .65 : .3), w: 60, rot: 0}, rT = to.rot || 0;
+  const w = Math.round(uCardW(1) * 1.1), h = Math.round(w * 1.4), sT = Math.max(.12, to.w / w), G = Math.max(150, to.w * 3);
+  const X = Math.max(w * .75, Math.min(VW - w * .75, to.x)), F = Math.max(h * 1.12 + 10, Math.min(VH - w * .35, to.y + to.w * .3)), Y = F - h * .62;  // F＝門（地面）の高さ、Y＝出きったカードの中心
+  const hEl = e.host ? visEl(`#board [data-uid="${e.host.uid}"]`) : null, hb = hEl ? {...boxOf(hEl), rot: ROT(hEl)} : e.hostAt || null;
+  const mk = (cls, par) => { const n = document.createElement("div"); n.className = cls; par.appendChild(n); return n; };
+  const an = (n, a, b, k, easing = "linear") => n.animate(k, {duration: D * (b - a), delay: D * a, easing, fill: "both"});
+  const wr = mk("kouWrap", layer), at = (x, y) => { const n = mk("tenStage", wr); n.style.left = x + "px"; n.style.top = y + "px"; return n; };
+  const put = (n, par, W, H = W) => { Object.assign(n.style, {position: "absolute", width: W + "px", height: H + "px", left: -W / 2 + "px", top: -H / 2 + "px"}); par.appendChild(n); return n; };
+  const box = cls => { const n = document.createElement("div"); n.className = cls; return n; };
+  const end = performance.now() + D, pic = (im, no, b) => { const u = imgSrc(no, b); im.src = u === BLANK ? textCard(no, b) : u; if (u === BLANK && performance.now() < end) setTimeout(() => pic(im, no, b), 80); };
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const kind = kenKind(c), S = KEN_ST[kind], P = kenPal(c, S);
+  for (const [k, v] of Object.entries({"--k1": P.c1, "--k2": P.c2, "--k3": P.c3, "--k4": P.c4, "--c1": P.c1, "--c2": P.c4})) wr.style.setProperty(k, v);
+  const star = (x, y, z, a, b, k) => { const n = mk("kouStar", wr); Object.assign(n.style, {left: x - z / 2 + "px", top: y - z / 2 + "px", width: z + "px", height: z + "px"}); an(n, a, b, k, "ease-out"); };
+
+  // まわりを暗く（門のまわりだけ明るく残す）
+  const veil = mk("tenVeil", wr); veil.style.setProperty("--x", X + "px"); veil.style.setProperty("--y", F + "px");
+  an(veil, 0, 1, [{opacity: 0}, {opacity: 1, offset: .15}, {opacity: 1, offset: land}, {opacity: 0}]);
+  if (S.dark) { const d = mk("kouDark", wr); an(d, 0, 1, [{opacity: 0}, {opacity: S.dark, offset: .18}, {opacity: S.dark, offset: hold}, {opacity: 0, offset: back}, {opacity: 0}]); }
+
+  // 創界神ネクサスが光り、力の光が門の場所へ弧を描いて飛ぶ
+  if (hb) {
+    const a = at(hb.x, hb.y), H = Math.max(90, hb.w * 2.1);
+    an(put(box("kouGlow"), a, H), 0, .3, [{opacity: 0, transform: "scale(.4)"}, {opacity: .95, transform: "scale(1)", offset: .35}, {opacity: 0, transform: "scale(1.25)"}], "ease-out");
+    an(put(tenCopy(kenGate(P)), a, H * 1.1), 0, .3, [{opacity: 0, transform: "scale(.3) rotate(-40deg)"}, {opacity: 1, transform: "scale(.9) rotate(0deg)", offset: .4}, {opacity: 0, transform: "scale(1.3) rotate(30deg)"}], "ease-out");
+    const dx = X - hb.x, dy = F - hb.y, up = -Math.min(120, 40 + Math.hypot(dx, dy) * .25), n = 9;
+    for (let j = 0; j < 5; j++) { const z = Math.max(20, to.w * .55) * (1 - j * .16), o = put(box("kenOrb"), a, z); o.style.setProperty("--k", P.c2);  // 先頭の光と尾
+      an(o, fly + j * .008, gate + .02 + j * .008, Array.from({length: n + 1}, (_, i) => { const t = i / n; return {transform: `translate(${dx * t}px,${dy * t + up * 4 * t * (1 - t)}px) scale(${.6 + .6 * t})`, opacity: i === 0 || i === n ? 0 : 1 - j * .17}; }), "ease-in"); }
+  }
+
+  // 門：寝かせた六角形の紋が開いて回る。上へ光が立つ
+  const base = at(X, F), GW = w * 2.1, disc = (z, d, a0, op) => { const f = mk("kenFlat", base); Object.assign(f.style, {left: 0, top: 0, width: 0, height: 0, transform: "scaleY(.3)"});
+    an(put(tenCopy(kenGate(P)), f, GW * z), a0, land + .1, [{transform: `scale(0) rotate(${-d * 90}deg)`, opacity: 0, easing: "cubic-bezier(.1,.8,.3,1)"}, {transform: "scale(1) rotate(0deg)", opacity: op, offset: .2}, {transform: `scale(1) rotate(${d * 60}deg)`, opacity: op, offset: .78, easing: "ease-in"}, {transform: `scale(.1) rotate(${d * 110}deg)`, opacity: 0}]); };
+  if (S.two) disc(1.5, -1, gate + .03, .7);
+  disc(1, 1, gate - .02, 1);
+  const ray = put(box("kenRay"), base, w * 1.9, h * 1.15); ray.style.top = -h * 1.15 + "px"; ray.style.transformOrigin = "50% 100%";
+  an(ray, gate, land, [{transform: "scale(.3,0)", opacity: 0}, {transform: "scale(.8,1)", opacity: .75, offset: .25}, {transform: "scale(1,1)", opacity: .6, offset: .7}, {transform: "scale(.2,1.1)", opacity: 0}], "ease-out");
+  if (S.rock) for (let i = 0; i < 12; i++) {  // 大地：岩が門のふちから突き出る
+    const a = i / 12 * Math.PI * 2, n = box("kenRock"), rw = w * rnd(.14, .24), rh = h * rnd(.22, .46), x = Math.cos(a) * GW * .42, y = Math.sin(a) * GW * .13, t0 = gate + .02 + rnd(0, .1);
+    Object.assign(n.style, {position: "absolute", width: rw + "px", height: rh + "px", left: x - rw / 2 + "px", top: y - rh + "px", transformOrigin: "50% 100%", clipPath: `polygon(${rnd(25, 60)}% 0, 82% 34%, 100% 100%, 0 100%, 14% 46%)`, zIndex: y > 0 ? 3 : 0}); base.appendChild(n);
+    an(n, t0, back, [{transform: `skewX(${-x / GW * 24}deg) scaleY(0)`, opacity: 1, easing: "cubic-bezier(.1,.9,.3,1)"}, {transform: `skewX(${-x / GW * 24}deg) scaleY(1)`, opacity: 1, offset: .12}, {transform: `skewX(${-x / GW * 24}deg) scaleY(1)`, opacity: 1, offset: .74}, {transform: `skewX(${-x / GW * 24}deg) scaleY(0)`, opacity: 0}]); }
+
+  // 奥に浮かぶ創界神の姿
+  if (e.host) { const g = put(box("kenGod"), at(X, Y - h * .12), w * 1.9, h * 1.9); g.appendChild(document.createElement("img")); pic(g.firstChild, e.host.no, e.host.side === "B");
+    an(g, gate + .02, land, [{opacity: 0, transform: "translateY(20px) scale(.85)"}, {opacity: .6, transform: "translateY(0) scale(1)", offset: .35}, {opacity: .5, transform: "scale(1.03)", offset: .72}, {opacity: 0, transform: "scale(1.15)"}]); }
+
+  // カード：光の影のまま門からせり上がり、出きるころに色がつく。clip の下の端が門
+  const CH = h * 1.2, clip = mk("kenClip", at(X, F)); Object.assign(clip.style, {position: "absolute", left: -w + "px", top: -CH + "px", width: w * 2 + "px", height: CH + "px"});
+  const card = par => { const n = put(box("kouCard"), par, w, h); n.innerHTML = `<img alt=""><b></b><i></i>`; pic(n.querySelector("img"), c.no, c.side === "B"); return n; };
+  const c1 = card(clip); c1.style.left = w / 2 + "px"; c1.style.top = CH - h * 1.12 + "px";
+  an(c1, rise, full, [{transform: `translateY(${h * 1.14}px)`, opacity: 1}, {transform: "translateY(0)", opacity: 1}], "cubic-bezier(.2,.6,.3,1)");
+  clip.style.opacity = 0; clip.animate([{opacity: 1}, {opacity: 1}], {duration: D * (full - rise), delay: D * rise});  // せり上がる間だけ見せる（前後は光のにじみも出さない）
+  const mv = mk("tenMove", at(X, Y)), T = (x, y, z, r = 0) => `translate(${x}px,${y}px) scale(${z}) rotate(${r}deg)`, q = t => (t - full) / (land - full);
+  an(mv, full, land, [{transform: T(0, 0, 1)}, {transform: T(0, -h * .05, 1.06), offset: q(hold), easing: "cubic-bezier(.6,0,1,.7)"}, {transform: T(to.x - X, to.y - Y, sT, rT)}], "ease-out");
+  const c2 = card(mv); an(c2, full - .001, land + .13, [{opacity: 0}, {opacity: 1, offset: .005}, {opacity: 1, offset: (land + .1 - full) / (land + .13 - full)}, {opacity: 0}]);
+  an(c2.querySelector("b"), full, land + .12, [{opacity: 1}, {opacity: 0, offset: .32}, {opacity: 0, offset: (hold + .02 - full) / (land + .12 - full)}, {opacity: 1, offset: (land - full) / (land + .12 - full)}, {opacity: 0}]);
+  an(c2.querySelector("i"), full + .03, hold + .03, [{transform: "translateX(-130%) skewX(-18deg)"}, {transform: "translateX(230%) skewX(-18deg)"}], "ease-in-out");
+  if (S.soul) { const n = put(box("kenSoul"), at(X, Y), w * .3, w * .32); an(n, rise, full + .05, [{transform: `translateY(${-h * .95}px) scale(.4)`, opacity: 0}, {transform: `translateY(${-h * .8}px) scale(1.15)`, opacity: 1, offset: .4, easing: "cubic-bezier(.7,0,1,.6)"}, {transform: "translateY(0) scale(.9)", opacity: 1, offset: .92}, {transform: "scale(2.4)", opacity: 0}]); }  // 超：ソウルコアがカードに入る
+  if (S.seal) for (const [a, d] of [[32, 0], [-32, .02]]) { const n = put(box("kenSeal"), at(X, Y), w * 2.3, Math.max(12, w * .15)); n.style.setProperty("--k", S.seal);  // 封印：帯がカードを縛り、はじけ飛ぶ
+    an(n, full - .08 + d, land - .02, [{transform: `rotate(${a}deg) scaleX(0)`, opacity: 1, easing: "cubic-bezier(.1,.8,.2,1)"}, {transform: `rotate(${a}deg) scaleX(1)`, opacity: 1, offset: .35}, {transform: `rotate(${a}deg) scaleX(1)`, opacity: 1, offset: .68}, {transform: `rotate(${a}deg) scale(1.5,.1)`, opacity: 0}]); }
+
+  // 着地：六角形の波紋・光・粒
+  const ld = at(to.x, to.y);
+  for (const [d, z, op] of [[0, 1.5, 1], [.035, 1.1, .7]]) an(put(tenCopy(kenGate(P)), ld, G * 1.3), land + d, land + d + .2, [{transform: "scale(.15)", opacity: 0}, {transform: "scale(.35)", opacity: op, offset: .12}, {transform: `scale(${z}) rotate(20deg)`, opacity: 0}], "ease-out");
+  an(put(box("bstImpact"), ld, G * 1.2), land, land + .13, [{transform: "scale(.25)", opacity: 0}, {transform: "scale(.4)", opacity: 1, offset: .06}, {transform: "scale(.8)", opacity: .85, offset: .3}, {transform: "scale(1.1)", opacity: 0}], "ease-out");
+  if (S.spike) for (const [ww, hh, a] of [[VW * 1.4, G * .15, 0], [G * .15, VH * .8, 0]]) an(put(box("kouSpike"), ld, ww, hh), land, land + .2, [{transform: "scale(.1)", opacity: 0}, {transform: "scale(1)", opacity: 1, offset: .25}, {transform: `scale(1.1,${ww > hh ? .1 : 1.1})`, opacity: 0}], "ease-out");
+  const app = $("#app"); if (app) app.animate([0, 6, -4, 2, 0].map(y => ({transform: `translateY(${y}px)`})), {duration: D * .09, delay: D * land});
+  for (let i = 0; i < 16; i++) { const a = rnd(gate + .04, hold - .12), x = X + rnd(-.5, .5) * GW * .8; star(x, F, rnd(8, 22), a, a + .22, [{transform: "translateY(0) scale(.2)", opacity: 0}, {transform: `translateY(${-h * .4}px) scale(1)`, opacity: 1, offset: .4}, {transform: `translateY(${-h * rnd(.8, 1.3)}px) scale(.2)`, opacity: 0}]); }  // 門から昇る粒
+  for (let i = 0; i < 16; i++) { const a = rnd(0, Math.PI * 2), r = rnd(.5, 1.4) * G * .55, b = land + rnd(0, .03); star(to.x, to.y, rnd(10, 26), b, b + rnd(.15, .22), [{transform: "scale(.3)", opacity: 1}, {transform: `translate(${Math.cos(a) * r}px,${Math.sin(a) * r * .8}px) scale(1)`, opacity: 1, offset: .5}, {transform: `translate(${Math.cos(a) * r * 1.15}px,${Math.sin(a) * r * .9}px) scale(.2)`, opacity: 0}]); }
+  if (hype()) { flashScreen(P.c4, D * land, .4); shake(8, D * land); }
+
+  // 文字：「顕現」と、出たカードの名前。カードのすぐ下（はみ出すなら上）
+  const tx = mk("bstText kenText", wr), half = (rT % 180 ? to.w : to.w * 1.4) / 2, dn = to.y + half + 14;
+  tx.style.top = (dn + 84 < VH ? dn : Math.max(8, to.y - half - 92)) + "px"; tx.style.setProperty("--tc", S.tc || P.c3);
+  tx.innerHTML = `<b>${kind ? `<em>${kind}</em>` : ""}顕現</b><span>${esc(cardName(c))}</span>`;
+  { const hw = Math.min(tx.offsetWidth / 2 + 16, VW / 2); tx.style.left = Math.max(hw, Math.min(VW - hw, to.x)) + "px"; }
+  const tr = z => `translateX(-50%) scale(${z})`;
+  an(tx, land + .01, 1, [{transform: tr(2), opacity: 0, easing: "cubic-bezier(.2,.8,.2,1)"}, {transform: tr(1), opacity: 1, offset: .22}, {transform: tr(1), opacity: 1, offset: .82}, {transform: tr(1.05), opacity: 0}]);
+  wr.animate([{opacity: 1}, {opacity: 1}], {duration: D}).onfinish = () => wr.remove();
+}
+// 見本：?kengen=demo で、顕現の演出を順に流す（6色 → 超 → 封印 → 大地）
+async function kengenDemo() {
+  const me = typeof ME !== "undefined" && ME ? ME : "p1", op = me === "p1" ? "p2" : "p1", L = flyLayer(), here = FORMAT;
+  let cap = document.getElementById("uDemoCap"); if (!cap) { cap = document.createElement("div"); cap.id = "uDemoCap"; document.body.appendChild(cap); }
+  try { await loadFormat("eternal18"); } catch (e) {}
+  const all = Object.keys(Engine.cards()), fa = n => { try { return Engine.face(n); } catch (e) { return {}; } }, hostOf = n => { const ab = (fa(n).abilities || []).find(a => a.kind === "kengen"); return ab && ab.nx ? all.find(x => isGodFc({no: x}) && fa(x).name.includes(ab.nx)) : null; };
+  const ken = all.filter(n => (fa(n).abilities || []).some(a => a.kind === "kengen")), seq = [..."赤紫緑白黄青"].map(a => ken.find(n => !kenKind({no: n}) && (fa(n).attributes || "") === a && hostOf(n))).concat(["超", "封印", "大地"].map(k => ken.find(n => kenKind({no: n}) === k))).filter(Boolean);
+  for (const [i, no] of seq.entries()) {
+    const hn = hostOf(no), p = i === 1 ? op : me, y = innerHeight * (p === op ? .3 : .62);
+    for (let t = 0; t < 40 && (imgSrc(no) === BLANK || (hn && imgSrc(hn) === BLANK)); t++) await new Promise(r => setTimeout(r, 100));
+    cap.textContent = `${kenKind({no})}顕現の見本 ${i + 1}/${seq.length}：${fa(no).name}${p === op ? "（相手）" : ""}`;
+    fxKengen(L, {cards: {}, anc: {}}, {k: "kengen", p, from: "hand", at: {x: innerWidth * (.35 + .35 * (i % 2)), y, w: 62, rot: 0}, hostAt: {x: innerWidth * (i % 2 ? .2 : .8), y: y + 60, w: 62, rot: 0}, host: hn ? {uid: "", no: hn, side: "A"} : null, cards: [{uid: "", no, side: "A"}]}, 0);
+    await new Promise(r => setTimeout(r, kengend() + 500));
+  }
+  try { LOADED = null; await loadFormat(here); } catch (e) {}
+  cap.innerHTML = `顕現の見本：おわり <button onclick="kengenDemo()">もう一度</button>`;
+}
+setTimeout(() => { try { if (new URLSearchParams(location.search).get("kengen")) kengenDemo().catch(e => console.warn("kengen", e)); } catch (e) {} }, 1800);
 
 // ---- ソウルコアを除外した時の演出（2027-01-01 ユーザー「ソウルコアを砕く演出が欲しい。画面上にソウルコアを出して、ソウルコアにヒビを入れ、画面自体を砕くような演出が理想」）
 //   置かれていた所からソウルコアが真ん中へ大きく浮かぶ → 2回ヒビが入る → 3回目でヒビが画面の端まで走る → ソウルコアと一緒に、盤面そのものがガラスのように砕けて落ちる
