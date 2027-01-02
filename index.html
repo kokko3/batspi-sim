@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.215</title>
+<title>バトスピシミュ v5.216</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -719,10 +719,9 @@ html.tenOn { overflow:hidden; } html.tenOn body { overflow:clip; }
 .kouText span { position:relative; }
 .kouShade { background:#1a0004; border-radius:7px; }
 .kouStrip { overflow:hidden; box-shadow:0 0 10px var(--k2); background:#222; }
+.kouTex { max-width:none; pointer-events:none; will-change:transform,opacity; }
 .kouPix { position:absolute; opacity:0; }
-.kouFeather { position:absolute; width:12px; height:38px; border-radius:60% 40% 55% 45% / 90% 85% 15% 10%; background:linear-gradient(100deg, #fff 45%, #ffeec0 50%, #fffdf4 60%); box-shadow:0 0 8px #ffe9a0; opacity:0; }
 .kouSpike { background:radial-gradient(closest-side, #fff 0, var(--k3) 30%, var(--k1) 60%, transparent); }
-.kouBolt { position:absolute; left:0; top:0; width:1px; height:1px; overflow:visible; fill:none; stroke-linejoin:bevel; }
 /* 顕現（build/kengen.js。2027-01-02）。煌臨の部品（光・カード・粒）を使う。文字・光の玉・封印の帯は煌臨の作り直しに巻き込まれないよう自前（2027-01-02） */
 .kenText { font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif CJK JP","Noto Serif JP",serif; }
 .kenText b { font-size:46px; letter-spacing:.16em; margin-right:-.16em; color:var(--k3); -webkit-text-stroke:6px #0b0814; }
@@ -2113,7 +2112,7 @@ const KOU = {up: .12, beam: .06, show: .16, hold: .46, land: .54, back: .88};  /
 const kouBaked = {};
 // 煌臨の種類ごとの違い（2027-01-02 ユーザー「煌臨部分の使い回しが目立つ」「もうちょい変化つけて。これだとほぼ差がない」）
 //   共通なのは「約2秒・land で元のカードに重なる・最後に名前が出る」だけ。登場の仕方（act＝KOU_ACT の関数名）、光の色（pal）、着地（hit）、文字（t）を種類ごとに持つ
-//   t：g＝文字の縦の色（上から）・s＝縁・o＝にじむ光・i＝文字の出方（KOU_IN）・d＝後ろの飾り（KOU_DECO）・k＝傾き・z＝先頭の種類名の大きさ（「煌臨」を1とした比）・f＝"g" ならゴシック
+//   t：g＝文字の縦の色（上から）・s＝縁・o＝にじむ光・i＝文字の出方（KOU_IN）・d＝後ろの飾り（KOU_DECO）・w＝焼いた文字（KOU_WORD）・wi＝その出方・k＝傾き・z＝先頭の種類名の大きさ（「煌臨」を1とした比）・f＝"g" ならゴシック
 const KOU_GOLD = {id: "g", c1: "#ffb81c", c2: "#ffc93c", c3: "#ffe9a0", c4: "#fff6d0"};
 const KOU_PAL = {
   ao: {id: "a", c1: "#1f8fe0", c2: "#5cc8ff", c3: "#c4efff", c4: "#f0fbff"}, midori: {id: "m", c1: "#0fa878", c2: "#4fe8b0", c3: "#c8ffe6", c4: "#f2fff9"},
@@ -2130,11 +2129,11 @@ const KOU_ST = {
   "超契約": {act: "tou", pal: "sora", hit: "sign", t: {g: ["#fff6c0", "#ffffff", "#7fa4ff"], s: "#0b1550", o: "#6f9aff", i: "slam", d: "flare", z: 1.35, k: -8}},
   "裏契約": {act: "ura", pal: "yami", dark: .7, hit: "suck", t: {g: ["#6a1fd0", "#c090ff", "#f6eaff"], s: "#12001f", o: "#8a2cff", i: "flip", d: "smoke", z: 1.3}},
   "最終契約": {act: "owari", pal: "kuro", dark: .88, hit: "crack", t: {g: ["#ff7a60", "#e0101e", "#5a0008"], s: "#ffe9dc", o: "#ff1a28", i: "slash", d: "slash", z: 1.1}},
-  "神": {act: "kami", pal: "shiro", hit: "soft", t: {g: ["#ffffff", "#fffbe9", "#ffe2a0"], s: "#7a5200", o: "#fff0b0", i: "spread", d: "rays", z: 1.6}},
+  "神": {act: "kami", pal: "shiro", hit: "soft", w: "kami-t", wi: [.2, [{transform: "scale(1.18)", opacity: 0}, {transform: "none", opacity: 1}]], t: {g: ["#ffffff", "#fff0c0", "#d8a038"], s: "#2a1600", o: "#ffc850", i: "spread", d: "line", z: 1.6}},
   "檀黎斗神": {act: "den", pal: "den", dark: .6, hit: "pixel", t: {g: ["#ffffff", "#8affc8", "#ff4fc0"], s: "#2a0030", o: "#ff2fb0", i: "glitch", d: "pixels", f: "g"}},
-  "超": {act: "ryusei", pal: "honoo", hit: "blast", t: {g: ["#fffbd0", "#ffc02a", "#f02a08"], s: "#3a0500", o: "#ff5a10", i: "slam", d: "flame", z: 1.7, k: -12}},
-  "超雷": {act: "rai", pal: "rai", dark: .55, hit: "spark", t: {g: ["#ffffff", "#fff07a", "#3f9dff"], s: "#04104a", o: "#3f8dff", i: "flicker", d: "zig", z: 1.25, k: -6}},
-  "天魔": {act: "tenma", pal: "ma", dark: .7, hit: "blast", t: {g: ["#ffd0f4", "#d050ff", "#4a0890"], s: "#0d0016", o: "#c030ff", i: "rise", d: "bat", z: 1.4}},
+  "超": {act: "ryusei", pal: "honoo", hit: "blast", w: "cho-t", wi: [.1, [{transform: "scale(3)", opacity: 0}, {transform: "scale(.93)", opacity: 1, offset: .6}, {transform: "none", opacity: 1}]], t: {g: ["#fffbd0", "#ffc02a", "#f02a08"], s: "#1a0300", o: "#ff5a10", i: "slam", d: "line", z: 1.6}},
+  "超雷": {act: "rai", pal: "rai", dark: .6, hit: "spark", w: "rai-t", wi: [.14, [{opacity: 0, transform: "scale(1.12)"}, {opacity: 1, offset: .08}, {opacity: 0, offset: .24}, {opacity: 1, offset: .36}, {opacity: .2, offset: .55, transform: "none"}, {opacity: 1, offset: .7, transform: "none"}, {opacity: 1, transform: "none"}]], t: {g: ["#ffffff", "#dbe8ff", "#4a86ff"], s: "#020824", o: "#2a6cff", i: "flicker", d: "line", z: 1.45}},
+  "天魔": {act: "tenma", pal: "ma", dark: .75, hit: "eclipse", w: "ma-t", wi: [.16, [{transform: "translateY(26px) scale(1.25)", opacity: 0}, {transform: "none", opacity: 1}]], t: {g: ["#ffffff", "#f2d4ff", "#a040f0"], s: "#0b0016", o: "#a020ff", i: "rise", d: "line", z: 1.4}},
 };
 // カードに書かれた《〜煌臨：条件》から種類を決める。《煌臨》を持たないカードを効果で重ねた時は、ふつうの煌臨
 function kouKind(c) {
@@ -2179,17 +2178,6 @@ function kouSign(col) {
   x.fillStyle = "#ffffff"; for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3 - Math.PI / 2; x.beginPath(); x.arc(Math.cos(a) * R * .74, Math.sin(a) * R * .74, R * .035, 0, Math.PI * 2); x.fill(); }
   return kouBaked[key] = cv;
 }
-// 光の翼（右の1枚。左は裏返して使う）：付け根は左下、羽根を3段に重ねる
-function kouWing(col) {
-  const key = "wing" + col; if (kouBaked[key]) return kouBaked[key];
-  const W = 420, H = 420, cv = document.createElement("canvas"); cv.width = W; cv.height = H; const x = cv.getContext("2d"); x.translate(20, H * .72); x.shadowColor = col; x.shadowBlur = 10;
-  for (const [n, len, w, from, to, op] of [[11, 365, 25, -1.12, .5, .62], [9, 255, 22, -1.05, .46, .75], [7, 155, 18, -.95, .4, .9]]) for (let i = n - 1; i >= 0; i--) {
-    const t = i / (n - 1), a = from + (to - from) * t, L = len * (1 - .5 * t), g = x.createLinearGradient(0, 0, L, 0);
-    g.addColorStop(0, "#ffffff"); g.addColorStop(.55, col); g.addColorStop(1, col + "00");
-    x.save(); x.rotate(a); x.globalAlpha = op; x.fillStyle = g; x.beginPath(); x.moveTo(0, 0); x.bezierCurveTo(L * .3, -w, L * .8, -w * .9, L, w * .3); x.bezierCurveTo(L * .75, w * .7, L * .3, w * .6, 0, 0); x.fill(); x.restore();
-  }
-  return kouBaked[key] = cv;
-}
 // 絵を1回だけ焼く小道具（渦・ひび・鎖・しずく形の炎・カードの裏）
 function kouBake(key, W, H, f) { if (!kouBaked[key]) { const cv = document.createElement("canvas"); cv.width = W; cv.height = H; f(cv.getContext("2d"), W, H); kouBaked[key] = cv; } return tenCopy(kouBaked[key]); }
 const kouVortex = P => kouBake("vor" + P.id, 480, 480, (x, S) => { const R = S / 2; x.translate(R, R); let g = x.createRadialGradient(0, 0, 0, 0, 0, R); g.addColorStop(0, "#000"); g.addColorStop(.32, "#000"); g.addColorStop(.5, P.c1 + "cc"); g.addColorStop(1, P.c1 + "00"); x.fillStyle = g; x.fillRect(-R, -R, S, S);
@@ -2198,16 +2186,6 @@ const kouCrack = P => kouBake("crk" + P.id, 560, 560, (x, S) => { const R = S / 
   for (let i = 0; i < 13; i++) { let a = i / 13 * Math.PI * 2 + Math.random() * .3, r = R * .1; const L = R * (.55 + Math.random() * .42), p = [[Math.cos(a) * r, Math.sin(a) * r]]; while (r < L) { r += R * (.07 + Math.random() * .1); a += (Math.random() - .5) * .34; p.push([Math.cos(a) * r, Math.sin(a) * r]); } ps.push(p); if (i % 2) { const q = p[p.length >> 1], b = a + .7; ps.push([q, [q[0] + Math.cos(b) * R * .16, q[1] + Math.sin(b) * R * .16], [q[0] + Math.cos(b - .4) * R * .3, q[1] + Math.sin(b - .4) * R * .3]]); } }
   for (const [w, c] of [[15, P.c1 + "77"], [7, P.c2], [2.5, "#fff4ec"]]) { x.strokeStyle = c; for (const p of ps) p.forEach((q, i) => { if (!i) return; x.lineWidth = w * (1 - i / p.length * .75); x.beginPath(); x.moveTo(...p[i - 1]); x.lineTo(...q); x.stroke(); }); } });
 const kouChain = P => kouBake("chn" + P.id, 720, 44, (x, W, H) => { x.shadowColor = P.c2; x.shadowBlur = 9; for (let i = 0; i < 20; i++) { const cx = 20 + i * 36; for (const [w, c] of [[9, "#2a0006"], [5, P.c2], [1.6, "#ffe9e0"]]) { x.lineWidth = w; x.strokeStyle = c; x.beginPath(); if (i % 2) { x.moveTo(cx - 16, H / 2); x.lineTo(cx + 16, H / 2); } else x.ellipse(cx, H / 2, 22, 11, 0, 0, Math.PI * 2); x.stroke(); } } });
-const kouFire = P => kouBake("fir" + P.id, 320, 560, (x, W, H) => {  // 根元と先が透ける炎の舌を、外は濃く中は白く重ねる
-  x.globalCompositeOperation = "lighter"; const B = H * .86;
-  for (const [k, c, n, al] of [[1, P.c1, 16, .5], [.72, P.c2, 13, .42], [.46, P.c3, 9, .4], [.26, P.c4, 6, .5]]) for (let i = 0; i < n; i++) {
-    const u = (i + .5) / n * 2 - 1, bx = W / 2 + u * W * .34 * k, L = H * .84 * k * (1 - Math.abs(u) * .5) * (.68 + Math.random() * .36), w = W * (.05 + .045 * Math.random()) * (.6 + k * .6), sw = (Math.random() - .5) * 46, g = x.createLinearGradient(0, B + w, 0, B - L);
-    g.addColorStop(0, c + "00"); g.addColorStop(.22, c); g.addColorStop(.6, c + "bb"); g.addColorStop(1, c + "00"); x.fillStyle = g; x.globalAlpha = al; x.shadowColor = c; x.shadowBlur = 14;
-    x.beginPath(); x.moveTo(bx, B + w); x.bezierCurveTo(bx - w * 2, B - L * .1, bx - w * 1.3 + sw, B - L * .45, bx * .7 + W * .15 - sw * .4, B - L); x.bezierCurveTo(bx + w * 1.1 + sw, B - L * .5, bx + w * 2, B - L * .1, bx, B + w); x.fill(); }
-  x.globalAlpha = 1; x.shadowBlur = 0; x.globalCompositeOperation = "destination-in"; const m = x.createLinearGradient(0, H * .66, 0, H * .92); m.addColorStop(0, "#000"); m.addColorStop(1, "#0000"); x.fillStyle = m; x.fillRect(0, 0, W, H);  // 根元の丸い垂れを消す
-});
-const kouBat = P => kouBake("bat" + P.id, 420, 420, (x, W, H) => { x.translate(8, H * .62); x.shadowColor = P.c2; x.shadowBlur = 16; const g = x.createLinearGradient(0, 0, W, -H * .3); g.addColorStop(0, "#05000a"); g.addColorStop(.6, "#1d0230"); g.addColorStop(1, P.c1); x.fillStyle = g; x.strokeStyle = P.c2; x.lineWidth = 4; x.lineJoin = "round";
-  x.beginPath(); x.moveTo(0, 0); x.quadraticCurveTo(60, -190, 190, -235); x.quadraticCurveTo(330, -215, 395, -90); x.quadraticCurveTo(320, -105, 300, 10); x.quadraticCurveTo(240, -50, 190, 70); x.quadraticCurveTo(150, 0, 95, 110); x.quadraticCurveTo(70, 40, 0, 60); x.closePath(); x.fill(); x.stroke(); x.lineWidth = 2.5; x.globalAlpha = .8; for (const q of [[300, 10], [190, 70], [95, 110]]) { x.beginPath(); x.moveTo(190, -235); x.quadraticCurveTo(q[0] * .9, -110, ...q); x.stroke(); } });
 function kouBack(P) { return kouBake("bk" + P.id, 250, 350, (x, W, H) => { const g = x.createRadialGradient(W / 2, H / 2, 10, W / 2, H / 2, H * .6); g.addColorStop(0, P.c1); g.addColorStop(1, "#08000f"); x.fillStyle = g; x.fillRect(0, 0, W, H); x.drawImage(kouSign(P.c2), 5, H / 2 - 120, 240, 240); x.strokeStyle = P.c3; x.lineWidth = 6; x.strokeRect(9, 9, W - 18, H - 18); }); }
 
 // ---- 文字：1語まるごと種類ごとの色・縁・飾りで描く。光と飾りは奥の1枚、字は1字ずつの絵（光が隣の字に被らない）
@@ -2219,11 +2197,7 @@ const KOU_DECO = {
   flare(x, W, H, T) { for (const [h, a] of [[.34, .5], [.1, 1]]) { x.save(); x.translate(W / 2, H * .56); x.scale(W / 2, H * h); const g = x.createRadialGradient(0, 0, 0, 0, 0, 1); g.addColorStop(0, "#ffffff"); g.addColorStop(.3, T.g[2]); g.addColorStop(1, T.g[2] + "00"); x.globalAlpha = a; x.fillStyle = g; x.fillRect(-1, -1, 2, 2); x.restore(); } },
   smoke(x, W, H, T) { for (let i = 0; i < 26; i++) { const px = W * (.12 + .76 * i / 25), py = H * (.5 + Math.sin(i * 1.9) * .17), r = H * (.2 + (i * 7 % 5) * .03), g = x.createRadialGradient(px, py, 0, px, py, r); g.addColorStop(0, "#1c0038cc"); g.addColorStop(.6, T.o + "44"); g.addColorStop(1, T.o + "00"); x.fillStyle = g; x.fillRect(px - r, py - r, r * 2, r * 2); } },
   slash(x, W, H, T) { for (const [k, c] of [[1, "#000000"], [.72, T.g[1]], [.16, "#fff0ea"]]) { x.fillStyle = c; x.beginPath(); x.moveTo(0, H * .78); x.quadraticCurveTo(W * .5, H * (.5 - .22 * k), W, H * .2); x.quadraticCurveTo(W * .5, H * (.5 + .22 * k), 0, H * .78); x.fill(); } },
-  rays(x, W, H, T) { x.save(); x.translate(W / 2, H * .62); for (let i = 0; i <= 24; i++) { const a = Math.PI + i / 24 * Math.PI, r = W * (i % 2 ? .34 : .5), g = x.createRadialGradient(0, 0, 0, 0, 0, r); g.addColorStop(0, "#fff6d0cc"); g.addColorStop(1, "#ffe08a00"); x.fillStyle = g; x.beginPath(); x.moveTo(0, 0); x.lineTo(Math.cos(a - .025) * r, Math.sin(a - .025) * r); x.lineTo(Math.cos(a + .025) * r, Math.sin(a + .025) * r); x.fill(); } x.restore(); KOU_DECO.line(x, W, H, T); },
   pixels(x, W, H, T) { for (let i = 0; i < 90; i++) { const s = 4 + (i * 7 % 4) * 3, u = (i * .618) % 1, v = (i * .377) % 1; x.globalAlpha = .25 + (i % 4) * .2; x.fillStyle = T.g[i % 3]; x.fillRect(Math.round(W * u / 6) * 6, Math.round(H * (.14 + v * .72) / 6) * 6, s * (i % 5 ? 1 : 5), s); } x.globalAlpha = 1; },
-  flame(x, W, H, T) { const f = kouFire(KOU_PAL.honoo); for (let i = 0; i < 9; i++) x.drawImage(f, W * (.06 + i * .094), H * ((i * 3 % 4) * .035), W * .17, H * .86); },
-  zig(x, W, H, T) { x.lineJoin = "bevel"; for (const [o, r] of [[.3, 1], [.72, -1]]) { const p = []; for (let i = 0; i <= 14; i++) p.push([W * i / 14, H * (o + r * (i % 2 ? .1 : -.1) * (.5 + (i * 5 % 7) / 7))]); for (const [w, c] of [[9, T.o + "88"], [4, T.g[1]], [1.5, "#ffffff"]]) { x.lineWidth = w; x.strokeStyle = c; x.beginPath(); p.forEach((q, i) => x[i ? "lineTo" : "moveTo"](...q)); x.stroke(); } } },
-  bat(x, W, H, T) { const b = kouBat(KOU_PAL.ma), z = H; for (const d of [-1, 1]) { x.save(); x.translate(W / 2, 0); x.scale(d, 1); x.drawImage(b, W * .06, 0, W * .42, z); x.restore(); } },
 };
 const KOU_TF = T => T.f === "g" ? `900 100px "Hiragino Sans","Yu Gothic UI","Noto Sans CJK JP",system-ui,sans-serif` : `900 100px "Hiragino Mincho ProN","Yu Mincho","Noto Serif CJK JP","Noto Serif JP",serif`;
 // 戻り値：{W, H（画面の大きさ）, back：奥の1枚, ch：[{n：字の絵, x, y, w, h}]}
@@ -2240,6 +2214,16 @@ function kouTitle(kind, T, maxW) {
     n.style.left = cx - pad + "px"; n.style.top = by - yb + "px"; ch.push({n, x: cx + w / 2, w}); cx += w + .07 * px; });
   return {W, H, back, ch};
 }
+// 焼いた絵（build/kourin_bake.py → cutin/kou-*.webp）。読めていない間は絵が無いだけで、文字はふつうの描き方（kouTitle）で出る
+const KOU_TEX = {}, KOU_TEXS = ["cho-1", "cho-2", "cho-em", "cho-hit", "cho-t", "ma-co", "ma-sun", "ma-sm", "ma-em", "ma-t", "rai-sky", "rai-b1", "rai-b2", "rai-b3", "rai-ar", "rai-hit", "rai-t", "kami-ray", "kami-sky", "kami-ring", "kami-em", "kami-t"];
+function kouTex(n) { let i = KOU_TEX[n]; if (i && !(i.complete && !i.naturalWidth)) return i; i = KOU_TEX[n] = new Image(); i.src = `cutin/kou-${n}.webp`; return i; }
+// 焼いた文字：絵の幅・高さ、字面の左・上・幅・高さ（kourin_bake.py が表示する値）
+const KOU_WORD = {"cho-t": [452, 238, 50, 46, 352, 146], "ma-t": [512, 208, 50, 46, 412, 116], "rai-t": [536, 214, 50, 46, 436, 122], "kami-t": [469, 257, 50, 46, 369, 165]};
+function kouWord(name, maxW) {
+  const b = KOU_WORD[name], t = b && kouTex(name); if (!t || !t.complete || !t.naturalWidth) return null;
+  const k = Math.min(innerWidth <= 600 ? .72 : .8, maxW / (b[4] + 16)), img = document.createElement("img"); img.alt = ""; img.src = t.src; img.style.cssText = `position:absolute;max-width:none;left:${-b[2] * k}px;top:${-b[3] * k}px;width:${b[0] * k}px;height:${b[1] * k}px`;
+  return {W: b[4] * k, H: b[5] * k, img, ch: []};
+}
 // 字の出方：i 番目（全 n 字）の字の動き。[始まりの遅れ, 長さ, コマ]（全体に対する割合）
 const KOU_IN = {
   zoom: () => [0, .1, [{transform: "scale(2.2)", opacity: 0}, {transform: "scale(1)", opacity: 1}]],
@@ -2254,7 +2238,7 @@ const KOU_IN = {
   rise: i => [i * .02, .12, [{transform: "translateY(60px) scale(.7,1.7)", opacity: 0}, {transform: "none", opacity: 1}]],
   glitch: i => [0, .15, [[-60, 1.6], [34, .7], [-18, 1.3], [9, 1]].map(([d, z], j) => ({transform: `translateX(${i % 2 ? d : -d}px) scaleX(${z})`, opacity: j ? 1 : .4, easing: "steps(1)"})).concat({transform: "none", opacity: 1})],
 };
-setTimeout(() => { const go = () => { kouHalo(); kouBeam(); kouSign(KOU_PAL.ao.c2); }; window.requestIdleCallback ? requestIdleCallback(go, {timeout: 8000}) : go(); }, 5000);  // 手のあいた時に先に焼いておく
+setTimeout(() => { const go = () => { kouHalo(); kouBeam(); kouSign(KOU_PAL.ao.c2); if (!(navigator.connection && navigator.connection.saveData)) KOU_TEXS.forEach(kouTex); }; window.requestIdleCallback ? requestIdleCallback(go, {timeout: 8000}) : go(); }, 5000);  // 手のあいた時に先に焼いておく
 function fxKourin(layer, s, e, delay) {
   const c = e.cards[0]; if (!c || (s.kouSkip && s.kouSkip.has(c.uid))) return 0;  // 十二宮・召喚カットインが出るカードは、そちらに任せる
   // 着地するまで、盤面のカード（もう替わっている）に煌臨元の絵をかぶせておく。魂状態などから新しく場に出た分は隠しておく
@@ -2312,33 +2296,37 @@ const KOU_ACT = {
     const c = q.put(kouCrack(q.P), q.stage, q.w * 2.7); q.an(c, .2, .5, [{transform: "scale(.3)", opacity: 0}, {transform: "scale(1)", opacity: 1, offset: .15}, {transform: "scale(1.06)", opacity: .9, offset: .8}, {transform: "scale(.5)", opacity: 0}]);
     q.fly([[.2, 0, 0, .55, 0, 0, "cubic-bezier(.1,.9,.3,1)"], [.27, 0, 0, 1.06, 0, 0], [.44, 0, 0, 1.24, 0, 0, "ease-in"]], {glow: [1, 0, 0]});
   },
-  // 神：空から扇のように光が差し、翼を広げてゆっくり降り、羽根が舞う。叩きつけない
+  // 神：雲が割れて光が差し、細い金の輪を背負ってゆっくり降りる。叩きつけない
   kami(q) {
-    for (let i = -3; i <= 3; i++) { const b = tenCopy(kouBeam(q.P)), W = q.VW * .2, L = q.VH * 1.15, s = q.at(q.to.x * .6 + q.VW * .2, -30); Object.assign(b.style, {position: "absolute", width: W + "px", height: L + "px", left: -W / 2 + "px", top: 0, transformOrigin: "50% 0"}); s.appendChild(b); q.an(b, .02 + Math.abs(i) * .03, .8, [{transform: `rotate(${i * 6}deg) scaleX(.2)`, opacity: 0}, {transform: `rotate(${i * 13}deg) scaleX(1)`, opacity: .75, offset: .3}, {transform: `rotate(${i * 15}deg) scaleX(1.1)`, opacity: .6, offset: .7}, {transform: `rotate(${i * 17}deg) scaleX(.6)`, opacity: 0}]); }
-    const {mv, cd} = q.fly([[.06, 0, -q.Y - q.h * .7, 1.05, 0, 0, "cubic-bezier(.2,.6,.4,1)"], [.3, 0, 0, 1, 0, 0, "ease-in-out"]], {soft: true}); q.halo(mv, cd, .06);
-    for (const d of [-1, 1]) { const Z = q.w * 2, n = tenCopy(kouWing("#fffbe6")), R = (a, z) => `scaleX(${d}) rotate(${a}deg) scale(${z})`; Object.assign(n.style, {position: "absolute", width: Z + "px", height: Z + "px", left: d * q.w * .3 + "px", top: -Z * .7 + "px", transformOrigin: "0 72%"}); mv.insertBefore(n, cd); q.an(n, .06, KOU.land, [{transform: R(60, .5), opacity: .6}, {transform: R(-10, 1), opacity: 1, offset: .4}, {transform: R(12, 1), opacity: 1, offset: .7}, {transform: R(-14, 1), opacity: .9}]); }
-    for (let i = 0; i < 16; i++) { const f = q.mk("kouFeather", q.wr), t = q.rnd(.1, .55), x = q.rnd(0, q.VW), y = q.rnd(0, q.VH * .5), s = q.rnd(.5, 1.2), d = i % 2 ? 1 : -1; f.style.left = x + "px"; f.style.top = y + "px"; q.an(f, t, t + .42, [{transform: `rotate(${d * 60}deg) scale(${s})`, opacity: 0}, {transform: `translate(${d * 34}px,60px) rotate(${d * 10}deg) scale(${s})`, opacity: 1, offset: .3}, {transform: `translate(${-d * 22}px,135px) rotate(${d * 75}deg) scale(${s})`, opacity: 1, offset: .7}, {transform: `translate(${d * 20}px,200px) rotate(${d * 20}deg) scale(${s})`, opacity: 0}]); }
+    const S = Math.max(q.VW * 1.5, q.VH * 1.05), sky = q.sky("kami-sky", S, Math.min(S * .52, q.VH * .56)), ray = q.sky("kami-ray", S, S * .96), I = [{opacity: 0, transform: "scale(.7,.5)"}, {opacity: 1, transform: "scale(1)", offset: .3}, {opacity: 1, transform: "scale(1.04)", offset: .72}, {opacity: 0, transform: "scale(1.1)"}];
+    q.an(sky, .01, .92, I); q.an(ray, .05, .88, [{opacity: 0, transform: "rotate(-5deg) scale(.6,1)"}, {opacity: .9, transform: "rotate(-1deg) scale(1)", offset: .35}, {opacity: .9, transform: "rotate(2deg) scale(1.03)", offset: .75}, {opacity: 0, transform: "rotate(4deg) scale(1.08)"}]); q.dust("kami-em", .1, .95, 0, 1);
+    const {mv, cd} = q.fly([[.06, 0, -q.Y - q.h * .7, 1.05, 0, 0, "cubic-bezier(.2,.6,.4,1)"], [.32, 0, 0, 1, 0, 0, "ease-in-out"]], {soft: true}), r = q.tex("kami-ring", mv, 560 * q.u, 560 * q.u, cd);
+    q.an(r, .06, KOU.land, [{opacity: 0, transform: "rotate(-40deg) scale(.5)"}, {opacity: 1, transform: "rotate(0deg) scale(1)", offset: .5}, {opacity: 1, transform: "rotate(25deg) scale(1)", offset: .85}, {opacity: .6, transform: "rotate(34deg) scale(1)"}]);
   },
   // 超：炎の尾を引いて斜め上から突っ込み、一度手前に迫ってから隕石のように落ちる
   ryusei(q) {
-    const sx = (q.X < q.VW / 2 ? 1 : -1) * q.VW, {mv, cd} = q.fly([[.05, sx, -q.Y - q.h, .5, 0, 0, "cubic-bezier(.3,0,.3,1)"], [.24, 0, 0, 1.45, -10 * Math.sign(sx), 0], [.3, 0, 0, 1.3, 0, 0], [.42, 0, 0, 1.3, 0, 0, "ease-in-out"], [.48, 0, -q.h * .45, 1.1, 0, 0]], {glow: [.5, 0, 1]});
-    const fw = q.w * 2.3, fh = q.h * 2.5; for (const [k, z] of [[0, 1], [1, .8]]) { const f = q.put(kouFire(q.P), mv, fw * z, fh); f.style.top = -fh * .74 + "px"; f.style.transformOrigin = "50% 86%"; mv.insertBefore(f, cd); q.an(f, .05, KOU.land, Array.from({length: 15}, (_, i) => ({transform: `scale(${(i + k) % 2 ? -1 : 1},${i > 12 ? 1.3 : .75 + ((i + k) % 3) * .12})`, opacity: k ? .7 : .95, easing: "steps(1)"}))); }
-    for (let i = 0; i < 18; i++) { const t = q.rnd(.08, .5); q.star(q.X + q.rnd(-.9, .9) * q.w, q.Y + q.rnd(-.4, .6) * q.h, q.rnd(10, 26), t, t + .13, [{transform: "scale(1)", opacity: 1}, {transform: `translate(${q.rnd(-40, 40)}px,-150px) scale(.2)`, opacity: 0}]); }
+    const d = q.X < q.VW / 2 + 1 ? 1 : -1; q.dust("cho-em", .03, .8, -d * .5, 1, d);
+    const {mv, cd} = q.fly([[.05, d * q.VW, -q.Y - q.h, .5, d * -9, 0, "cubic-bezier(.3,0,.3,1)"], [.24, 0, 0, 1.3, d * -9, 0], [.3, 0, 0, 1.12, d * -9, 0], [.42, 0, 0, 1.14, d * -7, 0, "ease-in-out"], [.48, d * q.w * .12, -q.h * .42, 1.08, d * -12, 0]], {glow: [.5, 0, 1]});
+    const W = 560 * q.u, H = 800 * q.u, st = q.put(q.box("kouGrp"), mv, 0); mv.insertBefore(st, cd); st.style.transform = `scaleX(${d}) rotate(9deg)`;  // カードの傾きを打ち消して、尾はいつも斜め上へ
+    for (const k of [1, 2]) { const f = q.tex("cho-" + k, st, W, H); f.style.left = -200 * q.u + "px"; f.style.top = -600 * q.u + "px"; f.style.transformOrigin = "36% 75%"; q.an(f, .05, KOU.land, Array.from({length: 13}, (_, i) => ({opacity: k === 1 ? 1 : i % 2 ? 1 : 0, transform: `scale(${1 + (i % 2 ? .05 : -.02)},${i > 11 ? 1.35 : 1 + ((i + k) % 3) * .05})`}))); }
     q.shake(.24, 6);
   },
-  // 超雷：暗闇に雷が落ちるたび、カードが左・右・正面へ瞬間移動する
+  // 超雷：雲の奥で遠い雷が光り、天を割る一撃がカードになる
   rai(q) {
-    const P = [[.08, -q.w * .5, -q.h * .12, .75], [.19, q.w * .5, q.h * .1, .85], [.3, 0, 0, 1.12]];
-    for (const [i, [t, x, y, z]] of P.entries()) { q.bolt(q.X + x, q.Y + y - q.h * z * .4, t - .02, 3); q.flash(q.stage, t, 1.3, x, y); q.flashAll(t); if (i < 2) q.fly([[t, x, y, z, i ? 7 : -7, 0], [t + .1, x, y, z * .97, i ? 7 : -7, 0]], {stop: t + .1, glow: [1, 0, 1]}); }
-    const {mv, cd} = q.fly([[.3, 0, 0, 1.12, 0, 0], [.42, 0, 0, 1, 0, 0, "ease-in-out"], [.48, 0, -q.h * .1, 1.05, 0, 0]]);
-    for (let i = 0; i < 7; i++) { const z = q.zig(0, 0, q.rnd(-1, 1) * q.w * .95, q.rnd(-1, 1) * q.h * .8, 6, 16); mv.insertBefore(z, cd); const t = .31 + i * .03; q.an(z, t, t + .06, [{opacity: 1}, {opacity: .2, offset: .4}, {opacity: 1, offset: .6}, {opacity: 0}]); }
-    for (const t of [.5, .53, .56]) q.bolt(q.to.x, q.to.y, t, 2); q.flashAll(.53);
+    const S = Math.max(q.VW * 1.5, q.VH * .95), sky = q.sky("rai-sky", S, Math.min(S * .84, q.VH * .82)), K = [[.01, 0], [.07, .1], [.08, .9], [.12, .35], [.155, .3], [.165, 1], [.21, .35], [.255, .3], [.265, 1], [.34, .75], [.5, .55], [.53, .5], [.54, 1], [.62, .6], [.9, 0]]; q.an(sky, .01, .9, K.map(([t, o]) => ({opacity: o, offset: (t - .01) / .89})));
+    const b = (n, x, y, t, z = 1, l = .12) => { const H = Math.max(y + 30, 160) * 1.07, m = q.tex("rai-b" + n, q.at(x, 0), H * .55 * z, H); m.parentNode.style.zIndex = 0; m.style.top = y - H * .934 + "px"; m.style.transformOrigin = "50% 93%"; q.an(m, t, t + l, [{opacity: 0}, {opacity: 1, offset: .06}, {opacity: .25, offset: .28}, {opacity: 1, offset: .4}, {opacity: .6, offset: .7}, {opacity: 0}]); };
+    b(2, q.VW * .14, q.VH * .5, .08); b(3, q.VW * .88, q.VH * .58, .165); b(1, q.X, q.Y, .26, 1.15, .2); q.flashAll(.262); q.flash(q.stage, .258, 1.9); q.shake(.262, 9);
+    const {mv, cd} = q.fly([[.265, 0, 0, 1.3, 4, 0, "cubic-bezier(.1,.8,.3,1)"], [.32, 0, 0, 1, 4, 0, "ease-in-out"], [.42, 0, -2, 1.02, 3, 0, "ease-in-out"], [.48, 0, -q.h * .1, 1.07, 0, 0]], {glow: [1, 0, 1]});
+    const Z = 560 * q.u; for (const k of [0, 1]) { const a = q.tex("rai-ar", mv, Z, Z, cd), r = `rotate(${k * 180}deg) scale(${1 + k * .06})`; q.an(a, .28, KOU.land, Array.from({length: 14}, (_, i) => ({opacity: [1, .1, .8, 0, .25, .9][(i + k * 3) % 6], transform: r, easing: "steps(1)"}))); }
+    b(1, q.to.x, q.to.y, .525, 1, .16);
   },
-  // 天魔：左右から巨大な翼が閉じて画面を覆い、開くとカードが現れる
+  // 天魔：黒い太陽が昇って紫の光があふれ、その闇からカードが現れる
   tenma(q) {
-    const {mv, cd} = q.fly([[.17, 0, 0, .8, 0, 0], [.27, 0, 0, .85, 0, 0, "cubic-bezier(.1,.8,.3,1)"], [.37, 0, 0, 1.15, 0, 0], [.48, 0, -q.h * .08, 1.06, 0, 0]], {glow: [1, .3, 1]}); const v = q.put(kouVortex(q.P), mv, q.w * 2.9); mv.insertBefore(v, cd); q.an(v, .17, KOU.land, [{transform: "rotate(0deg) scale(.5)", opacity: 0}, {transform: "rotate(120deg) scale(1)", opacity: 1, offset: .5}, {transform: "rotate(260deg) scale(.7)", opacity: .6}]);
-    const Z = Math.max(q.VW * .8, q.w * 2.6); for (const d of [-1, 1]) { const n = kouBat(q.P), R = (x, a, z) => `translateX(${d * x}px) scaleX(${d}) rotate(${a}deg) scale(${z})`; Object.assign(n.style, {position: "absolute", width: Z + "px", height: Z + "px", left: 0, top: -Z * .5 + "px", transformOrigin: "0 62%"}); q.stage.appendChild(n); if (d < 0) n.style.zIndex = 1;
-      q.an(n, .01, .56, [{transform: R(q.VW * .8, -40, 1.1), opacity: 1, easing: "cubic-bezier(.2,.7,.3,1)"}, {transform: R(-Z * .36, 10, 1.15), opacity: 1, offset: .29}, {transform: R(-Z * .34, 6, 1.12), opacity: 1, offset: .46, easing: "cubic-bezier(.3,0,.2,1)"}, {transform: R(q.w * .62, -24, .95), opacity: 1, offset: .68}, {transform: R(q.w * .58, 2, .9), opacity: 1, offset: .84}, {transform: R(q.w * .9, -46, .8), opacity: 0}]); }
+    const S = Math.max(q.VW * 1.7, 900 * q.u), sh = Math.min(S * .47, q.VH * .5), sm = q.tex("ma-sm", q.at(q.VW / 2, q.VH - sh * .42), S, sh); q.wr.insertBefore(sm.parentNode, q.base); q.an(sm, .01, .95, [{opacity: 0, transform: "translateY(40%) scale(1.15)"}, {opacity: 1, transform: "translateY(0) scale(1)", offset: .25}, {opacity: 1, transform: "translateY(-5%) scale(1.05)", offset: .7}, {opacity: 0, transform: "translateY(-10%) scale(1.1)"}]); q.dust("ma-em", .06, .92, .15, -1);
+    const Z = 860 * q.u, C = [{opacity: 0, t: 0, z: .55}, {opacity: 1, t: .18, z: 1.1}, {opacity: .9, t: .4, z: 1}, {opacity: 1, t: .84, z: 1.06}, {opacity: 0, t: 1, z: .3}];
+    for (const d of [1, -1]) { const c = q.tex("ma-co", q.stage, Z, Z); q.an(c, .13, .54, C.map(k => ({opacity: k.opacity * (d > 0 ? 1 : .7), offset: k.t, transform: `rotate(${d * (k.t * 34 + (d < 0 ? 70 : 0))}deg) scale(${k.z})`}))); }
+    const s = q.tex("ma-sun", q.stage, 520 * q.u, 520 * q.u); q.an(s, .01, .54, [{opacity: 0, transform: "translateY(90px) scale(.5)", easing: "cubic-bezier(.2,.7,.3,1)"}, {opacity: 1, transform: "translateY(0) scale(.94)", offset: .22}, {opacity: 1, transform: "scale(1)", offset: .3}, {opacity: 1, transform: "scale(1)", offset: .84}, {opacity: 0, transform: "scale(.2)"}]);
+    q.flash(q.stage, .18, 1.2); q.fly([[.2, 0, 0, .25, 0, 0, "cubic-bezier(.1,.7,.3,1)"], [.33, 0, 0, 1, 0, 0, "ease-in-out"], [.43, 0, 0, 1.03, 0, 0], [.48, 0, -q.h * .08, 1.08, 0, 0]], {glow: [1, 0, 1]});
   },
   // 檀黎斗神：絵が横の帯にばらけて左右から組み上がり、乱れながら実体になる
   den(q) {
@@ -2358,9 +2346,10 @@ const KOU_HIT = {
     const Z = Math.max(92, q.to.w * 1.5), s = q.put(kouBake("seal", 300, 300, (x, S) => { x.strokeStyle = "#e0182a"; x.fillStyle = "#c4102299"; x.lineWidth = 16; x.beginPath(); x.arc(150, 150, 128, 0, 7); x.fill(); x.stroke(); x.lineWidth = 5; x.strokeStyle = "#ffd9d0"; x.beginPath(); x.arc(150, 150, 108, 0, 7); x.stroke(); x.font = KOU_TF({}).replace("100px", "150px"); x.textAlign = "center"; x.textBaseline = "middle"; x.lineWidth = 10; x.strokeStyle = "#5a0008"; x.strokeText("封", 150, 156); x.fillStyle = "#fff4ec"; x.fillText("封", 150, 156); }), q.base, Z); q.an(s, KOU.land + .05, .97, [{transform: "rotate(-30deg) scale(3)", opacity: 0, easing: "cubic-bezier(.7,0,1,.5)"}, {transform: "rotate(-12deg) scale(.92)", opacity: 1, offset: .13}, {transform: "rotate(-12deg) scale(1)", opacity: 1, offset: .2}, {transform: "rotate(-12deg) scale(1)", opacity: 1, offset: .8}, {transform: "rotate(-12deg) scale(1.1)", opacity: 0}]); q.shake(KOU.land + .1, 9); q.ring(KOU.land + .1, 1.5); },
   suck(q) { const r = q.put(q.box("bstRing"), q.base, q.G * 2.2); q.an(r, KOU.land - .1, KOU.land + .02, [{transform: "scale(1.3)", opacity: 0}, {transform: "scale(.8)", opacity: 1, offset: .5}, {transform: "scale(.05)", opacity: 1}]); q.ring(KOU.land + .03, 1.8); q.burst(kouVortex(q.P), 2.2); q.sparks(14); q.shake(KOU.land, 8); },
   crack(q) { q.flash(q.base, KOU.land, 1.2); const c = q.put(kouCrack(q.P), q.base, q.G * 2.5); q.an(c, KOU.land, .97, [{transform: "scale(.2)", opacity: 1, easing: "cubic-bezier(.1,.9,.3,1)"}, {transform: "scale(1)", opacity: 1, offset: .12}, {transform: "scale(1)", opacity: .9, offset: .75}, {transform: "scale(1)", opacity: 0}]); q.spikes(); q.shake(KOU.land, 13); },
-  soft(q) { for (const [t, z] of [[0, 1.3], [.06, 1.9], [.12, 2.5]]) { const r = q.put(q.box("bstRing"), q.base, q.G); r.style.borderWidth = "3px"; q.an(r, KOU.land + t, KOU.land + t + .3, [{transform: "scale(.2)", opacity: 0}, {transform: `scale(${z * .5})`, opacity: .9, offset: .3}, {transform: `scale(${z})`, opacity: 0}], "ease-out"); } q.burst(kouHalo(q.P), 2); },
-  blast(q) { q.flash(q.base, KOU.land, 1.7); q.ring(KOU.land, 2.3); q.ring(KOU.land + .03, 1.5); for (let i = 0; i < 12; i++) { const a = i * 30 + q.rnd(-8, 8), L = q.G * q.rnd(.75, 1.25), f = q.put(kouFire(q.P), q.base, L * .6, L); f.style.top = -L * .86 + "px"; f.style.transformOrigin = "50% 86%"; q.base.insertBefore(f, q.base.firstChild); q.an(f, KOU.land, KOU.land + .26, [{transform: `rotate(${a}deg) scale(.3,.1)`, opacity: 1}, {transform: `rotate(${a}deg) scale(1,1)`, opacity: 1, offset: .35}, {transform: `rotate(${a + 8}deg) scale(.5,1.25)`, opacity: 0}], "ease-out"); } q.sparks(26); q.shake(KOU.land, 14); },
-  spark(q) { q.flash(q.base, KOU.land, 1.4); q.ring(KOU.land, 1.9); for (let i = 0; i < 9; i++) { const a = i / 9 * 6.28, L = q.G * q.rnd(.8, 1.3), z = q.zig(0, 0, Math.cos(a) * L, Math.sin(a) * L, 6, 18), t = KOU.land + (i % 3) * .035; q.base.appendChild(z); q.an(z, t, t + .15, [{opacity: 1}, {opacity: .1, offset: .3}, {opacity: 1, offset: .45}, {opacity: 0}]); } q.sparks(14); q.shake(KOU.land, 11); },
+  soft(q) { for (const [t, z] of [[0, .75], [.05, 1.15]]) { const r = q.tex("kami-ring", q.base, q.G * 2, q.G * 2); q.an(r, KOU.land - .01 + t, .92, [{transform: "rotate(0deg) scale(.15)", opacity: 0}, {transform: `rotate(20deg) scale(${z * .8})`, opacity: 1, offset: .3}, {transform: `rotate(40deg) scale(${z})`, opacity: 0}], "ease-out"); } q.flash(q.base, KOU.land, .7); },
+  blast(q) { q.flash(q.base, KOU.land, 1.5); q.ring(KOU.land, 2.3); const Z = q.G * 2.7; for (const [t, a, z] of [[0, 0, 1], [.02, 100, .72]]) { const f = q.tex("cho-hit", q.base, Z, Z); q.an(f, KOU.land + t, KOU.land + .34, [{transform: `rotate(${a}deg) scale(.12)`, opacity: 1}, {transform: `rotate(${a + 8}deg) scale(${z * .85})`, opacity: 1, offset: .3}, {transform: `rotate(${a + 14}deg) scale(${z * 1.1})`, opacity: 0}], "cubic-bezier(.1,.7,.3,1)"); } q.shake(KOU.land, 14); },
+  eclipse(q) { const Z = q.G * 2.6; for (const d of [1, -1]) { const c = q.tex("ma-co", q.base, Z, Z); q.an(c, KOU.land - .01, .9, [{transform: "scale(.1)", opacity: 1}, {transform: `rotate(${d * 14}deg) scale(.85)`, opacity: 1, offset: .22}, {transform: `rotate(${d * 30}deg) scale(1.15)`, opacity: 0}], "cubic-bezier(.1,.7,.3,1)"); } q.flash(q.base, KOU.land, 1.1); q.ring(KOU.land, 2); q.shake(KOU.land, 12); },
+  spark(q) { q.flash(q.base, KOU.land, 1.4); q.ring(KOU.land, 1.9); const Z = q.G * 2.5; for (const [t, a] of [[0, 0], [.05, 130], [.1, 250]]) { const z = q.tex("rai-hit", q.base, Z, Z); q.an(z, KOU.land + t, KOU.land + t + .12, [{opacity: 1, transform: `rotate(${a}deg) scale(.8)`}, {opacity: .1, transform: `rotate(${a}deg) scale(.95)`, offset: .35}, {opacity: .9, transform: `rotate(${a}deg) scale(1)`, offset: .5}, {opacity: 0, transform: `rotate(${a}deg) scale(1.05)`}]); } q.shake(KOU.land, 11); },
   pixel(q) { q.flash(q.base, KOU.land, 1); for (let i = 0; i < 40; i++) { const p = q.mk("kouPix", q.base), a = q.rnd(0, 6.28), r = q.G * q.rnd(.3, 1.2), s = Math.round(q.rnd(1, 4)) * 5; Object.assign(p.style, {left: -s / 2 + "px", top: -s / 2 + "px", width: s + "px", height: s + "px", background: [q.P.c2, q.P.c3, "#ffffff"][i % 3]}); q.an(p, KOU.land, KOU.land + q.rnd(.2, .38), [{transform: "none", opacity: 1}, {transform: `translate(${Math.cos(a) * r}px,${Math.sin(a) * r}px)`, opacity: 1, offset: .5}, {transform: `translate(${Math.cos(a) * r}px,${Math.sin(a) * r + 30}px) scale(.3)`, opacity: 0}], "cubic-bezier(.1,.8,.3,1)"); } q.shake(KOU.land, 8); },
 };
 function kouPlay(layer, s, e, D) {
@@ -2396,6 +2385,10 @@ function kouPlay(layer, s, e, D) {
   const aura = put(box("kouGlow"), base, G); an(aura, 0, back, [{opacity: 0, transform: "scale(.3)"}, {opacity: .8, transform: "scale(.8)", offset: .12}, {opacity: .55, transform: "scale(.7)", offset: .4}, {opacity: .9, transform: "scale(.9)", offset: (land - .02) / back}, {opacity: 1, transform: "scale(1.5)", offset: (land + .03) / back}, {opacity: 0, transform: "scale(1.2)"}]);
 
   const q = {c, host: e.host || c, kind, P, S, VW, VH, X, Y, w, h, to, G, bw, dx: to.x - X, dy: to.y - Y, wr, base, stage, mk, at, put, box, an: show, rnd, src,
+    u: h / 350,  // 焼いた絵の1px（案の絵はカードの高さ350で作った）
+    tex(name, par, W, H, before) { const n = document.createElement("img"); n.alt = ""; n.className = "kouTex"; n.src = kouTex(name).src; put(n, par, W, H); if (before) par.insertBefore(n, before); return n; },
+    sky(name, W, H) { const st = at(Math.max(VW * .25, Math.min(VW * .75, X)), 0), n = q.tex(name, st, W, H); n.style.top = "0"; n.style.transformOrigin = "50% 0"; wr.insertBefore(st, base); return n; },  // 画面の上の端から下りる空
+    dust(name, a, b, dx, dy, flip = 1) { const H = VH * 1.25, n = Math.ceil(VW * 1.3 / (H * .5625)); for (let i = 0; i < n; i++) { const m = q.tex(name, at(VW / 2 + (i - (n - 1) / 2) * H * .5, VH / 2), H * .5625, H), r = z => `translate(${dx * z}px,${dy * z}px) scaleX(${flip})`; q.an(m, a, b, [{opacity: 0, transform: r(-VH * .1)}, {opacity: VW > 600 ? .7 : 1, transform: r(-VH * .05), offset: .2}, {opacity: VW > 600 ? .7 : 1, transform: r(VH * .05), offset: .75}, {opacity: 0, transform: r(VH * .1)}]); } },
     beam(dx, k, t0, late) {  // 天からの光の柱
       const W = bw * k, H = to.y + to.w * .6, t1 = land + (late ? .24 : .14), o = t => (t - t0) / (t1 - t0), n = tenCopy(kouBeam(P)), st = at(to.x + dx, 0); Object.assign(n.style, {position: "absolute", width: W + "px", height: H + "px", left: -W / 2 + "px", top: 0, transformOrigin: "50% 0"}); st.appendChild(n); wr.insertBefore(st, base);
       an(n, t0, t1, late ? [{transform: "scale(1.5,1)", opacity: 1}, {transform: "scale(.04,1)", opacity: 0}] : [{transform: "scale(.12,0)", opacity: .9, easing: "cubic-bezier(.5,0,.9,.6)"}, {transform: "scale(.16,1)", opacity: 1, offset: .16, easing: "cubic-bezier(.1,.8,.3,1)"}, {transform: "scale(1,1)", opacity: .85, offset: .34}, {transform: "scale(.9,1)", opacity: .8, offset: .7}, {transform: "scale(1.25,1)", opacity: 1, offset: o(land)}, {transform: "scale(.05,1)", opacity: 0}]);
@@ -2422,20 +2415,19 @@ function kouPlay(layer, s, e, D) {
     spikes() { for (const [W, H, a, d] of [[VW * 1.5, G * .16, 0, 0], [G * .16, VH * .9, 0, .01], [G * 2.4, G * .1, 42, .02], [G * 2.4, G * .1, -42, .02]]) { const n = put(box("kouSpike"), base, W, H); an(n, land + d, land + d + .2, [{transform: `rotate(${a}deg) scale(.1)`, opacity: 0}, {transform: `rotate(${a}deg) scale(1)`, opacity: 1, offset: .25}, {transform: `rotate(${a}deg) scale(1.1,${W > H ? .1 : 1.1})`, opacity: 0}], "ease-out"); } },
     star(x, y, z, a, b, k) { const n = mk("kouStar", wr); Object.assign(n.style, {left: x - z / 2 + "px", top: y - z / 2 + "px", width: z + "px", height: z + "px"}); an(n, a, b, k, "ease-out"); },
     sparks(n) { for (let i = 0; i < n; i++) { const a = rnd(0, 6.28), r = rnd(.5, 1.5) * G * .6, b = land + rnd(0, .03); q.star(to.x, to.y, rnd(10, 30), b, b + rnd(.16, .27), [{transform: "scale(.3)", opacity: 1}, {transform: `translate(${Math.cos(a) * r}px,${Math.sin(a) * r * .8}px) scale(1)`, opacity: 1, offset: .5}, {transform: `translate(${Math.cos(a) * r * 1.15}px,${Math.sin(a) * r * .8 - 50}px) scale(.2)`, opacity: 0}]); } },
-    zig(x0, y0, x1, y1, n, j) { const ps = Array.from({length: n + 1}, (_, k) => [x0 + (x1 - x0) * k / n + (k && k < n ? rnd(-j, j) : 0), y0 + (y1 - y0) * k / n + (k && k < n ? rnd(-j, j) : 0)].map(v => v.toFixed(1)).join()).join(" "), sv = document.createElementNS("http://www.w3.org/2000/svg", "svg"); sv.setAttribute("class", "kouBolt"); sv.innerHTML = `<polyline points="${ps}" stroke="${P.c1}" stroke-width="12" opacity=".55"/><polyline points="${ps}" stroke="${P.c3}" stroke-width="5"/><polyline points="${ps}" stroke="#fff" stroke-width="2"/>`; return sv; },
-    bolt(x, y, t, n) { const st = at(0, 0); for (let i = 0; i < n; i++) { const z = q.zig(x + rnd(-.35, .35) * VW, -10, x, y, 9, 24); st.appendChild(z); an(z, t + i * .012, t + i * .012 + .09, [{opacity: 0}, {opacity: 1, offset: .08}, {opacity: .25, offset: .35}, {opacity: 1, offset: .5}, {opacity: 0}]); } },
     shake(t, z) { const app = $("#app"); if (app) app.animate([0, z, -z * .7, z * .4, -z * .15, 0].map(y => ({transform: `translateY(${y}px)`})), {duration: D * .09, delay: D * t}); },
   };
   KOU_ACT[S.act](q); KOU_HIT[S.hit](q);
   if (hype()) { flashScreen(P.c4, D * land, .45); shake(9, D * land); }
 
   // 文字：種類ごとの意匠の1語と、重ねたカードの名前。カードのすぐ下（はみ出すなら上）
-  const T = S.t, L = kouTitle(kind, T, VW - 8), tx = mk("bstText kouText", wr), half = (rT % 180 ? to.w : to.w * 1.4) / 2, dn = to.y + half + 2;
-  tx.innerHTML = `<div class="kouWord"></div><span>${esc(cardName(c))}</span>`; const wd = tx.firstChild; Object.assign(wd.style, {width: L.W + "px", height: L.H + "px"}); wd.append(L.back, ...L.ch.map(k => k.n));
+  const T = S.t, L = kouWord(S.w, VW - 8) || kouTitle(kind, T, VW - 8), tx = mk("bstText kouText", wr), half = (rT % 180 ? to.w : to.w * 1.4) / 2, dn = to.y + half + 2;
+  tx.innerHTML = `<div class="kouWord"></div><span>${esc(cardName(c))}</span>`; const wd = tx.firstChild; Object.assign(wd.style, {width: L.W + "px", height: L.H + "px"}); wd.append(L.back || L.img, ...L.ch.map(k => k.n));
   gate(tx, land + .03, 1); const HH = L.H + 30; tx.style.top = (dn + HH < VH ? dn : Math.max(4, to.y - half - HH)) + "px";
   { const hw = Math.min(tx.offsetWidth / 2, VW / 2); tx.style.left = Math.max(hw, Math.min(VW - hw, to.x)) + "px"; }
+  if (L.img) { an(L.img, land + .03, land + .03 + S.wi[0], S.wi[1], "cubic-bezier(.2,.8,.2,1)"); wd.style.marginBottom = "4px"; }
   const t0 = land + .03; L.ch.forEach((k, i) => { const [d, len, f] = KOU_IN[T.i](i, L.ch.length); an(k.n, t0 + d, t0 + d + len, f, "cubic-bezier(.2,.8,.2,1)"); });
-  an(L.back, t0 + .03, t0 + .15, [{opacity: 0, transform: "scale(.5,1.2)"}, {opacity: 1, transform: "none"}], "ease-out"); an(tx.querySelector("span"), t0 + .08, t0 + .16, [{opacity: 0}, {opacity: 1}]);
+  if (L.back) an(L.back, t0 + .03, t0 + .15, [{opacity: 0, transform: "scale(.5,1.2)"}, {opacity: 1, transform: "none"}], "ease-out"); an(tx.querySelector("span"), t0 + .08, t0 + .16, [{opacity: 0}, {opacity: 1}]);
   an(tx, t0, 1, [{transform: "translateX(-50%)", opacity: 1}, {transform: "translateX(-50%)", opacity: 1, offset: .82}, {transform: "translateX(-50%) scale(1.05)", opacity: 0}]);
   wr.animate([{opacity: 1}, {opacity: 1}], {duration: D}).onfinish = () => wr.remove();
 }
