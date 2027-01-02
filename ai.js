@@ -433,6 +433,10 @@ async function next(st, p, mode, sample, mem, tier) {
   if (k === "main") return easyMain(st, p, plan);
   if (k === "attack") return easyAttack(st, p, plan);
   if (k === "block") return easyBlock(st, p, plan);
+  if (k === "choose" && pr.pull && pr.pull.need) {  // 創界神ネクサスのコアをちょうど need 個：コアの多いものから取る
+    const cores = {}; let left = pr.pull.need; for (const x of pr.pull.srcs.slice().sort((a, b) => b.max - a.max)) { const n = Math.min(x.max, left); if (n) cores[x.loc] = n; left -= n; }
+    return {type: "choose", cards: [], place: {cores, soul: null}};
+  }
   if (k === "choose" && pr.pull) {  // 【覚醒】など：Lv1 を保てる分だけ、ソウルコア以外を集める
     const cores = {}; for (const x of pr.pull.srcs) { const fc = st.players[p].field.find(c => c.uid === x.loc), f = fc && E.face(fc.no, fc.side || "A"), lv = f && f.kind !== "nexus" && f.levels && f.levels.length ? Math.min(...f.levels.map(l => l[1])) : 0;
       const n = Math.min(x.max, fc ? Math.max(0, fc.cores - Math.max(0, lv - (pr.pull.soulAt === x.loc ? 1 : 0))) : x.max); if (n > 0) cores[x.loc] = n; }

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.219</title>
+<title>バトスピシミュ v5.220</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -6451,11 +6451,17 @@ async function pullOpen(pr, key) {
     <div class="pbBtns">${P.soulAt ? `<button id="pdSoulBtn" class="pdSoul" onclick="pullSoul()">ソウルコアを置く</button>` : ""}
     ${maxN.count ? `<button id="pullCnt" class="pdSoul" onclick="pdTap('count')">カウントエリアから1個（<span>0</span>／${maxN.count}）</button>` : ""}</div>
     <div id="pdTally" class="mini"></div>
-    <div class="pbBtns"><button onclick="pdUndo()">戻す</button><button onclick="pdClear()">0から</button><button onclick="pullAll(true)">消滅しない分</button><button onclick="pullAll()">全部</button></div>
-    <div class="pbBtns"><button onclick="act({type: 'choose', cards: []})">置かない</button><button class="main" id="pdOk" onclick="spOk()">決定</button></div>
+    <div class="pbBtns"><button onclick="pdUndo()">戻す</button><button onclick="pdClear()">0から</button>${P.need ? `<button onclick="pullAuto()">おまかせ</button>` : `<button onclick="pullAll(true)">消滅しない分</button><button onclick="pullAll()">全部</button>`}</div>
+    <div class="pbBtns"><button onclick="act({type: 'choose', cards: []})">${P.need ? "やめる" : "置かない"}</button><button class="main" id="pdOk" onclick="spOk()">決定</button></div>
     <div hidden>${P.srcs.map(x => `<input class="pay" data-loc="${x.loc}" value="0"><input class="put" data-loc="${x.loc}" value="0">`).join("")}<button id="pdMpay"></button><button id="pdMput"></button><input type="checkbox" id="pdPS"><input type="checkbox" id="pdST"></div>`;
   document.body.appendChild(bar); document.body.classList.add("paying");
-  window.pdInfo = {sp: true, pull: true, key, uid: P.to, lv1: 1, maxN, totN, noCores: false, soulAt: P.soulAt, mode: "put", hist: []};
+  window.pdInfo = {sp: true, pull: true, need: P.need || 0, key, uid: P.to || null, lv1: P.need || 1, max: P.need || 0, maxN, totN, noCores: false, soulAt: P.soulAt, mode: "put", hist: []};
+  if (P.need) pullAuto(); else pdCheck();
+}
+// ちょうど N 個取る（創界神ネクサスのコアN個を置くことで。2027-01-02）：コアの多いものから仮に取っておく
+function pullAuto() {
+  pdClear(); const I = window.pdInfo; let left = I.need;
+  for (const loc of Object.keys(I.maxN).sort((a, b) => I.maxN[b] - I.maxN[a])) for (; left > 0 && pullLeft(loc) > 0; left--) { const e = pdIn(loc, "put"); e.value = +e.value + 1; I.hist.push([loc, "put"]); }
   pdCheck();
 }
 // いま loc からあと何個（ソウルコア以外）取れるか。ソウルコアも入れた上限がある場所では、その分も引く
@@ -6540,6 +6546,7 @@ function godPayList(uid, type) {
 function pdMode(m) { window.pdInfo.mode = m; pdCheck(); }
 function pdTap(loc, el) {
   const I = window.pdInfo, m = I.sp && !I.spPay || (I.mode === "pay" && !I.noCores && pdPaid() >= pdNeed()) ? "put" : I.mode, o = m === "pay" ? "put" : "pay";  // 払い終わっている（コスト0を含む）・効果の召喚では、タップは置くコアになる
+  if (I.need && pdSum(".put") >= I.need) { if (el) pdFlash(el); return; }  // ちょうど N 個：取り終えたら増やさない（「戻す」「0から」で選び直す）
   const i = pdIn(loc, m), used = +i.value + +pdIn(loc, o).value, soulHere = (!I.pull || I.totN[loc] > used) && I.soulAt === loc && !$("#pdPS").checked && !$("#pdST").checked && !godFcUI(V.players[ME].field.find(x => x.uid === loc));
   if (used < (pdHave(loc, m))) { i.value = +i.value + 1; I.hist.push([loc, m]); }
   else if (soulHere) { $(m === "pay" ? "#pdPS" : "#pdST").checked = true; I.hist.push(["soul", m]); }
@@ -6609,7 +6616,7 @@ function pdCheck() {
   const soulOk = !I.own || I.soulAt, have = pl.cores.reserve + (soulOk && pl.soul === "reserve" ? 1 : 0) + pl.field.reduce((n, x) => n + (godFcUI(x) ? 0 : x.cores + (soulOk && pl.soul === x.uid ? 1 : 0)), 0) + Math.min(cost, (I.godPay || []).reduce((n, u) => n + pdHave(u, "pay"), 0));  // 創界神ネクサスのコアは【音速】などの支払いにだけ数える
   if (!sm && !I.pull && cost + lv1 > have) msg.unshift(`コアが足りない（要る ${cost + lv1}・ある ${have}）`);
   if (I.pull) {
-    $("#pdTally").innerHTML = `<b>置くコア：${put}個</b>${$("#pdST").checked ? "（ソウルコアを含む）" : ""}　<span class="mini">光っている所をタップして取る</span>`;
+    $("#pdTally").innerHTML = `<b>${I.need ? `取るコア：${put}／${I.need}個` : `置くコア：${put}個`}</b>${$("#pdST").checked ? "（ソウルコアを含む）" : ""}　<span class="mini">光っている所をタップして取る</span>`;
     const c = $("#pullCnt span"); if (c) c.textContent = pdIn("count", "put").value;
   } else $("#pdTally").innerHTML = (msg.length ? `<span style="color:#ff8a8a">${msg.join("／")}</span>` : "OK") + `　<span class="mini">${pdIn("reserve", "pay") ? "リザーブ・スピリットをタップしてコアを取る" + ((I.godPay || []).length ? "（払う分は創界神ネクサスのコアも。ボイドに置く）" : "") : ""}</span>`;
   $("#pdOk").disabled = msg.length > 0;
@@ -6630,7 +6637,7 @@ function pdBadges() {
     el.classList.toggle("pdSrcOn", left > 0); el.classList.toggle("pdDies", !!dies);
     if (!a && !b && !dies) return;
     const g = document.createElement("span"); g.className = "pdBadge";
-    g.innerHTML = (a ? `<i class="p">払${a}</i>` : "") + (b ? `<i class="u">置${b}</i>` : "") + (dies ? `<i class="d">消滅</i>` : "");
+    g.innerHTML = (a ? `<i class="p">払${a}</i>` : "") + (b ? `<i class="u">${I.need ? "取" : "置"}${b}</i>` : "") + (dies ? `<i class="d">消滅</i>` : "");
     el.appendChild(g);
   });
 }
