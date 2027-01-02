@@ -18450,12 +18450,12 @@ NSD("SD68-005", /系統：「締皇」を持つスピリットカード1枚を�
 NSD("SD68-006", /この「BP破壊効果」の上限を\+10000/, NSDR([...N14W1CHOICE("どちらを破壊する？", "スピリット", [...NSDIF(NSDINC(NSD_AP, ["field"]), NSDUP("op", "spirit", 1, {bpMax: 20000}), NSDA("destroy"), {op: "jump", n: 2}), NSDUP("op", "spirit", 1, {bpMax: 10000}), NSDA("destroy")], "アルティメット", [...NSDIF(NSDINC(NSD_AP, ["field"]), NSDUP("op", "spirit", 1, {spu: true, kindIs: "ultimate", bpMax: 25000}), NSDA("destroy"), {op: "jump", n: 2}), NSDUP("op", "spirit", 1, {spu: true, kindIs: "ultimate", bpMax: 15000}), NSDA("destroy")])]));
 NSD("SD68-007", /《煌臨》できず/, NSDS("static", [{op: "flag", tgt: "rule", who: "both", k: "noKourin", dur: "static"}, {op: "flag", tgt: "rule", who: "both", k: "noFreeSummon", dur: "static"}], {period: "相手のターン"}));
 NSD("SD68-CX01", /魂状態のこのカードは配置できる/, NSDS("activated", [{op: "gatherInclN14W1", f: {nameHas: NSD_AP}, zones: ["soul"], n: 1, to: "summon", pay: true}], {soulSt: true, once: "name", act: ["メイン"]}));
-NSD("SD68-CX01", /相手のライフのコア1個をリザーブに置く/, NSDE({ev: "attack", subj: "mine", f: {fam: ["星竜"]}}, [{op: "may", what: "デッキの上から1枚をオープンする", skip: 10}, {op: "n16ApolloOpen"}, ...NSDIF({t: "n15sdOpenFam", fam: ["眷属", "締皇"]}, {op: "life", who: "op", n: 1, to: "reserve"}), ...NSDIF({t: "n15sdOpenName", name: "太陽皇ヘリオスフィア・ドラゴン"}, NSDUP("me", "spirit", 1), {op: "num", from: "trash", max: 3}, {op: "addcore", from: "trash", n: "num", to: "sel"}), {op: "n16ApolloOpened"}, {op: "pick", f: {}, type: null, n: 2, upto: false, to: "hand"}, {op: "n16ApolloBack"}], {period: "自分のアタックステップ", lv: [2], once: true}));  // オープンされたカードの効果は、ライフを減らしたあと（Q11425）。BS69-003 はさらに派生した効果のあと（Q26958）
+NSD("SD68-CX01", /相手のライフのコア1個をリザーブに置く/, NSDE({ev: "attack", subj: "mine", f: {fam: ["星竜"]}}, [{op: "may", what: "デッキの上から1枚をオープンする", skip: 10}, {op: "n16ApolloOpen"}, ...NSDIF({t: "n15sdOpenFam", fam: ["眷属", "締皇"]}, {op: "life", who: "op", n: 1, to: "reserve"}), ...NSDIF({t: "n15sdOpenName", name: "太陽皇ヘリオスフィア・ドラゴン"}, NSDUP("me", "spirit", 1), {op: "num", from: "trash", max: 3}, {op: "addcore", from: "trash", n: "num", to: "sel", soulFirst27: true}), {op: "n16ApolloOpened"}, {op: "pick", f: {}, type: null, n: 2, upto: false, to: "hand"}, {op: "n16ApolloBack"}], {period: "自分のアタックステップ", lv: [2]}));  // 〔重複不可〕は「ターンに1回」ではない：アタックのたびに発揮する（2027-01-02。前は1ターンに1回だけだった）。オープンされたカードの効果は、ライフを減らしたあと（Q11425）。BS69-003 はさらに派生した効果のあと（Q26958）
 NSD("SD68-RV X01", /このスピリットをBP\+10000できる/, NSDR([NSDUP("op", "spirit", 1, {spu: true, bpTopOp: true}), NSDA("destroy"), {op: "bp", tgt: "self", d: 10000, dur: "turn"}]));
 NSD("SD68-RV X01", /系統：「星竜」を持つ自分のスピリット1体を回復させる/, NSDR([...COREPAYCHOICE("コアはどこから置く？（2個ちょうど置いたときだけ回復できる）", "トラッシュから2個", {op: "addcore", from: "trash", n: 2, to: "self", keepSoul: true}, "創界神ネクサスから2個", {op: "n15sdGodToSelf", n: 2}), ...NSDIF({t: "did"}, NSDUP("me", "spirit", 1, {fam: ["星竜"], state: "tapped"}), NSDA("untap"))]));
 NSD("SD68-RV002", /効果でアタックステップを終了できない/, NSDS("static", [...NSDIF({t: "attacker_f", f: {fam: ["星竜"]}}, {op: "flag", tgt: "rule", who: "op", k: "noEndAttack", dur: "static"})], {period: "自分のアタックステップ", lv: [2]}));
 NSD("SD68-RV003", /コア3個までを自分のスピリットに置く/, NSDS("static", []));  // SD68-CX01 の【契約域】の手順で扱う
-NSD("SD68-RV003", /コア5個までを系統：「星竜」/, NSDR([NSDUP("me", "spirit", 1, {fam: ["星竜"]}), {op: "num", from: "trash", max: 5}, {op: "addcore", from: "trash", n: "num", to: "sel"}, ...NSDIF({t: "numW1", min: 3}, NSDUP("op", "spirit", 1, {spu: true, bpMax: 10000}), NSDA("destroy"))]));
+NSD("SD68-RV003", /コア5個までを系統：「星竜」/, NSDR([NSDUP("me", "spirit", 1, {fam: ["星竜"]}), {op: "num", from: "trashNSW1", max: 5}, {op: "addcore", from: "trash", n: "num", to: "sel"}, ...NSDIF({t: "numW1", min: 3}, NSDUP("op", "spirit", 1, {spu: true, bpMax: 10000}), NSDA("destroy"))]));  // trashNSW1：ソウルコアは数えない
 NSD("SD68-RV001", /自分のカウント\+1し、1枚ドローする/, NSDR([NSDCNT(1), {op: "draw", n: 1}]));
 NSD("SD68-RV004", /このカードをコストを支払わずに召喚する/, T2BURST("life_lost", "me", "自分のライフ減少後", () => [NSDSELF, NSDSUM("召喚"), NSDUP("op", "spirit", 2, {spu: true, bpMax: 10000}), {op: "n15b67Mult", what: "selN"}, NSDA("destroy"), {mult: true, op: "draw", n: 1}], {noSummon: true}));
 // PC04〜PC08
@@ -19292,7 +19292,7 @@ N69("007", /カード名の異なる系統/, N15T([{op: "n16TsDistinct", f: {fam
 N69("007", /アタックステップを終了できない/, N15ST([...N15IF({t: "attacker_f", f: {fam: ["原初"]}}, N15RULE("op", "noEndAttack"))]));
 N69("008", /ネクサス1つにつき/, N15T([{op: "n16CountOf", what: "myNexus", f: {fam: ["原初"]}}, {op: "sel", who: "me", type: "both", n: 1, upto: true, chooser: "me", f: {}}, {op: "addcore", from: "trash", n: 2, mult: true, to: "sel"}]));
 N69("009", /^\[バースト：/, T2BURST("destroyed_any", "mine", "相手による自分のスピリット/ネクサス破壊後", () => [N68SEL(1, {bpLowOp: true}), N68A("destroy"), {op: "draw", n: 1}], {e: {byOpAny: true, f: {orNexus: true}}}));
-N69("010", /手札に戻せる/, N69TRASHBACK({ev: "destroyed_any", subj: "op", byMe: true, srcMine: true, srcF: {color: "赤"}, f: {orNexus: true}}, {pre: N68INC("アポローン", ["field"])}));
+N69("010", /手札に戻せる/, N69TRASHBACK({ev: "destroyed_any", subj: "op", byMe: true, srcMine: true, srcF: {color: "赤"}, f: {orNexus: true}}, {pre: N68INC("契約神アポローン", ["field"])}));
 N69("011", /ネクサス1つを破壊することで/, N15A([...N69SACNX({fam: ["原初"]}), N68SELF, {op: "summon", tgt: "sel", how: "召喚", fixCost: 1}, {op: "ifdid"}, N68UP(1, {bpMax: 10000}), N68A("destroy")], {zone: "mirage", setOn: true, act: ["フラッシュ"], period: "お互いのアタックステップ"}));
 // 012〜022（紫）
 N69("012", /手札1枚を破棄することで▷召喚する/, N15A([{op: "tsel", f: {}, type: null, n: 1, upto: false, from: "hand"}, {op: "hsel", f: {}, type: null, n: 1, upto: true}, N68A("discard"), {op: "ifdid"}, N68SELF, {op: "summon", tgt: "sel", how: "召喚"}], {zone: "trash", act: ["メイン"], period: "自分のメインステップ", once: "name", pre: N68INC("契約神ハデス", ["field"])}));
@@ -20143,7 +20143,7 @@ c45acc("007", C45KILL({bpMax: 3000}, 3));
 c45acc("008", [C45EITHER(1, {bpMax: 5000}), N68A("destroy")]);
 C45("008", /コアを、このスピリットに好きなだけ置ける/, N15A([{op: "n16CoreGather"}], {act: ["フラッシュ"], lv: [1, 2, 3]}));
 C45("009", /コスト3にする/, N15ST([{op: "costmod", c: {t: "count", who: "me", type: "nexus", f: {}, min: 1}, set: 3}]));
-C45("009", /手札に加えるカードを2枚にする/, N15T([N15MAY("デッキの上から2枚をオープンする", {skip: 3}), {op: "open", n: 2}, {op: "pick", f: {fam: ["星竜", "オリン"], color: "赤"}, type: null, n: 1, upto: true, to: "hand"}, {op: "rest", to: "trash"}], {once: "turn"}));
+C45("009", /手札に加えるカードを2枚にする/, N15T([N15MAY("デッキの上から2枚をオープンする", {skip: 7}), {op: "open", n: 2}, {op: "pick", f: {fam: ["星竜", "オリン"], color: "赤"}, type: null, n: 1, upto: true, to: "hand"}, {op: "if", c: {t: "n27Cosmo"}, skip: 3}, N15MAY("1コスト支払って、もう1枚も手札に加える", {skip: 2}), {op: "pay", n: 1, reds: []}, {op: "pick", f: {fam: ["星竜", "オリン"], color: "赤"}, type: null, n: 1, upto: false, to: "hand"}, {op: "rest", to: "trash"}], {once: "turn"}));  // n27Cosmo：1枚加えていて、残りにも加えられるカードがあり、リザーブで払える
 C45("010", /このスピリットは回復できる/, N15E({ev: "destroyed_any", subj: "op", byMe: true}, [{op: "act", what: "untap", tgt: "self"}], {period: "自分のアタックステップ", lv: [2, 3]}));
 C45("011", /自分の手札が5枚以下なら、2枚ドローできる/, C45ATK({textRe: "激突】"}, [...N15IF({t: "not", c: {t: "n16HandGe", n: 6}}, {op: "draw", n: 2})], {period: "自分のアタックステップ", lv: [1, 2, 3]}));
 C45("012", /このカードのコストを、自分のライフと同じ数にする/, N15ST([{op: "costmod", setLife: true}]));
@@ -20253,7 +20253,8 @@ C45("XV04", /シンボルの色の相手の効果を受けない/, N15ST([N15F("
 C45("XV04", /ボイドからコア1個をこのスピリットに置く/, N15A([{op: "sel", who: "me", type: "spirit", n: 99, upto: true, chooser: "me", f: {state: "up"}}, N68A("tap"), {op: "n16CountOf", what: "sel"}, {op: "act", what: "untap", tgt: "self"}, {op: "addcore", from: "void", n: 1, to: "self", mult: true}], {act: ["フラッシュ"], once: "turn", period: "お互いのアタックステップ", lv: [1, 2, 3]}));
 C45("XV04", /このスピリットをBP\+3000し、白シンボル1つを追加する/, N15ST([{op: "count", what: "field", who: "me", type: "spirit", f: {color: "白", state: "tapped"}, per: 1}, {op: "bp", tgt: "self", d: 3000, mult: true, dur: "static"}], {lv: [2, 3]}));
 C45("XV05", /アクセルコストを3にする/, N15ST([{op: "flag", tgt: "self", k: "n16AccelCost", v: 3}], {zone: "hand", lv: null}));
-c45acc("XV05", [N68UP(1), {op: "bp", tgt: "sel", d: -10000, dur: "turn"}, {op: "selBp0"}, N68A("destroy"), N68UP(1), {op: "bp", tgt: "sel", d: -10000, dur: "turn"}, {op: "selBp0"}, N68A("destroy")]);
+c45acc("XV05", [N68UP(1), {op: "bp", tgt: "sel", d: -10000, dur: "turn"}, {op: "selBp0"}, N68A("destroy"), N68UP(1), {op: "bp", tgt: "sel", d: -10000, dur: "turn"}, {op: "selBp0"}, N68A("destroy"),
+  {op: "if", c: {t: "n27Rsv", n: 2}, skip: 5, afterAccel: true}, {op: "may", what: "1コスト支払ってこのカードを召喚する（しなければ手元に置く）", skip: 4, afterAccel: true}, {op: "selSrc"}, {op: "summon", tgt: "sel", how: "召喚", fixCost: 1}, {op: "accelDone9W3"}, {op: "jump", n: 1}, {op: "temotoSelf"}]);  // 「または、1コスト支払って召喚する」（2027-01-02。前は手元に置くだけだった）
 C45("XV06", /この効果で破壊した対象のコスト1につき/, N15E({ev: "tapped", subj: "self"}, [N68UP(1, {costTopOp: true}), N68A("destroy"), {op: "n16MillByDestroyedCost"}], {lv: [1, 2, 3]}));
 C45("XV06", /このスピリットは2回回復し/, N15T([N15UP("me", "nexus", 1, {state: "up"}), N68A("tap"), {op: "ifdid"}, {op: "act", what: "untap", tgt: "self"}], {once: "turn", lv: [1, 2, 3]}));
 // ===== 16期 担当 BSC46（手順は engine.js「16期 BSC46」）=====
@@ -22254,7 +22255,7 @@ P17X(FIX7C_17W4, "BS75-077", /相手が破壊する|相手のスピリット\/�
 P17X(FIX7C_17W4, "BS75-078", /重疲労させる。このターン中/, [P17DECK({act: "hand", srcSpec: {fams: ["忍風"]}})]);
 P17X(FIX7C_17W4, "BS75-083", /シンボルを0に固定する/, [P17HAND([N15F("self", "handImmune"), {op: "costmod", trashSym: true}])]);
 P17X(FIX7C_17W4, "BS75-085", /このカードをセットできる/, [{kind: "trigger", trig: ["mirage_set"], zone: "mirage", lv: null, once: "name", steps: [...N15IF(N68INC(N75KE, ["field"]), N15CNT(1), {op: "hsel", f: {}, type: null, n: 1, upto: true}, N68A("discard"), {op: "ifdid"}, N68UP(1, {costMax: 4}), N68A("destroy"))], line: "【このミラージュのセット時】"}]);
-P17X(FIX7C_17W4, "BS75-086", /その対象から減らされない/, [{kind: "event", trig: null, zone: "trash", lv: null, ev: {ev: "milled_own", subj: "mine", f: {names: ["キズナミスト"]}}, oracleOnly: true, steps: [{op: "selev"}, {op: "act", what: "bounce", tgt: "sel"}], line: "【神託でトラッシュに置かれた時】"}, P17HAND([N15F("self", "handImmune")])]);
+P17X(FIX7C_17W4, "BS75-086", /その対象から減らされない/, [P17HAND([N15F("self", "handImmune")])]);
 P17X(FIX7C_17W4, "PB46-006", /このカードをセットできる/, [P17DECK({act: "hand", srcSpec: {nameHas: ["電王", "デンライナー", "タロス"]}}), {kind: "activated", trig: null, zone: "mirage", act: ["フラッシュ"], once: "name", period: "お互いのアタックステップ", lv: null, steps: [{op: "n17w4TarosToTemoto"}, {op: "kouContractN14W1", f: P46D}], line: "【セット中】［フラッシュ］"}]);
 // ===== 17期 担当 W5（BSC48・BSC49。定義はこの区切りの中に足す。手順は engine.js「17期 W5」）=====
 const FIX7C_17W5 = {};
@@ -22899,7 +22900,7 @@ M17("AX02", /1コスト支払って召喚できる/, M17AC([...M17SUMSELF(false,
 M17("AX02", /「幽魔」を持たない相手のスピリット\/アルティメット\/ネクサスすべてのLvコストを\+1する/, M17ST([M17F("all", "lvCostPlus", {who: "op", v: 1, f: {famNot: ["幽魔"], godOk: false}})]));
 M17("AX02", /相手の効果では防げない/, M17ST([M17F("rule", "n17NyxNoPrevent", {})]));
 M17("CX01", /系統：「武迅」を持つ自分のスピリットすべてを【合体中】/, M17ST([{op: "flag", tgt: "self", k: "brave2", dur: "static"}, M17F("all", "n17AsBraveNx", {f: {fam: ["武迅"]}})]));
-M17("CX02", /コアが減った時、自分のカウント\+2する/, M17EV({ev: "n17GodDown", subj: "self"}, [...Z17.if({t: "cnt", who: "me", n: 10, cmp: "le"}, [Z17.cnt(2)]), {op: "turnRule", r: {k: "lvCostPlusN17", who: "op", v: 1}, text: "このターン中、相手のスピリットのLvコスト+1"}]));
+M17("CX02", /コアが減った時、自分のカウント\+2する/, M17EV({ev: "n17GodDown", subj: "self"}, [Object.assign(Z17.cnt(2), {maxF17: 10}), {op: "turnRule", r: {k: "lvCostPlusN17", who: "op", v: 1}, text: "このターン中、相手のスピリットのLvコスト+1"}]));
 M17("CX03", /このネクサスのコア3個をボイドに置くことで▷その対象1体を手札に戻す/, M17EV({ev: "left_any_w6", subj: "mine", byOp: true, f: {fam: ["眷属", "締皇"], allOf: [{fam: ["機獣"]}]}}, [Z17.may("このネクサスのコア3個をボイドに置いて、そのスピリットを手札に戻す"), {op: "rmcore", tgt: "self", n: 3, to: "void"}, {op: "ifdid"}, {op: "selev"}, Z17.act("bounce")], {once: "turn"}));
 M17("X01", /《顕現》できる/, M17EV({ev: "start_attack", subj: "me"}, [Z17.may("手札のこのカードを《顕現》する"), Z17.self, Z17.sumSel()], {zone: "hand", pre: Z17.cntGe(7)}));
 M17("X02", /マジックカードを使用できない/, M17ST(Z17.if(Z17.inc("契約神ルー", ["field"]), [M17F("rule", "n17MagicLifeTax", {who: "op", n: 2})])));
@@ -23342,18 +23343,18 @@ D18("069", /ブロックされた時、コストを支払わずに配置でき�
 D18("069", /破壊した時、1枚ドローできる/, E18({ev: "destroyed_any", subj: "opp", killerF: V18}, [{op: "draw", n: 1}], {period: "自分のアタックステップ", lv: [2], once: "name"}));
 // 070 ガルモーヘル離宮・071 始まりの冒険荒野・034 ほか：ミラージュの本来のコスト
 D18("070", /自分の紫のスピリットが相手によってフィールドを離れるとき/, E18({ev: "left_any_w6", subj: "mine", byOp: true, f: {color: "紫"}}, [MAY18("トラッシュのこのカードをコストを支払わずに配置する"), SELF18, {op: "summon", tgt: "sel", how: "配置", free: true}], {zone: "trash", once: "name"}));
-D18("070", /1枚ドローする。そうした時、自分のカウント\+1する/, T18("summon", IF18(FLAGNX18("紫"), {op: "hsel", f: {fam: ["旗種"]}, type: null, n: 1, upto: true}, A18("discard"), {op: "ifdid"}, {op: "draw", n: 1}, CNT18(1)), {lv: [1, 2]}));
+D18("070", /1枚ドローする。そうした時、自分のカウント\+1する/, T18("place", IF18(FLAGNX18("紫"), {op: "hsel", f: {fam: ["旗種"]}, type: null, n: 1, upto: true}, A18("discard"), {op: "ifdid"}, {op: "draw", n: 1}, CNT18(1)), {lv: [1, 2]}));
 for (const no of ["070", "071"]) D18(no, /本来のコストを支払わなければセットできない/, S18([FL18("rule", "n18MiragePay", {who: "both"})], {lv: [2]}));
 D18("071", /異魔神ブレイヴが召喚された/, E18({ev: "summoned", subj: "me", f: {fam: ["異魔神"], brave: true}}, [MAY18("トラッシュのこのカードを手札に戻す"), SELF18, A18("bounce")], {zone: "trash", once: "name"}));
-D18("071", /ボイドからコア1個を自分のリザーブに置ける/, T18("summon", IF18(FLAGNX18("緑"), MAY18("カウント+1する", {skip: 1}), CNT18(1), MAY18("ボイドからコア1個をリザーブに置く", {skip: 1}), {op: "addcore", from: "void", n: 1, to: "reserve"}), {lv: [1, 2]}));
+D18("071", /ボイドからコア1個を自分のリザーブに置ける/, T18("place", IF18(FLAGNX18("緑"), MAY18("カウント+1する", {skip: 1}), CNT18(1), MAY18("ボイドからコア1個をリザーブに置く", {skip: 1}), {op: "addcore", from: "void", n: 1, to: "reserve"}), {lv: [1, 2]}));
 // 072 白の大音楽堂
-D18("072", /自分の手札と好きなだけ入れ替える/, T18("summon", [{op: "open", n: 3, mayX: true}, {op: "n17SwapOpen", f: {fam: ["旗種"], color: "白"}}, ...IF18({t: "did"}, CNT18(1)), {op: "rest", to: "deck_bottom"}], {lv: [1, 2]}));
+D18("072", /自分の手札と好きなだけ入れ替える/, T18("place", [{op: "open", n: 3, mayX: true}, {op: "n17SwapOpen", f: {fam: ["旗種"], color: "白"}}, ...IF18({t: "did"}, CNT18(1)), {op: "rest", to: "deck_bottom"}], {lv: [1, 2]}));
 D18("072", /相手の効果を受けない/, S18([FL18("rule", "handImmuneF", {who: "me", f: {fam: ["旗種"], color: "白"}}), FL18("rule", "n18BugVoid", {who: "me"})], {lv: [2]}));
 // 073 白銀の賢者の樹の実
 D18("073", /ボイドからコア1個をこのネクサスに置ける/, E18({ev: "life_lost", subj: "me"}, [MAY18("このネクサスにコア1個を置く"), {op: "addcore", from: "void", n: 1, to: "self"}], {period: "相手のターン", lv: [1, 2], extra: [{kind: "event", trig: null, lv: [1, 2], period: "相手のターン", ev: {ev: "tapped", subj: "self", srcNameN18: "白銀"}, steps: [MAY18("このネクサスにコア1個を置く"), {op: "addcore", from: "void", n: 1, to: "self"}]}]}));
 D18("073", /9つまでを回復させる/, T18("end_self", [UP18("me", "both", 9, {nameHas: "白銀", state: "tapped", orNexus: true}), A18("untap")], {lv: [2]}));
 // 074 異奏の神門
-D18("074", /手元に置ける。そうした時、下から1枚ドロー/, T18("summon", [{op: "hsel", f: {anyOf: [{nameHas: "異奏"}, {fam: ["異魔神"], brave: true}]}, type: null, n: 1, upto: true}, {op: "temoto", act: "put"}, {op: "ifdid"}, {op: "draw", n: 1, bottom: true}], {lv: [1, 2]}));
+D18("074", /手元に置ける。そうした時、下から1枚ドロー/, T18("place", [{op: "hsel", f: {anyOf: [{nameHas: "異奏"}, {fam: ["異魔神"], brave: true}]}, type: null, n: 1, upto: true}, {op: "temoto", act: "put"}, {op: "ifdid"}, {op: "draw", n: 1, bottom: true}], {lv: [1, 2]}));
 D18("074", /ボイドからコア1個を自分のライフに置ける/, E18({ev: "left_any_w6", subj: "mine", byOp: true, f: {nameHas: "異奏"}}, [MAY18("ライフにコア1個を置く"), {op: "addcore", from: "void", n: 1, to: "life"}], {lv: [2], once: "turn"}));
 // 075 異奏の飛び出す絵本
 D18("075", /1コスト支払って配置する/, AB18("activated", [{op: "hsel", f: {nameHas: "異奏"}, type: null, n: 1, upto: true}, A18("discard"), {op: "ifdid"}, {op: "pay", n: 1}, {op: "ifdid"}, SELF18, {op: "summon", tgt: "sel", how: "配置", free: true}], {zone: "hand", act: ["メイン"], period: "自分のメインステップ"}));
@@ -23379,7 +23380,7 @@ D18("084", /相手のスピリット\/アルティメット1体を重疲労さ�
 // 085 フォトンサークル
 D18("085", /プラチナム・バグ」1体を出せる/, () => ({steps: [{op: "token", name: "プラチナム・バグ", n: 1}, ...IF18({t: "cnt", who: "me", n: 6, cmp: "ge"}, FL18("all", "armor", {who: "me", f: {nameHas: "プラチナム・バグ"}, v: "赤紫緑白黄青◇", kinds: ["spirit", "ultimate", "brave", "nexus", "magic"], kws: [], dur: "turn"}))], manual: undefined, noImpl: false}));
 // 086 ラージスクアッシュ
-D18("086", /自分のライフは1しか減らない/, () => ({steps: [UP18("op", "spirit", 1, {spu: true}), A18("bounce"), MAY18("自分の「プラチナム・バグ」1体を破壊して、ライフが1しか減らないようにする", {skip: 3}), SL18("me", "spirit", 1, {nameHas: "プラチナム・バグ"}), {op: "act", what: "destroy", tgt: "sel"}, {op: "n32LifeCapTurn"}], manual: undefined, noImpl: false}));
+D18("086", /自分のライフは1しか減らない/, () => ({steps: [UP18("op", "spirit", 1, {spu: true}), A18("bounce"), MAY18("自分の「プラチナム・バグ」1体を破壊して、ライフが1しか減らないようにする", {skip: 4}), SL18("me", "spirit", 1, {nameHas: "プラチナム・バグ"}), {op: "act", what: "destroy", tgt: "sel"}, {op: "ifdid"}, {op: "n32LifeCapTurn"}], manual: undefined, noImpl: false}));
 // 087 白銀のダイヤモンドギャザリング
 D18("087", /好きなだけ召喚できる/, T2BURST("destroyed_any", "mine", "相手による自分のスピリット/ネクサス消滅/破壊後", () => [{op: "open", n: 3}, {op: "pick", f: {nameHas: "白銀"}, type: "spirit", n: 3, upto: true, to: "sel"}, {op: "summon", tgt: "sel", how: "召喚", free: true}, {op: "rest", to: "trash"}, {op: "n18PayMain", after: "magic", k: "main"}], {noSummon: true, ev2: "vanished", e: {byOpAny: true, f: {orNexus: true}}}));
 D18("087", /1体につき、ボイドからコア1個を自分のリザーブに置く/, () => ({steps: [{op: "n18OnceName", key: "bs087", skip: 2}, {op: "n18CountName", name: "白銀", zones: ["field"]}, {op: "addcore", from: "void", n: 1, mult: true, to: "reserve"}], manual: undefined, noImpl: false}));
@@ -23404,7 +23405,7 @@ D18("AX01", /同じカード名のカードが4枚以上/, T18("attack", IF18({t
 D18("AX02", /ソウルコアをトラッシュに置いたものとして《F契約煌臨》できる/, S18([FL18("self", "n16FreeSelf", {c: {t: "n18HasBrave"}})], {zone: "hand"}));
 D18("AX02", /『お互いのアタックステップ開始時』$/, K18);
 D18("AX02", /相手の創界神ネクサスのコア4個をボイドに置ける/, T18(["kourin", "start_attack_self", "start_attack_op"], [UP18("op", "spirit", 1, {spu: true}), A18("heavy"), UP18("op", "nexus", 1, {god: true}), {op: "rmcore", tgt: "sel", n: 4, to: "void", keepSoul: false}], {lv: [1, 2, 3], period: "お互いのアタックステップ"}));
-D18("AX03", /ソウルコアをトラッシュに置いたものとして《F契約煌臨》できる/, S18([FL18("self", "n16FreeSelf", {c: {t: "cnt", who: "me", n: 4, cmp: "ge"}}), FL18("self", "n18KouAtk", {c: {t: "cnt", who: "me", n: 4, cmp: "ge"}})], {zone: "hand"}));
+D18("AX03", /ソウルコアをトラッシュに置いたものとして《F契約煌臨》できる/, S18([FL18("self", "n16FreeSelf", {c: {t: "and", a: {t: "cnt", who: "me", n: 4, cmp: "ge"}, b: {t: "atkStep18"}}}), FL18("self", "n18KouAtk", {c: {t: "cnt", who: "me", n: 4, cmp: "ge"}})], {zone: "hand"}));
 D18("AX03", /「プラチナム・バグ」1体を出せる/, T18(["kourin", "attack"], [MAY18("「プラチナム・バグ」1体を出す", {skip: 1}), {op: "token", name: "プラチナム・バグ", n: 1}, UP18("op", "spirit", 1, {spu: true}), A18("deck_bottom")], {lv: [1, 2, 3]}));
 D18("AX03", /を含む効果を持つスピリットがアタックした/, E18({ev: "attack", subj: "any", f: {textRe: "アタック時"}}, [MAY18("1枚ドローする", {skip: 1}), {op: "draw", n: 1}], {period: "お互いのアタックステップ", lv: [2, 3]}));
 // CP：《超顕現》は 17期の部品（superN17W4）
@@ -23444,7 +23445,7 @@ D18("T001", /煌臨元カードとして追加できる/, E18({ev: "left_any_w6"
 D18("T001", /このスピリットは、BP\+1000され/, S18([FL18("self", "armor", {v: "赤紫緑白黄青◇", kinds: ["spirit", "ultimate"], kws: []}), {op: "bp", tgt: "self", d: 1000, dur: "static"}, {op: "if", c: {t: "n18KouGe", n: 6}, skip: 2}, {op: "bpall", f: {fam: ["旗種"], color: "白", nColors: 1}, d: 10000}, FL18("all", "sym", {who: "me", v: "白", f: {fam: ["旗種"], color: "白", nColors: 1}})], {kmoto: true}));
 // ---- X ----
 // 《封印F契約煌臨》：W4 の部品（kind kourin・cost life・sealOnce）
-const SEALF18 = (no, cond) => { D18(no, /《封印F契約煌臨/, () => { const k = kouCond(cond, true); return {kind: "kourin", period: "自分のターン", kf: k.kf, cnt: k.cnt == null ? undefined : k.cnt, tk: ["spirit"], cost: "life", sealOnce: true, contract: true, fContract: true, manual: undefined, noImpl: false, steps: []}; }); D18(no, /自分のソウルコアをライフに置くことで▷対象の自分のスピリット\/ネクサスに手札から重ねる/, N69NONE); };
+const SEALF18 = (no, cond) => { D18(no, /《封印F契約煌臨/, () => { const k = kouCond(cond, true); return {kind: "kourin", period: "自分のターン", kf: k.kf, cnt: k.cnt == null ? undefined : k.cnt, tk: ["spirit", "nexus"], cost: "life", sealOnce: true, contract: true, fContract: true, fcon: true, manual: undefined, noImpl: false, steps: []}; }); D18(no, /自分のソウルコアをライフに置くことで▷対象の自分のスピリット\/ネクサスに手札から重ねる/, N69NONE); };
 SEALF18("X03", "執契約＆C5以上"); SEALF18("X06", "風契約＆C5以上"); SEALF18("X08", "光契約＆C6以上");
 D18("X01", /自分のスピリット\/ライフのコア1個をこのスピリットに置ける/, F18([{op: "choice", q: "どこのコアをこのスピリットに置く？", a: "自分のスピリットから", b: "自分のライフから", skipA: 4}, UP18("me", "spirit", 1, {notSelf: true}), {op: "movecore", n: 1, from: "sel", to: "self"}, {op: "ifdid"}, {op: "jump", n: 1}, {op: "addcore", from: "life", n: 1, to: "self"}, SL18("me", "spirit", 1, {nameHas: "紅蓮"}), {op: "addcore", from: "trash", n: 3, to: "sel"}], {once: "turn", lv: [1, 2]}));
 D18("X01", /最もBPの高い相手のスピリット/, T18("attack", [{op: "choice", q: "どちらを破壊する？", a: "相手のネクサス", b: "最もBPの高い相手のスピリット", skipA: 3}, UP18("op", "nexus", 1, {}), A18("destroy"), {op: "jump", n: 2}, UP18("op", "spirit", 1, {spu: true, bpTopOp: true}), A18("destroy")], {lv: [2]}));
@@ -23710,7 +23711,7 @@ Q4("CX03", /お互いのデッキは、ターンに5枚までしか破棄され�
 Q4("CX03", /相手が相手の手札1枚を破棄しなければ、ボイドからコア2個/, N15T([N15UP("op", "nexus", 1, {god: true}), {op: "rmcore", tgt: "sel", n: 2, to: "void"}, ...Q4IF({t: "and", a: {t: "n18w4OpHandGe", n: 1}, b: Q4ONCE("BS77-CX03")}, {op: "opDisc9W3", what: "ボイドからコア2個が相手の「旗種」に置かれる"}, {op: "ifdid"}, {op: "sel", who: "me", type: "both", n: 1, upto: false, chooser: "me", f: {fam: ["旗種"], orNexus: true}}, N17ADD(2))], {trig: ["place", "attack"], kmoto: true}));
 // ---- XV：X（F契約煌臨の見出しは持ち主 W1。封印F契約煌臨は 18期 W4 の持ち主）
 const Q4SEALF = (no, cond) => { const kc = () => kouCond(cond, true);
-  Q4(no, /《封印F契約煌臨/, () => { const k = kc(); return {kind: "kourin", period: "自分のターン", kf: k.kf, cnt: k.cnt == null ? undefined : k.cnt, tk: ["spirit"], cost: "life", sealOnce: true, contract: true, fcon: true, manual: undefined, noImpl: false, steps: []}; });
+  Q4(no, /《封印F契約煌臨/, () => { const k = kc(); return {kind: "kourin", period: "自分のターン", kf: k.kf, cnt: k.cnt == null ? undefined : k.cnt, tk: ["spirit", "nexus"], cost: "life", sealOnce: true, contract: true, fcon: true, manual: undefined, noImpl: false, steps: []}; });
   Q4NOP(no, /自分のソウルコアをライフに置くことで▷対象の自分のスピリット\/ネクサスに手札から重ねる/); };
 Q4SEALF("X02", "赫契約＆C5以上"); Q4SEALF("X11", "至契約＆C6以上"); Q4SEALF("X14", "青1色＆旗種＆コスト6以上");
 const Q4TEMOTOKOU = N15ST([N15F("self", "kouFrom", {zones: ["temoto"]})], {lv: null, period: null});
