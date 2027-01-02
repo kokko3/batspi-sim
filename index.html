@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>バトスピシミュ v5.223</title>
+<title>バトスピシミュ v5.224</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="googlebot" content="noindex,nofollow">
 <style>
@@ -286,7 +286,22 @@ button.chosen { outline:3px solid var(--acc); background:#4a3a14; }
 /* 召喚・使用の支払いの帯：場をタップしてコアを取る */
 #payBar { position:fixed; left:0; right:0; bottom:0; z-index:50; background:#1d2230f2; border-top:2px solid #ffd76a; padding:8px 10px calc(8px + env(safe-area-inset-bottom)); display:flex; flex-direction:column; gap:5px; backdrop-filter:blur(4px); }
 #payBar .pbHead { font-size:14px; }
-body.paying #board { padding-bottom:190px; }
+body.paying #board { padding-bottom:calc(var(--pbh, 190px) + 6px); }
+/* コアを取る場所（自分の場・リザーブ）が潰れないように、帯が出ている間はオープンしたカードの列を畳む。低い画面では手札も縮め、自分の場を広く取る（2027-01-02 報告 0102-hd78k） */
+body.paying .pkrow { display:none; }
+@media (min-width: 601px) and (max-height: 900px) {
+  #board:has(.pkrow) .handwrap.op .card, #board:has(.pkrow) .handwrap.op .card img, body.paying .handwrap.op .card, body.paying .handwrap.op .card img { width:44px; }
+  #board:has(.pkrow) .handwrap.op .card img, body.paying .handwrap.op .card img { height:62px; }
+  body.paying #board { grid-template-rows:auto minmax(0,1fr) auto minmax(0,2fr) auto; }
+  body.paying .handwrap.me .handrow.hand .card, body.paying .handwrap.me .handrow.hand .card img { width:calc(var(--hw,80px) * .6); }
+  body.paying .handwrap.me .handrow.hand .card img { height:calc(var(--hw,80px) * .84); }
+  body.paying .field { min-height:0; }
+}
+@media (min-width: 601px) {  /* リザーブを左の列のいちばん上へ */
+  body.paying .sheet.me .seq { display:none; }
+  body.paying .sheet.me .col.cl > [data-cloc$="|reserve"] { order:-1; }
+}
+@media (max-width: 600px) { body.paying #side { display:none; } }  /* 中身は帯に隠れているので、場所も空ける */
 body.paying .prompt, body.paying #prompt { visibility:hidden; }
 body.paying #flashCue { display:none !important; }  /* コアを選ぶ帯に「フラッシュなし」が重ならないように */
 .pdMode { display:flex; gap:6px; }
@@ -5829,7 +5844,7 @@ function handRow(p, mine) {
   const pl = V.players[p], H = handOnly(pl), tm = temotoBox(p, mine);
   if (!mine) return `<div class="handwrap op${tm ? " hastm" : ""}"><div class="handrow" data-anc="${p}|hand"><span class="lb">相手の手札 ${H.length}枚</span>${H.map(c => c.hidden ? `<div class="back" data-uid="${c.uid}"></div>` : cardHtml(c)).join("")}</div>${tm}</div>`;
   let h = `<div class="handwrap me${tm ? " hastm" : ""}">${tm}<div class="handrow hand" data-handdrop="1" data-anc="${p}|hand"><span class="lb">手札 ${H.length}枚</span>${H.map(c => cardHtml(c).replace('<div class="card', `<div data-hand="${c.uid}" draggable="true" class="card`)).join("")}</div></div>`;
-  if (pl.peek && pl.peek.length) h += `<div class="mini" style="text-align:center">見ているデッキのカード（上から）</div><div class="handrow hand">${pl.peek.map(c => cardHtml(c).replace('<div class="card', `<div data-peek="${c.uid}" draggable="true" class="card`)).join("")}</div><div class="mini" style="text-align:center">（手札に加えるカードは、手札の列へドラッグしてもよい）</div>`;
+  if (pl.peek && pl.peek.length) h += `<div class="mini pkrow" style="text-align:center">見ているデッキのカード（上から）</div><div class="handrow hand pkrow">${pl.peek.map(c => cardHtml(c).replace('<div class="card', `<div data-peek="${c.uid}" draggable="true" class="card`)).join("")}</div><div class="mini pkrow" style="text-align:center">（手札に加えるカードは、手札の列へドラッグしてもよい）</div>`;
   return h;
 }
 function cardHtml(c, pl) {
@@ -6389,7 +6404,7 @@ async function playDialog(uid, type, fuse = null, ability = null, actCost = 0) {
       <button onclick="pdClose()">やめる</button><button class="main" id="pdOk" onclick="doPlay('${uid}','${type}','${soulAt}')">決定</button></div>
     <div hidden>${srcs.map(v => `<input class="pay" data-loc="${v}" value="0"><input class="put" data-loc="${v}" value="0">`).join("")}
       <input type="checkbox" id="pdPS"><input type="checkbox" id="pdST"></div>`;
-  document.body.appendChild(bar); document.body.classList.add("paying");
+  barUp(bar);
   window.pdInfo = {uid, lv1: noCores ? 0 : info.lv1, noCores, soulAt, mode: "pay", hist: [], fuse, ability, soulFull: !!info.soul_full, godPay: godPayList(uid, type)};
   bar.querySelectorAll("input[type=checkbox]").forEach(i => i.addEventListener("change", pdCheck));
   pdAuto();
@@ -6422,6 +6437,11 @@ function pdSoulOff() {
   const I = window.pdInfo, cost = +$("#pdCost").textContent, ps = $("#pdPS");
     ps.checked = false; I.hist = I.hist.filter(h => !(h[0] === "soul" && h[1] === "pay"));
     if (pdPaid() < cost) for (const loc of ["reserve", I.soulAt, ...V.players[ME].field.map(x => x.uid)]) { const i = pdIn(loc, "pay"), o = pdIn(loc, "put"); if (i && coreAvail(ME, loc) > +i.value + +o.value) { i.value = +i.value + 1; break; } }
+}
+// 支払い・コア選びの帯を出す。盤面は帯の実際の高さ（--pbh）だけ空ける（帯の行数はカードと画面幅で変わる）
+const barRO = new ResizeObserver(L => { const b = L[L.length - 1].target; if (b.isConnected) document.body.style.setProperty("--pbh", b.offsetHeight + "px"); });
+function barUp(bar) {
+  document.body.appendChild(bar); document.body.style.setProperty("--pbh", bar.offsetHeight + "px"); document.body.classList.add("paying"); barRO.disconnect(); barRO.observe(bar);
 }
 function pdClose() {
   $("#payBar")?.remove(); document.body.classList.remove("paying"); window.pdInfo = null;
@@ -6458,7 +6478,7 @@ async function pullOpen(pr, key) {
     <div class="pbBtns"><button onclick="pdUndo()">戻す</button><button onclick="pdClear()">0から</button>${P.need ? `<button onclick="pullAuto()">おまかせ</button>` : `<button onclick="pullAll(true)">消滅しない分</button><button onclick="pullAll()">全部</button>`}</div>
     <div class="pbBtns"><button onclick="act({type: 'choose', cards: []})">${P.need ? "やめる" : "置かない"}</button><button class="main" id="pdOk" onclick="spOk()">決定</button></div>
     <div hidden>${P.srcs.map(x => `<input class="pay" data-loc="${x.loc}" value="0"><input class="put" data-loc="${x.loc}" value="0">`).join("")}<button id="pdMpay"></button><button id="pdMput"></button><input type="checkbox" id="pdPS"><input type="checkbox" id="pdST"></div>`;
-  document.body.appendChild(bar); document.body.classList.add("paying");
+  barUp(bar);
   window.pdInfo = {sp: true, pull: true, need: P.need || 0, key, uid: P.to || null, lv1: P.need || 1, max: P.need || 0, maxN, totN, noCores: false, soulAt: P.soulAt, mode: "put", hist: []};
   if (P.need) pullAuto(); else pdCheck();
 }
@@ -6494,7 +6514,7 @@ async function spOpen(pr) {
     <div class="pbBtns"><button onclick="pdUndo()">1つ戻す</button><button onclick="pdAuto()">おまかせ</button><button onclick="pdClear()">0から</button>
       ${pr.upto ? `<button onclick="act({type: 'choose', cards: []})">やめる</button>` : ""}<button class="main" id="pdOk" onclick="spOk()">決定</button></div>
     <div hidden>${srcs.map(v => `<input class="pay" data-loc="${v}" value="0"><input class="put" data-loc="${v}" value="0">`).join("")}<input type="checkbox" id="pdPS"><input type="checkbox" id="pdST"></div>`;
-  document.body.appendChild(bar); document.body.classList.add("paying");
+  barUp(bar);
   window.pdInfo = {sp: true, spPay: cost > 0, key: pr.sumU, uid: pr.sumU, lv1: L, max: M, noCores: !M, soulAt, mode: cost ? "pay" : "put", hist: []};
   bar.querySelectorAll("input[type=checkbox]").forEach(i => i.addEventListener("change", pdCheck));
   pdAuto(); if (!cost) { window.pdInfo.mode = "put"; pdCheck(); }
@@ -6515,7 +6535,7 @@ async function putOpen(o) {
     <div class="pbBtns"><button onclick="pdUndo()">1つ戻す</button><button onclick="pdAuto()">おまかせ</button><button onclick="pdClear()">0から</button>
       <button onclick="pdClose()">やめる</button><button class="main" id="pdOk" onclick="putOk()">決定</button></div>
     <div hidden>${srcs.map(v => `<input class="pay" data-loc="${v}" value="0"><input class="put" data-loc="${v}" value="0">`).join("")}<input type="checkbox" id="pdPS"><input type="checkbox" id="pdST"></div>`;
-  document.body.appendChild(bar); document.body.classList.add("paying");
+  barUp(bar);
   window.pdInfo = {sp: true, own: true, uid: o.uid, lv1: o.lv1, noCores: false, soulAt: o.soulAt, soulGone: o.soulGone, mode: "put", hist: [], go: o.go, host: hosts.length ? hosts[0].uid : null};
   bar.querySelectorAll("input[type=checkbox]").forEach(i => i.addEventListener("change", pdCheck));
   pdAuto(); window.pdInfo.mode = "put"; pdCheck();
