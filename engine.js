@@ -8132,11 +8132,30 @@ function chargePlan(st, p, A) {
   const host = st.players[p].field.find(c => c.uid === A.src || bravesOf(c).some(b => b.uid === A.src));
   return {cards: L.map(({c}) => ({uid: c.uid, no: c.no, side: c.side})), more: {cols: L.map(({x}) => face(x.no, x.side || "A").attributes || ""), at: L.map(o => o.at), to: host ? {uid: host.uid, no: host.no, side: host.side || "A", at: 1 + bravesOf(host).findIndex(b => b.uid === A.src)} : {uid: A.src, no: A.no, side: A.side || "A"}}};
 }
+// 【神技】【契約技】【神域】【契約域】の名前（画面の演出用。2027-01-02）。効果 ab が技・域でなければ ""。技は「神技:4」のように数つき（∞ はコアすべて）
+//   起動の行は読み込みで【起動】に書き換わり名前が残らないので、コアの数を控えて（godPay・〔このネクサスのコアN個をボイドに置く〕）、カードの文の【神技：N】【契約技：N】と合わせる。【転神】は技ではない
+const ART_HEAD = /^(?:\s|【[^】]*中】|\[[^\]]*\]|［[^］]*］)*【(神域|契約域|神技|契約技)(?:[:：]([^】]*))?】/;
+function artOf(no, side, ab, paid) {
+  if (!ab || !no || !CARDS[realNo(no)]) return "";
+  const line = String(ab.line || ab.text || ""), h = line.match(ART_HEAD); if (h && /域/.test(h[1])) return h[1];
+  if (!h && /スピリットとしても扱/.test(line) && /【転神[:：]/.test(face(no, side || "A").effect || "")) return "";  // 【転神：N】と【神技：N】の数が同じカードがある
+  const m = line.match(/〔[^〕]*このネクサスのコア(?:([\d\/]+)個|(すべて|全部))[^〕]*をボイドに置く〕/);
+  const n = h && h[2] ? h[2] : m && m[2] ? "∞" : ab.godPay != null ? String(ab.godPay) : m ? m[1] : ""; if (!n && !h) return "";
+  const L = [...String(face(no, side || "A").effect || "").matchAll(/【(神技|契約技)[:：]([^】]+)】/g)].map(x => [x[1], x[2].split("/")]);
+  const all = L.find(x => x[1].includes("∞")), hit = L.find(x => n.split("/").some(k => x[1].includes(k))) || (n === "∞" || !/^\d/.test(n) ? all : null);
+  if (!hit) return h ? h[1] : "";
+  return hit === all ? hit[0] + ":∞" : hit[1].length > 1 ? paid ? hit[0] + ":" + paid : hit[0] : hit[0] + ":" + n.split("/")[0];  // 「3/5」のように数を選ぶ技は、払った数（paid）が分かる時だけ数を出す
+}
+// 常に効いている【神域】【契約域】のうち、Lv が lv の時に効くもの（Lv が届いた時に1回だけ演出を出す）。無ければ ""
+function artArea(no, side, lv) {
+  for (const a of face(no, side || "A").abilities || []) { if (a.kind !== "static" || a.noImpl || /^\s*【[^】]*合体中】/.test(a.line || "") || !lvOk(a, lv)) continue; const k = artOf(no, side, a); if (/域/.test(k)) return k; }
+  return "";
+}
 // 効果のカットイン（画面用の fx『effect』）。at を渡すと、その効果で起きた動き（破壊など）より前に差し込む
 function effFx(st, A, ab, p, at = null) {
   A.fxPending = false;
   const L = A.fxLater;
-  fx(st, "effect", p, [{uid: L ? L.uid : A.src, no: A.no, side: A.side}], {text: (L ? L.cut || L.text : cutOf(ab)).replace(/\n/g, " ").slice(0, 90), kw: L ? (L.cutKw != null ? L.cutKw : L.kw || "") : cutKw(ab)});
+  fx(st, "effect", p, [{uid: L ? L.uid : A.src, no: A.no, side: A.side}], {text: (L ? L.cut || L.text : cutOf(ab)).replace(/\n/g, " ").slice(0, 90), kw: L ? (L.cutKw != null ? L.cutKw : L.kw || "") : cutKw(ab), art: L ? "" : artOf(A.no, A.side, ab, st.n16Paid && st.n16Paid.p === p ? st.n16Paid.n : 0)});
   if (at != null) fxFront(st, at);  // at：効果の前の fx の番号。それより後に出た動きの前へ
 }
 // 最後に出した fx を、番号 at より後の動きの先頭へ移す（番号も振り直す）
@@ -14473,7 +14492,7 @@ Object.assign(OPSW1, {
 root.Engine = {keiSymsW9, flagKeysOf, setFlagGate, __ruleFlags: ruleFlags, __groupFlags: groupFlags, __battleNext: battleNext, RuleError, isEternal, FORMAT_NAME, hasKeishou, STEPS, STEP_JA, ZONE_JA, other, loadCards, getCard, face, lookup, parseDeck, checkDeck, limitOf, hasEraLimits, ERA_LIMITS,
   newGame, apply, activateCost, autoOracle, view, legal, runInline, condOk, countPayMaxN15B65, payCost, braveCoreFrom, mirageCost, soulMagicOk, lv1Cost, level, bp, totalCores, fieldSymbols, symsOf,
   fieldAbilities: (st, uid) => { const [q, z, fc] = cardAt(st, uid); return z === "field" ? abilitiesOf(fc, st, q) : face(fc.no, fc.side || "A").abilities.concat(z === "hand" ? handMagicAbs(st, q, fc).concat(accelGrantsW2(st, q, fc)) : []).filter(ab => !(z === "hand" && fc.temoto && fromHandOnly(ab))); },
-  fuseBlock, fieldAbs, abilitiesOf, leaveField, kourinOpts, kengenOpts, hasBurst, cardAt, tapHelpers, maxMatch, handPayOk, cards: () => CARDS, cardOk, selCands, blockers, mustBlock, forcedBlockers, abKw, canAttack, flashSummonAb, mustAttackers, magicOk, summonCapped, famsOf, ruleFlags, trashNameOf, curCost};
+  artOf, artArea, fuseBlock, fieldAbs, abilitiesOf, leaveField, kourinOpts, kengenOpts, hasBurst, cardAt, tapHelpers, maxMatch, handPayOk, cards: () => CARDS, cardOk, selCands, blockers, mustBlock, forcedBlockers, abKw, canAttack, flashSummonAb, mustAttackers, magicOk, summonCapped, famsOf, ruleFlags, trashNameOf, curCost};
 // ===== 15期 担当 SDPC の部品（effects.js FIX7C_15SD・test_era15_SDPC.js）=====
 Object.assign(W9W3COND, {
   n15sdStep: (st, p, c) => st.step === c.step,
